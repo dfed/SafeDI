@@ -122,9 +122,10 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func casePlaces_holdEveryPlaceAsACaseOfItsOwn_whenNoTestObservesTheRun() async throws {
-		// A run no test observes, as a production run is, drafts no place graph (`SeamBuilderParameters.holes`), so its
-		// signature names no case: each of shape E's 36 places is a case of its own, in builder order.
+	mutating func casePlaces_holdFirstPlaceOfEachCaseInBuilderOrder_whenNoTestObservesTheRun() async throws {
+		// A run no test observes, as a production run is, holds the place graph the seam's facts assemble
+		// (`SeamBuilderParameters.holes`), so its signature names each of shape E's 36 places by its case, as an observed
+		// run's does: one place of each of the four cases.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: SafeDIToolSeamScopeByTypeTests.shapeEModules(screenCount: 12),
 			integration: .moduleInfo,
@@ -133,8 +134,8 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		)
 		let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
 		#expect(signature.holes.count == 36)
-		#expect(signature.casePlaces.map(\.caseIndex) == [Int?](repeating: nil, count: 36))
-		#expect(signature.casePlaces.map(\.hole.site) == signature.holes.map(\.site))
+		#expect(signature.casePlaces.compactMap(\.caseIndex).sorted() == [0, 1, 2, 3])
+		#expect(signature.casePlaces.map(\.hole.site) == [0, 9, 18, 27].map { signature.holes[$0].site })
 	}
 
 	@Test
