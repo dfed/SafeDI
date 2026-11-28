@@ -505,7 +505,6 @@ struct NodeRecords: Sendable {
 		func cycleArguments(of variant: VariantID, holding instanceProperties: Set<Property>) -> [PlaceRead] {
 			Self.cycleArguments(
 				of: cycleParameters(of: variant),
-				unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant),
 				lazilyInstantiatedInstanceProperties: instanceProperties,
 			)
 		}
