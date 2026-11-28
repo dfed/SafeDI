@@ -25,9 +25,17 @@ extension MockWorldsSharing {
 	/// only where a test observes them: each mock root is still laid out from its world built whole, so the generated code
 	/// does not read them.
 	///
-	/// - Parameter worldsBuiltWhole: Each world built whole as its lowering hands it over, in the order of `worlds`; `nil`
-	///   for a world whose lowering handed none.
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?]) -> MockWorldSharingReport {
+	/// A clean world's configuration records are made here too: the rows' entries (`MockWorldsConfigurationRecords`), each
+	/// clean world's surface over them (`NodeRecords.mockConfigurationSurface(in:rowByVariant:configurations:handWrittenMockDefaultParameters:)`)
+	/// and the module's records in root order (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`), each
+	/// compared with the worlds built whole (`configurationDifferences(…)`).
+	///
+	/// - Parameters:
+	///   - worldsBuiltWhole: Each world built whole as its lowering hands it over, in the order of `worlds`; `nil` for a
+	///     world whose lowering handed none.
+	///   - handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
+	///     default-valued fields default to (`ScopeGenerator.MockContext.handWrittenMockDefaultParameters`).
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
 		for world in shared.worlds {
@@ -40,6 +48,8 @@ extension MockWorldsSharing {
 		// The worlds built whole that a clean world stands beside, whose rows `MockWorldsRows.differences` compares beneath
 		// the frontier; `nil` for a world built whole.
 		var cleanWorldsBuiltWhole = [MockWorldBuiltWhole?]()
+		// Each clean world's records and the top graph they are of, by world; `nil` for a world built whole.
+		var cleanWorlds = [(records: NodeRecords, topGraph: TypeFactsGraph)?]()
 		for (index, (world, builtWhole)) in zip(worlds, worldsBuiltWhole).enumerated() {
 			let recordCountBuiltWhole = builtWhole?.records?.recordCount ?? TypeFactsGraph(root: world.root, forMockGeneration: true).variantCount - 1
 			switch outcome(ofWorld: index, builtWhole: builtWhole) {
@@ -51,10 +61,18 @@ extension MockWorldsSharing {
 				reportedWorlds.append(MockWorldSharingReport.World(mockedType: world.mockedType.asSource, builtWholeReason: nil, ownRecordCount: ownRecordCount, sharedRecordCount: frontierVariants.count, recordCountBuiltWhole: recordCountBuiltWhole))
 				differences += Self.differences(ofClean: records, in: topGraph, frontierVariants: frontierVariants, from: comparedWith, wholeRecords: wholeRecords)
 				cleanWorldsBuiltWhole.append(comparedWith)
+				cleanWorlds.append((records, topGraph))
 			case let .builtWhole(reason):
 				reportedWorlds.append(MockWorldSharingReport.World(mockedType: world.mockedType.asSource, builtWholeReason: reason, ownRecordCount: recordCountBuiltWhole, sharedRecordCount: 0, recordCountBuiltWhole: recordCountBuiltWhole))
 				cleanWorldsBuiltWhole.append(nil)
+				cleanWorlds.append(nil)
 			}
+		}
+		var configurations = MockWorldsConfigurationRecords(rows: rows)
+		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+		var entryCountByRow = [Int](repeating: 0, count: rows.rows.count)
+		for entry in configurations.entries {
+			entryCountByRow[Int(entry.row)] += 1
 		}
 		// Beneath each clean world's frontier: each row it takes, against the world built whole.
 		differences += rows.differences(fromWorldsBuiltWhole: cleanWorldsBuiltWhole)
@@ -73,9 +91,74 @@ extension MockWorldsSharing {
 				type: property?.typeDescription.asSource ?? "",
 				isEveryParentTheRoot: isEveryParentTheRoot,
 				namesRead: row.namesLog.map { "\($0.question.name)(\($0.question.argument)): \($0.answer)" },
+				configurationEntryCount: entryCountByRow[id],
 			)
 		}
-		return MockWorldSharingReport(rows: reportedRows, worlds: reportedWorlds, differences: differences)
+		return MockWorldSharingReport(rows: reportedRows, worlds: reportedWorlds, differences: differences, configurationEntryCount: configurations.entries.count, configurationDifferences: configurationDifferences)
+	}
+
+	/// Every way the configuration records of the clean worlds, made from the rows' entries, differ from those of the
+	/// worlds built whole, each line starting with the mocked type, filling `configurations` as the clean worlds' walks ask
+	/// it, in the order of `worlds`. For each clean world, its surface expanded whole, once per path as the tree builds it
+	/// (an expansion as large as the tree, made only here), against the records and the root's overrides of the world built
+	/// whole (`NodeRecords.mockRootSurface(in:handWrittenMockDefaultParameters:)`), record by record as text; then, over every
+	/// world, the first record of each concrete type and construction in root order, which every reader of the records
+	/// takes (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`), against the same of the worlds built
+	/// whole, a world built whole giving its own records to both.
+	private func configurationDifferences(
+		ofCleanWorlds cleanWorlds: [(records: NodeRecords, topGraph: TypeFactsGraph)?],
+		worldsBuiltWhole: [MockWorldBuiltWhole?],
+		configurations: inout MockWorldsConfigurationRecords,
+		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
+	) -> [String] {
+		var differences = [String]()
+		var itemsByWorld = [[MockWorldConfigurationSurface.Item]]()
+		var wholeRecordsByWorld = [[MockLowering.ConfigurationRecord]]()
+		for (index, (cleanWorld, builtWhole)) in zip(cleanWorlds, worldsBuiltWhole).enumerated() {
+			let wholeSurface = builtWhole.flatMap { builtWhole in builtWhole.records?.mockRootSurface(in: builtWhole.world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) }
+			let wholeRecords = wholeSurface?.configurations ?? []
+			wholeRecordsByWorld.append(wholeRecords)
+			guard let cleanWorld, let builtWhole else {
+				itemsByWorld.append(wholeRecords.map(MockWorldConfigurationSurface.Item.record))
+				continue
+			}
+			let name = builtWhole.mockedType
+			var rowByVariant = [Int32?](repeating: nil, count: cleanWorld.topGraph.variantCount)
+			for call in shared.worlds[index].frontierCalls {
+				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index][Int(call.sharedVariant)]
+			}
+			guard let surface = cleanWorld.records.mockConfigurationSurface(in: cleanWorld.topGraph, rowByVariant: rowByVariant, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { differences.append("\(name): the clean world’s configuration records are refused"); itemsByWorld.append([]); continue }
+			itemsByWorld.append(surface.items)
+			var expandedOnThisPath = [Bool](repeating: false, count: configurations.entries.count)
+			let expanded = configurations.records(expanding: surface.items, expanded: &expandedOnThisPath, skipsExpanded: false)
+			differences += Self.difference(if: expanded.count != wholeRecords.count, "\(name): \(expanded.count) configuration records, the world built whole’s \(wholeRecords.count)")
+			for (position, (clean, whole)) in zip(expanded, wholeRecords).enumerated() {
+				differences += Self.difference(if: "\(clean)" != "\(whole)", "\(name): configuration record \(position) is \(clean), built whole \(whole)")
+			}
+			let wholeOverridesFields = wholeSurface?.overridesFields.map { "\($0)" } ?? []
+			differences += Self.difference(if: surface.overridesFields.map { "\($0)" } != wholeOverridesFields, "\(name): the root’s overrides are \(surface.overridesFields), built whole \(wholeOverridesFields)")
+		}
+		let firstRecords = Self.firstRecordOfEachConstruction(in: configurations.configurationRecordsInRootOrder(of: itemsByWorld))
+		let wholeFirstRecords = Self.firstRecordOfEachConstruction(in: wholeRecordsByWorld)
+		differences += Self.difference(if: firstRecords != wholeFirstRecords, "the first configuration record of each construction in root order is \(firstRecords), built whole \(wholeFirstRecords)")
+		return differences
+	}
+
+	/// The first record of each concrete type and construction across `recordsByRoot`,
+	/// in root order and then each root's order, as text.
+	private static func firstRecordOfEachConstruction(in recordsByRoot: [[MockLowering.ConfigurationRecord]]) -> [String] {
+		struct Construction: Hashable {
+			let concreteType: TypeDescription
+			let usesMockInitializer: Bool
+		}
+		var constructions = Set<Construction>()
+		var firstRecords = [String]()
+		for records in recordsByRoot {
+			for record in records where constructions.insert(Construction(concreteType: record.concreteType, usesMockInitializer: record.usesMockInitializer)).inserted {
+				firstRecords.append("\(record)")
+			}
+		}
+		return firstRecords
 	}
 
 	/// What a world is: clean, with its records, its top graph read with its root's names, and the world built whole they

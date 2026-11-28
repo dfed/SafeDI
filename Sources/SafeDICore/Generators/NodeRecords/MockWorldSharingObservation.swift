@@ -23,7 +23,7 @@
 /// made once, and every world that reaches the row takes that one record, building only its own top graph's records.
 /// A world that cannot take rows is built whole, as it is with no sharing.
 ///
-/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:)`), once per module's mock
+/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`), once per module's mock
 /// generation, after every mock root is lowered: each mock root is still laid out from its world built whole, so where
 /// `observer` is set, and only there, each clean world's records are made from its top graph and its rows and compared
 /// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
@@ -52,6 +52,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// Each question the row's record asked of a mock root's names (`MockRootNames`) with the answer it read, in the
 		/// order it asked them, each spelled `question: answer`: empty where the record read none.
 		public let namesRead: [String]
+		/// How many configuration entries of the row were made (`MockWorldsConfigurationRecords`): one per pair the walks
+		/// reach the row with that its subtree reads, so one where it reads neither bit.
+		public let configurationEntryCount: Int
 	}
 
 	/// Why a world takes no row and is built whole, as it is with no sharing.
@@ -100,4 +103,11 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// compared field by field as `NodeRecordsObservation` compares records, each line starting with the mocked type:
 	/// empty where sharing changed nothing. A test fails on any.
 	public let differences: [String]
+	/// How many configuration entries the rows made for the clean worlds' walks, every row's (`MockWorldsConfigurationRecords`).
+	public let configurationEntryCount: Int
+	/// Each way the clean worlds' configuration records, made from the rows' entries, differ from those of the worlds built
+	/// whole (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`), each line starting with the
+	/// mocked type but the last, of the first record of each construction in root order: empty where they agree. A test
+	/// fails on any.
+	public let configurationDifferences: [String]
 }
