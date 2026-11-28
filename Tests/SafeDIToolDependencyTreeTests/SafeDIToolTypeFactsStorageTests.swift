@@ -146,10 +146,10 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsOwedFactsOncePerDeclarationAndEdge_whenChainOfDeclarationsGrows() async throws {
+	mutating func generate_findsOwedFactsOncePerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// Each declaration of a chain instantiates the next, so the last has every other one above it. The owed facts are
-		// found once for the world: a visit per declaration and per edge, 2n + 1 for n links beneath the root, where a walk
-		// up each declaration's parents visited n² parents.
+		// found once for the world: a visit per declaration, n + 1 for n links beneath the root (no fill is built here), where
+		// a walk up each declaration's parents visited n² parents.
 		var visitsByLength = [[Int]]()
 		for length in [8, 32] {
 			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
@@ -174,7 +174,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			visitsByLength.append(visits)
 		}
-		#expect(visitsByLength == [[17], [65]])
+		#expect(visitsByLength == [[9], [33]])
 	}
 
 	private var filesToDelete: [URL]
@@ -228,7 +228,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup and the spellings, which text alone reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
-		let spellings: Set = ["graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations"]
+		let spellings: Set = ["graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations"]
 		var columnCount = 0
 		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {

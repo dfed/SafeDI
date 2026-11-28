@@ -121,7 +121,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		])
 		// The Manual's seam section shows this example's generated code under the plugin, read here so it cannot drift.
 		guard integration == .swiftPackagePlugin else { return }
-		let manual = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Documentation/Manual.md"), encoding: .utf8)
+		let manual = try ManualCodeBlocks.manual()
 		let section = try #require(manual.components(separatedBy: "## Generating a dependency tree per module").dropFirst().first)
 			.components(separatedBy: "\n#").first ?? ""
 		let codeBlocks = section.components(separatedBy: "```swift\n").dropFirst().map { $0.components(separatedBy: "\n```").first ?? "" }
@@ -139,9 +139,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// The adoption guide declares `Feed`'s seam with a hole and `App`'s implementation of it, and "Calling a public mock
 		// from another module" calls the seam's public mock from another package; all three are read from the Manual, so
 		// none can stop compiling unnoticed. `Session` and `App`'s root are this test's.
-		let manual = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Documentation/Manual.md"), encoding: .utf8)
-		let adoptionBlocks = try Self.swiftCodeBlocks(ofSectionTitled: "### Adopting SafeDI in a large codebase", in: manual)
-		let callBlocks = try Self.swiftCodeBlocks(ofSectionTitled: "#### Calling a public mock from another module", in: manual)
+		let manual = try ManualCodeBlocks.manual()
+		let adoptionBlocks = try ManualCodeBlocks.swiftCodeBlocks(ofSectionTitled: "### Adopting SafeDI in a large codebase", in: manual)
+		let callBlocks = try ManualCodeBlocks.swiftCodeBlocks(ofSectionTitled: "#### Calling a public mock from another module", in: manual)
 		#expect(adoptionBlocks.count == 2)
 		let feed = try #require(adoptionBlocks.first)
 		let app = try #require(adoptionBlocks.dropFirst().first)
@@ -6224,7 +6224,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: [#"@Received(fulfilledByDependencyNamed: "analytics", ofType: Analytics.self) let renamedAnalytics: Analytics"#])]
 		let modules = Self.modules(feature: Self.canonicalFeature, app: fulfillers + [Self.canonicalRoot])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let fulfillerPath = try #require(output.modules["App"]).fixtures["DefaultUserService.swift"]
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
@@ -6234,13 +6233,11 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: Analytics) -> any UserService {
-			            return __safeDI_fillBody_B073C70A606C2D1D(analytics: analytics)
+			            return __safeDI_fillBody_75D112299584D522(analytics: analytics)
 			        }
-			        func __safeDI_fillBody_B073C70A606C2D1D(analytics: Analytics) -> any UserService {
+			        func __safeDI_fillBody_75D112299584D522(analytics: Analytics) -> any UserService {
 			            func __safeDI_userService() -> DefaultUserService {
-			                #sourceLocation(file: "\(fulfillerPath)", line: 9)
-			                let renamedAnalytics: Analytics = analytics
-			                #sourceLocation()
+			                let renamedAnalytics: Analytics = analytics // Declared as DefaultUserService.renamedAnalytics
 			                return DefaultUserService(renamedAnalytics: renamedAnalytics)
 			            }
 			            let userService: any UserService = __safeDI_userService()
@@ -6812,31 +6809,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	static func gadget(declarations: [String]) -> String {
 		fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: declarations)
-	}
-
-	/// The Swift code blocks of the Manual's section headed `heading`, up to its next heading of any level: the next line
-	/// outside a code block that begins with `#`, since a block may hold `#if DEBUG`.
-	private static func swiftCodeBlocks(ofSectionTitled heading: String, in manual: String) throws -> [String] {
-		let lines = manual.components(separatedBy: "\n")
-		let start = try #require(lines.firstIndex(of: heading))
-		var blocks = [String]()
-		var block: [String]?
-		for line in lines[(start + 1)...] {
-			if var blockLines = block {
-				if line == "```" {
-					blocks.append(blockLines.joined(separator: "\n"))
-					block = nil
-				} else {
-					blockLines.append(line)
-					block = blockLines
-				}
-			} else if line == "```swift" {
-				block = []
-			} else if line.hasPrefix("#") {
-				break
-			}
-		}
-		return blocks
 	}
 
 	/// The first extension of `seam` in `file`, which holds its scope struct and initializer.

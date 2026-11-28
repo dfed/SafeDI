@@ -380,9 +380,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
-		        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-		        let token: any Auth = __safeDI_token_()
-		        #sourceLocation()
+		        let token: any Auth = __safeDI_token_() // Declared as Screen.token
 		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(token: token)
 		        }
@@ -1552,9 +1550,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token)
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let auth: any Auth = token.instance
-			        #sourceLocation()
+			        let auth: any Auth = token.instance // Declared as Screen.auth
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(auth: auth)
 			        }
@@ -1601,9 +1597,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let token: AnyAuth = AnyAuth(__safeDI_token_())
-			        #sourceLocation()
+			        let token: AnyAuth = AnyAuth(__safeDI_token_()) // Declared as Screen.token
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)
 			        }
@@ -1661,9 +1655,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let token: (any Auth)? = __safeDI_token_()
-			        #sourceLocation()
+			        let token: (any Auth)? = __safeDI_token_() // Declared as Screen.token
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)
 			        }
@@ -1713,9 +1705,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let token: \(aliasType) = \(binding)
-			        #sourceLocation()
+			        let token: \(aliasType) = \(binding) // Declared as Screen.token
 			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)
 			        }
@@ -1782,6 +1772,47 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			return result.stderr.split(separator: "\n").map(String.init).filter { $0.contains("error:") }
 		}
 	#endif
+
+	// MARK: What the facts require of a seam's caller
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_factsRequireOfCallerWhatFillReadsThatItsSiteDoesNotCarry_whenSeamFillsInnerSeamsHole() async throws {
+		// `Outer` fills `Inner`'s hole `panel` with `DefaultPanel`, which receives `user` and `tag`. `Detail`, the hole's
+		// site, declares `tag`, so the fill binds it from the site's scope struct, each with the optional form it unwraps;
+		// `user` it receives from `Outer`'s caller.
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Panel: Sendable {}",
+				Self.userType,
+				Self.sendableType(named: "Tag"),
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", declarations: ["@Instantiated let tag: Tag", "@Instantiated let panel: any Panel"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultPanel", fulfilling: "Panel", declarations: ["@Received let user: User", "@Received let tag: Tag"]),
+				seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated let inner: Inner"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let user: User", "@Instantiated let outer: Outer"]),
+			],
+		)
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
+		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var reports = [TypeFactsReport]()
+		for await report in stream where report.root == "Outer" && !report.forMockGeneration {
+			reports.append(report)
+		}
+		let report = try #require(reports.last)
+		let call = try #require(report.nodes.firstIndex { $0.construction == "seamCall" })
+		let fillEdges = report.nodes[call].edgeFacts.filter(\.isFill)
+
+		#expect(report.nodes[0].required == [])
+		#expect(report.nodes[0].requiredIncludingFills == ["user: User"])
+		#expect(fillEdges.map(\.boundFromScopeStruct) == [["panel: Panel", "panel: Panel?", "tag: Tag", "tag: Tag?"]])
+		#expect(fillEdges.map(\.hiddenFromCaller) == [["panel: Panel", "panel: Panel?", "tag: Tag", "tag: Tag?"]])
+	}
 
 	// MARK: Private
 

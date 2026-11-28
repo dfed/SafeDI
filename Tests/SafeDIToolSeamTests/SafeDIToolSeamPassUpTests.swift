@@ -1090,6 +1090,157 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsInnerSeamsBuilderOnFromEachPath_whenCallPassingPlaceUpIsReachedAlongTwoPaths() async throws {
+		// `Outer` builds `A` and `B`, each of which builds `C`, whose `inner: Inner` hands `Inner`’s builder up to `Outer`: one
+		// declaration’s call, reached along two paths, which node records hold as one node for both.
+		try await expectOutput(
+			of: Self.twoPathModules(),
+			[
+				"App": ["App.swift": """
+				#if canImport(Feature)
+				import Feature
+				#endif
+				#if canImport(Middle)
+				import Middle
+				#endif
+
+				extension Root {
+				    public init() {
+				        func __safeDI_apiBuilder_Outer() -> Outer.__safeDI_ApiCarrier<any Api> {
+				            .init(a: __safeDI_apiBuilder_Outer_A_Scope(), b: { values_a in __safeDI_apiBuilder_Outer_B_Scope() })
+				        }
+				        func __safeDI_apiBuilder_Outer_A_Scope() -> Outer.__safeDI_ApiCarrier_A<any Api> {
+				            .init(c: __safeDI_apiBuilder_Outer_C_Scope())
+				        }
+				        func __safeDI_apiBuilder_Outer_C_Scope() -> Outer.__safeDI_ApiCarrier_C<any Api> {
+				            .init(inner: __safeDI_apiBuilder_Inner())
+				        }
+				        func __safeDI_apiBuilder_Inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+				            .init(api: {
+				                let api: any Api = LiveApi()
+				                return api
+				            })
+				        }
+				        func __safeDI_apiBuilder_Outer_B_Scope() -> Outer.__safeDI_ApiCarrier_B<any Api> {
+				            .init(c: __safeDI_apiBuilder_Outer_C_Scope())
+				        }
+				        func __safeDI_outer() -> Outer {
+				            _ = Outer.__safeDI_Outer_B6028AA700629039.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder_Outer())
+				        }
+				        let outer: Outer = __safeDI_outer()
+				        self.init(outer: outer)
+				    }
+				}
+				"""],
+				"Feature": ["Feature.swift": """
+				extension Inner {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+				        public let api: () -> __safeDI_Built
+
+				        public init(api: @escaping () -> __safeDI_Built) {
+				            self.api = api
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				        let api: any Api = __safeDI_apiBuilder.api()
+				        self.init(api: api)
+				    }
+				}
+
+				extension Inner {
+				    public enum __safeDI_Inner_41C26D1D60F916DF {}
+				}
+				"""],
+				"Middle": ["Middle.swift": """
+				#if canImport(Feature)
+				import Feature
+				#endif
+
+				extension Outer {
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+				        public let a: __safeDI_ApiCarrier_A<__safeDI_Built>
+				        public let b: (A) -> __safeDI_ApiCarrier_B<__safeDI_Built>
+
+				        public init(a: __safeDI_ApiCarrier_A<__safeDI_Built>, b: @escaping (A) -> __safeDI_ApiCarrier_B<__safeDI_Built>) {
+				            self.a = a
+				            self.b = b
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ApiCarrier_A<__safeDI_Built> {
+				        public let c: __safeDI_ApiCarrier_C<__safeDI_Built>
+
+				        public init(c: __safeDI_ApiCarrier_C<__safeDI_Built>) {
+				            self.c = c
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ApiCarrier_B<__safeDI_Built> {
+				        public let c: __safeDI_ApiCarrier_C<__safeDI_Built>
+
+				        public init(c: __safeDI_ApiCarrier_C<__safeDI_Built>) {
+				            self.c = c
+				        }
+				    }
+
+				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+				    nonisolated public final class __safeDI_ApiCarrier_C<__safeDI_Built> {
+				        public let inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>
+
+				        public init(inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
+				            self.inner = inner
+				        }
+				    }
+
+				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a
+				        @inline(never) func __safeDI_c(__safeDI_apiBuilder_c: __safeDI_ApiCarrier_C<any Api>) -> C {
+				            @inline(never) func __safeDI_inner() -> Inner {
+				                _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				                return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder_c.inner)
+				            }
+				            let inner: Inner = __safeDI_inner()
+				            return C(inner: inner)
+				        }
+				        @inline(never) func __safeDI_a() -> A {
+				            let __safeDI_apiBuilder_c = __safeDI_apiBuilder_a.c
+				            let c: C = __safeDI_c(__safeDI_apiBuilder_c: __safeDI_apiBuilder_c)
+				            return A(c: c)
+				        }
+				        let a: A = __safeDI_a()
+				        let __safeDI_apiBuilder_b = __safeDI_apiBuilder.b(a)
+				        @inline(never) func __safeDI_b() -> B {
+				            let __safeDI_apiBuilder_c = __safeDI_apiBuilder_b.c
+				            let c: C = __safeDI_c(__safeDI_apiBuilder_c: __safeDI_apiBuilder_c)
+				            return B(c: c)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(a: a, b: b)
+				    }
+				}
+
+				extension Outer {
+				    public enum __safeDI_Outer_B6028AA700629039 {}
+				}
+				"""],
+			],
+			inline: Self.twoPathModules(liveApiInFeature: true),
+			probes: [DifferentialValueProbe("Root().outer.a.c.inner.api"), DifferentialValueProbe("Root().outer.b.c.inner.api")],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsInnerSeamsSendableBuilderOn_whenSeamHoldsInnerSeamInSendableInstantiator() async throws {
 		try await expectOutput(
 			of: Self.handedOnModules(outerDeclaration: "@Instantiated public let innerBuilder: SendableInstantiator<Inner>", isSendable: true),
@@ -1525,6 +1676,31 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 			inline: Self.carriedModules(fulfillersInFeature: true),
 			probes: [DifferentialValueProbe("{ let outer = Root().outer; let service = outer.inner.service as! DefaultService; let gadget = service.gadget as! LiveGadget; return [gadget.tag === outer.tag, gadget.logger === service.logger] }()")],
 		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keysFillHoldingPlaceByFamily_whenFillOfInnerSeamIsHandedInsideSendableInstantiator() async throws {
+		// `Outer`'s tree calls `Inner` in `innerBuilder`'s `@Sendable` function and hands it `DefaultService` as a fill, which
+		// holds `Outer`'s place `gadget`: the call holds no hole along its own edges, but the fill reads the case from the
+		// `@Sendable` carrier, so the per-type facts key the fill `@Sendable` and mark it built inside that function.
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
+		try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.carriedModules(isSendable: true), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var reports = [TypeFactsReport]()
+		for await report in stream where report.root == "Outer" && !report.forMockGeneration {
+			reports.append(report)
+		}
+		let report = try #require(reports.last)
+
+		let fill = try #require(report.nodes.firstIndex { $0.description.hasPrefix("DefaultService as service") }, "\(report.world)")
+		let variants = report.variantNodes.indices.filter { report.variantNodes[$0] == fill }
+		#expect(variants.map { report.variantFamilies[$0] } == ["sendable"], "\(report.world)")
+		#expect(variants.map { report.variantBuildsInSendableFunction[$0] } == [true], "\(report.world)")
+		let findings = TypeFactsChecks.findings(of: report).findingsByCheck
+		#expect(findings[33] == nil && findings[34] == nil, "\(findings)")
 	}
 
 	@Test
@@ -3445,6 +3621,35 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 			seamFixtureType(named: "First", declarations: ["@Instantiated public let shared: Shared"]),
 			seamFixtureType(named: "Second", declarations: ["@Instantiated public let shared: Shared"]),
 			seamFixtureType(named: "Shared", declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"])]
+		if liveApiInFeature {
+			feature.append(liveApi)
+		} else {
+			app.insert(liveApi, at: 0)
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middle.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+		]
+	}
+
+	/// `Inner { api: any Api }` in `Feature`; in `Middle`, `Outer { a: A; b: B }`, where `A` and `B` each build `C`, which
+	/// builds `inner: Inner`; only `App` fills `Api` unless `liveApiInFeature`.
+	private static func twoPathModules(liveApiInFeature: Bool = false) -> [ModuleFixture] {
+		let liveApi = """
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public struct LiveApi: Instantiable, Api {
+		    public init() {}
+		}
+		"""
+		var feature = ["public protocol Api {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let api: any Api"])]
+		let middle = [
+			seamFixtureType(named: "C", declarations: ["@Instantiated public let inner: Inner"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let c: C"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated public let c: C"]),
+			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let a: A", "@Instantiated public let b: B"]),
 		]
 		var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"])]
 		if liveApiInFeature {
