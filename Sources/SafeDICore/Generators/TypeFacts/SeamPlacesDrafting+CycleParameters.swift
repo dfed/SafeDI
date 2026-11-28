@@ -41,12 +41,6 @@ struct SeamPlacesCycleParameters {
 			guard group >= 0 else { return [] }
 			return path.filter { solved.cycleGroups[Int($0)] == group }
 		}
-		// A call inside a fill of a declaration being built above the fill hands on the fills it was handed: it enters no
-		// body, as the fold finds it.
-		func reenters(_ child: DeclarationID, in path: [DeclarationID]) -> Bool {
-			guard let position = path.lastIndex(where: { closes(child, on: $0) }) else { return false }
-			return world.graph.nodes[Int(child)].key.isFill || path[(position + 1)...].contains { world.graph.nodes[Int($0)].key.isFill }
-		}
 
 		// Each parameter's receiver: the type whose own receive of its label the body's walk meets first, depth first in
 		// edge order, each declaration once, and where the declaration is received. A call that closes a cycle on a function
@@ -71,7 +65,7 @@ struct SeamPlacesCycleParameters {
 				}
 				let pathBeneath = path + [declaration]
 				var children = [(declaration: DeclarationID, path: [DeclarationID])]()
-				for child in world.edges(from: declaration) where !reenters(child, in: pathBeneath) {
+				for child in world.edges(from: declaration) where !world.reentersFill(child, in: pathBeneath, closesOn: { closes(child, on: $0) }) {
 					if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
 						// This function's own closing calls receive what its body meets elsewhere.
 						guard position < place.componentMembersAbove.count else { continue }
