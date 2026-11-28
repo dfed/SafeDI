@@ -55,20 +55,20 @@ struct UnbuiltMockRoot: Sendable {
 		case erasedInstantiator
 	}
 
-	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:declaredTypeNames:)`).
+	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
 		case keepsTree(Refusal)
 	}
 
-	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldFindsSendableCapture` is the world's
-	/// answer to the tree's capture check (`DependencyTreeGenerator.worldFindsSendableCapture(of:boundProperties:instancesReadThroughWrapperParameters:)`).
+	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldAnswers` are the world's
+	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`).
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds.
-	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldFindsSendableCapture: Bool?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames) -> Outcome {
+	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames) -> Outcome {
 		let instantiable = promoted.instantiable
 		guard instantiable.generateMock != .public, promoted.surfacedByPublicMockCalls.isEmpty else { return .keepsTree(.publicMockOrCall) }
-		let treeChecks = worldFindsSendableCapture.map { promoted.scopeTreeChecks.answeringSendableCaptures(fromWorld: $0) } ?? promoted.scopeTreeChecks
+		let treeChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
