@@ -545,7 +545,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTreeToReportMismatch_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async throws {
+	mutating func mock_keepsTreeToReportMismatch_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
 		let fixture = [
 			"Service.swift": """
 			public protocol Service {}
