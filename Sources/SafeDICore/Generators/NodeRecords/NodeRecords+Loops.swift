@@ -46,7 +46,7 @@ extension NodeRecords {
 	static func mockLoopMemberTakesNothing(_ member: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		// A `@Sendable` function the root's body declares captures the local its override is read into
 		// (`NodeRecords+MockSendable.swift`).
-		world.parents(of: member).allSatisfy { $0.parent == 0 }
+		world.parents(of: member).allSatisfy { $0.parent == world.rootDeclaration }
 			&& (world.property(of: member)?.propertyType.isSendable == true || !isConfiguredMockNode(member, in: world))
 	}
 
@@ -68,8 +68,8 @@ extension NodeRecords {
 		guard !members.allSatisfy({ mockLoopMemberTakesNothing($0, in: world) }) else { return true }
 		// A level on a cycle of the mock is entered again with another configuration, which its members' level argument
 		// would not follow.
-		let level = world.parents(of: member).first?.parent ?? 0
-		guard level == 0 || !world.isOnCycle(level) else { return false }
+		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
+		guard level == world.rootDeclaration || !world.isOnCycle(level) else { return false }
 		// A member another level builds too has one function, whose level's argument is typed as the loop's home level's
 		// (`MockLoopLevels.homeLevelByMember`), so every level that builds a member hands it the members' fields of its own
 		// overrides, and must build each member and read those overrides alike at each. A member that makes only itself
@@ -92,7 +92,7 @@ extension NodeRecords {
 				}
 			}
 			for parent in world.parents(of: member) {
-				guard parent.parent == 0 || !world.isOnCycle(parent.parent),
+				guard parent.parent == world.rootDeclaration || !world.isOnCycle(parent.parent),
 				      mockOverridesOfChildren(of: parent.parent, in: world, slots: nil) == overrides
 				else { return false }
 				let edges = edgesByLevel[parent.parent] ?? Set(world.edges(from: parent.parent))
@@ -128,7 +128,7 @@ extension NodeRecords {
 
 	/// The members of loops of builders at the level that builds `member`, in the order the level builds them.
 	static func mockLoopMembers(atLevelOf member: DeclarationID, in world: some NodeRecordSources) -> [DeclarationID] {
-		let level = world.parents(of: member).first?.parent ?? 0
+		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
 		return world.edges(from: level).filter { isMockLoopMember($0, in: world) }
 	}
 
@@ -226,7 +226,7 @@ extension NodeRecords {
 		for member in members where levels.takingLevel.contains(member) {
 			if levels.homeLevelByMember[member] == nil {
 				let component = mockLoopComponent(of: member, in: world)
-				let home = component.flatMap { world.parents(of: $0).map(\.parent) }.min() ?? 0
+				let home = component.flatMap { world.parents(of: $0).map(\.parent) }.min() ?? world.rootDeclaration
 				for componentMember in component {
 					levels.homeLevelByMember[componentMember] = home
 					levels.componentByMember[componentMember] = component
@@ -276,7 +276,7 @@ extension NodeRecords {
 		let type = mockLoopLevelType(of: home, in: world)
 		let parents = world.parents(of: member)
 		// Every level that builds the member reads these overrides alike (`mockLoopRefusesNothing(ofMember:in:)`).
-		let overrides = mockOverridesOfChildren(of: parents.first?.parent ?? 0, in: world, slots: slots)
+		let overrides = mockOverridesOfChildren(of: parents.first?.parent ?? world.rootDeclaration, in: world, slots: slots)
 		// One value serves every call of the member's function, and every level builds every member of the loop, so where
 		// any level is of another type, the home level too hands the value made of its fields rather than its overrides.
 		let value: ValuePath
@@ -349,7 +349,7 @@ extension NodeRecords {
 	/// The type of the overrides `level` hands the members of its loops of builders: `mock()`'s own at the root, else the
 	/// level's configuration.
 	private static func mockLoopLevelType(of level: DeclarationID, in world: some NodeRecordSources) -> TypeDescription {
-		level == 0 ? .simple(name: ReservedName.mockOverridesTypeName) : mockConfigurationType(of: world.scope(of: level).instantiable)
+		level == world.rootDeclaration ? .simple(name: ReservedName.mockOverridesTypeName) : mockConfigurationType(of: world.scope(of: level).instantiable)
 	}
 
 	/// What a rebinding of `member` inside another member's function hands `member`'s function, where the members take

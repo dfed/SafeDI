@@ -42,7 +42,7 @@ extension NodeRecords {
 	/// mocked type itself, whose places `mock()` binds before its nodes, and none in a world that builds a node in a
 	/// `@Sendable` function, where the builder is `@Sendable` and a record would have to keep its call inside the function.
 	static func mockPlaceBuilderBindings(of declaration: DeclarationID, in world: some NodeRecordSources) -> [MockPlaceBuilderBinding] {
-		guard world.isMockWorld, declaration != 0 else { return [] }
+		guard world.isMockWorld, declaration != world.rootDeclaration else { return [] }
 		let bindings = world.scope(of: declaration).instantiatedDependenciesNotGenerated.compactMap { world.mockRootNames.placeBuilderBinding(of: $0.property) }
 		guard !bindings.isEmpty, !worldBuildsNodeInSendableFunction(world) else { return [] }
 		return bindings
@@ -52,7 +52,7 @@ extension NodeRecords {
 	/// from its builder before its nodes, as a declaration the nodes read. One held in a wrapper is served only where the
 	/// mock builds no node, since a node's read of the wrapper's instance is no read of a declaration the records hold.
 	private static func isPlaceMockBindsBeforeItsNodes(_ dependency: Dependency, of declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		declaration == 0
+		declaration == world.rootDeclaration
 			&& world.mockRootNames.placeBuilderBinding(of: dependency.property) != nil
 			&& (dependency.property.propertyType.isConstant || world.declarationCount == 1)
 	}

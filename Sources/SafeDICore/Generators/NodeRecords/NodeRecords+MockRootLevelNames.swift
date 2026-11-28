@@ -27,8 +27,8 @@ extension NodeRecords {
 		besideNamesTaken namesTaken: MockLowering.RootLevelNamesTaken,
 		renamesAbove: [String: [TypeDescription: String]],
 	) -> MockLowering.RootLevelNames {
-		let edges = world.edges(from: 0)
-		let edgeFacts = world.edgeFacts(from: 0)
+		let edges = world.edges(from: world.rootDeclaration)
+		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
 		let edgeIndices = edges.indices.sorted { (edgeFacts[$0].buildPosition, $0) < (edgeFacts[$1].buildPosition, $1) }
 		// A dependency promoted to the root again, from a tree that receives it, is an edge to a declaration the root
 		// already lists: the walk builds it once, under the first.

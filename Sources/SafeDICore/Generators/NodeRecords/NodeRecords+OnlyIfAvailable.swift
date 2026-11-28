@@ -138,7 +138,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for parameter in rootParameters where labels.contains(parameter.label) {
 			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available))
 		}
-		contextByVariant[0] = rootContext
+		contextByVariant[Int(world.rootVariant)] = rootContext
 		// By variant, whether a sibling built before each call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
 		// By variant, for each label a required receive pins from above in some place of the mock
@@ -154,9 +154,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
 		let pinnedLabels = world.isMockWorld ? labels.filter { world.mockRootNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
-			pinsByVariant[0][label] = [[]]
+			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
-		var variantsToVisit: [VariantID] = [0]
+		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
 			// A rename or a hole is a leaf of the scope that declares it, which reads for it (below).
@@ -173,7 +173,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// Inside the node's builder function, its forwarded properties are the nearest declarations of their labels.
 			// A mock root binds its children on one level with what `mock()` takes and binds before them, each form of a label
 			// under a name of its own, so no child of the root hides another declaration of its label there.
-			let bindsLevelBesideParameters = variant == 0 && world.isMockWorld
+			let bindsLevelBesideParameters = variant == world.rootVariant && world.isMockWorld
 			var contextInside = context
 			// A mock root's forwarded properties are parameters of `mock()`, which `rootParameters` hold beside every other
 			// value `mock()` binds under the label or apart from it.
@@ -241,13 +241,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let declaredLabels = bindsLevelBesideParameters ? [] : Set(edges.compactMap { world.property(of: $0)?.label })
 						.union(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
-					let pinsNothing = variant == 0 && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
+					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {
 							for requiredReceive in requiredReceives where requiredReceive.label == label {
 								pinsAbove = pinsAbove.filter { $0.propertiesRead != requiredReceive.propertiesRead }
-								pinsAbove.insert(Pin(propertiesRead: requiredReceive.propertiesRead, variant: variant, isMockRootsOwn: variant == 0))
+								pinsAbove.insert(Pin(propertiesRead: requiredReceive.propertiesRead, variant: variant, isMockRootsOwn: variant == world.rootVariant))
 							}
 							if pinsByVariant[Int(callee)][label, default: []].insert(pinsAbove).inserted {
 								calleeIsReadAgain = true

@@ -182,8 +182,8 @@ struct MockEnteredSlots: Sendable {
 		// property is configured with its configuration: the walk then builds it with no override, which leaves each of
 		// its construction's default-valued parameters to its default.
 		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
-		isReachedAlongKeptEdges[0] = true
-		var pendingConfigured: [DeclarationID] = [0]
+		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
+		var pendingConfigured = [world.rootDeclaration]
 		while let declaration = pendingConfigured.popLast() {
 			walkStepCount += 1
 			for child in world.edges(from: declaration) where !isReachedAlongKeptEdges[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: declaration, in: world) {
@@ -211,7 +211,7 @@ struct MockEnteredSlots: Sendable {
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
 		let nearestEntered = nearestEnteredByDeclaration
 		takesEnteredPlacesByDeclaration = declarations.map { declaration in
-			declaration != 0 && (world.isOnCycle(declaration)
+			declaration != world.rootDeclaration && (world.isOnCycle(declaration)
 				|| slotIndexByDeclaration[Int(declaration)] >= 0
 				|| nearestEntered[Int(declaration)] != nil
 				|| isBeneathAnEntry[Int(declaration)] && isAboveASlot[Int(declaration)]
