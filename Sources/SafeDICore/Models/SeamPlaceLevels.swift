@@ -40,6 +40,10 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The place graph's test read, deleted when places come from facts: whether these are a public mock's places rather than
 	/// a seam's, which a type with both computes apart. Left out of `==`.
 	public var isPublicMock = false
+	/// The place graph's test read, kept while a place a case names can also be named from its own site: each own place of a
+	/// case of `placesObservation`'s places named from its case beside the same place named from its site
+	/// (`SeamCaseNamesComparison`). Left out of `==`.
+	public var caseNamesComparisons = [SeamCaseNamesComparison]()
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
@@ -136,4 +140,12 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// Called with the levels of every computation of a seam's holes, when set: by the tests and the graph fuzzer, never by
 	/// the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?
+}
+
+/// One place of a case of a seam's or a public mock's places, named from its case (`SeamSignature.Places.CaseNames`) beside
+/// the same place named from its own site, as a place of no case is: what the tests compare while both can be computed.
+public struct SeamCaseNamesComparison: Sendable {
+	public let sitePath: [Property]
+	public let namedByCase: SeamSignature.Hole
+	public let namedBySite: SeamSignature.Hole
 }
