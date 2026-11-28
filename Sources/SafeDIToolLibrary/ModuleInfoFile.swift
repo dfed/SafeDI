@@ -49,6 +49,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		seamSignatures: ModuleSeamSignatures,
 		publicMockPlans: ModulePublicMockPlans = .empty,
+		activeCompilationConditions: [String]? = nil,
 		view: ModuleInfoView,
 		locationCountsByFilePath: [String: Int] = [:],
 	) {
@@ -66,6 +67,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		self.plainTypeDeclarations = plainTypeDeclarations
 		self.seamSignatures = seamSignatures
 		self.publicMockPlans = publicMockPlans
+		self.activeCompilationConditions = activeCompilationConditions
 		self.view = view
 		self.locationCountsByFilePath = locationCountsByFilePath
 	}
@@ -109,12 +111,15 @@ public struct ModuleInfoFile: Codable, Sendable {
 	///   the module holds: written by a run whose view refers to modules, so that every file a reference can name has it.
 	/// - Parameter publicMockPlans: The plan the run computed of each public mock the module declares, and whether the
 	///   run compiles the mocks it generates, which the plans depend on.
+	/// - Parameter evaluator: The conditions the run walked the module's files under, which a run that locates a diagnostic
+	///   in one of them walks it under again (`activeCompilationConditions`).
 	public init(
 		module: ModuleInfo,
 		moduleName: String,
 		seamSignatures: [StoredSeamSignature],
 		publicMockPlans: [StoredPublicMockPlan] = [],
 		compilesGeneratedMocks: Bool = false,
+		walkedUnder evaluator: ConditionalCompilationEvaluator? = nil,
 		view: ModuleInfoView,
 		storesOwnEntryChecksum: Bool = false,
 	) {
@@ -132,6 +137,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			plainTypeDeclarations: module.plainTypeDeclarations,
 			seamSignatures: ModuleSeamSignatures(seamSignatures),
 			publicMockPlans: ModulePublicMockPlans(publicMockPlans, compilesGeneratedMocks: compilesGeneratedMocks),
+			activeCompilationConditions: evaluator.map { $0.activeCompilationConditions.sorted() },
 			view: view,
 		)
 		if storesOwnEntryChecksum {
@@ -171,6 +177,11 @@ public struct ModuleInfoFile: Codable, Sendable {
 	/// The plan of each public mock the module declares, sorted by mocked type, as the module's run computed it: a module
 	/// whose mocks call one reads it here rather than computing it again. Empty for a module that declares no public mock.
 	let publicMockPlans: ModulePublicMockPlans
+	/// The compilation conditions the module's run walked its files under, sorted, or `nil` where the file was not
+	/// written by a run of `generate`. A run that locates a diagnostic in one of the module's files walks it again under
+	/// these and the module's mock condition (`evaluatorOwnFilesWereWalkedWith`), so it finds the locations of the clauses
+	/// the module's run read, whatever conditions its own module sets (`DiagnosticLocator`).
+	let activeCompilationConditions: [String]?
 	/// What the module's dependents need of the modules it depends on, directly or not.
 	let view: ModuleInfoView
 	/// For each file of the module's own declarations, the number of distinct locations the module recorded there, as a
@@ -195,6 +206,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		case plainTypeDeclarations
 		case seamSignatures
 		case publicMockPlans
+		case activeCompilationConditions
 		case view
 	}
 
@@ -221,9 +233,18 @@ public struct ModuleInfoFile: Codable, Sendable {
 			moduleName: moduleName,
 			packageName: packageName,
 			dependencyModuleNames: dependencyModuleNames,
-			// The condition the module's own run guards its mocks with: its configuration's, `DEBUG` without one.
-			mockConditionalCompilation: configurations.first.map(\.mockConditionalCompilation) ?? "DEBUG",
+			mockConditionalCompilation: mockConditionalCompilation,
 		)
+	}
+
+	/// The conditions the module's run walked its files under, where the file records them (`activeCompilationConditions`).
+	var evaluatorOwnFilesWereWalkedWith: ConditionalCompilationEvaluator? {
+		activeCompilationConditions.map { ConditionalCompilationEvaluator(activeCompilationConditions: Set($0), mockConditionalCompilation: mockConditionalCompilation) }
+	}
+
+	/// The condition the module's own run guards its mocks with: its configuration's, `DEBUG` without one.
+	private var mockConditionalCompilation: String? {
+		configurations.first.map(\.mockConditionalCompilation) ?? "DEBUG"
 	}
 
 	/// The module's declarations as its dependents' views hold them.
@@ -256,6 +277,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			instantiableTypeNamesInAnyClause: instantiableTypeNamesInAnyClause,
 			plainTypeDeclarations: plainTypeDeclarations,
 			seamSignatures: .empty,
+			activeCompilationConditions: activeCompilationConditions,
 			view: ModuleInfoView(
 				moduleGraph: view.moduleGraph,
 				declarations: view.declarations.map { ViewedModule(moduleName: $0.moduleName, imports: $0.imports, mockImports: $0.mockImports, instantiables: $0.instantiables, plainTypeDeclarations: $0.plainTypeDeclarations, seamSignatures: .empty, publicMockPlans: .empty) },

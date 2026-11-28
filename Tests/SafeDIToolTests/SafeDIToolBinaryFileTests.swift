@@ -696,6 +696,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			0x02, 0x00,
 			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
 			0x00, 0x00, 0x02, 0x00, 0x00,
+			// No conditions the module's files were walked under: a file no run of `generate` wrote.
+			0x00,
 			// The empty view.
 			0x00, 0x00, 0x00,
 		]

@@ -113,6 +113,89 @@ struct SafeDIToolDiagnosticLocatorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryGraph_exportsLinesOfDeclarationsInActiveClause_whenModuleInfoFileOfModuleThatSetsConditionIsRead() async throws {
+		let project = try makeProject(featureFiles: ["Service.swift": Self.packageServiceInEachClauseOfFeatureCondition])
+		try await project.runFeature(arguments: ["--active-compilation-conditions", "FEATURE_X"])
+
+		let report = try await QueryGraph.parse(["--module-info", project.moduleInfo(ofModule: "Feature").path]).graph()
+
+		#expect(report.declarations.map(\.id) == ["Feature.Service"])
+		#expect(report.declarations.map(\.line) == [2])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryGraph_exportsLinesOfDependenciesAndErrors_whenModuleInfoFileIsRead() async throws {
+		let project = try makeProject(
+			featureFiles: ["Store.swift": Self.publicStore, "Root.swift": Self.rootInstantiatingStore],
+			appFiles: ["Store.swift": Self.publicStore],
+		)
+		try await project.runFeature()
+
+		let report = try await QueryGraph.parse([
+			"--include", project.root.appendingPathComponent("Sources/App").path,
+			"--module-info", project.moduleInfo(ofModule: "Feature").path,
+		]).graph()
+
+		#expect(report.declarations.map(\.id) == ["App.Store", "Feature.Root", "Feature.Store"])
+		#expect(report.declarations.map(\.line) == [1, 1, 1])
+		#expect(report.declarations.map { $0.dependencies.map(\.line) } == [[], [7], []])
+		#expect(report.errors.map(\.line) == [1, 1])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryGraph_exportsNoLineOfModuleInfoFilesDeclarations_whenTheirFileCannotBeRead() async throws {
+		let project = try makeProject(featureFiles: ["Store.swift": Self.publicStore])
+		try await project.runFeature()
+		try FileManager.default.removeItem(atPath: project.featurePath("Store.swift"))
+
+		let report = try await QueryGraph.parse(["--module-info", project.moduleInfo(ofModule: "Feature").path]).graph()
+
+		#expect(report.declarations.map(\.id) == ["Feature.Store"])
+		#expect(report.declarations.map(\.line) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryNeeds_locatesErrorInModuleInfoFilesFile_whenModuleInfoFileIsRead() async throws {
+		let project = try makeProject(
+			featureFiles: ["Store.swift": Self.publicStore],
+			appFiles: ["Store.swift": Self.publicStore],
+		)
+		try await project.runFeature()
+
+		let description: String
+		do {
+			_ = try await QueryNeeds.parse([
+				"Store",
+				"--include", project.root.appendingPathComponent("Sources/App").path,
+				"--module-info", project.moduleInfo(ofModule: "Feature").path,
+			]).query()
+			description = "The query threw no error"
+		} catch {
+			description = "\(error)"
+		}
+
+		#expect(description == """
+		\(project.root.appendingPathComponent("Sources/App").path)/Store.swift:1:1: error: `Store` is declared in modules `App` and `Feature`. SafeDI tells apart by name the @Instantiable types a module can name. Rename one.
+		\(project.featurePath("Store.swift")):1:1: error: `Store` is declared in modules `App` and `Feature`. SafeDI tells apart by name the @Instantiable types a module can name. Rename one.
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func dump_printsConditionsModuleInfoFilesRunWalkedItsFilesUnder_whenModuleInfoFileIsDumped() async throws {
+		let project = try makeProject(featureFiles: ["Service.swift": Self.packageServiceInEachClauseOfFeatureCondition])
+		try await project.runFeature(arguments: ["--active-compilation-conditions", "FEATURE_X"])
+
+		let json = try JSONSerialization.jsonObject(with: Data(Dump.parse([project.moduleInfo(ofModule: "Feature").path]).json().utf8)) as? [String: Any]
+
+		#expect(json?["activeCompilationConditions"] as? [String] == ["FEATURE_X"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_locatesErrorInAnotherModulesFileUnderResolvedRootOfInput_whenRecordedRelativePathOpensOnlyThere() async throws {
 		// As in a sandboxed Bazel action: `App`'s run reads its own files through symbolic links into the execution root,
 		// which alone holds `Feature`'s file at the relative path `Feature`'s `.safedi` records.

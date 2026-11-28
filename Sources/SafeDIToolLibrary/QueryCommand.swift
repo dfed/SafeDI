@@ -77,6 +77,16 @@ public struct QueryNeeds: AsyncParsableCommand {
 	/// Throws errors as-is so tests can inspect them; `run()` formats them.
 	public func query() async throws -> QueryReport {
 		let parsedModules = try await readIncludedModules()
+		do {
+			return try await query(parsedModules)
+		} catch {
+			// A diagnostic about a declaration read from a module info file prints its line, as `generate` prints it.
+			var locator = Self.diagnosticLocator(of: parsedModules, activeCompilationConditions: activeCompilationConditions)
+			throw locator.locating(error)
+		}
+	}
+
+	private func query(_ parsedModules: [ParsedQueryModule]) async throws -> QueryReport {
 		let attributionsByFilePath = try Self.attributionsByFilePath(of: parsedModules)
 
 		let typeDescriptionToFulfillingInstantiableMap = try resolveSafeDIFulfilledTypes(
@@ -278,6 +288,25 @@ public struct QueryNeeds: AsyncParsableCommand {
 
 	/// How the report attributes each file the modules hold, keyed by the file's path as read.
 	/// - Throws: When a file belongs to two modules, or a file holds a declaration SafeDI cannot read.
+	/// What gives the lines and columns a module info file leaves out back to the locations read from it, as `generate`
+	/// gives them back to its diagnostics: each file is read again where its path, as the file records it, opens.
+	static func diagnosticLocator(of parsedModules: [ParsedQueryModule], activeCompilationConditions: [String]) -> DiagnosticLocator {
+		var moduleInfoFiles = [ModuleInfoFile]()
+		for parsedModule in parsedModules {
+			switch parsedModule.includedModule.source {
+			case .directory:
+				break
+			case let .moduleInfo(_, file):
+				moduleInfoFiles.append(file)
+			}
+		}
+		return DiagnosticLocator(inputs: DiagnosticLocator.Inputs(
+			moduleInfoFiles: moduleInfoFiles,
+			evaluator: ConditionalCompilationEvaluator(activeCompilationConditions: Set(activeCompilationConditions)),
+			inputFilePaths: [],
+		))
+	}
+
 	static func attributionsByFilePath(of parsedModules: [ParsedQueryModule]) throws -> [String: FileAttribution] {
 		// Every declaration the query reports was read from one of these files, under this spelling.
 		var attributionsByFilePath = [String: FileAttribution]()
@@ -509,8 +538,8 @@ struct ParsedQueryModule {
 		}
 		// A file that cannot be opened reports the file system's error as `generate` does.
 		let data = try Data(contentsOf: path.asFileURL)
-		// A module info file stores no line or column, so the report leaves out the lines of its declarations, as it does
-		// for any declaration whose line it does not know.
+		// A module info file stores no line or column: an error locates its diagnostics, and `query graph` its lines, by
+		// reading each declaration's file again (`QueryNeeds.diagnosticLocator(of:activeCompilationConditions:)`).
 		do {
 			return try ModuleInfoFile.reading(moduleInfoData: data, readingView: false)
 		} catch {
