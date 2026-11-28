@@ -103,31 +103,31 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 		}) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
 				try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(isRoot: true) public final class Root: Instantiable {
-					    @Instantiated let logger: Logger
-					    @Instantiated let screenBuilder: Instantiator<Screen>
-					    public init(logger: Logger, screenBuilder: Instantiator<Screen>) { self.logger = logger; self.screenBuilder = screenBuilder }
-					}
+					swiftFileContent: [
+						"""
+						@Instantiable(isRoot: true) public final class Root: Instantiable {
+						    @Instantiated let logger: Logger
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    public init(logger: Logger, screenBuilder: Instantiator<Screen>) { self.logger = logger; self.screenBuilder = screenBuilder }
+						}
 
-					@Instantiable public final class Logger: Instantiable { public init() {} }
+						@Instantiable public final class Logger: Instantiable { public init() {} }
 
-					@Instantiable public final class Screen: Instantiable {
-					    @Received let logger: Logger
-					    @Instantiated let nextBuilder: Instantiator<Next>
-					    public init(logger: Logger, nextBuilder: Instantiator<Next>) { self.logger = logger; self.nextBuilder = nextBuilder }
-					}
+						@Instantiable public final class Screen: Instantiable {
+						    @Received let logger: Logger
+						    @Instantiated let nextBuilder: Instantiator<Next>
+						    public init(logger: Logger, nextBuilder: Instantiator<Next>) { self.logger = logger; self.nextBuilder = nextBuilder }
+						}
 
-					@Instantiable public final class Next: Instantiable {
-					    @Instantiated let screenBuilder: Instantiator<Screen>
-					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+						@Instantiable public final class Next: Instantiable {
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
 			}
 		}
 		continuation.finish()
