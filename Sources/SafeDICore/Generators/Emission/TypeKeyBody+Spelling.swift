@@ -172,8 +172,8 @@ extension TypeKeyLayout {
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }
-			guard !record.returnsFromWrapperFill else {
-				return spelledReturnOfWrapperFill(calling: classByBody[child], record: record, inClass: owner, at: index)
+			guard !record.returnsInsteadOfBindingItsWrapper else {
+				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
 			return spelledCall(of: classByBody[child], binding: record.property, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
@@ -275,11 +275,11 @@ extension TypeKeyLayout {
 		return bindings + spelledCall(of: callee, binding: property, isErased: isErased, isExtension: isExtension, handing: arguments, representative: representative)
 	}
 
-	/// The return of a fill of a wrapper's place, at `index` of `owner`'s body, which calls `callee`'s function as the
-	/// tree's fill does: the value a lazy wrapper's function builds, or a closure that hands the function what the
-	/// instantiator forwards, named `forwarded` and spread by label where it is several values. `nil` where the call would
-	/// hand the function anything else, which no record of a fill spells yet.
-	private func spelledReturnOfWrapperFill(calling callee: Int, record: BuiltPlaceRecord, inClass owner: Int, at index: Int) -> String? {
+	/// The return of a place that returns what its wrapper would wrap (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`),
+	/// at `index` of `owner`'s body, which calls `callee`'s function as the tree does: the value a lazy wrapper's function
+	/// builds, or a closure that hands the function what the instantiator forwards, named `forwarded` and spread by label
+	/// where it is several values. `nil` where the call would hand the function anything else, which no record spells yet.
+	private func spelledReturnInsteadOfWrapper(calling callee: Int, record: BuiltPlaceRecord, inClass owner: Int, at index: Int) -> String? {
 		guard let representative = representative(of: callee),
 		      record.cycleParameters.isEmpty,
 		      !reads[membersByClass[callee][0]].contains(where: { outcomes[callee][$0] == .passed }),

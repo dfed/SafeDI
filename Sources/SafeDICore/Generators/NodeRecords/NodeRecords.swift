@@ -420,7 +420,7 @@ struct NodeRecords: Sendable {
 			}
 			// A fill of a wrapper's place returns what the seam's builder of the wrapper takes, as the tree's fill does.
 			if case var .built(built) = record, NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill, !built.property.propertyType.isConstant {
-				built.returnsFromWrapperFill = true
+				built.returnsInsteadOfBindingItsWrapper = true
 				record = .built(built)
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
