@@ -66,41 +66,47 @@ enum PlaceGraphComparison: Sendable {
 	case lastSettlingPass
 }
 
-/// The places a tool run computed, kept until the run ends so that only the last computation of each seam's places and
-/// each public mock's is compared with the per-site walk: each pass that settles a seam's signature computes its places
-/// again, and a later pass of a seam always follows the earlier in one task.
+/// The last computation of each seam's places and each public mock's in a tool run, which alone is compared with the
+/// per-site walk when the run ends: each pass that settles a seam's signature computes its places again, and a later
+/// pass of a seam always follows the earlier in one task. A task reads the computations as they arrive and keeps the
+/// last of each, so a run holds one computation per seam and not one per pass.
 struct LastSettlingPassPlaces: Sendable {
 	init() {
-		(stream, continuation) = AsyncStream.makeStream(of: SeamPlaceLevels.self)
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamPlaceLevels.self)
+		self.continuation = continuation
+		lastPlaceLevels = Task {
+			var lastPlaceLevelsByKey = [PlacesComputationKey: SeamPlaceLevels]()
+			var keysInOrder = [PlacesComputationKey]()
+			for await placeLevels in stream {
+				let key = PlacesComputationKey(seamType: placeLevels.seamType, isPublicMock: placeLevels.isPublicMock)
+				if lastPlaceLevelsByKey.updateValue(placeLevels, forKey: key) == nil {
+					keysInOrder.append(key)
+				}
+			}
+			return keysInOrder.compactMap { lastPlaceLevelsByKey[$0] }
+		}
 	}
 
-	/// Keeps `placeLevels`, one computation of places.
+	/// Keeps `placeLevels`, one computation of places, in place of the one before of the same seam or public mock.
 	func keep(_ placeLevels: SeamPlaceLevels) {
 		continuation.yield(placeLevels)
 	}
 
 	/// Records an issue for each way the place graph of the last computation of each seam's places and each public
 	/// mock's answers otherwise than the per-site walk, in the order the run first computed each. Called once, after the
-	/// run.
+	/// run, in the task that ran it, so that what the test set for the comparison (`SeamPlacesOracle.cappedGraphObserver`)
+	/// holds.
 	func recordMismatches() async {
 		continuation.finish()
-		var lastPlaceLevelsByKey = [PlacesComputationKey: SeamPlaceLevels]()
-		var keysInOrder = [PlacesComputationKey]()
-		for await placeLevels in stream {
-			let key = PlacesComputationKey(seamType: placeLevels.seamType, isPublicMock: placeLevels.isPublicMock)
-			if lastPlaceLevelsByKey.updateValue(placeLevels, forKey: key) == nil {
-				keysInOrder.append(key)
-			}
-		}
-		for key in keysInOrder {
-			for mismatch in lastPlaceLevelsByKey[key]?.placesOracleMismatches ?? [] {
+		for placeLevels in await lastPlaceLevels.value {
+			for mismatch in placeLevels.placesOracleMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
 		}
 	}
 
-	private let stream: AsyncStream<SeamPlaceLevels>
 	private let continuation: AsyncStream<SeamPlaceLevels>.Continuation
+	private let lastPlaceLevels: Task<[SeamPlaceLevels], Never>
 }
 
 extension SeamPlaceLevels {
