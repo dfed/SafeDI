@@ -224,14 +224,14 @@ extension FunctionText {
 			// or one beside it would clash with it. And each reference to the tree's name inside its own body must keep the
 			// declaration it reads, one whose body lies within the function's own, or the function, nearer, would take it.
 			guard !lines.indices.contains(where: { index in
-				Self.references(function.name, in: lines[index])
-					&& (!ownBody.contains(index) || hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) })
-			}),
-				!lines.indices.contains(where: { index in
-					ownBody.contains(index)
-						&& Self.references(name, in: lines[index])
-						&& !hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) && $0 != ownBody }
-				})
+			      	Self.references(function.name, in: lines[index])
+			      		&& (!ownBody.contains(index) || hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) })
+			      }),
+			      !lines.indices.contains(where: { index in
+			      	ownBody.contains(index)
+			      		&& Self.references(name, in: lines[index])
+			      		&& !hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) && $0 != ownBody }
+			      })
 			else { continue }
 			lines = lines.map { Self.replacingReferences(to: function.name, with: name, in: $0) }
 			return true
