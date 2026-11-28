@@ -174,3 +174,11 @@ struct RowReference: Sendable {
 	/// The local each statement binds a passed argument to, by statement and the parameter's name.
 	let boundLocals: [Int: [String: String]]
 }
+
+/// A label a row's function reads from above: whether the function takes it as a parameter, and the type of the
+/// declaration it takes or captures, `nil` where nothing answers it.
+struct RowRead: Hashable, Sendable {
+	let label: String
+	let isPassed: Bool
+	let type: TypeDescription?
+}

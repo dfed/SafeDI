@@ -73,14 +73,14 @@ enum TypeKeyBody {
 		namesInScope: Set<String>,
 		rootPassedArgumentNames: Set<String>,
 		rowsSpelledElsewhere: Set<Int32>,
-	) -> (statements: [GeneratedCode], references: [RowReference], rowTexts: [RowTextKey: PrelaidFunctionText])? {
+	) -> (statements: [GeneratedCode], references: [RowReference], rowTexts: [RowTextKey: PrelaidFunctionText], rowReads: [Int32: [RowRead]])? {
 		var layout = TypeKeyLayout()
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.rowsSpelledElsewhere = rowsSpelledElsewhere
 		guard case let .success(statements) = layOut(rootBody, in: &layout, laysOutEveryLoop: true) else { return nil }
-		return (statements, layout.rowReferences, layout.rowTexts)
+		return (statements, layout.rowReferences, layout.rowTexts, layout.rowReads)
 	}
 
 	/// The statements of a root's body laid out from the per-type plan of its cycles, or `nil` where the root keeps the path
@@ -110,7 +110,7 @@ enum TypeKeyBody {
 	/// `rootBody` laid out by `layout`, which holds the declarations before it and the variants its call places call, or
 	/// the stage of the layout that kept the path key's body. Where `laysOutEveryLoop` holds, a loop of builders the path key
 	/// writes once is laid out too.
-	private static func layOut(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool = false, declaresLoopMembersAsThePathKeyDoes: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool = false, declaresLoopMembersAsThePathKeyDoes: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`); a root that keeps one in place keeps the path key's body, since the type key spells
 		// a place written as text without them.
@@ -383,10 +383,16 @@ struct TypeKeyLayout {
 	/// The rows whose functions another layout spells: a class whose representative is one is spelled as a reference
 	/// (`RowReference`), its text put in its place once every layout is done (`NameSlots.replacingRowReferences`).
 	var rowsSpelledElsewhere = Set<Int32>()
+	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRowTexts`), which checks and spells no call
+	/// its root makes.
+	var isModulePass = false
 	/// The references to rows spelled elsewhere, by the index each reference's marker holds.
 	var rowReferences = [RowReference]()
 	/// The text of each row's function this layout spells, its names as slots numbered within it.
 	var rowTexts = [RowTextKey: PrelaidFunctionText]()
+	/// What each row's function this layout spells reads from above: each label, and the declaration its function takes
+	/// it as, a parameter's type where it takes it as a parameter (`RowRead`).
+	var rowReads = [Int32: [RowRead]]()
 	/// The slot of each class's function name, and -1 for a class with no representative.
 	var functionNameSlots = [Int]()
 	/// The slot of each local in `boundArgumentNames`.

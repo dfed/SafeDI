@@ -143,7 +143,7 @@ extension TypeKeyBody {
 	/// `statements`, the places of body `body`'s root, with each call place `plan` gives the body a closing record of the
 	/// body it calls, at every depth. Throws where a call's path names no place, a place is not one a call place can be, or a
 	/// call is of the root's own body, which no function builds.
-	private static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
+	static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
 		let calls = plan.calls(of: body)
 		var callsByPath = [[Int]: VariantCall]()
 		for call in calls {

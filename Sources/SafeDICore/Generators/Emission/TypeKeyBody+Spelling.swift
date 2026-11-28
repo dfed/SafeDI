@@ -180,10 +180,22 @@ extension TypeKeyLayout {
 				functionCode[owner] = code
 				if let key, let prelaid = prelaidText(ofClass: owner, code) {
 					rowTexts[key] = prelaid.withoutEmptyLines
+					rowReads[key.row] = reads[membersByClass[owner][0]].map { label in
+						switch outcomes[owner][label] {
+						case .passed?:
+							RowRead(label: label, isPassed: true, type: parameterTypes[owner][label])
+						case let .captured(declaration)?:
+							RowRead(label: label, isPassed: false, type: type(of: declaration, label: label))
+						case .none?, nil:
+							RowRead(label: label, isPassed: false, type: nil)
+						}
+					}
 					functionCode[owner] = replayingNames(of: prelaid, inClass: owner)
 				}
 			}
 		}
+		// The module's pass of rows keeps only its functions' text: its root's calls are no world's.
+		guard !isModulePass else { return [] }
 		return spelledStatements(ofClass: 0, indentation: TypeKeyBody.rootStatementIndentation, functionCode: functionCode).map { statements in
 			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
 		}
