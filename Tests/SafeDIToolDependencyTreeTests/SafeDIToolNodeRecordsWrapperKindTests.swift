@@ -580,6 +580,237 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheInstanceOfWhatTheSeamsRootIsHandedInTheRecords_whenATypeBeneathTheSeamRenamesItsDeferredParameterOnlyIfAvailable() async throws {
+		// `Vault`'s initializer holds `database` in a `LazilyInstantiated`, and `Store` renames it only if available: the
+		// answers find the root's parameter binds the rename, so its record reads that wrapper's instance, as the tree does, and the seam keeps its tree's
+		// code only because its initializers are written around its body.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+				seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store"]),
+				seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
+				seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public init() {
+			        let database = Database()
+			        func __safeDI_vault() -> Vault {
+			            _ = Vault.__safeDI_Vault_37EE64D5CE97F78B.self
+			            return Vault(__safeDI_database: database)
+			        }
+			        let vault: Vault = __safeDI_vault()
+			        self.init(database: database, vault: vault)
+			    }
+			}
+			""",
+			"Vault+SafeDI.swift": generatedFileHeader + """
+			extension Vault {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_database: @autoclosure @escaping () -> Database?) {
+			        let database = LazilyInstantiated<Database?>(__safeDI_database)
+			        @inline(never) func __safeDI_store() -> Store {
+			            let storeDatabase: Database? = database.instance // Declared as Store.storeDatabase
+			            return Store(storeDatabase: storeDatabase)
+			        }
+			        let store: Store = __safeDI_store()
+			        self.init(store: store)
+			    }
+			}
+
+			extension Vault {
+			    public enum __safeDI_Vault_37EE64D5CE97F78B {}
+			}
+			""",
+		])
+		let seamReports = reports.filter { $0.root == "Vault" }
+		#expect(seamReports.map(\.refusal) == ["ownSeamRoot"])
+		#expect(seamReports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheDeclarationBeneathTheSeamInTheRecords_whenAReceiveOnlyIfAvailableSharesTheLabelOfTheSeamsDeferredParameter() async throws {
+		// `Vault`'s initializer holds `database` in a `LazilyInstantiated`, which `Store` renames only if available; `Cache`
+		// declares a `database` of its own, which is the nearest declaration of `Entry`'s receive only if available, so the
+		// records read a binding of the label there, as the tree does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+				seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
+				seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
+				seamFixtureType(named: "Cache", declarations: ["@Instantiated let database: Database", "@Instantiated let entry: Entry"]),
+				seamFixtureType(named: "Entry", declarations: ["@Received(onlyIfAvailable: true) let database: Database?"]),
+				seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public init() {
+			        let database = Database()
+			        func __safeDI_vault() -> Vault {
+			            _ = Vault.__safeDI_Vault_37EE64D5CE97F78B.self
+			            return Vault(__safeDI_database: database)
+			        }
+			        let vault: Vault = __safeDI_vault()
+			        self.init(database: database, vault: vault)
+			    }
+			}
+			""",
+			"Vault+SafeDI.swift": generatedFileHeader + """
+			extension Vault {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_database __safeDI_database_: @autoclosure @escaping () -> Database?) {
+			        let database = LazilyInstantiated<Database?>(__safeDI_database_)
+			        @inline(never) func __safeDI_store() -> Store {
+			            let storeDatabase: Database? = database.instance // Declared as Store.storeDatabase
+			            return Store(storeDatabase: storeDatabase)
+			        }
+			        let store: Store = __safeDI_store()
+			        @inline(never) func __safeDI_cache() -> Cache {
+			            let database = Database()
+			            let entry = Entry(database: database)
+			            return Cache(database: database, entry: entry)
+			        }
+			        let cache: Cache = __safeDI_cache()
+			        self.init(store: store, cache: cache)
+			    }
+			}
+
+			extension Vault {
+			    public enum __safeDI_Vault_37EE64D5CE97F78B {}
+			}
+			""",
+		])
+		let seamReports = reports.filter { $0.root == "Vault" }
+		#expect(seamReports.map(\.refusal) == ["ownSeamRoot"])
+		#expect(seamReports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheInstanceOfWhatTheSeamsRootIsHanded_whenOneTypeRenamesItsDeferredParameterOnlyIfAvailableBeneathTheRootAndBeneathADeclarationOfItsLabel() async throws {
+		// `Store` renames `database` only if available beneath `Vault`, whose initializer holds it in a `LazilyInstantiated`,
+		// and beneath `Cache`, which declares a `database` of its own: the tree reads the wrapper's instance at the first
+		// place and `Cache`'s value at the second, which one record of `Store` cannot write, so the world is refused as `lazy`.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+				seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
+				seamFixtureType(named: "Cache", declarations: ["@Instantiated let database: Database", "@Instantiated let store: Store"]),
+				seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
+				seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public init() {
+			        let database = Database()
+			        func __safeDI_vault() -> Vault {
+			            _ = Vault.__safeDI_Vault_37EE64D5CE97F78B.self
+			            return Vault(__safeDI_database: database)
+			        }
+			        let vault: Vault = __safeDI_vault()
+			        self.init(database: database, vault: vault)
+			    }
+			}
+			""",
+			"Vault+SafeDI.swift": generatedFileHeader + """
+			extension Vault {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_database __safeDI_database_: @autoclosure @escaping () -> Database?) {
+			        let database = LazilyInstantiated<Database?>(__safeDI_database_)
+			        @inline(never) func __safeDI_store() -> Store {
+			            let storeDatabase: Database? = database.instance // Declared as Store.storeDatabase
+			            return Store(storeDatabase: storeDatabase)
+			        }
+			        let store: Store = __safeDI_store()
+			        @inline(never) func __safeDI_store_(database: Database) -> Store {
+			            let storeDatabase: Database? = database // Declared as Store.storeDatabase
+			            return Store(storeDatabase: storeDatabase)
+			        }
+			        @inline(never) func __safeDI_cache() -> Cache {
+			            let database = Database()
+			            let store: Store = __safeDI_store_(database: database)
+			            return Cache(database: database, store: store)
+			        }
+			        let cache: Cache = __safeDI_cache()
+			        self.init(store: store, cache: cache)
+			    }
+			}
+
+			extension Vault {
+			    public enum __safeDI_Vault_37EE64D5CE97F78B {}
+			}
+			""",
+		])
+		let seamReports = reports.filter { $0.root == "Vault" }
+		#expect(seamReports.map(\.refusal) == ["lazy"])
+		#expect(seamReports.map(\.everyRefusal) == [["lazy"]])
+		#expect(seamReports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheInstanceOfWhatTheSeamsRootIsHanded_whenATypeBeneathTheSeamReceivesItsDeferredParameterOnlyIfAvailable() async throws {
+		// `Vault`'s initializer holds `database` in a `LazilyInstantiated`, which `Index` receives and is the nearest
+		// declaration of `Entry`'s receive only if available. Rule 1 keys that read alike whether the root's parameter
+		// answers it or nothing does, so the receive refuses the world as `lazy`; the tree writes it meanwhile.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+				seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let index: Index", "@Instantiated let entry: Entry"]),
+				seamFixtureType(named: "Index", declarations: ["@Received let database: Database"]),
+				seamFixtureType(named: "Entry", declarations: ["@Received(onlyIfAvailable: true) let database: Database?"]),
+				seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public init() {
+			        let database = Database()
+			        func __safeDI_vault() -> Vault {
+			            _ = Vault.__safeDI_Vault_699FBEB932A6412E.self
+			            return Vault(__safeDI_database: database)
+			        }
+			        let vault: Vault = __safeDI_vault()
+			        self.init(database: database, vault: vault)
+			    }
+			}
+			""",
+			"Vault+SafeDI.swift": generatedFileHeader + """
+			extension Vault {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_database: @autoclosure @escaping () -> Database) {
+			        let database = LazilyInstantiated<Database>(__safeDI_database)
+			        let index = Index(database: database.instance)
+			        let entry = Entry(database: database.instance)
+			        self.init(index: index, entry: entry)
+			    }
+			}
+
+			extension Vault {
+			    public enum __safeDI_Vault_699FBEB932A6412E {}
+			}
+			""",
+		])
+		let seamReports = reports.filter { $0.root == "Vault" }
+		#expect(seamReports.map(\.refusal) == ["lazy"])
+		#expect(seamReports.map(\.everyRefusal) == [["lazy"]])
+		#expect(seamReports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndASendableFunctionCapturesAnInstantiator() async {
 		// The records cannot report the capture, so the world is refused (`NodeRecordRefusal.sendableFunctionCapturesWrapper`)
 		// and its root keeps the tree whose check reports it, also where every root node records accept is laid out from

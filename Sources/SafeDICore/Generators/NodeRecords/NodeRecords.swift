@@ -364,8 +364,10 @@ struct NodeRecords: Sendable {
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
 			rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world),
+			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
+		try Self.checkReadsNoSeamRootInstanceOnlyIfAvailable(answers: onlyIfAvailableAnswers, in: world)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
 		let answeringDeclarations = DeclarationsAnsweringReads(
@@ -923,7 +925,8 @@ struct NodeRecords: Sendable {
 			}
 		}
 		do {
-			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world))
+			let answers = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [])
+			try checkReadsNoSeamRootInstanceOnlyIfAvailable(answers: answers, in: world)
 		} catch {
 			refusals.insert(error)
 		}
@@ -944,6 +947,15 @@ struct NodeRecords: Sendable {
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		let owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
 		return !world.owedFacts(of: declaration).subtracting(owedOnlyOutsideTests).isEmpty
+	}
+
+	/// Refuses as `lazy` a world in which a receive only if available reads the instance of a `LazilyInstantiated` a seam's
+	/// root is handed, which its tree reads through the wrapper: the receive's record reads its variant's key, which rule 1
+	/// keys alike whether the root's parameter answers it or nothing does.
+	private static func checkReadsNoSeamRootInstanceOnlyIfAvailable(answers: OnlyIfAvailableAnswers, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		for variant in 0..<Int32(world.variantCount) where !answers.receivesReadingRootWrappersInstance(of: variant).isEmpty {
+			throw .lazy
+		}
 	}
 
 	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` makes a member of a
