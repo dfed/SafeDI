@@ -99,6 +99,20 @@ struct SafeDIToolDiagnosticLocatorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_locatesErrorAtDeclarationOfActiveClause_whenAnotherModulesFileDeclaresTypeInEachClauseOfConditionOnlyThatModuleSets() async throws {
+		let project = try makeProject(featureFiles: ["Service.swift": Self.packageServiceInEachClauseOfFeatureCondition])
+		try await project.runFeature(arguments: ["--active-compilation-conditions", "FEATURE_X"])
+
+		let description = try await project.appErrorDescription()
+
+		#expect(description == """
+		\(project.featurePath("Service.swift")):4:5: error: `Service`’s initializer is `internal`, so module `App`, another module of the same package, cannot call it in the code SafeDI generates. Make the initializer `package` to fix.
+		\(project.featurePath("Service.swift")):4:5-4:5: fixit: package\(" ")
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_locatesErrorInAnotherModulesFileUnderResolvedRootOfInput_whenRecordedRelativePathOpensOnlyThere() async throws {
 		// As in a sandboxed Bazel action: `App`'s run reads its own files through symbolic links into the execution root,
 		// which alone holds `Feature`'s file at the relative path `Feature`'s `.safedi` records.
@@ -301,6 +315,23 @@ struct SafeDIToolDiagnosticLocatorTests: ~Copyable {
 	}
 	"""
 
+	/// `Feature` declares `Service` in each clause of `#if FEATURE_X`, which only `Feature`'s run sets: the active clause's
+	/// initializer, at line 4, spells no modifier, as does the inactive clause's, at line 10.
+	private static let packageServiceInEachClauseOfFeatureCondition = """
+	#if FEATURE_X
+	@Instantiable
+	package final class Service: Instantiable {
+	    init() {}
+	}
+	#else
+	@Instantiable
+	package final class Service: Instantiable {
+	    // The other clause's declaration.
+	    init() {}
+	}
+	#endif
+	"""
+
 	private static let publicStore = """
 	@Instantiable
 	public final class Store: Instantiable {
@@ -450,7 +481,7 @@ private struct LocatorProject {
 		root.appendingPathComponent("\(moduleName).safedi")
 	}
 
-	func runFeature() async throws {
+	func runFeature(arguments: [String] = []) async throws {
 		try await Generate.parse([
 			csv(ofModule: "Feature").path,
 			"--combined-output", root.appendingPathComponent("Feature.swift").path,
@@ -458,7 +489,7 @@ private struct LocatorProject {
 			"--module-name", "Feature",
 			"--package-name", "Shop",
 			"--compiler-receives-input-paths-unchanged",
-		]).generate()
+		] + arguments).generate()
 	}
 
 	@discardableResult
