@@ -314,7 +314,7 @@ extension DependencyTreeGenerator {
 				own.isBoundFromCallersArgument && presented != own ? presented : nil
 			}
 			if presentsAssembledPlaces, let assembledPlaces {
-				if let caseIndex = assembledPlaces.ownCaseIndex(ofSiteAt: content.site.sitePath, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
+				if let caseIndex = assembledPlaces.ownCaseIndex(ofSiteReachedBy: content.site.placesRoute, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
 					presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 						calledCopyDeclarations: calledCopyDeclarations,
 						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
@@ -518,7 +518,7 @@ extension DependencyTreeGenerator {
 			// Each place a call presents is a case of its own for each call; its hole is the first call's.
 			for presented in presentedPlaces {
 				guard presented.calledCase.caseIndex >= 0,
-				      let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presented.callPath, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase)
+				      let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presented.callRoute, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase)
 				else { return HolesAndPlaces(holes: sortedHoles) }
 				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 					calledCopyDeclarations: presented.place.calledCopyDeclarations,
@@ -684,6 +684,13 @@ extension DependencyTreeGenerator {
 			frames.dropFirst().flatMap { frame in
 				frame.generator.fillHole?.pathBeforePropertyInItsFill ?? frame.generator.property.map { [$0] } ?? []
 			} + [property]
+		}
+
+		/// The steps from the root to the hole's property, as the facts world's edges take them (`SeamPlacesRouteStep.step(to:from:)`).
+		var placesRoute: [SeamPlacesRouteStep] {
+			zip(frames, frames.dropFirst()).compactMap { parent, frame in
+				SeamPlacesRouteStep.step(to: frame.generator, from: parent.generator)
+			} + [.property(property)]
 		}
 
 		/// The site in the tree of `seamType`.
@@ -867,9 +874,9 @@ extension DependencyTreeGenerator {
 		var passedUpHoles = [(innerSeamType: TypeDescription, typesToCall: [SeamSignature.Hole.PathType], route: [SeamSignature.Hole.DeclaredProperty], hole: SeamSignature.Hole, declaringSeamLabel: String)]()
 		var takenSites = Set(ownSitePaths.map { SeamSignature.Hole.Site(seamType: seamType, path: $0) })
 		var additionsBySite = [SeamSignature.Hole.Site: SiteAdditions]()
-		var generatorsToVisit = [(generator: generator, typesToCall: [SeamSignature.Hole.PathType](), route: [SeamSignature.Hole.DeclaredProperty](), pathDeclarations: [SeamSignature.Hole.UncarriedDeclaration](), isInSendableFunction: false, fillContexts: [FillContext](), closedOnScopes: [ClosedOnScopeOnPathToCall]())]
+		var generatorsToVisit = [(generator: generator, typesToCall: [SeamSignature.Hole.PathType](), route: [SeamSignature.Hole.DeclaredProperty](), placesRoute: [SeamPlacesRouteStep](), pathDeclarations: [SeamSignature.Hole.UncarriedDeclaration](), isInSendableFunction: false, fillContexts: [FillContext](), closedOnScopes: [ClosedOnScopeOnPathToCall]())]
 		var declarationsBetweenByClosedOnScope = [ObjectIdentifier: [DeclarationBetween]]()
-		while let (visited, typesToCall, route, pathDeclarations, isInSendableFunction, fillContexts, closedOnScopes) = generatorsToVisit.popLast() {
+		while let (visited, typesToCall, route, placesRoute, pathDeclarations, isInSendableFunction, fillContexts, closedOnScopes) = generatorsToVisit.popLast() {
 			let framesToVisited = framesToVisit.popLast()
 			// The call is made in its scope's builder function, inside every function above it.
 			let callIsInSendableFunction = isInSendableFunction || visited.buildsInSendableFunction
@@ -940,7 +947,7 @@ extension DependencyTreeGenerator {
 					presentedPlaces.append(place)
 					presentedPlacesOfEveryCall.append(PresentedPlace(
 						place: place,
-						callPath: route.map(\.property),
+						callRoute: placesRoute,
 						calledCase: SeamSignature.Places.CalledCase(seamType: innerSeamType, isPublicMock: visited.publicMockCall != nil, caseIndex: place.innerCaseIndex),
 						isInSendableFunction: callIsInSendableFunction,
 					))
@@ -999,7 +1006,8 @@ extension DependencyTreeGenerator {
 						firstDeclarationInside: childPathDeclarations.count,
 					))
 				}
-				return (child, typesToCall + SeamSignature.Hole.PathType.pathTypes(through: child), route + declaredProperties(reaching: child, from: visited), childPathDeclarations, callIsInSendableFunction || visited.buildsInSendableFunction(ofFill: child), childFillContexts, childClosedOnScopes)
+				let childStep = SeamPlacesRouteStep.step(to: child, from: visited)
+				return (child, typesToCall + SeamSignature.Hole.PathType.pathTypes(through: child), route + declaredProperties(reaching: child, from: visited), placesRoute + (childStep.map { [$0] } ?? []), childPathDeclarations, callIsInSendableFunction || visited.buildsInSendableFunction(ofFill: child), childFillContexts, childClosedOnScopes)
 			})
 		}
 		var ownSiteAdditions = [[Property]: SiteAdditions]()
@@ -1028,7 +1036,7 @@ extension DependencyTreeGenerator {
 	/// and place, in the order the calls are met.
 	private struct PresentedPlace {
 		let place: CallPresentation.Place
-		let callPath: [Property]
+		let callRoute: [SeamPlacesRouteStep]
 		let calledCase: SeamSignature.Places.CalledCase
 		let isInSendableFunction: Bool
 	}

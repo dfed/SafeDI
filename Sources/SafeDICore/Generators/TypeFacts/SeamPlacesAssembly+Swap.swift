@@ -30,7 +30,7 @@ struct SeamAssembledPlaces {
 	let places: SeamSignature.Places
 	/// The variant each case's owner level is drafted at, by case index.
 	let ownerVariantOfCase: [VariantID]
-	/// The drafts the graph is assembled from, which place a site of the seam's tree (`SeamPlacesDrafts.ownerLevel(ofSitePath:)`).
+	/// The drafts the graph is assembled from, which place a site of the seam's tree (`ownerLevel(ofRoute:)`).
 	let drafts: SeamPlacesDrafts
 	/// Each own case's index by its sites' owner declaration, hole edge and family.
 	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
@@ -38,6 +38,9 @@ struct SeamAssembledPlaces {
 	let passedUpCaseByKey: [SeamPlacesCaseAssembly.PassedUpKey: Int]
 	/// The cases whose levels were not assembled, which the graph leaves out.
 	let unassembled: [String]
+	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
+	/// edges.
+	let fillKeyByEdge: [Int32: String]
 
 	/// Whether a level whose declarations hold a parameter of a builder function a lazy cycle closes on is reached along more
 	/// than one route: it has two parents or more, or a level above it has. The parameters a type's builder function takes
@@ -66,19 +69,45 @@ struct SeamAssembledPlaces {
 		}
 	}
 
-	/// The case of the place `calledCase` names, which the call at `callPath`, a path of the seam's tree, presents in the
-	/// family `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call: its path crosses a fill, or
-	/// its case was not assembled.
-	func passedUpCaseIndex(presentedByCallAt callPath: [Property], isBuiltInSendableFunction: Bool, calledCase: SeamSignature.Places.CalledCase) -> Int? {
-		guard let callLevel = drafts.ownerLevel(ofSitePath: callPath) else { return nil }
+	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
+	/// `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call or its case was not assembled.
+	func passedUpCaseIndex(presentedByCallAt callRoute: [SeamPlacesRouteStep], isBuiltInSendableFunction: Bool, calledCase: SeamSignature.Places.CalledCase) -> Int? {
+		guard let callLevel = ownerLevel(ofRoute: callRoute) else { return nil }
 		return passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: callLevel, isSendable: isBuiltInSendableFunction, calledCase: calledCase)]
 	}
 
-	/// The own case of the place at `sitePath`, a site of the seam's tree, built in the family `isBuiltInSendableFunction`
-	/// names, or `nil` where the drafts place no such site: its path crosses a fill, or its case was not assembled.
-	func ownCaseIndex(ofSiteAt sitePath: [Property], isBuiltInSendableFunction: Bool) -> Int? {
-		guard let ownerLevel = drafts.ownerLevel(ofSitePath: sitePath) else { return nil }
+	/// The own case of the place `siteRoute` reaches, built in the family `isBuiltInSendableFunction` names, or `nil` where
+	/// the drafts place no such site or its case was not assembled.
+	func ownCaseIndex(ofSiteReachedBy siteRoute: [SeamPlacesRouteStep], isBuiltInSendableFunction: Bool) -> Int? {
+		guard let ownerLevel = ownerLevel(ofRoute: siteRoute) else { return nil }
 		return ownCaseByKey[SeamPlacesCaseAssembly.OwnKey(declaration: drafts.world.declaration(of: ownerLevel.variant), edge: ownerLevel.edge, isSendable: isBuiltInSendableFunction)]
+	}
+
+	/// The level of the scope `route` reaches the last step from, a route down the seam's tree from its root: the variant
+	/// the route's scopes reach from the seam's root, each step an edge its body builds or a fill its call passes, and the
+	/// last step's edge there. `nil` for a route that leaves the drafts' edges, or that names a fill by a key two fills of
+	/// one call share.
+	private func ownerLevel(ofRoute route: [SeamPlacesRouteStep]) -> SeamPlacesLevelID? {
+		var variant = drafts.world.rootVariant(0)
+		for (index, step) in route.enumerated() {
+			let declaration = drafts.world.declaration(of: variant)
+			let targets = drafts.world.edges(from: declaration)
+			let matching = targets.indices.filter { edge in
+				let target = drafts.world.graph.nodes[Int(targets[edge])]
+				switch step {
+				case let .property(property):
+					return !target.key.isFill && target.property == property
+				case let .fill(key):
+					return target.key.isFill && fillKeyByEdge[Int32(drafts.world.graph.edgeOffset(of: Int(declaration)) + edge - targets.startIndex)] == key
+				}
+			}
+			guard matching.count == 1, let edge = matching.first else { return nil }
+			let edgeIndex = edge - targets.startIndex
+			guard index + 1 < route.count else { return SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)) }
+			let callees = drafts.world.calls(of: variant)
+			variant = callees[callees.startIndex + edgeIndex]
+		}
+		return nil
 	}
 
 	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
@@ -166,24 +195,27 @@ extension SeamPlacesDrafts {
 			ownCaseByKey: caseAssembly.ownCaseByKey,
 			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			unassembled: caseAssembly.unassembled,
+			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 		)
 	}
+}
 
-	/// The level of the scope that owns the site at `path`, a site of the seam's tree, from the root to the hole's own
-	/// property: the variant the path's scopes reach from the seam's root, each property an edge its body builds in
-	/// order, and the hole's edge there. `nil` for a path that leaves the drafts' edges, as one inside a fill does, which the
-	/// facts world starts again beneath.
-	func ownerLevel(ofSitePath path: [Property]) -> SeamPlacesLevelID? {
-		var variant = world.rootVariant(0)
-		for (index, property) in path.enumerated() {
-			let targets = world.edges(from: world.declaration(of: variant))
-			guard let edge = targets.firstIndex(where: { world.graph.nodes[Int($0)].property == property }), !world.graph.nodes[Int(targets[edge])].key.isFill else { return nil }
-			let edgeIndex = edge - targets.startIndex
-			guard index + 1 < path.count else { return SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)) }
-			let callees = world.calls(of: variant)
-			variant = callees[callees.startIndex + edgeIndex]
+/// A step of a route down a seam's tree, from a scope to one it builds: the property of an edge its body builds, or the key
+/// of a fill its call passes (`ScopeGenerator.fillKey(of:)`).
+enum SeamPlacesRouteStep: Hashable {
+	case property(Property)
+	case fill(key: String)
+
+	/// The step from `parent` to `generator`, its child in the seam's tree: the fill's key for a fill, nothing for the root
+	/// of a fill's tree, which the fill's edge builds, and the child's property otherwise.
+	static func step(to generator: ScopeGenerator, from parent: ScopeGenerator) -> SeamPlacesRouteStep? {
+		if let fillKey = generator.fillKey {
+			.fill(key: fillKey)
+		} else if parent.fillKey != nil {
+			nil
+		} else {
+			generator.property.map { .property($0) }
 		}
-		return nil
 	}
 }
 
