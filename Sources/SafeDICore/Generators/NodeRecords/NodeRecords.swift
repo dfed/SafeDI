@@ -595,9 +595,25 @@ struct NodeRecords: Sendable {
 			typesDeclaredEscaping[Int(variant)] = escaping
 		}
 		let rootBody = try body(of: 0).children
+		if isBuiltTwoWays {
+			// Today's tree builds a member reached from a `@Sendable` function and from one that is not in two functions,
+			// one of each family, where the plan holds one function per variant: a world where a `@Sendable` function
+			// holds a call of the plan's, or is one, keeps its tree.
+			var reachesCycleVariant = [Bool](repeating: false, count: world.variantCount)
+			for variant in postOrder {
+				reachesCycleVariant[Int(variant)] = cycleVariantIndex[Int(variant)] != nil || entries[Int(variant)].contains { entry in
+					switch entry {
+					case let .place(callee), let .closer(closingOn: callee):
+						reachesCycleVariant[Int(callee)]
+					}
+				}
+				let isSendable = if case let .built(built)? = records[Int(variant)] { built.isSendable || built.property.propertyType.isSendable } else { false }
+				guard !reachesCycleVariant[Int(variant)] || !isSendable && !Self.buildsInSendableFunction(world.declaration(of: variant), in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			}
+		}
 		self.cycleVariants = try cycleVariants.map { variant in
 			guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-			return CycleVariantRecord(record: built, isInSendableFamily: built.isSendable || built.property.propertyType.isSendable, labels: [], answers: [])
+			return CycleVariantRecord(record: built, isInSendableFamily: false, labels: [], answers: [])
 		}
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
