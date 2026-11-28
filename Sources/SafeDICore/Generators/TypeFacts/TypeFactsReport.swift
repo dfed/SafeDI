@@ -143,6 +143,7 @@ struct TypeFactsGeneratorFacts: Sendable {
 public struct TypeFactsReport: Sendable {
 	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
+		let unionFacts = graph.unionFacts()
 		let unfolding = TypeFactsDOT(graph: graph, tree: tree)
 		dot = DOT(
 			drawnByTree: ScopeGenerator.drawnTree(of: tree),
@@ -268,9 +269,9 @@ public struct TypeFactsReport: Sendable {
 				requiredIncludingFills: spelled(graph.receives.requiredIncludingFills, of: index, propertyWithoutAny),
 				onlyIfAvailableUnwrapped: spelled(graph.receives.onlyIfAvailableUnwrapped, of: index, propertyWithoutAny),
 				requiredAliasFulfilling: spelled(graph.receives.requiredAliasFulfilling, of: index, propertyWithoutAny),
-				typesDeclaredEscaping: spelled(graph.typesDeclaredEscaping, of: index, type),
-				typesBeneath: spelled(graph.typesBeneath, of: index, type),
-				holdsHoleBeneath: graph.holesBeneath.contains(0, inRow: index),
+				typesDeclaredEscaping: spelled(unionFacts.typesDeclaredEscaping, of: index, type),
+				typesBeneath: spelled(unionFacts.typesBeneath, of: index, type),
+				holdsHoleBeneath: unionFacts.holesBeneath.contains(0, inRow: index),
 				holdsCaseBeneath: graph.casesBeneath.contains(0, inRow: index),
 				builtType: type(graph.builtTypes[index]),
 				isOnCycle: graph.graph.isOnCycle(index),

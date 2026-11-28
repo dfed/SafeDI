@@ -179,6 +179,40 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
+		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
+		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
+		// each subtree builds held the declarations squared over 128 words, which only a test's report read.
+		var elementsPerDeclaration = [Double]()
+		for length in [64, 1_024] {
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
+			for link in 0..<length {
+				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var elements = [Int]()
+			for await work in stream where work.step == .holdingWorldFacts {
+				elements.append(work.elementCount)
+			}
+			#expect(elements.count == 1)
+			elementsPerDeclaration.append(Double(elements.reduce(0, +)) / Double(length + 1))
+		}
+		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
 		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
 		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
