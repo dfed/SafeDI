@@ -790,6 +790,19 @@ jobs:
             tail -3 "$RUNNER_TEMP/long-run.txt"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Each NEW seed's whole issue: its "recorded an issue" line and every line after it up to the next event line
+          # (the kind, the reproduction command, the details and the fixture, indented under the `↳` line), since artifact downloads may be blocked and the
+          # headline alone does not say what differs. The log holds every block whole; the summary the first 60 lines of
+          # each, within its size limit.
+          awk '/recorded (an|a known) issue/ { inblock = 1; known = ($0 ~ /recorded a known issue/); header = $0; first = 1; keep = 0; next }
+            /^(◇|✘|✔|⚠|Test Suite)/ { inblock = 0; keep = 0; next }
+            inblock { if (first) { first = 0; keep = !known && ($0 ~ /^↳ Graph fuzzer seed/); if (keep) print "----- NEW issue -----\n" header } if (keep) print }' "$RUNNER_TEMP/long-run.txt" > "$RUNNER_TEMP/new-issues.txt"
+          if [ -s "$RUNNER_TEMP/new-issues.txt" ]; then
+            echo "::group::NEW issues, whole"; cat "$RUNNER_TEMP/new-issues.txt"; echo "::endgroup::"
+            { echo "#### NEW issues (first 60 lines of each; the job log holds them whole)"; echo '```'
+              awk '/^----- NEW issue -----$/ { n = 0 } { if (n++ < 61) print }' "$RUNNER_TEMP/new-issues.txt" | cut -c1-400
+              echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit "$status"
       - name: Upload the Long Run's Output
         if: ${{ !cancelled() }}
