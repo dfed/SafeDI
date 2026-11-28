@@ -207,7 +207,11 @@ extension NodeRecords {
 		// it (`mockOverridesBindingPlace(of:record:in:)`), which the function captures where the root's body declares both,
 		// and is handed elsewhere. A wrapper an actor is sent reads its value so too, since its closure is sent with it.
 		guard !isSendable, !isWrapperSentToActor(declaration, in: world) else { return mockSendableOverrideSlot(of: declaration, labeled: label, typed: type, in: world) }
-		if !handsOverridesToChildren, world.parents(of: declaration).allSatisfy({ $0.parent == 0 }) {
+		// A function a `@Sendable` function calls captures the local that function captures, as the walk's reads do
+		// (`readsOverridesCapturedBySendableFunction(_:in:)`); the type-key layout declares it in the root's body.
+		if readsOverridesCapturedBySendableFunction(declaration, in: world) {
+			return (field, [])
+		} else if !handsOverridesToChildren, world.parents(of: declaration).allSatisfy({ $0.parent == 0 }) {
 			return (.member(label.spelledAsMemberDeclarationName, of: .rootDeclaration(ReservedName.mockOverridesParameterName)), [])
 		} else {
 			// The overrides are not `Sendable`: no call inside a `@Sendable` function hands them on.
