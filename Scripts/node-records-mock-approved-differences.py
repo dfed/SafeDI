@@ -1480,10 +1480,12 @@ used_none = []
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
     # in a mock; the test is on claude/mock-cycle-twin-parameters a2858a1a4 (merge request 1128-0436)
-    # in a mock (lead, 11-28 08:00Z): held until the cell the kinds integrator named (08:21Z),
-    # SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionOnNoCycleEntersCycleAtSendableFunction
-    # at c2f611531, which passes on Swift 6.2, has also passed on 6.3 and 6.4
-    '24': [],
+    # in a mock (lead, 11-28 08:00Z): the cells passed compiled on Swift 6.2 (container), 6.3 (at 8db8a9616) and
+    # 6.4.2 (the whole suite of df8fd3968), coordinator 17:24Z
+    '24': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionOnNoCycleEntersCycleAtSendableFunction',
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeOnCycleIsBuiltBeneathPlainFunctionAndBeneathSendableFunction',
+    ],
     # the one-function pin form (lead, 11-28 10:58Z): counts when the two buildsTheWalksValues cells of the
     # pins have run compiled; they are not named yet
     '25': [],
