@@ -217,7 +217,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `session` is the row.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>
+		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -253,15 +253,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			)
 		}
 		// `panel` is each root's own child, which the table keeps in the world's graph. `tileBuilder`, the declaration the
-		// worlds call first, is built in a `@Sendable` function of its own, whose record has no row yet (`refused
-		// sendable`), so each world reaches a shared variant that is no row and is built whole. What lifts it: a row of a
-		// record the worlds call first that is built in a `@Sendable` function (`NodeRecordRefusal.sendable` in the shared
-		// graph); the test then shows `tileBuilder`'s row and both worlds clean.
+		// worlds call first, is built in a `@Sendable` function of its own, a record only where exactly one body builds it
+		// (`NodeRecords.mockSendableRefusals(of:in:)`): the shared graph gives it no parent, so each world answers from the
+		// parents it reaches it through, and the row logs the answer.
 		#expect(report.printed == """
 		rows:
+		0: tileBuilder: SendableInstantiator<Tile>, reading hasExactlyOneParent(d0): true
 		worlds:
-		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 2, shared 0, built whole 2
-		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 2, shared 0, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -410,7 +410,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// test then shows `badge`'s row.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>
+		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false
 		worlds:
 		AlphaScreen: clean, own 2, shared 1, built whole 3
 		BetaScreen: clean, own 2, shared 1, built whole 3

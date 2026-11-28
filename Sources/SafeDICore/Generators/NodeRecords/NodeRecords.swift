@@ -173,7 +173,19 @@ protocol NodeRecordVariantFacts {
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
-protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {}
+///
+/// Two questions a record's making asks of a declaration's parents are requirements, since a world whose parents of a
+/// declaration are not its graph's answers them otherwise: a row of the mock worlds' shared graph, where the
+/// declaration a world calls first has no parent and a shared declaration's parents differ by world, answers them for
+/// the world it is made for and logs each answer (`MockWorldsRowWorld`, `MockWorldParents`). Every other world answers
+/// them from `parents(of:)`.
+protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
+	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
+	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
+	func isSentToActor(_ declaration: DeclarationID) -> Bool
+	/// Whether exactly one body builds `declaration`.
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool
+}
 
 extension NodeRecordSources {
 	var rootVariant: VariantID {
@@ -187,6 +199,14 @@ extension NodeRecordSources {
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
+	}
+
+	func isSentToActor(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
+	}
+
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).count == 1
 	}
 }
 

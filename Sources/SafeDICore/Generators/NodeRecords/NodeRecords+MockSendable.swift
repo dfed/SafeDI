@@ -61,9 +61,9 @@ extension NodeRecords {
 		guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, in: world) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
-		guard world.parents(of: declaration).count == 1 else { return [.sendable] }
+		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
-			guard world.parents(of: child).count == 1, !isBuiltInFunctionOfItsOwn(child, in: world) else { return [.sendable] }
+			guard world.hasExactlyOneParent(child), !isBuiltInFunctionOfItsOwn(child, in: world) else { return [.sendable] }
 		}
 		return []
 	}
@@ -220,7 +220,7 @@ extension NodeRecords {
 	static func isWrapperSentToActor(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		switch world.kind(of: declaration) {
 		case .instantiator, .erasedInstantiator, .lazy:
-			world.parents(of: declaration).contains { isActorBuiltWithInitializer($0.parent, in: world) }
+			world.isSentToActor(declaration)
 		case .constant, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
 			false
 		}
