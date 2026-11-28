@@ -209,6 +209,13 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                an `Instantiator` of the next screen and `Instantiator`s of ten leaves of its own and
                                of the ten of the screen before, so every leaf is reached twice, one screen apart.
                                Its larger graph is three times its smaller one, so its limits are that tripling's.
+  CH-chain-of-instantiators    one module: the module's root above a chain of features, the row's number its
+                               length, each receiving `service` and building the next through an `Instantiator`,
+                               C1500-mock-chain without the mock. It compares 1,000 features with 2,000.
+  RG-ring-of-instantiators     one module: the root instantiates `service` and holds an `Instantiator` of the first
+                               of a ring of screens, the row's number its length, each receiving `service` and
+                               holding an `Instantiator` of the next, the last one's of the first. It compares 1,000
+                               screens with 2,000.
   DC-chain-of-declarations-at-depth
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
@@ -496,11 +503,12 @@ def shape_s(count, seed, mocks):
     return [("App", [], source)]
 
 
-def shape_c(depth):
-    """One module: a mocked root above a chain of `depth` features, each building the next through an `Instantiator`."""
+def shape_c(depth, mock=True):
+    """One module: a root above a chain of `depth` features, each building the next through an `Instantiator`; the root
+    has a generated mock where `mock` is true, and is the module's root otherwise."""
     service = ("@Received", "service", "Service")
     source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
-    source += declaration("@Instantiable(generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "feature0", "Instantiator<Feature0>")])
+    source += declaration("@Instantiable(generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "feature0", "Instantiator<Feature0>")])
     for feature in range(depth):
         following = [("@Instantiated", f"feature{feature + 1}", f"Instantiator<Feature{feature + 1}>")] if feature + 1 < depth else []
         source += declaration("@Instantiable", f"Feature{feature}", [service] + following)
@@ -1090,6 +1098,17 @@ def shape_w(width):
     return [("App", [], source)]
 
 
+def shape_ring(screens):
+    """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
+    one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
+    last one's of the first."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
+    for screen in range(screens):
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service"), builder((screen + 1) % screens)])
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
+
 def shape_ring_receiving_labels(screens, labels=400):
     """One module: a root that instantiates `labels` services and the first of `screens` screens on one cycle of
     `Instantiator`s. Screen i receives services 2i and 2i + 1, modulo `labels`, and holds an `Instantiator` of the next
@@ -1210,6 +1229,18 @@ GROWTH_ROWS = {
     # DC's graph is twice as large at the larger size, a chain 4,000 and 8,000 screens long, so its limits are that
     # doubling's with room. Its every measure grows with the chain. A tool that asked each declaration for the facts
     # producers owe it by walking up its parents took 1.21 s and 3.16 s (2.61), its walks n² parents.
+    # CH and RG: 1,000 features or screens against 2,000, so that a run takes long enough to measure. Five runs of
+    # each with the 2.4.3 release on a four-core Linux machine: CH took 0.260 s and 0.481 s (1.85), 58.4 MB and
+    # 78.6 MB (1.35), 107,663 and 219,478 bytes of `.safedi` and 207,492 and 423,492 bytes of code (2.04, as the
+    # names grow by a digit); its limits are a doubling's, as DC's are.
+    "CH-chain-of-instantiators": (lambda features: shape_c(features, mock=False), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RG took 0.592 s and 1.973 s (3.33; at 400 and 800 screens 2.36), 63.3 MB and 87.5 MB (1.38), and 2.04 times the
+    # `.safedi` and code, on the 2.4.3 release: the fold of what each node's subtree reads from above it
+    # (`ReadsFromAbove`, which the node records' layout runs per world) took a pass over the whole ring per screen. Folded
+    # from a worklist, a member again only when a member it builds gains a read, it took 0.535 s and 1.122 s (2.10)
+    # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
+    # doubling's, as CH's are.
+    "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # LC's graph is twice as large at the larger size, a chain 6,400 and 12,800 features long inside a lazy cycle's
     # function, so its limits are that doubling's with room. A tool that rebuilt a map of every label in the module to
