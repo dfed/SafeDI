@@ -891,10 +891,6 @@ extension ScopeRecord {
 	}
 }
 
-/// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
-/// the generators of the scopes it creates exist.
-/// A case of a place graph, told apart from another graph's case of the same index by the graph's query, whose identity
-/// orders nothing.
 /// A case of a place graph as a set tells it apart: its indices are its own graph's, so two graphs' cases are told apart by
 /// the graph's identity, which orders nothing.
 struct HoldingCaseKey: Hashable {
@@ -911,6 +907,8 @@ struct HoldingCaseKey: Hashable {
 	let caseIndex: Int
 }
 
+/// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
+/// the generators of the scopes it creates exist.
 private struct ScopeGeneratorUnderConstruction: Sendable {
 	/// - Parameters:
 	///   - property: The property the scope builds, with its ID in `scope`'s interner, or `nil` for a root.
@@ -1222,21 +1220,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 			// to a place it passes up, reads its places.
 			let placesQuery = scope.calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : SeamSignature.Places.Query(of: $0.places, calledPlaces: { [placesOfSeamsBeneath = $0.placesOfSeamsBeneath] in placesOfSeamsBeneath($0)?.places }) }
 			var caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-				var holdingCases = [SeamSignature.Places.Query.ResolvedCase]()
-				var holdingCasesSeen = Set<HoldingCaseKey>()
-				var readsEveryPlaceFromGraph = placesQuery != nil
-				if let placesQuery, let calledBuilders = scope.calledBuilders {
-					for place in places {
-						guard let holding = calledBuilders.holdingCase(ofSite: place.site, in: placesQuery) else {
-							readsEveryPlaceFromGraph = false
-							break
-						}
-						if holdingCasesSeen.insert(HoldingCaseKey(graph: ObjectIdentifier(holding.query), caseIndex: holding.caseIndex)).inserted {
-							holdingCases.append(holding)
-						}
-					}
-				}
-				var caseFields = if readsEveryPlaceFromGraph, let firstPlace = places.first {
+				var caseFields = if let placesQuery, let firstPlace = places.first, let holdingCases = scope.calledBuilders?.holdingCases(ofSites: places.map(\.site), in: placesQuery) {
 					ScopeGenerator.caseFields(ofResolvedCases: holdingCases, hole: firstPlace)
 				} else {
 					ScopeGenerator.caseFields(of: places)
