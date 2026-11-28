@@ -585,7 +585,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			},
 		) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue({ _ in }) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
 					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 					}
