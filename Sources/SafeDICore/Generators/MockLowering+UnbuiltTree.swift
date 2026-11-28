@@ -182,11 +182,14 @@ extension MockLowering {
 	/// off its root's generator (`Scope`'s `unavailableOptionalProperties`): each a required receive of its label pins
 	/// wherever the type is built, which production passes `nil` though the root binds a form of it (nothing is above the
 	/// mocked type to pin it from above), and each that neither the type's own created properties nor the root's level bind
-	/// a form of: the parameters of `mock()`, the bindings of its overrides, and the level's nodes.
+	/// a form of: the parameters of `mock()`, the bindings of its overrides, the wrappers it makes of the instances it takes,
+	/// and the level's nodes.
 	static func rootUnavailableProperties(of instantiable: Instantiable, signature: RootSignature, nodeProperties: Set<Property>, receivesPassedNil: MockReceivesPassedNil) -> Set<Property> {
 		let declaredProperties = nodeProperties
 			.union(signature.properties)
 			.union(signature.onlyIfAvailableOverrides.map(\.receivedProperty))
+			// The wrappers `mock()` makes of the instances it takes, under the labels they wrap.
+			.union(signature.lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in names.keys.map { Property(label: label, typeDescription: $0) } })
 			.union(instantiable.dependencies.filter { !$0.source.isReceived }.map(\.property))
 		let boundForms = Set(declaredProperties.flatMap { CycleParameter.forms(providedBy: $0) })
 		let concreteType = instantiable.concreteInstantiable

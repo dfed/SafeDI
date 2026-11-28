@@ -138,6 +138,16 @@ extension DependencyTreeGenerator {
 		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
 			mockRootCandidates.reverse()
 		}
+		// The types whose `mock()` this run writes, where a test observes the homes their mocks would call (`MockHome`).
+		let typesMockedByThisRun: Set<TypeDescription>? = MockHomeObservation.observer.map { _ in
+			Set(mockRootCandidates.compactMap { instantiable in
+				let isDeclaredInCurrentModule = currentModuleSourceFilePaths.map { currentModuleSourceFilePaths in
+					instantiable.sourceFilePath.map(currentModuleSourceFilePaths.contains) ?? false
+				} ?? true
+				guard additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource) || isDeclaredInCurrentModule else { return nil }
+				return instantiable.concreteInstantiable
+			})
+		}
 		for instantiable in mockRootCandidates {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
 			// A public mock's tree is built from the scopes with holes.
@@ -167,6 +177,16 @@ extension DependencyTreeGenerator {
 					promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 				)
+				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
+					for call in MockHome.calls(of: instantiable, inWorld: TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true), mockedTypes: typesMockedByThisRun) {
+						observer(MockHomeReport(
+							caller: instantiable.concreteInstantiable.asSource,
+							calledType: call.calledType.asSource,
+							isInsideSendableFunction: call.isInsideSendableFunction,
+							outcome: call.refusal?.rawValue ?? MockHomeReport.callsHome,
+						))
+					}
+				}
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
