@@ -76,6 +76,12 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   E32-inline-mocks     E32-inline with `generateMock: true` on `Home` and on each of the thirty-two screens.
   C1500-mock-chain     a root with `generateMock: true` whose `Instantiator` builds feature 0, which builds feature
                        1, and so on for 1,500 features, each receiving `Service`: one tree 1,500 levels deep.
+  A300-app             one module shaped as a large app's: a root that instantiates sixty values and holds an
+                       `Instantiator` of feature 0; three hundred features in a tree, each instantiating three
+                       values and holding `Instantiator`s of its three children and of about twenty of three
+                       thousand leaves, drawn from a fixed seed, so most leaves are reached from several features;
+                       each leaf instantiates a model of its own. 2.4.4's first gate head took 4.4 times 2.4.3's
+                       time here, from work per function that grew with the declarations walked.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -878,6 +884,26 @@ def shape_leaves_reached_twice(depth, leaves=10, values=60):
     return [("App", [], source)]
 
 
+def shape_app(features, leaves, fan=3, values=3, leaves_per_feature=20, seed=3):
+    """One module: a root that instantiates sixty values and holds an `Instantiator` of feature 0, `features` features
+    in a tree of `fan` children each, each instantiating `values` values and holding `Instantiator`s of its children
+    and of `leaves_per_feature` of `leaves` leaves drawn from `seed`, and each leaf instantiating a model of its own."""
+    generator = random.Random(seed)
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Value", [])
+    root = [("@Instantiated", f"rootValue{index}", "Value") for index in range(60)]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root + [("@Instantiated", "feature0Builder", "Instantiator<Feature0>")])
+    for feature in range(features):
+        properties = [("@Instantiated", f"feature{feature}Value{index}", "Value") for index in range(values)]
+        children = range(feature * fan + 1, min(feature * fan + fan + 1, features))
+        properties += [("@Instantiated", f"feature{child}Builder", f"Instantiator<Feature{child}>") for child in children]
+        properties += [("@Instantiated", f"leaf{leaf}Builder", f"Instantiator<Leaf{leaf}>") for leaf in sorted(generator.sample(range(leaves), leaves_per_feature))]
+        source += declaration("@Instantiable", f"Feature{feature}", properties)
+    for leaf in range(leaves):
+        source += declaration("@Instantiable", f"Leaf{leaf}", [("@Instantiated", "model", f"Model{leaf}")])
+        source += declaration("@Instantiable", f"Model{leaf}", [])
+    return [("App", [], source)]
+
+
 def shape_chain_of_declarations(depth):
     """One module: a root that instantiates the first of a chain of `depth` screens, each instantiating the next, so
     the last screen has every other one above it."""
@@ -1096,6 +1122,7 @@ SHAPES = {
     "S16": lambda: shape_s(16, seed=1, mocks=False),
     "E32-inline-mocks": lambda: shape_e(32, seam=False, variant="mocks"),
     "C1500-mock-chain": lambda: shape_c(1500),
+    "A300-app": lambda: shape_app(300, 3000),
 }
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
