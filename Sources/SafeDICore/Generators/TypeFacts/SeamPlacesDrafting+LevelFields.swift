@@ -56,7 +56,11 @@ extension SeamPlacesDrafts {
 		// builder function and enters no body. An edge that builds in line on some routes and closes on others is two levels,
 		// one built in line and one that closes. Levels alike in everything but their parents are one level with every
 		// parent, as the stored graph merges them.
-		var parentsByLevel = [String: Set<String>]()
+		struct DraftedLevel: Hashable {
+			let key: String
+			let fields: String
+		}
+		var parentsByLevel = [DraftedLevel: Set<String>]()
 		for level in levels + closingLevels where !world.graph.nodes[Int(world.declaration(of: level.id.variant))].key.isFill && level.fill == nil {
 			let opened = level.parents.first.map { parent in
 				spelled(opens: levels.first { $0.id == parent }?.opens ?? closingLevels.first { $0.id == parent }?.opens ?? .none, into: parent)
@@ -78,13 +82,12 @@ extension SeamPlacesDrafts {
 					"segment=\(segment)",
 					"closesOn=\(entry)",
 				]
-				parentsByLevel["\(key(of: level.id))\t\(fields.joined(separator: " "))", default: []].formUnion(parents)
+				parentsByLevel[DraftedLevel(key: key(of: level.id), fields: fields.joined(separator: " ")), default: []].formUnion(parents)
 			}
 		}
 		var draftedByKey = [String: Set<String>]()
 		for (level, parents) in parentsByLevel {
-			let parts = level.components(separatedBy: "\t")
-			draftedByKey[parts[0], default: []].insert("\(parts[1]) parents=\(parents.sorted().joined(separator: "; "))")
+			draftedByKey[level.key, default: []].insert("\(level.fields) parents=\(parents.sorted().joined(separator: "; "))")
 		}
 		func storedKey(of level: SeamSignature.Places.Level) -> String {
 			"\(level.key.builtType?.asSource ?? "fill") before \(level.key.nextProperty?.label ?? "fill")"
@@ -122,6 +125,7 @@ extension SeamPlacesDrafts {
 			// Name the fields that no drafted level of the key shares.
 			for field in fields where !drafted.contains(where: { $0.contains(field) }) {
 				let name = field.prefix { $0 != "=" }
+				// safedi-source-rule: allow stringScan — only in the places-draft report a test’s observer asks for, once per stored field no drafted level of its key shares.
 				let draftedValues = Set(drafted.compactMap { spelling in spelling.components(separatedBy: " \(name)=").dropFirst().first.map { "\(name)=\($0)" } ?? (spelling.hasPrefix("\(name)=") ? String(spelling.prefix { $0 != " " }) : nil) })
 				differences.insert("level fields: \(key): stored \(field), drafted \(draftedValues.sorted().joined(separator: " | "))")
 			}

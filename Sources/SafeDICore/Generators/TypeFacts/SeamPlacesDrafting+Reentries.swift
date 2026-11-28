@@ -224,7 +224,9 @@ extension SeamPlacesDrafts {
 		]
 		// The rows the facts hold no column for yet, left out of the second count: rebindings and cycle parameters.
 		func withoutRowsToCome(_ entry: String) -> String {
+			// safedi-source-rule: allow stringScan — only in the places-draft report a test’s observer asks for, once per declaration list entry of the stored and the drafted graph.
 			let parts = entry.components(separatedBy: ": ")
+			// safedi-source-rule: allow stringScan — only in the places-draft report a test’s observer asks for, once per declaration list entry of the stored and the drafted graph.
 			let labels = parts[1...].joined(separator: ": ").components(separatedBy: ", ").filter { !$0.hasSuffix(" (cycle)") && !$0.hasSuffix(" (rebound)") }
 			return "\(parts[0]): \(labels.joined(separator: ", "))"
 		}

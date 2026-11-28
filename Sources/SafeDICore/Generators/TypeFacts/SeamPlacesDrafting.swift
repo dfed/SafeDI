@@ -607,8 +607,8 @@ struct SeamPlacesDrafts: Sendable {
 					routeNodes.append((route, step))
 					var arrivalNode = node
 					for label in pathLabels(of: step, in: world) {
-						for piece in label.split(separator: "_", omittingEmptySubsequences: false) {
-							arrivalNode = child(of: arrivalNode, piece: String(piece))
+						for piece in label.utf8.split(separator: UInt8(ascii: "_"), omittingEmptySubsequences: false) {
+							arrivalNode = child(of: arrivalNode, piece: String(decoding: piece, as: UTF8.self))
 						}
 					}
 					let opensSendableFunction = opened || edges[edges.startIndex + index].opens.opensSendableFunction
