@@ -256,3 +256,39 @@ extension NodeRecords {
 		return isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
 	}
 }
+
+extension BuiltPlaceRecord {
+	/// This record of a call of another module's public mock, built in place, calling the mock with no override: without
+	/// the overrides argument a mock that takes overrides is handed, or the override closure a call of any other mock
+	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:enteredSlots:typesDeclaredEscaping:children:)`).
+	var callingPublicMockWithNoOverride: BuiltPlaceRecord {
+		let overridesPosition = arguments.firstIndex { $0.argumentLabel == ReservedName.mockOverridesParameterName }
+		var record = BuiltPlaceRecord(
+			property: property,
+			isErased: isErased,
+			concreteType: concreteType,
+			isExtension: isExtension,
+			target: target,
+			arguments: arguments.filter { $0.argumentLabel != ReservedName.mockOverridesParameterName },
+			forwardedProperties: forwardedProperties,
+			cycleParameters: cycleParameters,
+			callCycleArguments: callCycleArguments,
+			functionName: functionName,
+			isSendable: isSendable,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			lineEnd: lineEnd,
+			hasFunction: hasFunction,
+			children: children,
+			node: node,
+		)
+		record.sharingFields = sharingFields
+		record.callFields = callFields
+		record.returnsPropertyType = returnsPropertyType
+		record.functionAlwaysWritesReturn = functionAlwaysWritesReturn
+		record.wrapsCallOnOneLine = wrapsCallOnOneLine
+		record.declaresOnlyItsFunction = declaresOnlyItsFunction
+		record.alternatives = []
+		record.argumentValues = argumentValues.filter { $0.key != overridesPosition }
+		return record
+	}
+}

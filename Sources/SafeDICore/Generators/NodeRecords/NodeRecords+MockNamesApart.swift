@@ -136,15 +136,15 @@ extension NodeRecords {
 		guard !namesBoundAgain.isEmpty || !wrapperBindingNames.isEmpty || world.mockRootNames.namesUncoveredParameterApart else { return namesRead }
 		// The names apart and the wrappers' names each variant's node sees where it is built, by variant.
 		var visibleNames = [(namesApart: [String: [TypeDescription: String]], wrapperNames: [String: [TypeDescription: String]])?](repeating: nil, count: world.variantCount)
-		visibleNames[0] = (namesBoundAgain, wrapperBindingNames)
+		visibleNames[Int(world.rootVariant)] = (namesBoundAgain, wrapperBindingNames)
 		// The root's calls come first and every variant is reached from the root, so a variant's names are set before its calls.
-		var variantsToVisit: [VariantID] = [0]
+		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
 			let calls = world.calls(of: variant)
 			// The names a node's builder function sees: those above it, less those its own declarations hide.
 			let functionNames: (namesApart: [String: [TypeDescription: String]], wrapperNames: [String: [TypeDescription: String]])
-			if variant == 0 {
+			if variant == world.rootVariant {
 				functionNames = (namesBoundAgain, wrapperBindingNames)
 			} else if world.kind(of: declaration) == .alias {
 				// A rename is a leaf, which reads its fulfilling property where its scope binds it.
@@ -228,7 +228,7 @@ extension NodeRecords {
 	/// the walk finds it, and binds its name again (`mockNamesReadApart(in:)`). A child of the root named apart is none: a
 	/// read finds it where it is built, as it finds any child.
 	static func mockNamesApartDeclarations(in world: some NodeRecordSources) -> [Property] {
-		let rootChildren = Set(world.edges(from: 0).compactMap { world.property(of: $0) })
+		let rootChildren = Set(world.edges(from: world.rootDeclaration).compactMap { world.property(of: $0) })
 		return world.mockRootNames.namesApart
 			.flatMap { label, names in names.keys.map { Property(label: label, typeDescription: $0) } }
 			.filter { !rootChildren.contains($0) }

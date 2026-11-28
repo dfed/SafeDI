@@ -164,6 +164,54 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func nodeRecords_readTheRootFromTheirSource() throws {
+		#expect(try findings(of: [.nodeRecordsRootLiteral]) == [])
+	}
+
+	@Test(arguments: [
+		"_ = world.edges(from: 0)",
+		"_ = try body(of: 0)",
+		"_ = PlaceFrame(variant: 0, edgeIndices: [])",
+		"_ = mockConfigurationLeavesOut(child, builtBy: 0, in: world)",
+		"_ = declaration != 0",
+		"_ = world.parents(of: member).allSatisfy { $0.parent == 0 }",
+		"_ = top.variant == 0 ? nil : type",
+		"_ = 0 == level",
+		"_ = childDeclaration == 0",
+		"_ = declaration > 0",
+		"_ = world.parents(of: member).first?.parent ?? 0",
+		"_ = component.flatMap { world.parents(of: $0).map(\\.parent) }.min() ?? 0",
+		"isOnPath[0] = true",
+		"var stack: [VariantID] = [0]",
+		"var declaration: DeclarationID = 0",
+		"var stack: [(declaration: DeclarationID, childrenPushed: Bool)] = [(0, false)]",
+	])
+	func sourceRuleCheck_findsNodeRecordsRootLiteral_whenRecordsReadTheRootAsZero(source: String) {
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/NodeRecords/Fixture.swift") == [
+			"Sources/SafeDICore/Generators/NodeRecords/Fixture.swift:1: nodeRecordsRootLiteral: the node records read the root as their source gives it (`rootVariant`, `rootDeclaration`), never as the literal `0`",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoNodeRecordsRootLiteral_whenZeroCountsOrIndexesOrTheFileIsNoRecords() {
+		#expect(findings(in: """
+		_ = count == 0
+		_ = sendableMembers == 0 || sendableMembers == members.count
+		_ = index == 0 ? "" : ", "
+		_ = placesOnPath[Int(declaration), default: 0] == 0
+		_ = counts[$0] > 0
+		_ = declaration >= 0
+		_ = declarations.first ?? 0
+		var counts = [Int](repeating: 0, count: 3)
+		var countsOnPath: [Int] = [0, 0, 0]
+		_ = rootVariant(0)
+		_ = (0..<count).map { $0 }
+		path.append((index: dependencyIndex, nextDependencyPosition: 0))
+		""", at: "Sources/SafeDICore/Generators/NodeRecords/Fixture.swift") == [])
+		#expect(findings(in: "_ = world.edges(from: 0)", at: "Sources/SafeDICore/Generators/TypeFacts/Fixture.swift") == [])
+	}
+
+	@Test
 	func sources_returnNoTupleFromATaskGroup() throws {
 		#expect(try findings(of: [.taskGroupTupleElement]) == [])
 	}
@@ -781,7 +829,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`",
 		])
 	}
 

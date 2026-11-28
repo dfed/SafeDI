@@ -40,6 +40,12 @@ public enum NodeRecordsObservation {
 	/// captures the root's.
 	@TaskLocal public static var laysOutMockRoots = false
 
+	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
+	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
+	/// the complete names of each mock root left unbuilt, which its lowering reads. The driver reads it once per module.
+	/// Off unless a test turns it on, so that no run's output can move while the pre-pass is built.
+	@TaskLocal public static var sharesMockWorlds = false
+
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
 	@TaskLocal public static var joinsMockWorldTermsInReverse = false
@@ -48,7 +54,7 @@ public enum NodeRecordsObservation {
 	/// node records or `laysOutMockRoots` is on
 	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`). A task local rather than a parameter: an optional closure
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
-	@TaskLocal static var recordsMockWorldRoot: (@Sendable (TypeDescription, MockWorldRoot) -> Void)?
+	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: (@Sendable (NodeRecordsReport) -> Void)?
@@ -146,7 +152,7 @@ public enum NodeRecordsObservation {
 	}
 
 	/// The fields of `nodeRecords`, a rename or a hole's place, that differ from `tree`'s.
-	private static func fieldDifferences(between tree: AliasPlaceRecord, and nodeRecords: AliasPlaceRecord) -> [String] {
+	static func fieldDifferences(between tree: AliasPlaceRecord, and nodeRecords: AliasPlaceRecord) -> [String] {
 		var differences = [String]()
 		func compare<Value: Equatable>(_ name: String, _ treeValue: Value, _ nodeRecordsValue: Value) {
 			guard treeValue != nodeRecordsValue else { return }
@@ -185,7 +191,7 @@ public enum NodeRecordsObservation {
 	}
 
 	/// The fields of `nodeRecords` that differ from `tree`'s, children aside.
-	private static func fieldDifferences(between tree: BuiltPlaceRecord, and nodeRecords: BuiltPlaceRecord) -> [String] {
+	static func fieldDifferences(between tree: BuiltPlaceRecord, and nodeRecords: BuiltPlaceRecord) -> [String] {
 		var differences = [String]()
 		func compare<Value: Equatable>(_ name: String, _ treeValue: Value, _ nodeRecordsValue: Value) {
 			guard treeValue != nodeRecordsValue else { return }

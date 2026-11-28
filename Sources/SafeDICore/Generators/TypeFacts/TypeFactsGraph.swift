@@ -785,6 +785,7 @@ struct TypeFactsGraph: Sendable {
 
 		self.graph = graph
 		self.forMockGeneration = forMockGeneration
+		hasRoot = seeds == nil
 		self.mockRootNames = mockRootNames
 		self.holesArePlaces = holesArePlaces
 		self.constructions = constructions
@@ -1431,11 +1432,14 @@ struct TypeFactsGraph: Sendable {
 
 	/// Whether the world is a mock root's.
 	let forMockGeneration: Bool
+	/// Whether the graph has a root, declaration 0 with variant 0: every world's graph but the mock worlds' shared graph,
+	/// whose variants start from seeds (`MockWorldsSharedGraph`).
+	let hasRoot: Bool
 	/// Whether the world's holes are places: a seam's own tree, or a public mock's.
 	let holesArePlaces: Bool
 
 	/// What a mock root’s lowering names that the node records of its world read (`NodeRecordSources`). Its names apart
-	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootNamesApart(in:besideNamesTaken:renamesAbove:)`).
+	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`).
 	var mockRootNames: MockRootNames
 
 	/// What each node's subtree reads from above it, by read ID.
@@ -1732,7 +1736,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// Each node's immediate dominator from the root, node 0, along the edges `followsEdge` keeps (Cooper, Harvey and
 	/// Kennedy's iteration over reverse postorder): the root's is itself, and a node those edges do not reach has -1.
-	static func immediateDominators(of graph: OrderedGraph<TypeFactsDeclaration>, followsEdge: (Int) -> Bool) -> [Int] {
+	static func immediateDominators(of graph: OrderedGraph<some Any>, followsEdge: (Int) -> Bool) -> [Int] {
 		let count = graph.nodes.count
 		// Postorder by an explicit stack, each node's edges in order.
 		var postorderNumber = [Int](repeating: -1, count: count)
