@@ -379,20 +379,7 @@ WALK_LINES=set()
 SERVES_BOTH=set()
 # a fresh configuration, or the configuration it holds for a place beneath (as fresh as it is)
 FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)(?:\.\w+)*$')
-def drop_fresh_public_mock_overrides(line,fresh):
-    """entry 27 at a public mock's call (the kinds integrator names two cells for it, 11-28 17:01Z; counted apart
-    as '27 public mock' until the lead says entry 27 covers it): the copy with no configuration hands the mock
-    the overrides a fresh configuration holds for it, and the walk's copy calls the mock with none"""
-    argument=re.compile(r'(\.__safeDI_mock\((?:[^()]*, )?)safeDIOverrides: '+re.escape(fresh)+r'(?:\.\w+)+\)')
-    found=argument.search(line)
-    if not found: return line
-    kept=found.group(1)[:-2] if found.group(1).endswith(', ') else found.group(1)
-    dropped=line[:found.start()]+kept+')'+line[found.end():]
-    if dropped.strip() not in WALK_LINES or line.strip() in WALK_LINES: return line
-    ALSO_USED.append('27 public mock')
-    return dropped
 def drop_fresh_fields(line,fresh):
-    line=drop_fresh_public_mock_overrides(line,fresh)
     argument=re.compile(r'(, )?(?<![\w.`])(\w+): '+re.escape(fresh)+r'\.(\w+)(?![\w.(\[?!])(, )?')
     position=0
     while True:
@@ -1445,11 +1432,6 @@ AWAITING_CELLS = {
     # one function serving a call with a configuration and one without (lead, 11-28 08:00Z); the cell is on
     # claude/mock-kinds-integration-facts-wip at 8db8a9616
     '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
-    # the kinds integrator names SafeDIToolNodeRecordsMockSharedSlotTests'
-    # mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberCallsAnotherModulesPublicMock and
-    # mock_buildsWalksValues_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutCallsAnotherModulesPublicMock; held
-    # until the lead says entry 27 covers a public mock's overrides
-    '27 public mock': [],
     # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z): the
     # cell (one such function read from two parents) is not named yet
     '30': [],
@@ -1493,7 +1475,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '27 public mock', '30']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
