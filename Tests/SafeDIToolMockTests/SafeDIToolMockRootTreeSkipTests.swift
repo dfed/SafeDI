@@ -631,6 +631,29 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenMockedTypeReceivesLazyWrapperOnlyIfAvailable() async throws {
+		// `mock()` takes the wrapper's instance and binds a wrapper of it, which the mocked type is passed.
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(items: LazilyInstantiated<Value>?) {
+			        self.items = items
+			    }
+
+			    @Received(onlyIfAvailable: true) let items: LazilyInstantiated<Value>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenRootLevelHoldsLazyWrapper() async throws {
 		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
