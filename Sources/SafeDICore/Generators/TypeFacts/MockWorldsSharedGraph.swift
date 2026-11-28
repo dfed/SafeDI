@@ -276,6 +276,10 @@ struct MockWorldsSharedGraph: Sendable {
 			let frontierCalls = calls.map { FrontierCall(caller: $0.caller, edgeIndex: $0.edgeIndex, frontierVariant: $0.callee, sharedVariant: graph.variants.seedVariants[$0.seed]) }
 			return World(
 				topGraph: topGraph,
+				frontierNodes: isFrontier.indices.compactMap { node in
+					guard isFrontier[node], let sharedNode = graph.graph.index(of: topGraph.graph.nodes[node]) else { return nil }
+					return (Int32(node), Int32(sharedNode))
+				},
 				frontierCalls: frontierCalls,
 				parentsByDeclaration: Self.parentsOfSharedDeclarations(topGraph: topGraph, isFrontier: isFrontier, shared: graph, table: table, top: top),
 				builtWholeReason: Self.reachesVariantsApartOnlyByClass(from: frontierCalls, in: graph) ? .callsSharedDeclarationInOtherClasses : nil,
@@ -376,6 +380,8 @@ struct MockWorldsSharedGraph: Sendable {
 	struct World: Sendable {
 		/// The world's own graph, whose frontier's variants are its calls into the shared graph.
 		let topGraph: TypeFactsGraph
+		/// Each frontier of the top graph, a leaf there, with its node in the shared graph, in the top graph's node order.
+		let frontierNodes: [(topNode: Int32, sharedNode: Int32)]
 		/// The world's calls into the shared graph, in its variants' order, each variant's in edge order.
 		let frontierCalls: [FrontierCall]
 		/// Each shared declaration the world reaches, by its position in the shared graph, in the order the world first
