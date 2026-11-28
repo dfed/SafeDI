@@ -72,6 +72,52 @@ for name, header, lines, passes in INSIDE:
         failed += 1; print(f"FAILED: '{name}' should {'pass' if passes else 'fail'}\n{output}")
     else:
         print(f"ok: {name}: " + output.split("\n")[0 if passes else 1].strip()[:150])
+
+
+def review_cases():
+    """The mutations of the review of the first version (each passed then), and its two correct pairs that were refused:
+    (name, before, after, must pass)."""
+    tail_start = after.index("#if DEBUG\nextension Home3 {\n    static func __safeDI_mockBuilder")
+    head, tail = after[:tail_start], after[tail_start:]
+    block = re.search(r"#if DEBUG\nextension Screen3_5 \{\n    static func __safeDI_mockBuilder\(.*?\n\}\n#endif\n", tail, re.S).group(0)
+    call = "Screen3_5.__safeDI_mockBuilder(database: database, imageCache: imageCache, network: network, safeDIOverrides: safeDIOverrides.screen5Builder)"
+    opening = "extension Screen3_5 {\n    static func __safeDI_mockBuilder("
+    signature = "    static func mock(\n        safeDIOverrides: SafeDIOverrides = .init()\n    ) -> Screen3_5 {"
+    first = after.index(call)
+    cases = [
+        ("a builder under another condition", before, head + once(tail, "#if DEBUG\nextension Screen3_5 {", "#if RELEASE\nextension Screen3_5 {"), False),
+        ("a builder under the opposite condition", before, head + once(tail, "#if DEBUG\nextension Screen3_5 {", "#if !DEBUG\nextension Screen3_5 {"), False),
+        ("a public builder", before, head + once(tail, opening, opening.replace("static", "public static")), False),
+        ("a capture parameter marked sending", before, head + once(tail, opening + "database: Database", opening + "database: sending Database"), False),
+        ("a capture parameter marked isolated", before, head + once(tail, opening + "database: Database", opening + "database: isolated Database"), False),
+        ("a capture parameter with a default value", before, head + once(tail, opening + "database: Database", opening + "database: Database = Database()"), False),
+        ("a builder that only calls itself", before, after.rstrip("\n") + "\n\n#if DEBUG\nextension Home3 {\n    static func __safeDI_mockBuilderDead(safeDIOverrides: Home3.SafeDIMockConfiguration) -> Home3 {\n            Home3.__safeDI_mockBuilderDead(safeDIOverrides: safeDIOverrides)\n    }\n}\n#endif\n", False),
+        ("a local function of a builder that nothing reaches", before, head + once(tail, "        func __safeDI_avatar(", "        func __safeDI_deadThing() -> Int {\n            fatalError()\n        }\n        func __safeDI_avatar("), False),
+        ("an empty extension that held no builder", before, after.rstrip("\n") + "\n\nextension Home3 {\n}\n", False),
+        ("a second copy of a builder with its captures in another order", before,
+         (after[:first] + call.replace("mockBuilder(database: database, imageCache: imageCache,", "mockBuilderB(imageCache: imageCache, database: database,") + after[first + len(call):]).rstrip("\n") + "\n\n"
+         + block.replace("__safeDI_mockBuilder(database: Database, imageCache: ImageCache,", "__safeDI_mockBuilderB(imageCache: ImageCache, database: Database,"), False),
+        ("a second copy of a builder with an inner function renamed", before,
+         (after[:first] + call.replace("mockBuilder(", "mockBuilderC(") + after[first + len(call):]).rstrip("\n") + "\n\n"
+         + block.replace("__safeDI_mockBuilder(", "__safeDI_mockBuilderC(").replace("__safeDI_avatar(", "__safeDI_avatarX("), False),
+        ("a builder that hands on a capture it does not take", before,
+         once(after, "logger: Logger, network: Network, session: Session, safeDIOverrides: Screen3_1.SafeDIMockConfiguration", "logger: Logger, network: Network, safeDIOverrides: Screen3_1.SafeDIMockConfiguration")
+         .replace("Screen3_1.__safeDI_mockBuilder(analytics: analytics, database: database, imageCache: imageCache, logger: logger, network: network, session: session, ", "Screen3_1.__safeDI_mockBuilder(analytics: analytics, database: database, imageCache: imageCache, logger: logger, network: network, "), False),
+        ("a mock() attribute on its own line that the builder does not spell", once(before, signature, "    @MainActor\n" + signature), once(after, signature, "    @MainActor\n" + signature), False),
+        ("a mock() attribute on its own line that the builder spells", once(before, signature, "    @MainActor\n" + signature),
+         once(once(after, signature, "    @MainActor\n" + signature), opening, opening.replace("    static", "    @MainActor static")), False),
+        ("mocks under a compound condition", before.replace("#if DEBUG\n", "#if DEBUG || PREVIEWS\n"), after.replace("#if DEBUG\n", "#if DEBUG || PREVIEWS\n"), True),
+        ("mocks under no condition", re.sub(r"(?m)^\}\n#endif\n", "}\n", re.sub(r"(?m)^#if DEBUG\n", "", before)), re.sub(r"(?m)^\}\n#endif\n", "}\n", re.sub(r"(?m)^#if DEBUG\n", "", after)), True),
+    ]
+    return cases
+
+
+for name, before_text, after_text, passes in review_cases():
+    code, output = run(before_text, after_text)
+    if (code == 0) != passes:
+        failed += 1; print(f"FAILED: '{name}' should {'pass' if passes else 'fail'}\n{output}")
+    else:
+        print(f"ok: {name}: " + output.split("\n")[0 if passes else 1].strip()[:150])
 code, output = run(before, after)
 if code != 0 or "equal after rewrite 1" not in output:
     failed += 1; print("FAILED: the fixture pair is not equal after the rewrite\n" + output)

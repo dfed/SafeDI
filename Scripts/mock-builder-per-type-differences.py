@@ -83,47 +83,56 @@ class Scope:
 
 
 class Builder:
-    def __init__(self, type_name, attributes, name, parameters, returns, lines, in_condition):
+    def __init__(self, type_name, attributes, name, parameters, returns, lines, conditions):
         self.type_name, self.attributes, self.name, self.returns = type_name, attributes, name, returns
         self.parameters = [tuple(parameter.split(": ", 1)) for parameter in split_top_level(parameters)]
-        self.key, self.in_condition, self.calls, self.captures = (type_name, name), in_condition, 0, None
+        self.key, self.conditions, self.calls, self.captures = (type_name, name), conditions, 0, None
         self.scope = Scope(lines, f"{type_name}.{name}")
 
 
 class Mock:
-    def __init__(self, type_name, attributes, signature, lines):
-        self.type_name, self.attributes, self.signature, self.lines = type_name, attributes, signature, lines
+    def __init__(self, type_name, attributes, signature, lines, conditions):
+        self.type_name, self.attributes, self.signature, self.lines, self.conditions = type_name, attributes, signature, lines, conditions
+
+
+REMOVED = "\0a builder was here"
 
 
 def parse(text):
-    """The file as pieces: ('text', lines), ('mock', Mock) and ('builder', Builder)."""
-    lines, pieces, index, extension, plain, conditions = text.split("\n"), [], 0, None, [], 0
+    """The file as pieces: ('text', lines), ('mock', Mock) and ('builder', Builder). A declaration's attributes are
+    those on its own line and on the lines directly above it; its conditions are the `#if` lines it stands inside."""
+    lines, pieces, index, extension, plain, conditions = text.split("\n"), [], 0, None, [], []
+    def attributes_above(prefix):
+        above = []
+        while plain and re.match(r"^    @\S", plain[-1]): above.insert(0, plain.pop().strip())
+        return " ".join(above + [prefix.strip()]).strip()
     while index < len(lines):
         line = lines[index]
-        if line.startswith("#if "): conditions += 1
-        elif line == "#endif": conditions -= 1
+        if line.startswith("#if "): conditions.append(line)
+        elif line.startswith("#else"): conditions[-1:] = [conditions[-1] + "\n" + line]
+        elif line == "#endif": conditions.pop()
         match = re.match(r"^extension ([\w.]+)", line)
         if match: extension = match.group(1)
-        elif line == "}": extension_was, extension = extension, None
+        elif line == "}": extension = None
         mock, builder = MOCK_START.match(line), BUILDER_START.match(line)
         if mock and extension:
-            start = index
+            attributes, start = attributes_above(mock.group(1)), index
             while not lines[index].endswith("{"): index += 1
             end = index + 1
             while lines[end] != "    }": end += 1
             pieces.append(("text", plain)); plain = []
-            pieces.append(("mock", Mock(extension, mock.group(1), lines[start:index + 1], lines[index + 1:end])))
+            pieces.append(("mock", Mock(extension, attributes, lines[start:index + 1], lines[index + 1:end], tuple(conditions))))
             index = end
             plain.append(lines[index])
         elif builder:
             if extension is None: refuse(f"a builder outside an extension: {line.strip()[:80]}")
-            end = index + 1
+            attributes, end = attributes_above(builder.group(1)), index + 1
             while lines[end] != "    }": end += 1
-            pieces.append(("text", plain)); plain = []
-            pieces.append(("builder", Builder(extension, builder.group(1), builder.group(2), builder.group(3), builder.group(4), lines[index + 1:end], conditions > 0)))
+            pieces.append(("text", plain)); plain = [REMOVED]
+            pieces.append(("builder", Builder(extension, attributes, builder.group(2), builder.group(3), builder.group(4), lines[index + 1:end], tuple(conditions))))
+            index = end
         elif BUILDER in line and "static func" in line: refuse(f"a builder declaration this script cannot read: {line.strip()[:80]}")
         else: plain.append(line)
-        if builder: index = end
         index += 1
     pieces.append(("text", plain))
     return pieces
@@ -143,19 +152,38 @@ class File:
                 if piece.key in self.builders: refuse(f"two builders named {piece.type_name}.{piece.name}")
                 self.builders[piece.key] = piece
         if any(kind == "builder" for kind, _ in self.before): refuse("the before text declares a builder")
-        self.mock_attributes = {}
+        self.mocks_of = {}
         for kind, piece in self.after:
-            if kind == "mock": self.mock_attributes.setdefault(piece.type_name, set()).add(ACCESS.sub("", piece.attributes))
+            if kind == "mock": self.mocks_of.setdefault(piece.type_name, []).append(piece)
         for builder in self.builders.values():
-            if builder.returns != builder.type_name: refuse(f"{builder.type_name}.{builder.name} is not in the extension of the type it returns ({builder.returns})")
-            if not builder.in_condition: refuse(f"{builder.type_name}.{builder.name} is outside the mock condition")
-            if builder.type_name not in self.mock_attributes: refuse(f"a builder for {builder.type_name}, whose mock() this file does not hold (condition 4)")
-            if ACCESS.sub("", builder.attributes) not in self.mock_attributes[builder.type_name]:
-                refuse(f"{builder.type_name}.{builder.name} spells '{builder.attributes}', its type's mock() spells {sorted(self.mock_attributes[builder.type_name])}")
+            where = f"{builder.type_name}.{builder.name}"
+            if builder.returns != builder.type_name: refuse(f"{where} is not in the extension of the type it returns ({builder.returns})")
+            if builder.type_name not in self.mocks_of: refuse(f"a builder for {builder.type_name}, whose mock() this file does not hold (condition 4)")
+            if ACCESS.search(builder.attributes + " "): refuse(f"{where} states an access level ('{builder.attributes}')")
+            spelled = sorted(set(ACCESS.sub("", mock.attributes + " ").strip() for mock in self.mocks_of[builder.type_name]))
+            if builder.attributes not in spelled: refuse(f"{where} spells '{builder.attributes}', its type's mock() spells {spelled}")
+            if builder.conditions not in [mock.conditions for mock in self.mocks_of[builder.type_name]]:
+                refuse(f"{where} is not inside the conditions its type's mock() is inside")
             if builder.parameters[-1] != ("safeDIOverrides", f"{builder.type_name}.SafeDIMockConfiguration"):
-                refuse(f"{builder.type_name}.{builder.name}'s last parameter is not its type's configuration")
+                refuse(f"{where}'s last parameter is not its type's configuration")
+            for label, type_ in builder.parameters:
+                if not re.match(r"^\w+$", label) or re.match(r"^(?:sending|isolated|inout|borrowing|consuming|__owned|__shared|@\w+) ", type_) or " = " in type_:
+                    refuse(f"{where}'s parameter '{label}: {type_}' is more than a label and a type")
+            builder.scope.key = builder.key
+            reached, pending = set(), [m.group(1) for line in builder.scope.statements() for m in LOCAL_CALL.finditer(line)]
+            while pending:
+                name = pending.pop()
+                if name in reached or name not in builder.scope.functions: continue
+                reached.add(name); pending += [m.group(1) for line in builder.scope.functions[name].body for m in LOCAL_CALL.finditer(line)]
+            stale = set(builder.scope.functions) - reached
+            if stale: refuse(f"{where}: nothing reaches its local function {sorted(stale)[0]}")
         self.find_captures()
-        self.builder_memo, self.builder_closing = {}, set()
+        self.builder_memo, self.reached_builders = {}, set()
+        forms = {}
+        for key in self.builders:
+            form = (key[0], self.builder_normal_form(key))
+            if form in forms: refuse(f"{key[0]}.{key[1]} and {forms[form]} are one builder written twice")
+            forms[form] = key[1]
         self.counts = dict(builders=len(self.builders), calls_unfolded=0, mocks_rewritten=0)
 
     def all_scopes(self):
@@ -184,12 +212,6 @@ class File:
         for key, builder in self.builders.items():
             if builder.calls == 0: refuse(f"nothing calls {key[0]}.{key[1]}")
             builder.captures = [label for label, _ in builder.parameters[:runs[key]]]
-        by_text = {}
-        for key, builder in self.builders.items():
-            text = (key[0], builder.attributes, tuple(builder.parameters), tuple(kind + str(item) for kind, item in builder.scope.items),
-                    tuple((function.header.replace(name, "§"), tuple(function.body)) for name, function in builder.scope.functions.items()))
-            if text in by_text: refuse(f"{key[0]}.{key[1]} and {by_text[text][1]} are one builder written twice")
-            by_text[text] = key
 
     # Normal forms: a function's text with every function name replaced by the text of the function it names.
 
@@ -199,7 +221,7 @@ class File:
             key = (match.group(1), match.group(2))
             builder = self.builders[key]
             if sendable: refuse(f"{scope.where} calls {key[0]}.{key[1]} beneath a @Sendable function (condition 3)")
-            if ACCESS.sub("", builder.attributes) not in ("", ACCESS.sub("", caller_attributes)):
+            if builder.attributes not in ("", ACCESS.sub("", caller_attributes + " ").strip()):
                 refuse(f"{scope.where}, spelling '{caller_attributes}', calls {key[0]}.{key[1]}, spelling '{builder.attributes}' (condition 2)")
             bound(builder.captures, f"{key[0]}.{key[1]}")
             return builder_name(key) + "("
@@ -226,6 +248,7 @@ class File:
         def bound_here(captures, callee):
             for label in captures:
                 if label in declared: refuse(f"{scope.where}: {function.name} binds '{label}' itself and hands it to {callee}, which read the mock()'s")
+                if hasattr(scope, "key") and label not in self.builders[scope.key].captures: refuse(f"{scope.where} hands {callee} '{label}', which it did not capture")
             bound(captures, callee)
         return [header] + self.render(body, scope, local_name, builder_name, caller_attributes, sendable or function.sendable, bound_here) + ["        }"]
 
@@ -238,6 +261,7 @@ class File:
         def bound_here(captures, callee):
             for label in captures:
                 if label in declared: refuse(f"{builder.type_name}.{builder.name} binds '{label}' itself and hands it to {callee}, which read the mock()'s")
+                if label not in builder.captures: refuse(f"{builder.type_name}.{builder.name} hands {callee} '{label}', which it did not capture")
             bound(captures, callee)
         return [f"        func {own_name}({own}) -> {builder.returns} {{"] + self.render(statements, builder.scope, local_name, builder_name, builder.attributes, False, bound_here) + ["        }"]
 
@@ -298,6 +322,7 @@ class File:
             else:
                 builder = self.builders[item[1]]
                 sources.setdefault(self.builder_normal_form(item[1]), item)
+                self.reached_builders.add(item[1])
                 reach(builder.scope.statements(), builder.scope)
                 self.counts["calls_unfolded"] += 1
         stale = set(scope.functions) - reached_own
@@ -329,7 +354,6 @@ class File:
         before_mocks = [piece for kind, piece in self.before if kind == "mock"]
         after_mocks = [piece for kind, piece in self.after if kind == "mock"]
         if [mock.type_name for mock in before_mocks] != [mock.type_name for mock in after_mocks]: refuse("the two texts do not hold the same mock()s in the same order")
-        for builder in self.builders.values(): builder.scope.key = builder.key
         out, mocks = [], iter(zip(before_mocks, after_mocks))
         for kind, piece in self.after:
             if kind == "text": out += piece
@@ -338,10 +362,15 @@ class File:
                 if before.signature + before.lines == after.signature + after.lines: out += after.signature + after.lines
                 else:
                     out += self.rewrite_mock(before, after); self.counts["mocks_rewritten"] += 1
+        unreached = sorted(set(self.builders) - self.reached_builders)
+        if unreached: refuse(f"no mock() reaches {unreached[0][0]}.{unreached[0][1]}")
         text = "\n".join(out)
-        # An extension left holding nothing but the builders that were removed goes with them.
-        text = re.sub(r"\n\n#if \w+\nextension [\w.]+ \{\n\}\n#endif", "", text)
-        text = re.sub(r"\nextension [\w.]+ \{\n\}", "", text)
+        # An extension left holding nothing but the builders that were removed goes with them, and so does a
+        # condition left holding nothing but that extension. An extension that never held a builder stays.
+        removed = "(?:" + re.escape(REMOVED) + "\n)+"
+        text = re.sub(r"\n\n#if [^\n]+\nextension [\w.]+ \{\n" + removed + r"\}\n#endif", "", text)
+        text = re.sub(r"\n\nextension [\w.]+ \{\n" + removed + r"\}", "", text)
+        text = text.replace(REMOVED + "\n", "")
         return text
 
 
