@@ -44,7 +44,11 @@ public struct Generate: AsyncParsableCommand {
 
 	@Option(help: "A path to a CSV file containing paths of the `.safedi` file of every module beneath this one, directly or through another, as SafeDI’s Bazel rule collects them. A file '--dependent-module-info-file-path' lists too is read once. Dependency trees alone ask for these modules: when this module declares a root (`isRoot: true`) or a type with `generateDependencyTree: true`, every module one of these files describes that declares a type its dependency trees need, and that nothing read declares, is read as though listed, and the generated code imports it. A generated mock asks for none of them: it builds a deeper type only when a dependency tree of this module uses that type’s module or the module is listed, and otherwise takes the type as a parameter. In a module that declares neither, this run opens none of the files it lists, so a module with no dependency tree generates what the modules it lists give it.") var transitiveModuleInfoFilePath: String?
 
-	@Option(help: "Where to write, one per line, each path '--transitive-module-info-file-path' lists, and '--dependent-module-info-file-path' does not, whose file this run did not open, for Bazel’s `unused_inputs_list`: what it wrote cannot depend on those files. The run opens them only when the module declares a root or a type with `generateDependencyTree: true` whose trees reach a type that the module and the files it lists do not declare, and then opens all of them to choose what to read, and opens the file of each module a listed file’s view refers to that no listed file describes. Written only when the run succeeds.") var unusedInputsListOutput: String?
+	@Option(help: "Where to write, one per line, each path '--transitive-module-info-file-path' lists, and '--dependent-module-info-file-path' does not, whose file this run did not open, for Bazel’s `unused_inputs_list`: what it wrote cannot depend on those files. Under '--module-types-beside-module-info' it also names the index beside each such file that the run did not open. The run opens them only when the module declares a root or a type with `generateDependencyTree: true` whose trees reach a type that the module and the files it lists do not declare. It then opens every index under '--module-types-beside-module-info', and otherwise every file, to choose what to read, and the file of each module whose declarations the choice needs. It also opens the file of each module a listed file’s view refers to that no listed file describes. Written only when the run succeeds.") var unusedInputsListOutput: String?
+
+	@Option(help: "Where to write the index of the types this module’s `@Instantiable` declarations fulfill, which a run above reads, under '--module-types-beside-module-info', in place of this module’s `.safedi` to choose which modules beneath it to read. Write it beside the `.safedi`, at its path followed by `_types`, as SafeDI’s Bazel rule does. Written only when the run succeeds, and only when its bytes change, which most edits that change the `.safedi` leave alone.") var moduleTypesOutput: String?
+
+	@Flag(help: "Every `.safedi` '--transitive-module-info-file-path' lists has the index '--module-types-output' writes beside it, at its path followed by `_types`. The run then reads those indices to choose which modules beneath to read, and opens the `.safedi` only of a module whose declarations it needs, so '--unused-inputs-list-output' names the rest.") var moduleTypesBesideModuleInfo = false
 
 	@Option(help: "A path to the JSON manifest `scan` writes, describing the desired Swift output files. A manifest written by hand is deprecated, and SafeDI 3.0 rejects one: pass `--output-directory`, which runs `scan` for you, or `--combined-output`, which writes every output to one file.") var swiftManifest: String?
 
@@ -237,6 +241,9 @@ public struct Generate: AsyncParsableCommand {
 			throw ValidationError("Must provide 'swift-sources-file-path' or '--include'.")
 		}
 		let moduleInfoDestination = try moduleInfoDestination()
+		if moduleTypesOutput != nil, moduleInfoDestination == nil {
+			throw ValidationError("'--module-types-output' requires '--module-info-output': the index describes the module info file beside it.")
+		}
 
 		// --combined-output is a single-file emission mode. The other
 		// emission flags (--output-directory, --swift-manifest) are
@@ -1009,6 +1016,9 @@ public struct Generate: AsyncParsableCommand {
 		if let moduleInfoDestination {
 			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
 			try moduleInfoFile.moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
+			if let moduleTypesOutput {
+				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
+			}
 		}
 		if let unusedInputsListOutput {
 			// Bazel leaves each file this list names out of the action’s key in its local action cache, so it names only
@@ -1016,7 +1026,11 @@ public struct Generate: AsyncParsableCommand {
 			// alone the reference resolver read gave it only the module the file describes, which its target fixes.
 			let pathsOpenedForReferences = await referenceResolver.openedPaths
 			let transitiveModuleInfoPaths = try moduleInfoPaths(listedIn: transitiveModuleInfoFilePath)
-			let unopenedPaths = Set(transitiveModuleInfoPaths)
+			var transitiveInputPaths = Set(transitiveModuleInfoPaths)
+			if moduleTypesBesideModuleInfo {
+				transitiveInputPaths.formUnion(transitiveModuleInfoPaths.map(ModuleDeclaredTypes.path(besideModuleInfoAt:)))
+			}
+			let unopenedPaths = transitiveInputPaths
 				.subtracting(listedModuleInfoPaths)
 				.subtracting(pathsBeneathOpened)
 				.subtracting(pathsOpenedForReferences)
@@ -2035,8 +2049,10 @@ public struct Generate: AsyncParsableCommand {
 
 	/// `listedFiles`, read from `listedPaths`, with those of the files `--transitive-module-info-file-path` lists that
 	/// `ModulesBeneathSelection` picks, in the order of the paths of them all, the entries the references of all their
-	/// views resolve to, and the path of each file beneath it opened, which `--unused-inputs-list-output` leaves out. Opens every file beneath, to choose among them, only when the
-	/// module's trees reach a type that the module and `listedFiles` do not declare, and otherwise none.
+	/// views resolve to, and the path of each file beneath it opened, which `--unused-inputs-list-output` leaves out. Opens
+	/// files beneath only when the module's trees reach a type that the module and `listedFiles` do not declare, and otherwise
+	/// none: then, under `--module-types-beside-module-info`, the index of every module beneath and the file of each module
+	/// the selection reads, and otherwise every file beneath, to choose among them.
 	/// - Throws: When a file cannot be read.
 	private func moduleInfoFilesIncludingThoseBeneath(
 		listedFiles: [(file: ModuleInfoFile, path: String)],
@@ -2054,14 +2070,55 @@ public struct Generate: AsyncParsableCommand {
 			return (files: listedFiles, references: listedReferences, pathsBeneathOpened: [])
 		}
 		let otherPaths = try Set(moduleInfoPaths(listedIn: transitiveModuleInfoFilePath)).subtracting(listedPaths).sorted()
-		let otherFiles = try await loadSafeDIModuleInfo(at: otherPaths, readingViews: false)
-		let pathsToRead = selection.indicesOfFilesToRead(among: otherFiles.map(\.file)).sorted().map { otherPaths[$0] }
+		let modulesBeneath: ModulesBeneathSelection.ModulesBeneath
+		if moduleTypesBesideModuleInfo {
+			let indexPaths = otherPaths.map(ModuleDeclaredTypes.path(besideModuleInfoAt:))
+			modulesBeneath = try await ModulesBeneathSelection.ModulesBeneath(
+				declaredTypes: Self.loadDeclaredTypes(at: indexPaths),
+				file: { index in try UnreadableModuleInfoError.reading(otherPaths[index].asFileURL, readingViews: false) },
+			)
+		} else {
+			let otherFiles = try await loadSafeDIModuleInfo(at: otherPaths, readingViews: false).map(\.file)
+			modulesBeneath = ModulesBeneathSelection.ModulesBeneath(declaredTypes: otherFiles.map(ModuleDeclaredTypes.init(of:)), file: { otherFiles[$0] })
+		}
+		let indicesToRead = try selection.indicesOfFilesToRead(among: modulesBeneath)
+		let pathsToRead = indicesToRead.sorted().map { otherPaths[$0] }
 		let filesToRead = try await loadSafeDIModuleInfo(at: pathsToRead)
 		let references = try await referenceResolver.resolvingReferences(in: filesToRead)
 		let files = zip(listedPaths + pathsToRead, listedFiles + filesToRead)
 			.sorted { $0.0 < $1.0 }
 			.map(\.1)
-		return (files: files, references: references, pathsBeneathOpened: otherPaths)
+		let pathsBeneathOpened = if moduleTypesBesideModuleInfo {
+			otherPaths.map(ModuleDeclaredTypes.path(besideModuleInfoAt:)) + pathsToRead
+		} else {
+			otherPaths
+		}
+		return (files: files, references: references, pathsBeneathOpened: pathsBeneathOpened)
+	}
+
+	/// The index of declared types at each of `paths`, in the order of `paths`, read in parallel.
+	/// - Throws: The error of the first of `paths` that cannot be read.
+	private static func loadDeclaredTypes(at paths: [String]) async throws -> [ModuleDeclaredTypes] {
+		let urls = paths.map(\.asFileURL)
+		let reads = await withTaskGroup(of: DeclaredTypesRead.self, returning: [DeclaredTypesRead].self) { taskGroup in
+			for (index, url) in urls.enumerated() {
+				taskGroup.addTask {
+					DeclaredTypesRead(index: index, read: Result { try UnreadableModuleInfoError.readingDeclaredTypes(url) })
+				}
+			}
+			var reads = [DeclaredTypesRead]()
+			for await read in taskGroup {
+				reads.append(read)
+			}
+			return reads
+		}
+		return try reads.sorted { $0.index < $1.index }.map { try $0.read.get() }
+	}
+
+	/// One index's read, as a task of `loadDeclaredTypes(at:)` returns it: a struct, not a tuple, as `ModuleInfoFileRead` says.
+	private struct DeclaredTypesRead: Sendable {
+		let index: Int
+		let read: Result<ModuleDeclaredTypes, any Error>
 	}
 
 	/// Where `--module-info-output` writes the module's info, and the module it names, or `nil` when the run writes none.
@@ -2208,6 +2265,17 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 		let data = try contents(of: url)
 		do {
 			return try ModuleInfoFile.reading(moduleInfoData: data, readingView: readingViews)
+		} catch {
+			throw UnreadableModuleInfoError(path: url.path, reason: "\(error) \(BinaryFile.unreadableFileExplanation)")
+		}
+	}
+
+	/// The index of declared types at `url`, which `--module-types-output` wrote beside a module's `.safedi`.
+	/// - Throws: `UnreadableModuleInfoError` when the file is missing, cannot be opened, or is not a module types file.
+	static func readingDeclaredTypes(_ url: URL) throws(UnreadableModuleInfoError) -> ModuleDeclaredTypes {
+		let data = try contents(of: url)
+		do {
+			return try ModuleDeclaredTypes(moduleTypesData: data)
 		} catch {
 			throw UnreadableModuleInfoError(path: url.path, reason: "\(error) \(BinaryFile.unreadableFileExplanation)")
 		}

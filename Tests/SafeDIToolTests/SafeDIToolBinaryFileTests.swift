@@ -623,7 +623,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			),
 		)
 		var foundTypeNames = Set<String>()
-		for value in Self.cachedStructuresAndEnumerations(in: project.scannedModuleInfo) + Self.cachedStructuresAndEnumerations(in: moduleInfoFileWithView) {
+		// A module types file holds the index of the types a module info file declares, which Bazel writes beside it.
+		let moduleDeclaredTypes = ModuleDeclaredTypes(of: moduleInfoFile)
+		for value in Self.cachedStructuresAndEnumerations(in: project.scannedModuleInfo) + Self.cachedStructuresAndEnumerations(in: moduleInfoFileWithView) + Self.cachedStructuresAndEnumerations(in: moduleDeclaredTypes) {
 			let typeName = String(reflecting: type(of: value))
 			foundTypeNames.insert(typeName)
 			guard let schemaMember = value as? any BinarySchemaMember else {
@@ -3073,6 +3075,7 @@ extension FileScan: BinarySample {}
 extension OutputFileDeclarations: BinarySample {}
 extension ModuleInfo: BinarySample {}
 extension ModuleInfoFile: BinarySample {}
+extension ModuleDeclaredTypes: BinarySample {}
 extension ModuleInfoView: BinarySample {}
 extension ViewedModuleIdentity: BinarySample {}
 extension ViewedModule: BinarySample {}
