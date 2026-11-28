@@ -46,7 +46,7 @@ extension DependencyTreeGenerator {
 		bindsReceivesAgain: Bool = false,
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
 		parameters: [SeamSignature.Parameter],
-		assembledPlaces _: SeamAssembledPlaces? = nil,
+		assembledPlaces: SeamAssembledPlaces? = nil,
 		receiversByParameter: [Property: [SeamSignature.Receiver]] = [:],
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
@@ -253,6 +253,12 @@ extension DependencyTreeGenerator {
 		}
 		var walkedCaseIndexByHole = [Int]()
 		var walkedRouteByHole = [SeamSignature.Places.Route]()
+		// Outside the tests' observation, the place graph is the one the seam's facts assemble, with each own site's case in it
+		// and each case presented as its sites are, while every own site has an assembled case. A seam that passes a place up,
+		// or whose graph left a case out, holds no graph yet.
+		var presentsAssembledPlaces = !draftsPlaceLevels && passedUpHoles.isEmpty && assembledPlaces?.unassembled.isEmpty == true
+		var presentationByCase = [Int: SeamAssembledPlaces.CasePresentation]()
+		var assembledCaseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (index, content) in siteContents.enumerated() {
 			let property = content.site.property
 			var scopeTypeName = "\(ReservedName.seamScopeTypeNamePrefix)\(content.owner.concreteInstantiable.asIdentifier)_\(property.label)".spelledAsJoinedIdentifier
@@ -299,6 +305,26 @@ extension DependencyTreeGenerator {
 			hole.reenteringCallDeclarations = Self.adding(additions.reenteringCallDeclarations, to: insideFills.reenteringCallDeclarations)
 			hole.reenteringPlaceFields = Self.adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
 			hole.declarationsHiddenByFields = content.declarationsHiddenByFields
+			// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
+			// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
+			let ownCount = content.uncarriedDeclarations.count
+			let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(ownCount))
+			let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
+				own.isBoundFromCallersArgument && presented != own ? presented : nil
+			}
+			if presentsAssembledPlaces, let assembledPlaces {
+				if let caseIndex = assembledPlaces.ownCaseIndex(ofSiteAt: content.site.sitePath, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
+					presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
+						calledCopyDeclarations: calledCopyDeclarations,
+						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
+						reenteringCallDeclarations: hole.reenteringCallDeclarations,
+						reenteringPlaceFields: hole.reenteringPlaceFields,
+					)
+					assembledCaseIndexBySite[hole.site] = caseIndex
+				} else {
+					presentsAssembledPlaces = false
+				}
+			}
 			if draftsPlaceLevels {
 				let (caseIndex, route) = placesBuilder.addSite(
 					content.site.site(of: seam.concreteInstantiable),
@@ -306,13 +332,6 @@ extension DependencyTreeGenerator {
 					isBuiltInSendableFunction: content.isBuiltInSendableFunction,
 					siteOpensSendableFunction: property.propertyType.isSendable,
 				)
-				// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
-				// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
-				let ownCount = content.uncarriedDeclarations.count
-				let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(ownCount))
-				let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
-					own.isBoundFromCallersArgument && presented != own ? presented : nil
-				}
 				placesBuilder.addPresentation(
 					ofCase: caseIndex,
 					isPassedOnSendable: hole.isSendable,
@@ -493,7 +512,10 @@ extension DependencyTreeGenerator {
 		}
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
 		let sortedHoles = order.map { holes[$0] }
-		guard draftsPlaceLevels else { return HolesAndPlaces(holes: sortedHoles) }
+		guard draftsPlaceLevels else {
+			guard presentsAssembledPlaces, let assembledPlaces else { return HolesAndPlaces(holes: sortedHoles) }
+			return HolesAndPlaces(holes: sortedHoles, places: assembledPlaces.places(presentedWith: presentationByCase), caseIndexBySite: assembledCaseIndexBySite)
+		}
 		// The paths to the calls that close cycles, after every place's and call's: where a cycle re-enters a scope is a fact
 		// of the route, which the graph's query reads from these levels.
 		for (closingSite, closesOn) in closingCallSites(in: generator) {

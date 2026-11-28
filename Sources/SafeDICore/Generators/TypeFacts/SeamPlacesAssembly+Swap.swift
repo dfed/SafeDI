@@ -32,6 +32,61 @@ struct SeamAssembledPlaces {
 	let ownerVariantOfCase: [VariantID]
 	/// The drafts the graph is assembled from, which place a site of the seam's tree (`SeamPlacesDrafts.ownerLevel(ofSitePath:)`).
 	let drafts: SeamPlacesDrafts
+	/// Each own case's index by its sites' owner declaration, hole edge and family.
+	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
+	/// The cases whose levels were not assembled, which the graph leaves out.
+	let unassembled: [String]
+
+	/// The own case of the place at `sitePath`, a site of the seam's tree, built in the family `isBuiltInSendableFunction`
+	/// names, or `nil` where the drafts place no such site: its path crosses a fill, or its case was not assembled.
+	func ownCaseIndex(ofSiteAt sitePath: [Property], isBuiltInSendableFunction: Bool) -> Int? {
+		guard let ownerLevel = drafts.ownerLevel(ofSitePath: sitePath) else { return nil }
+		return ownCaseByKey[SeamPlacesCaseAssembly.OwnKey(declaration: drafts.world.declaration(of: ownerLevel.variant), edge: ownerLevel.edge, isSendable: isBuiltInSendableFunction)]
+	}
+
+	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
+	/// the declarations the calls on their paths copy in, the uncarried declarations those replace, and what re-enters them.
+	struct CasePresentation {
+		var calledCopyDeclarations = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
+		var uncarriedReplacedOnPathsToCalls = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
+		var reenteringCallDeclarations = UnionOfDistinct<SeamSignature.Hole.ReenteringCallDeclaration>()
+		var reenteringPlaceFields = UnionOfDistinct<SeamSignature.Hole.ReenteringPlaceField>()
+
+		/// Adds one place's presentation.
+		mutating func add(
+			calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
+			uncarriedReplacedOnPathsToCalls: [SeamSignature.Hole.UncarriedDeclaration],
+			reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration],
+			reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField],
+		) {
+			self.calledCopyDeclarations.add(calledCopyDeclarations)
+			self.uncarriedReplacedOnPathsToCalls.add(uncarriedReplacedOnPathsToCalls)
+			self.reenteringCallDeclarations.add(reenteringCallDeclarations)
+			self.reenteringPlaceFields.add(reenteringPlaceFields)
+		}
+	}
+
+	/// The graph with each case's presentation, by case index, in place of the empty lists the facts give.
+	func places(presentedWith presentationByCase: [Int: CasePresentation]) -> SeamSignature.Places {
+		let cases = places.cases.enumerated().map { index, placeCase in
+			let presentation = presentationByCase[index] ?? CasePresentation()
+			return SeamSignature.Places.Case(
+				ownerLevel: placeCase.ownerLevel,
+				isBuiltInSendableFunction: placeCase.isBuiltInSendableFunction,
+				siteOpensSendableFunction: placeCase.siteOpensSendableFunction,
+				passedUp: placeCase.passedUp,
+				firstCasePresentingSamePlaces: placeCase.firstCasePresentingSamePlaces,
+				isPassedOnSendable: placeCase.isPassedOnSendable,
+				calledCopyDeclarations: presentation.calledCopyDeclarations.elements,
+				uncarriedReplacedOnPathsToCalls: presentation.uncarriedReplacedOnPathsToCalls.elements,
+				reenteringCallDeclarations: presentation.reenteringCallDeclarations.elements,
+				reenteringPlaceFields: presentation.reenteringPlaceFields.elements,
+				namingRoute: placeCase.namingRoute,
+				narrowestAccess: placeCase.narrowestAccess,
+			)
+		}
+		return SeamSignature.Places(levels: places.levels, cases: cases, declarationLists: places.declarationLists)
+	}
 }
 
 extension SeamPlacesDrafts {
@@ -71,6 +126,8 @@ extension SeamPlacesDrafts {
 			places: SeamSignature.Places(levels: assembly.levels, cases: caseAssembly.cases, declarationLists: lists),
 			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
 			drafts: self,
+			ownCaseByKey: caseAssembly.ownCaseByKey,
+			unassembled: caseAssembly.unassembled,
 		)
 	}
 
