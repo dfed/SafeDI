@@ -199,7 +199,8 @@ struct TypeFactsGraph: Sendable {
 		var ownOnlyIfAvailable = [[Int32]]()
 		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
 		var declared = [[Int32]]()
-		var ownEscapingTypes = [[Int32]]()
+		var ownEscapingTypeColumn = [Int32]()
+		var ownEscapingTypeOffsets = [Int32]()
 		ownRequired.reserveCapacity(nodes.count)
 		for node in nodes {
 			var required = [Int32]()
@@ -264,8 +265,10 @@ struct TypeFactsGraph: Sendable {
 			ownOnlyIfAvailable.append(onlyIfAvailable)
 			ownOnlyIfAvailableUnwrapped.append(onlyIfAvailableUnwrapped)
 			declared.append(declaredByNode)
-			ownEscapingTypes.append(escaping)
+			ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
+			ownEscapingTypeColumn += escaping
 		}
+		ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
 		// A seam call whose tree requires a pass-through through an alias received only if available requires it too.
 		var ownRequiredThroughAlias = nodes.map { node -> [Int32] in
 			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
@@ -454,34 +457,6 @@ struct TypeFactsGraph: Sendable {
 		}
 		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillStructRows: fillStructRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
 
-		// The other union facts: the types built beneath, the names declared `@escaping` beneath, and whether a hole is.
-		let noneHidden = BitRows(rowCount: nodes.count, columnCount: types.values.count) { _, _ in }
-		let typesBeneath = ReadsFromAbove(
-			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: types.values.count) { node, insert in
-				if nodes[node].key.leaf == .none {
-					insert(builtTypes[node])
-				}
-			},
-			hidden: noneHidden,
-			followsEdge: followsEdge,
-		).rows
-		let typesDeclaredEscaping = ReadsFromAbove(
-			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: types.values.count) { node, insert in ownEscapingTypes[node].forEach(insert) },
-			hidden: noneHidden,
-			followsEdge: followsEdge,
-		).rows
-		let holesBeneath = ReadsFromAbove(
-			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: 1) { node, insert in
-				if nodes[node].key.leaf == .hole {
-					insert(0)
-				}
-			},
-			hidden: BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in },
-			followsEdge: followsEdge,
-		).rows
 		// A hole is a place only in a seam's own tree or a public mock's: in any other world it is a property passed `nil`.
 		let rootInstantiable = nodes[0].scope.instantiable
 		let holesArePlaces = rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
@@ -845,9 +820,8 @@ struct TypeFactsGraph: Sendable {
 		self.bindingOffsets = bindingOffsets
 		self.twins = twins
 		self.receives = receives
-		self.typesBeneath = typesBeneath
-		self.typesDeclaredEscaping = typesDeclaredEscaping
-		self.holesBeneath = holesBeneath
+		self.ownEscapingTypeColumn = ownEscapingTypeColumn
+		self.ownEscapingTypeOffsets = ownEscapingTypeOffsets
 		self.casesBeneath = casesBeneath
 		self.parentOffsets = parentOffsets
 		self.parents = parents
@@ -957,6 +931,7 @@ struct TypeFactsGraph: Sendable {
 			edgeOffset: { graph.edgeOffset(of: $0) },
 		))
 		self.cycleIDs = cycleIDs
+		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 	}
 
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
@@ -1460,12 +1435,61 @@ struct TypeFactsGraph: Sendable {
 	let twins: [Int32]
 	/// What each node's subtree receives from above it.
 	let receives: TypeFactsReceives
-	/// The types each node's subtree builds, the node's own included, by the world's type ID.
-	let typesBeneath: BitRows
-	/// The names each node's subtree declares `@escaping`, by the world's type ID.
-	let typesDeclaredEscaping: BitRows
-	/// Whether each node's subtree holds a hole: column 0.
-	let holesBeneath: BitRows
+	/// The names each node's own scope declares `@escaping`, by the world's type ID, each node's in a run starting at its
+	/// offset (the last offset is the count), which only `unionFacts()` folds.
+	private let ownEscapingTypeColumn: [Int32]
+	private let ownEscapingTypeOffsets: [Int32]
+
+	/// The union facts no generation reads, which only a report compares with the tree, folded when it asks: on a cycle
+	/// each node's subtree holds every type of the cycle, so the rows are as large as the cycle's nodes squared, and a
+	/// world built to generate never holds them.
+	struct UnionFacts {
+		/// The types each node's subtree builds, the node's own included, by the world's type ID.
+		let typesBeneath: BitRows
+		/// The names each node's subtree declares `@escaping`, by the world's type ID.
+		let typesDeclaredEscaping: BitRows
+		/// Whether each node's subtree holds a hole: column 0.
+		let holesBeneath: BitRows
+	}
+
+	/// The union facts, folded now over the edges that build children, never through a fill.
+	func unionFacts() -> UnionFacts {
+		let nodes = graph.nodes
+		let typeCount = typeTable.count
+		func followsEdge(_ edge: Int) -> Bool {
+			!edgeFacts[edge].isFill
+		}
+		let noneHidden = BitRows(rowCount: nodes.count, columnCount: typeCount) { _, _ in }
+		let typesBeneath = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
+				if nodes[node].key.leaf == .none {
+					insert(builtTypes[node])
+				}
+			},
+			hidden: noneHidden,
+			followsEdge: followsEdge,
+		).rows
+		let typesDeclaredEscaping = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
+				ownEscapingTypeColumn[Int(ownEscapingTypeOffsets[node])..<Int(ownEscapingTypeOffsets[node + 1])].forEach(insert)
+			},
+			hidden: noneHidden,
+			followsEdge: followsEdge,
+		).rows
+		let holesBeneath = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: nodes.count, columnCount: 1) { node, insert in
+				if nodes[node].key.leaf == .hole {
+					insert(0)
+				}
+			},
+			hidden: BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in },
+			followsEdge: followsEdge,
+		).rows
+		return UnionFacts(typesBeneath: typesBeneath, typesDeclaredEscaping: typesDeclaredEscaping, holesBeneath: holesBeneath)
+	}
 	/// In a seam's own tree, whether a hole is beneath each node along every edge, fills included: column 0. Empty in any
 	/// other world.
 	let casesBeneath: BitRows
@@ -1663,7 +1687,7 @@ struct TypeFactsGraph: Sendable {
 		count += cycleIDs.count + twins.count + parentOffsets.count + 3 * parents.count
 		count += 12 * fills.count + 2 * fillPathEntries.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
-		count += 2 * (reads.rows.wordCount + receives.wordCount + typesBeneath.wordCount + typesDeclaredEscaping.wordCount + holesBeneath.wordCount)
+		count += 2 * (reads.rows.wordCount + receives.wordCount) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
 		count += madeAgain?.columnElementCount ?? 0
 		return count
 	}

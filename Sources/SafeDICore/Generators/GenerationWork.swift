@@ -142,6 +142,10 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
+		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
+		/// elements as the declarations squared, which no generation read.
+		case holdingWorldFacts
 	}
 
 	/// The step that did the work.
