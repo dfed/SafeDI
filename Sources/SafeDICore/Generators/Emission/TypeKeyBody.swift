@@ -357,6 +357,12 @@ struct TypeKeyLayout {
 	var functionNames = [String]()
 	/// The names the layout claims, by slot.
 	var slotNames = [String]()
+	/// What each slot names, by slot (`SlotRole`).
+	var slotRoles = [SlotRole]()
+	/// The slot of each class's function name, and -1 for a class with no representative.
+	var functionNameSlots = [Int]()
+	/// The slot of each local in `boundArgumentNames`.
+	var boundArgumentSlots = [CallSite: [String: Int]]()
 	/// The variants of the per-type plan, which call places name by index; empty where the layout reads the path key's plan
 	/// alone.
 	var variants = [CycleVariantRecord]()

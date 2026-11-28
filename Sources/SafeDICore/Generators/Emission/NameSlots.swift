@@ -34,6 +34,12 @@ enum NameSlots {
 	/// `text` with each slot replaced by the name at its index of `names`, which holds every slot's: a slot is only ever
 	/// spelled by `slot(_:)`, since no literal holds the run's mark.
 	static func replacingSlots(in text: String, with names: [String]) -> String {
+		replacingSlots(in: text) { names[$0] }
+	}
+
+	/// `text` with each slot replaced by `replacement(index)`, its index among the slots of the names `text` was spelled
+	/// with.
+	static func replacingSlots(in text: String, by replacement: (Int) -> String) -> String {
 		let bytes = Array(text.utf8)
 		var output = [UInt8]()
 		output.reserveCapacity(bytes.count)
@@ -51,7 +57,7 @@ enum NameSlots {
 				position += 1
 			}
 			position += closing.count
-			output.append(contentsOf: names[index].utf8)
+			output.append(contentsOf: replacement(index).utf8)
 		}
 		return String(decoding: output, as: UTF8.self)
 	}
@@ -60,4 +66,25 @@ enum NameSlots {
 	private static let mark = String(UInt64.random(in: 0...UInt64.max), radix: 36) + "."
 	private static let opening = Array("\u{E000}\(mark)".utf8)
 	private static let closing = Array("\u{E001}".utf8)
+}
+
+/// What a slot of a layout names: a class's function, or the local a call binds a passed argument to before it calls.
+enum SlotRole: Hashable {
+	case functionName(ofClass: Int)
+	case boundLocal(CallSite, parameter: String)
+}
+
+/// What a slot of one function's text names, said of the function's own body, so that the text is the same in every world
+/// that lays out the body: the function's own name, the function a statement of its body calls, or the local a statement
+/// of its body binds a passed argument to.
+enum FunctionSlotRole: Hashable, Sendable {
+	case ownName
+	case calleeName(statement: Int)
+	case boundLocal(statement: Int, parameter: String)
+}
+
+/// One function's text with its names as slots numbered within the text (`NameSlots`), and what each slot names.
+struct PrelaidFunctionText: Sendable {
+	let text: String
+	let roles: [FunctionSlotRole]
 }

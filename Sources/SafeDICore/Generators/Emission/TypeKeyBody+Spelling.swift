@@ -58,33 +58,101 @@ extension TypeKeyLayout {
 			representative(of: owner).map { allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label)) }
 		}
 		functionNames = []
-		for name in claimedFunctionNames {
-			functionNames.append(name.map { slot(naming: $0) } ?? "")
+		functionNameSlots = []
+		for (owner, name) in claimedFunctionNames.enumerated() {
+			functionNames.append(name.map { slot(naming: $0, role: .functionName(ofClass: owner)) } ?? "")
+			functionNameSlots.append(name == nil ? -1 : slotNames.count - 1)
 		}
 		// Each call names its locals after the function it calls and the parameter, apart from every other call's.
 		for owner in membersByClass.indices {
 			for (index, statement) in statements(ofClass: owner).enumerated() {
-				let callee: Int
-				switch statement {
-				case let .built(child):
-					callee = classByBody[child]
-				case let .closer(_, target):
-					callee = classByBody[target]
-				case .inline,
-				     .alias:
-					continue
-				}
+				guard let callee = calleeClass(of: statement) else { continue }
 				for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) where argument.bindsBeforeCall {
-					boundArgumentNames[CallSite(owner: owner, index: index), default: [:]][argument.parameterName] = slot(naming: allocator.claim("\(claimedFunctionNames[callee] ?? "")__\(argument.parameterName)".spelledAsJoinedIdentifier))
+					let site = CallSite(owner: owner, index: index)
+					boundArgumentNames[site, default: [:]][argument.parameterName] = slot(naming: allocator.claim("\(claimedFunctionNames[callee] ?? "")__\(argument.parameterName)".spelledAsJoinedIdentifier), role: .boundLocal(site, parameter: argument.parameterName))
+					boundArgumentSlots[site, default: [:]][argument.parameterName] = slotNames.count - 1
 				}
 			}
 		}
 	}
 
-	/// The slot of `name`, which the root's text replaces with `name` once it is spelled.
-	private mutating func slot(naming name: String) -> String {
+	/// The slot of `name`, which the root's text replaces with `name` once it is spelled, and which names what `role` says.
+	private mutating func slot(naming name: String, role: SlotRole) -> String {
 		slotNames.append(name)
+		slotRoles.append(role)
 		return NameSlots.slot(slotNames.count - 1)
+	}
+
+	/// The class whose function `statement` calls, or `nil` for a statement that calls none.
+	func calleeClass(of statement: Statement) -> Int? {
+		switch statement {
+		case let .built(child):
+			classByBody[child]
+		case let .closer(_, target):
+			classByBody[target]
+		case .inline,
+		     .alias:
+			nil
+		}
+	}
+
+	/// The text of `owner`'s function, `code`, with each slot numbered within the text and said of the function's own body
+	/// (`FunctionSlotRole`), so that the text is the same in every layout of the same body, whatever names its world
+	/// claims; `nil` where the text names what its body does not say of itself.
+	func prelaidText(ofClass owner: Int, _ code: GeneratedCode) -> PrelaidFunctionText? {
+		var calleeStatements = [Int: Int]()
+		for (index, statement) in statements(ofClass: owner).enumerated().reversed() {
+			if let callee = calleeClass(of: statement) {
+				calleeStatements[callee] = index
+			}
+		}
+		var localSlots = [Int: Int]()
+		var roles = [FunctionSlotRole]()
+		var namesOutsideBody = false
+		let text = NameSlots.replacingSlots(in: code.spelled()) { slot in
+			if let local = localSlots[slot] {
+				return NameSlots.slot(local)
+			}
+			let role: FunctionSlotRole
+			switch slotRoles[slot] {
+			case let .functionName(ofClass: named) where named == owner:
+				role = .ownName
+			case let .functionName(ofClass: named):
+				guard let statement = calleeStatements[named] else {
+					namesOutsideBody = true
+					return ""
+				}
+				role = .calleeName(statement: statement)
+			case let .boundLocal(site, parameter):
+				guard site.owner == owner else {
+					namesOutsideBody = true
+					return ""
+				}
+				role = .boundLocal(statement: site.index, parameter: parameter)
+			}
+			localSlots[slot] = roles.count
+			roles.append(role)
+			return NameSlots.slot(roles.count - 1)
+		}
+		guard !namesOutsideBody else { return nil }
+		return PrelaidFunctionText(text: text, roles: roles)
+	}
+
+	/// `text`, a function's text laid out for a body `owner`'s function has, with each of its slots the slot of the name
+	/// this layout claims for what the slot's role names.
+	func replayingNames(of text: PrelaidFunctionText, inClass owner: Int) -> GeneratedCode {
+		let ownStatements = statements(ofClass: owner)
+		let slots = text.roles.map { role in
+			switch role {
+			case .ownName:
+				functionNameSlots[owner]
+			case let .calleeName(statement):
+				calleeClass(of: ownStatements[statement]).map { functionNameSlots[$0] } ?? -1
+			case let .boundLocal(statement, parameter):
+				boundArgumentSlots[CallSite(owner: owner, index: statement)]?[parameter] ?? -1
+			}
+		}
+		return .text(NameSlots.replacingSlots(in: text.text) { NameSlots.slot(slots[$0]) })
 	}
 
 	// MARK: Spelling
@@ -136,6 +204,9 @@ extension TypeKeyLayout {
 				value: value,
 				lineEnd: representative.lineEnd,
 			).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
+			if let prelaid = prelaidText(ofClass: owner, functionCode[owner]) {
+				functionCode[owner] = replayingNames(of: prelaid, inClass: owner)
+			}
 		}
 		return spelledStatements(ofClass: 0, indentation: TypeKeyBody.rootStatementIndentation, functionCode: functionCode).map { statements in
 			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
