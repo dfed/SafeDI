@@ -545,8 +545,9 @@ extension MockWorldsRows {
 	}
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
-	/// holds, as text where its type compares by no `==`.
-	private static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
+	/// holds, as text where its type compares by no `==`. A clean world's records are compared by it too
+	/// (`MockWorldsSharing.report(worldsBuiltWhole:)`).
+	static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
 		switch (row, whole) {
 		case let (.built(rowBuilt), .built(wholeBuilt)):
 			let rowResolved = rowBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides)
@@ -603,12 +604,14 @@ extension MockWorldsRows {
 	}
 }
 
-/// A mock root's world built whole, as its lowering builds it, and the records made of it, `nil` where node records
-/// refuse it (`MockWorldsRowsObservation`).
+/// A mock root's world built whole, as its lowering builds it, the records made of it, `nil` where node records refuse
+/// it, and what its root's body is declared inside, which a clean world's records read alike (`MockWorldsRowsObservation`,
+/// `MockWorldSharingObservation`).
 struct MockWorldBuiltWhole: Sendable {
 	let mockedType: String
 	let world: TypeFactsGraph
 	let records: NodeRecords?
+	let outerDeclarations: [Property]
 }
 
 /// What a test observes of the rows of a module's mock worlds' shared graph (`MockWorldsRows`), where it sets `observer`:

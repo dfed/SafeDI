@@ -93,15 +93,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// `store` and `clock` are the same two declarations in both worlds: two rows, `store`'s record holding `clock`'s.
-		// Each world takes `store`'s row and makes no record of its own, where built whole it makes both.
+		// `store` and `clock` are the same two declarations in both worlds, but `store` is each root's own child, which the
+		// table keeps in the world's graph: `clock` is the one row. Each world makes `store`'s record and takes `clock`'s
+		// row, where built whole it makes both.
 		#expect(report.printed == """
 		rows:
-		0: store: SessionStore, every parent the root
-		1: clock: Clock
+		0: clock: Clock
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 2
-		BetaScreen: clean, own 0, shared 1, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -168,17 +168,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// The work counted: the subtree's four records are made once for the run however many worlds share it, and each
-		// world makes none of its own and takes one, while built whole each world makes all four, so the records made
-		// without sharing grow with the roots and those made with it do not.
+		// The work counted: `shared` is each root's own child, which the table keeps in the world's graph, so each world
+		// makes its record and takes the row of `first`, which holds the rows beneath it. The subtree's three rows are made
+		// once for the run however many worlds share it, while built whole each world makes all four records, so the
+		// records made without sharing grow with the roots and the rows made with it do not.
 		#expect(report.rows.map(\.printed) == [
-			"0: shared: Shared, every parent the root",
-			"1: first: First",
-			"2: second: Second",
-			"3: third: Third",
+			"0: first: First",
+			"1: second: Second",
+			"2: third: Third",
 		])
-		#expect(report.worlds.map(\.printed) == (0..<rootCount).map { "Screen\($0): clean, own 0, shared 1, built whole 4" })
-		#expect(report.rows.count + report.worlds.map(\.ownRecordCount).reduce(0, +) == 4)
+		#expect(report.worlds.map(\.printed) == (0..<rootCount).map { "Screen\($0): clean, own 1, shared 1, built whole 4" })
+		#expect(report.rows.count == 3)
+		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
 		#expect(report.worlds.map(\.recordCountBuiltWhole).reduce(0, +) == 4 * rootCount)
 		#expect(report.differences == [])
 	}
@@ -210,13 +211,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph; `session` is the row.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: session: LazilyInstantiated<Session>
+		0: session: LazilyInstantiated<Session>
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 2
-		BetaScreen: clean, own 0, shared 1, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -248,13 +249,16 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph. `tileBuilder`, the declaration the
+		// worlds call first, is built in a `@Sendable` function of its own, whose record has no row yet (`refused
+		// sendable`), so each world reaches a shared variant that is no row and is built whole. What lifts it: a row of a
+		// record the worlds call first that is built in a `@Sendable` function (`NodeRecordRefusal.sendable` in the shared
+		// graph); the test then shows `tileBuilder`'s row and both worlds clean.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: tileBuilder: SendableInstantiator<Tile>
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 2
-		BetaScreen: clean, own 0, shared 1, built whole 2
+		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 2, shared 0, built whole 2
+		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 2, shared 0, built whole 2
 		differences:
 		""")
 	}
@@ -292,13 +296,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// The default-valued parameter is a field of `leaf`'s configuration, the same in both worlds, so `leaf`'s record
 		// reads no name of a root's.
+		// `panel` is each root's own child, which the table keeps in the world's graph; `leaf` is the row.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: leaf: Leaf
+		0: leaf: Leaf
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 2
-		BetaScreen: clean, own 0, shared 1, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -342,14 +346,17 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph. `badge` receives `footer` only if
+		// available, and a declaration that does has no row yet (`MockWorldsRows.NoRowReason.readsOnlyIfAvailable`), so each
+		// world reaches a shared variant that is no row and is built whole; `footer`'s row is made, and taken by no world.
+		// What lifts it: rows of declarations that receive only if available, whose answers follow the calls into them
+		// from the mock root (`OnlyIfAvailableAnswers`); the test then shows `badge`'s row and both worlds clean.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: footer: Footer
-		2: badge: Badge
+		0: footer: Footer
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 3
-		BetaScreen: clean, own 0, shared 1, built whole 3
+		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
+		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
 		differences:
 		""")
 	}
@@ -393,14 +400,17 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph. `badge` receives `session` only if
+		// available, a label the worlds declare lazily, which the table shares nothing of (`MockWorldsTable`): each world
+		// makes `panel`'s and `badge`'s records and takes `session`'s row. What lifts it: rows of declarations that receive
+		// only if available, whose answers follow the calls into them from the mock root (`OnlyIfAvailableAnswers`); the
+		// test then shows `badge`'s row.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: session: LazilyInstantiated<Session>
-		2: badge: Badge
+		0: session: LazilyInstantiated<Session>
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 3
-		BetaScreen: clean, own 0, shared 1, built whole 3
+		AlphaScreen: clean, own 2, shared 1, built whole 3
+		BetaScreen: clean, own 2, shared 1, built whole 3
 		differences:
 		""")
 	}
@@ -441,13 +451,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph; `leaf` is the row.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: leaf: AnyLeaf
+		0: leaf: AnyLeaf
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 2
-		BetaScreen: clean, own 0, shared 1, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -491,13 +501,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph; `sign` is the row.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: sign: Sign
+		0: sign: Sign
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 2
-		BetaScreen: clean, own 0, shared 1, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -541,14 +551,17 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph, so the worlds call `service` and
+		// `consumer`, each a row. `consumer`'s scope declares the rename `source`, a record of its own, whose making asks
+		// the root's names whether it binds `source` or `service` apart, which neither root does.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: service: Service
-		2: consumer: Consumer
+		0: service: Service
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false
+		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 3
-		BetaScreen: clean, own 0, shared 1, built whole 3
+		AlphaScreen: clean, own 1, shared 2, built whole 4
+		BetaScreen: clean, own 1, shared 2, built whole 4
 		differences:
 		""")
 	}
@@ -590,14 +603,14 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+		// `panel` is each root's own child, which the table keeps in the world's graph; `worker`'s row holds `clock`'s.
 		#expect(report.printed == """
 		rows:
-		0: panel: Panel, every parent the root
-		1: worker: Worker
-		2: clock: Clock
+		0: worker: Worker
+		1: clock: Clock
 		worlds:
-		AlphaScreen: clean, own 0, shared 1, built whole 3
-		BetaScreen: clean, own 0, shared 1, built whole 3
+		AlphaScreen: clean, own 1, shared 1, built whole 3
+		BetaScreen: clean, own 1, shared 1, built whole 3
 		differences:
 		""")
 	}
@@ -748,12 +761,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// Nothing builds `Gadget` or any `GadgetN`, so each mock takes them as parameters, and since each root's tree
 		// instantiates `gadget` in two types, it names both apart: `Gauge`'s record, deep in the subtree the roots share,
 		// reads the name its root gives that parameter (`MockRootNames.uncoveredParameterName(of:)`), and each root's tree
-		// holds a different other declaration of the label. The work counted: the rows of the shared subtree, `panel` and
-		// `gauge`, are built once however many roots there are; a row per root's answer would make `2 × rootCount` and fail
-		// at 4 and 8 roots. Each root's own `extra` is its world's alone and is not counted. Every world stays clean and
-		// sharing changes no record.
+		// holds a different other declaration of the label. `panel` is each root's own child, which the table keeps in the
+		// world's graph. The work counted: the row of the shared subtree, `gauge`, is built once however many roots there
+		// are, since every root answers its names alike; a row per root's answer would make `rootCount` rows and fail at 4
+		// and 8 roots. Each root's own `extra` is its world's alone and is not counted. Every world stays clean and sharing
+		// changes no record.
 		let sharedRows = report.rows.filter { $0.label == "panel" || $0.label == "gauge" }
-		#expect(sharedRows.map(\.label) == ["panel", "gauge"], "\(report.printed)")
+		#expect(sharedRows.map(\.label) == ["gauge"], "\(report.printed)")
 		#expect(report.worlds.map(\.mockedType) == (0..<rootCount).map { "Screen\($0)" })
 		#expect(report.worlds.allSatisfy { $0.builtWholeReason == nil }, "\(report.printed)")
 		#expect(report.differences == [])
@@ -997,16 +1011,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			)
 		}
 		// `Dashboard`'s root is on the cycle through `detailBuilder` and `dashboardBuilder`, a cycle that is its world's
-		// own, so its world takes no row: it makes every record itself, as it does built whole. `Sidebar`'s world takes
-		// `banner`'s row.
+		// own, so its world takes no row: it makes every record itself, as it does built whole. `dashboardBuilder` builds
+		// `banner` and `icon` again on the cycle, and nothing reached through a cycle member is shared, so `Sidebar`'s world
+		// takes no row either: it is clean, with every record its own. What lifts it: sharing what a cycle reaches, once a
+		// cycle's entered slots and twins are decided apart from the world's paths; the test then shows `icon`'s row.
 		#expect(report.differences == [])
-		#expect(report.rows.map(\.printed) == ["0: banner: Banner, every parent the root", "1: icon: Icon"])
+		#expect(report.rows.map(\.printed) == [])
 		#expect(report.worlds.map(\.mockedType) == ["Dashboard", "Sidebar"])
 		let dashboard = try #require(report.worlds.first)
 		#expect(dashboard.builtWholeReason == .rootOnCycle)
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
-		#expect(report.worlds.last?.printed == "Sidebar: clean, own 0, shared 1, built whole 2")
+		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")
 	}
 
 	@Test
@@ -1062,15 +1078,16 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			)
 		}
 		// Nothing the module sees fulfills `gadget`, so the public mock's world holds it as a hole, which its builder
-		// fills: the world is built whole and takes no row. `Sidebar`'s world takes `badge`'s row.
+		// fills: the world is built whole and takes no row. Nothing of a world that holds a hole is shared, `badge`
+		// included, which is also `Sidebar`'s root's own child, so `Sidebar`'s world is clean with every record its own.
 		#expect(report.differences == [])
-		#expect(report.rows.map(\.printed) == ["0: badge: Badge, every parent the root"])
+		#expect(report.rows.map(\.printed) == [])
 		#expect(report.worlds.map(\.mockedType) == ["Screen", "Sidebar"])
 		let screen = try #require(report.worlds.first)
 		#expect(screen.builtWholeReason == .rootReachesHole)
 		#expect(screen.sharedRecordCount == 0)
 		#expect(screen.ownRecordCount == screen.recordCountBuiltWhole)
-		#expect(report.worlds.last?.printed == "Sidebar: clean, own 0, shared 1, built whole 1")
+		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
 	}
 
 	// MARK: Private

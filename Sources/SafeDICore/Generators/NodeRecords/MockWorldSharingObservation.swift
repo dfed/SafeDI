@@ -23,9 +23,10 @@
 /// made once, and every world that reaches the row takes that one record, building only its own top graph's records.
 /// A world that cannot take rows is built whole, as it is with no sharing.
 ///
-/// The mock worlds' pre-pass fills the report, once per module's mock generation, after every world is built: where
-/// `observer` is set it also builds each world whole, without rows, and compares that world's records with the records
-/// it holds with sharing (`MockWorldSharingReport.differences`). Only a test sets it.
+/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:)`), once per module's mock
+/// generation, after every mock root is lowered: each mock root is still laid out from its world built whole, so where
+/// `observer` is set, and only there, each clean world's records are made from its top graph and its rows and compared
+/// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
 public enum MockWorldSharingObservation {
 	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
 	@TaskLocal public static var observer: (@Sendable (MockWorldSharingReport) -> Void)?
@@ -70,6 +71,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// root statement, a parameter, or nothing): built whole, the world joins their calls into one variant, whose
 		/// outcome neither shared variant has.
 		case callsSharedDeclarationInOtherClasses
+		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`)
+		/// refuse the world, after the pre-pass named its root and its rows were made.
+		case cleanRecordsRefused
 	}
 
 	/// One mock root's world.

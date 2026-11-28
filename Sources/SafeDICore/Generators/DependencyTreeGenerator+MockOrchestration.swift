@@ -33,7 +33,7 @@ extension DependencyTreeGenerator {
 		// The roots of the mock roots' worlds are recorded where a test observes node records or the mock worlds' sharing, or
 		// mocks are laid out from them (`NodeRecordsObservation.laysOutMockRoots`), which a run lays out alike whether or not a
 		// test observes it, and the tree names comparison reads the same roots (`MockTreeNamesObservation`).
-		guard NodeRecordsObservation.observer != nil || MockWorldsTableObservation.observer != nil || MockWorldsRowsObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots || MockTreeNamesObservation.observer != nil else {
+		guard NodeRecordsObservation.observer != nil || MockWorldsTableObservation.observer != nil || MockWorldsRowsObservation.observer != nil || MockWorldSharingObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots || MockTreeNamesObservation.observer != nil else {
 			return try await generateMockCode(
 				mockConditionalCompilation: mockConditionalCompilation,
 				currentModuleSourceFilePaths: currentModuleSourceFilePaths,
@@ -338,6 +338,8 @@ extension DependencyTreeGenerator {
 		// The rows of the mock worlds' shared graph are made only where a test observes them or turns sharing on (the
 		// pre-pass below), and are compared with the records of each world built whole, which each root's lowering hands over, a root left unbuilt alike.
 		let rowsObserver = MockWorldsRowsObservation.observer
+		// The sharing report is made where a test observes it and the pre-pass ran.
+		let sharingObserver = MockWorldSharingObservation.observer
 		// The mock worlds' pre-pass, before any root is lowered, where a test turns sharing on and the module has two mock
 		// roots or more: each root left unbuilt is named once here, and its lowering reads those names.
 		let sharing = Self.mockWorldsSharing(
@@ -347,7 +349,7 @@ extension DependencyTreeGenerator {
 		)
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
-		let recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)? = if rowsObserver == nil {
+		let recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {
 			nil
 		} else {
 			{ builtWholeContinuation.yield(($0, $1)) }
@@ -434,11 +436,16 @@ extension DependencyTreeGenerator {
 		// Where a test observes the rows, they are made once the roots are lowered, with each world's names, in the order
 		// the roots are lowered, and compared with each world built whole.
 		worldsBuiltWhole.continuation.finish()
+		var builtWholeByType = [TypeDescription: MockWorldBuiltWhole]()
+		for await (mockedType, builtWhole) in worldsBuiltWhole.stream {
+			builtWholeByType[mockedType] = builtWhole
+		}
+		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
+		// clean world's records are made and compared with the world built whole.
+		if let sharingObserver, let sharing {
+			sharingObserver(sharing.report(worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] }))
+		}
 		if let rowsObserver {
-			var builtWholeByType = [TypeDescription: MockWorldBuiltWhole]()
-			for await (mockedType, builtWhole) in worldsBuiltWhole.stream {
-				builtWholeByType[mockedType] = builtWhole
-			}
 			// The pre-pass's rows where it ran, made before any root was lowered; otherwise made here.
 			let rows: MockWorldsRows
 			let mockedTypes: [TypeDescription]
