@@ -33,7 +33,7 @@ extension DependencyTreeGenerator {
 		// The roots of the mock roots' worlds are recorded where a test observes node records or the mock worlds' sharing, or
 		// mocks are laid out from them (`NodeRecordsObservation.laysOutMockRoots`), which a run lays out alike whether or not a
 		// test observes it.
-		guard NodeRecordsObservation.observer != nil || MockWorldsTableObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots else {
+		guard NodeRecordsObservation.observer != nil || MockWorldsTableObservation.observer != nil || MockWorldsRowsObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots else {
 			return try await generateMockCode(
 				mockConditionalCompilation: mockConditionalCompilation,
 				currentModuleSourceFilePaths: currentModuleSourceFilePaths,
@@ -311,34 +311,61 @@ extension DependencyTreeGenerator {
 			let worldsBuiltWhole = worlds.map { TypeFactsGraph(root: $0.root, forMockGeneration: true) }
 			observer(table.report(shared: shared, differences: shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole)))
 		}
-		// The lowering lays a mock out from node records only where a test observes them.
-		let worldRoots = NodeRecordsObservation.observer == nil ? [:] : recordedWorldRoots
+		// The lowering lays a mock out from node records only where a test observes them or the rows of the mock worlds'
+		// shared graph, which are compared with the records of each world built whole.
+		let rowsObserver = MockWorldsRowsObservation.observer
+		let worldRoots = NodeRecordsObservation.observer == nil && rowsObserver == nil ? [:] : recordedWorldRoots
 		let foldedMockImports = foldedMockImportsByType
-		let loweredRoots = try await BoundedConcurrency.map(mockRoots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
-			let (instantiable, mockRoot) = instantiableAndMockRoot
-			let foldedFulfillers = foldedMockImports[instantiable.concreteInstantiable, default: []]
-			if let observer = TypeFactsImportsObservation.comparesWalk {
-				let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-					await mockRoot.fulfillersOfTree(buildingMock: true)
+		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
+		let builtWholeContinuation = worldsBuiltWhole.continuation
+		let recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)? = if rowsObserver == nil {
+			nil
+		} else {
+			{ builtWholeContinuation.yield(($0, $1)) }
+		}
+		let loweredRoots = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
+			try await BoundedConcurrency.map(mockRoots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
+				let (instantiable, mockRoot) = instantiableAndMockRoot
+				let foldedFulfillers = foldedMockImports[instantiable.concreteInstantiable, default: []]
+				if let observer = TypeFactsImportsObservation.comparesWalk {
+					let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
+						await mockRoot.fulfillersOfTree(buildingMock: true)
+					}
+					observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: foldedFulfillers, walkedFulfillers: walkedFulfillers))
 				}
-				observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: foldedFulfillers, walkedFulfillers: walkedFulfillers))
+				async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
+				let lowered = try await mockRoot.lowerMockRoot(context: mockContext, worldRoot: worldRoots[instantiable.concreteInstantiable])
+				return await (
+					root: GeneratedRoot(
+						typeDescription: instantiable.concreteInstantiable,
+						sourceFilePath: instantiable.sourceFilePath,
+						code: "",
+						fulfillers: foldedFulfillers.union(fulfillersOutsideTree),
+					),
+					lowered: MockLowering.LoweredRoot(
+						mockedType: instantiable.concreteInstantiable,
+						lowered: lowered,
+						emittedMergedCode: "",
+						mockedTypeFulfiller: fulfillingInstantiables[instantiable.concreteInstantiable].flatMap(FulfillerImports.Fulfiller.init(instantiable:)),
+					),
+				)
 			}
-			async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
-			let lowered = try await mockRoot.lowerMockRoot(context: mockContext, worldRoot: worldRoots[instantiable.concreteInstantiable])
-			return await (
-				root: GeneratedRoot(
-					typeDescription: instantiable.concreteInstantiable,
-					sourceFilePath: instantiable.sourceFilePath,
-					code: "",
-					fulfillers: foldedFulfillers.union(fulfillersOutsideTree),
-				),
-				lowered: MockLowering.LoweredRoot(
-					mockedType: instantiable.concreteInstantiable,
-					lowered: lowered,
-					emittedMergedCode: "",
-					mockedTypeFulfiller: fulfillingInstantiables[instantiable.concreteInstantiable].flatMap(FulfillerImports.Fulfiller.init(instantiable:)),
-				),
-			)
+		}
+		// Where a test observes the rows, they are made once the roots are lowered, with each world's names, in the order
+		// the roots are lowered, and compared with each world built whole.
+		worldsBuiltWhole.continuation.finish()
+		if let rowsObserver {
+			var builtWholeByType = [TypeDescription: MockWorldBuiltWhole]()
+			for await (mockedType, builtWhole) in worldsBuiltWhole.stream {
+				builtWholeByType[mockedType] = builtWhole
+			}
+			let worlds = mockRoots.compactMap { mockRoot in
+				recordedWorldRoots[mockRoot.instantiable.concreteInstantiable].map { (mockedType: mockRoot.instantiable.concreteInstantiable, root: $0.scope) }
+			}
+			let shared = MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds))
+			let builtWhole = worlds.map { builtWholeByType[$0.mockedType] }
+			let rows = MockWorldsRows(shared: shared, namesByWorld: builtWhole.map { $0?.records == nil ? nil : $0?.world.mockRootNames })
+			rowsObserver(rows.report(mockedTypes: worlds.map(\.mockedType.asSource), differences: rows.differences(fromWorldsBuiltWhole: builtWhole)))
 		}
 
 		// The second whole-module gate, not run by `requirements(of:)`: a type whose constructions read its configuration

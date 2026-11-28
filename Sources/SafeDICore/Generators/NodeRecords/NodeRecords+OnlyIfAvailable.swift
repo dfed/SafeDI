@@ -445,6 +445,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
+	/// Answers that find every receive only if available of each of `variantCount` variants available, and bind no rename
+	/// of one: those of a graph that holds no such receive, as the rows of the mock worlds' shared graph hold none, whose
+	/// variants of such receives are no row (`MockWorldsRows.NoRowReason.readsOnlyIfAvailable`).
+	init(answeringNothingAmong variantCount: Int) {
+		unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
+		renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+		variantsPinningReceiveByVariant = []
+	}
+
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.
 	private struct Binding: Hashable {
 		enum State: Hashable {
