@@ -479,20 +479,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_buildsTreeAfterAll_whenNodeRecordsRefuseRootLeftUnbuilt() async throws {
+		// Beneath an actor's argument the walk reads a configuration of the `Sendable` form whole into a local, which node
+		// records refuse once the tree is left unbuilt (`mockDefaultValuedParameter`).
 		try await expectTreeKept(of: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused, in: [
 			"""
 			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(detailBuilder: SendableInstantiator<Detail>) {
+			public actor Screen: Instantiable {
+			    public init(detail: Detail, detailBuilder: SendableInstantiator<Detail>) {
+			        self.detail = detail
 			        self.detailBuilder = detailBuilder
 			    }
 
+			    @Instantiated let detail: Detail
 			    @Instantiated let detailBuilder: SendableInstantiator<Detail>
 			}
 			""",
 			"""
 			@Instantiable
-			public final class Detail: Instantiable {
+			public final class Detail: Instantiable, Sendable {
 			    public init(title: String = "Detail") {
 			        self.title = title
 			    }
