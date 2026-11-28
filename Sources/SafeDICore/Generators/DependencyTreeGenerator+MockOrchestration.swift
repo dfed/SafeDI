@@ -454,7 +454,7 @@ extension DependencyTreeGenerator {
 		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
 		// clean world's records are made and compared with the world built whole.
 		if let sharingObserver, let sharing {
-			sharingObserver(sharing.report(worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] }))
+			sharingObserver(sharing.report(worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] }, handWrittenMockDefaultParameters: mockContext.handWrittenMockDefaultParameters))
 		}
 		if let rowsObserver {
 			// The pre-pass's rows where it ran, made before any root was lowered; otherwise made here.

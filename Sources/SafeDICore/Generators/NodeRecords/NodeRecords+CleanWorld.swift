@@ -31,8 +31,12 @@ struct FrontierRowRecords: Sendable {
 
 	/// The record and the types spelled `@escaping` of the row `variant` takes, or `nil` for a variant of the world's own.
 	func record(of variant: VariantID) -> (record: PlaceRecord, escaping: Set<TypeDescription>)? {
-		guard let row = rowByVariant[Int(variant)].map({ rows.rows[Int($0)] }), case let .success(record) = row.content else { return nil }
-		return (record, row.escaping)
+		guard let rowID = rowByVariant[Int(variant)], case var .success(record) = rows.rows[Int(rowID)].content else { return nil }
+		if case var .built(built) = record {
+			built.row = rowID
+			record = .built(built)
+		}
+		return (record, rows.rows[Int(rowID)].escaping)
 	}
 }
 

@@ -173,10 +173,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// once for the run however many worlds share it, while built whole each world makes all four records, so the
 		// records made without sharing grow with the roots and the rows made with it do not.
 		#expect(report.rows.map(\.printed) == [
-			"0: first: First",
-			"1: second: Second",
+			"0: first: First, reading edgesConfigurationsLeaveOut(): []",
+			"1: second: Second, reading edgesConfigurationsLeaveOut(): []",
 			"2: third: Third",
 		])
+		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
+		#expect(report.configurationEntryCount == 3)
+		#expect(report.configurationEntryCount <= 4 * report.rows.count)
 		#expect(report.worlds.map(\.printed) == (0..<rootCount).map { "Screen\($0): clean, own 1, shared 1, built whole 4" })
 		#expect(report.rows.count == 3)
 		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
@@ -295,11 +298,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			)
 		}
 		// The default-valued parameter is a field of `leaf`'s configuration, the same in both worlds, so `leaf`'s record
-		// reads no name of a root's.
+		// reads no name of a root's but the cycle edges configurations leave out, which every root answers alike.
 		// `panel` is each root's own child, which the table keeps in the world's graph; `leaf` is the row.
 		#expect(report.printed == """
 		rows:
-		0: leaf: Leaf
+		0: leaf: Leaf, reading edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -504,7 +507,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `sign` is the row.
 		#expect(report.printed == """
 		rows:
-		0: sign: Sign
+		0: sign: Sign, reading edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -606,13 +609,193 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `worker`'s row holds `clock`'s.
 		#expect(report.printed == """
 		rows:
-		0: worker: Worker
+		0: worker: Worker, reading edgesConfigurationsLeaveOut(): []
 		1: clock: Clock
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 3
 		BetaScreen: clean, own 1, shared 1, built whole 3
 		differences:
 		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOneConfigurationEntryPerRow_whenOneRootReachesSharedSubtreeInSendableFunction() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(panelBuilder: SendableInstantiator<Panel>) {
+					        self.panelBuilder = panelBuilder
+					    }
+
+					    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable, Sendable {
+					    public init(gauge: Gauge, label: Label) {
+					        self.gauge = gauge
+					        self.label = label
+					    }
+
+					    @Instantiated let gauge: Gauge
+					    @Instantiated let label: Label
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable, Sendable {
+					    public init(dial: Dial) {
+					        self.dial = dial
+					    }
+
+					    @Instantiated let dial: Dial
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Dial: Instantiable, Sendable {
+					    public init(size: Int = 1) {
+					        self.size = size
+					    }
+
+					    let size: Int
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Label: Instantiable, Sendable {
+					    public init(text: String = "") {
+					        self.text = text
+					    }
+
+					    let text: String
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen` builds `panel` in a `@Sendable` function, whose places are variants of the `@Sendable` family
+		// (`generate_keysVariantPerFamily_whenMockBuildsTypeInPlainFunctionAndInSendableFunction`), so the subtree is
+		// rows of its own there and no row is reached both requiring `Sendable` and not: each row reached has one entry.
+		// `AlphaScreen`'s world is built whole (its records refuse a node built in a `@Sendable` function that the shared
+		// graph cannot say exactly one body builds), so its family's rows, listed first, are reached by no clean world and
+		// have none.
+		#expect(report.printed == """
+		rows:
+		0: gauge: Gauge, reading edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading edgesConfigurationsLeaveOut(): []
+		0: gauge: Gauge, reading edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 1, shared 2, built whole 4
+		differences:
+		""")
+		#expect(report.rows.map(\.configurationEntryCount) == [0, 0, 0, 1, 1, 1])
+		#expect(report.configurationEntryCount == 3)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesConfigurationEntryPerPairRowReads_whenOneRootIsActor() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public actor AlphaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable, Sendable {
+					    public init(gauge: Gauge, label: Label) {
+					        self.gauge = gauge
+					        self.label = label
+					    }
+
+					    @Instantiated let gauge: Gauge
+					    @Instantiated let label: Label
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable, Sendable {
+					    public init(dial: Dial) {
+					        self.dial = dial
+					    }
+
+					    @Instantiated let dial: Dial
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Dial: Instantiable, Sendable {
+					    public init(size: Int = 1) {
+					        self.size = size
+					    }
+
+					    let size: Int
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Label: Instantiable, Sendable {
+					    public init(text: String = "") {
+					        self.text = text
+					    }
+
+					    let text: String
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen` is an actor, whose children are built for an argument of its initializer, so `gauge` is reached
+		// beneath it building its children for that argument and beneath `BetaScreen` not; `dial` and `label` read neither.
+		#expect(report.rows.map(\.printed) == [
+			"0: gauge: Gauge, reading edgesConfigurationsLeaveOut(): []",
+			"1: dial: Dial, reading edgesConfigurationsLeaveOut(): []",
+			"2: label: Label, reading edgesConfigurationsLeaveOut(): []",
+		])
+		#expect(report.rows.map(\.configurationEntryCount) == [2, 1, 1])
+		#expect(report.configurationEntryCount == 4)
 	}
 
 	@Test
@@ -1140,7 +1323,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			reports.append(report)
 		}
 		#expect(reports.count <= 1, "The module’s mock generation handed the sharing observer \(reports.count) reports")
-		return try #require(reports.first, "The mock worlds’ pre-pass never called the sharing observer")
+		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the sharing observer")
+		// Every clean world's configuration records, made from the rows' entries, are those of the world built whole.
+		#expect(report.configurationDifferences == [])
+		return report
 	}
 }
 

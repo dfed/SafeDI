@@ -117,9 +117,11 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2, 3, 4]
+		  edgesConfigurationsLeaveOut(): []
 		1: v1 session: LazilyInstantiated<Session>, record, calls []
 		2: v2 tileBuilder: SendableInstantiator<Tile>, record, calls []
 		3: v3 leaf: Leaf, record, calls []
+		  edgesConfigurationsLeaveOut(): []
 		4: v4 ticker: Ticker, no row: reads only if available, calls []
 		rows per variant: [1, 1, 1, 1, 1]
 		worlds:
@@ -186,6 +188,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		0: v0 session: LazilyInstantiated<Session>, record, calls []
 		1: v1 tileBuilder: SendableInstantiator<Tile>, no row: refused sendable, calls []
 		2: v2 leaf: Leaf, record, calls []
+		  edgesConfigurationsLeaveOut(): []
 		rows per variant: [1, 1, 1]
 		worlds:
 		AlphaScreen: [0, 1, 2]
@@ -260,6 +263,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2]
+		  edgesConfigurationsLeaveOut(): []
 		1: v1 clock: Clock, record, calls []
 		2: v2 session: LazilyInstantiated<Session>, record, calls []
 		rows per variant: [1, 1, 1]
