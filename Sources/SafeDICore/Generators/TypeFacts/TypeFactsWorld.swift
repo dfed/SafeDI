@@ -707,8 +707,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// subtrees, as the plan meets a closing scope.
 		var pending = [(node: Int(declaration), isCall: false)]
 		while !unmet.isEmpty, let (reached, isCall) = pending.popLast() {
-			// A call targets a node on a cycle, which is its own target.
-			let node = Int(orderWalkTargets[reached])
+			// A call targets a node on a cycle, which is its own target, as every node is in a world without a cycle.
+			let node = orderWalkTargets.isEmpty ? reached : Int(orderWalkTargets[reached])
 			guard visited.insert(node).inserted else {
 				// A call that closes a cycle receives the closed-on declaration's parameters, in their order, where its body does.
 				if isCall {

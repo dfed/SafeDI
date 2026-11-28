@@ -1417,7 +1417,9 @@ struct TypeFactsGraph: Sendable {
 	/// is empty) and has one child, that child's target. The nodes passed over add no label, reach the target by their one
 	/// edge, which is no call, and are never the target of a call (a call targets a node on a cycle), so the walk meets
 	/// the labels it met before in the same order, and a chain of screens leading to one receive is crossed in one step
-	/// rather than once for each declaration whose order is asked. Built once with the graph, one entry per node.
+	/// rather than once for each declaration whose order is asked. Built once with the graph, one entry per node; empty
+	/// where no node is on a cycle, since a function no cycle closes on is asked no order, so every node is its own target
+	/// and a world laid out without a cycle pays nothing for the column.
 	let orderWalkTargets: [Int32]
 	/// Every node's bindings, each node's in a run starting at its offset; the last offset is the count.
 	let bindings: [TypeFactsWorldBinding]
@@ -1529,6 +1531,7 @@ struct TypeFactsGraph: Sendable {
 	/// follows each chain of passed-over nodes once.
 	private static func orderWalkTargets(of graph: OrderedGraph<TypeFactsDeclaration>) -> [Int32] {
 		let count = graph.nodes.count
+		guard (0..<count).contains(where: graph.isOnCycle) else { return [] }
 		// Whether each node reaches no node on a cycle, itself included, computed once its children are.
 		var reachesNoCycle = [Bool](repeating: false, count: count)
 		var state = [UInt8](repeating: 0, count: count)
