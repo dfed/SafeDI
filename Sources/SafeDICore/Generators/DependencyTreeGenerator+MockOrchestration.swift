@@ -167,6 +167,7 @@ extension DependencyTreeGenerator {
 						promoted,
 						worldFindsSendableCapture: Self.worldFindsSendableCapture(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
 						flatParameterMockDefaults: flatParameterMockDefaults,
+						declaredTypeNames: declaredTypeNames,
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot

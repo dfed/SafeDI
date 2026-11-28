@@ -38,6 +38,9 @@ struct UnbuiltMockRoot: Sendable {
 	let signature: MockLowering.RootSignature
 	/// The nodes of the root's level, in build order, read off the world.
 	let rootLevelNodes: [MockLowering.LevelNode]
+	/// The members of the root's loops of builders the root's level binds no wrapper of: read only inside their loop, and
+	/// not by the mocked type's construction.
+	let loopMembersBoundNowhere: Set<Property>
 
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
 	enum Refusal: String, Sendable {
@@ -47,20 +50,12 @@ struct UnbuiltMockRoot: Sendable {
 		case treeCheck
 		/// The world does not answer the tree's names, or its signature (`MockTreeNamesFromWorld`).
 		case treeNames
-		/// An erased instantiator, whose built type's forwarded properties the tree's build checks.
+		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
+		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
-		/// The mocked type receives a value only if available, which the root passes `nil` where nothing binds it: owed by the
-		/// root's facts (the fold lane's `TypeFactsMockRootRecord`).
-		case onlyIfAvailableReceive
-		/// A lazy wrapper at the root's level, whose instance the mocked type may be passed: owed by the root's facts (the fold
-		/// lane's `TypeFactsMockRootRecord`).
-		case lazyWrapperAtRoot
-		/// A member of a loop of builders at the root's level that the mocked type's construction does not read, which the
-		/// level binds no wrapper of: owed by the root's facts (the fold lane's `TypeFactsMockRootRecord`).
-		case loopMemberReadOnlyInsideItsLoop
 	}
 
-	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:)`).
+	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:declaredTypeNames:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
 		case keepsTree(Refusal)
@@ -68,7 +63,9 @@ struct UnbuiltMockRoot: Sendable {
 
 	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldFindsSendableCapture` is the world's
 	/// answer to the tree's capture check (`DependencyTreeGenerator.worldFindsSendableCapture(of:boundProperties:instancesReadThroughWrapperParameters:)`).
-	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldFindsSendableCapture: Bool?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> Outcome {
+	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
+	/// instantiator's first generic argument with the forwarded properties of the type it builds.
+	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldFindsSendableCapture: Bool?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames) -> Outcome {
 		let instantiable = promoted.instantiable
 		guard instantiable.generateMock != .public, promoted.surfacedByPublicMockCalls.isEmpty else { return .keepsTree(.publicMockOrCall) }
 		let treeChecks = worldFindsSendableCapture.map { promoted.scopeTreeChecks.answeringSendableCaptures(fromWorld: $0) } ?? promoted.scopeTreeChecks
@@ -80,32 +77,50 @@ struct UnbuiltMockRoot: Sendable {
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits),
 		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: promoted.allReceived)
 		else { return .keepsTree(.treeNames) }
-		// The tree's build checks the forwarded properties of the type each erased instantiator builds, which no fact holds.
-		let holdsErasedInstantiator = (0..<Int32(world.declarationCount)).contains { declaration in
+		// The tree's build reports an erased instantiator whose first generic argument is not the forwarded properties of the
+		// type it builds, so a root whose world holds one keeps its tree to report it. The world's places are the tree's,
+		// each checked as the tree checks a child it builds, through no other module's names
+		// (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree checks through
+		// its hole's modules, is no place of a mock root's world.
+		let holdsErasedInstantiatorForwardingOtherProperties = (0..<Int32(world.declarationCount)).contains { declaration in
 			switch world.kind(of: declaration) {
-			case .erasedInstantiator, .sendableErasedInstantiator: true
-			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy: false
+			case .erasedInstantiator, .sendableErasedInstantiator:
+				!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
+			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
+				false
 			}
 		}
-		guard !holdsErasedInstantiator else { return .keepsTree(.erasedInstantiator) }
-		guard !instantiable.dependencies.contains(where: { dependency in
-			switch dependency.source {
-			case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
-			case .instantiated, .forwarded: false
-			}
-		}) else { return .keepsTree(.onlyIfAvailableReceive) }
+		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
+		// The members of the root's loops of builders read only inside their loop that the construction does not read, which
+		// the root's level binds no wrapper of, as `ScopeGenerator`'s `loopMembersReadOnlyInsideTheirLoop()` finds them: the
+		// construction reads each dependency it receives or instantiates, the child of that exact property, or, where there
+		// is none, the child of its other form.
 		let rootEdges = world.edgeFacts(from: 0)
-		guard !rootEdges.contains(where: { world.property(of: $0.child)?.propertyType.isLazilyInstantiated ?? false }) else { return .keepsTree(.lazyWrapperAtRoot) }
-		// The construction reads each dependency it receives or instantiates, in either form (`loopMembersReadOnlyInsideTheirLoop()`).
-		let constructionReadProperties = Set(instantiable.dependencies.compactMap { dependency -> Property? in
+		let childProperties = Set(rootEdges.compactMap { world.property(of: $0.child) })
+		var constructionReadProperties = Set<Property>()
+		var constructionReadUnwrappedProperties = Set<Property>()
+		for dependency in instantiable.dependencies {
 			switch dependency.source {
-			case .received, .instantiated: dependency.property.asUnwrappedProperty
-			case .aliased, .forwarded: nil
+			case .received, .instantiated:
+				if childProperties.contains(dependency.property) {
+					constructionReadProperties.insert(dependency.property)
+				} else {
+					constructionReadUnwrappedProperties.insert(dependency.property.asUnwrappedProperty)
+				}
+			case .aliased, .forwarded:
+				continue
 			}
+		}
+		let membersReadOutsideTheirLoop = Set(world.rootLoopMembersReadOutsideTheirLoop)
+		let loopMembersBoundNowhere = Set(rootEdges.compactMap { edge -> Property? in
+			guard edge.loop >= 0,
+			      !membersReadOutsideTheirLoop.contains(edge.child),
+			      let property = world.property(of: edge.child),
+			      !constructionReadProperties.contains(property),
+			      !constructionReadUnwrappedProperties.contains(property.asUnwrappedProperty)
+			else { return nil }
+			return property
 		})
-		guard !rootEdges.contains(where: { edge in
-			edge.loop >= 0 && !(world.property(of: edge.child).map { constructionReadProperties.contains($0.asUnwrappedProperty) } ?? false)
-		}) else { return .keepsTree(.loopMemberReadOnlyInsideItsLoop) }
 		return .leftUnbuilt(UnbuiltMockRoot(
 			worldRoot: MockWorldRoot(scope: worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			world: world,
@@ -113,6 +128,7 @@ struct UnbuiltMockRoot: Sendable {
 			inputs: rootInputs.inputs,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
+			loopMembersBoundNowhere: loopMembersBoundNowhere,
 		))
 	}
 }
@@ -124,6 +140,29 @@ extension UnbuiltMockRoot {
 		ScopeGenerator.fulfillersOfMockOutsideTree(of: instantiable, mockDefaults: mockDefaults) { mockDefaults in
 			ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: treeNames.names, inputs: inputs)
 		}
+	}
+}
+
+extension MockLowering {
+	/// The mocked type's receives only if available its construction is passed `nil`, as the walk of its tree reads them
+	/// off its root's generator (`Scope`'s `unavailableOptionalProperties`): each a required receive of its label pins
+	/// wherever the type is built, which production passes `nil` though the root binds a form of it (nothing is above the
+	/// mocked type to pin it from above), and each that neither the type's own created properties nor the root's level bind
+	/// a form of: the parameters of `mock()`, the bindings of its overrides, and the level's nodes.
+	static func rootUnavailableProperties(of instantiable: Instantiable, signature: RootSignature, nodeProperties: Set<Property>, receivesPassedNil: MockReceivesPassedNil) -> Set<Property> {
+		let declaredProperties = nodeProperties
+			.union(signature.properties)
+			.union(signature.onlyIfAvailableOverrides.map(\.receivedProperty))
+			.union(instantiable.dependencies.filter { !$0.source.isReceived }.map(\.property))
+		let boundForms = Set(declaredProperties.flatMap { CycleParameter.forms(providedBy: $0) })
+		let concreteType = instantiable.concreteInstantiable
+		return Set(instantiable.dependencies.compactMap { dependency -> Property? in
+			guard dependency.source == .received(onlyIfAvailable: true),
+			      receivesPassedNil.pinnedWhereverBuilt[dependency.property.label]?[concreteType]?.contains(dependency.property) == true
+			      || !boundForms.contains(dependency.property)
+			else { return nil }
+			return dependency.property
+		})
 	}
 }
 
@@ -150,6 +189,7 @@ extension ScopeGenerator {
 		outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
+		let unavailableProperties = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil)
 		var world = root.world
 		world.mockRootNames = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
@@ -161,8 +201,7 @@ extension ScopeGenerator {
 			edgesConfigurationsLeaveOut: context.cycleEdges,
 			placeBuilderBindings: [:],
 			wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
-			// `UnbuiltMockRoot.leavingTreeUnbuilt` keeps the tree of a root with such a loop member.
-			loopMembersBoundNowhere: [],
+			loopMembersBoundNowhere: root.loopMembersBoundNowhere,
 			receivesPassedNil: root.worldRoot.receivesPassedNil,
 		)
 		guard let layout = nodeRecordsMockStatements(
@@ -193,9 +232,17 @@ extension ScopeGenerator {
 			bindingLines.append(layout.statements)
 		}
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
-		// No node at the root's level is a lazy wrapper, so the mocked type is passed no wrapper's instance it reads by value.
+		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, as the walk passes
+		// the instances its root's generators declare (`rootInstancesReadByValue(of:among:)`).
+		let instancesReadByValue = MockLowering.rootInstancesReadByValue(of: instantiable, among: Set(root.rootLevelNodes.compactMap { node -> Property? in
+			switch node {
+			case let .property(property, _): property.asLazilyInstantiatedInstanceProperty
+			case let .alias(property): property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			case .other: nil
+			}
+		}))
 		return MockLowering.Result(
-			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: [], instancesReadByValue: [], context: context),
+			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
 			configurations: layout.surface.configurations,
 		)
 	}
