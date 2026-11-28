@@ -33,6 +33,7 @@ extension DependencyTreeGenerator {
 		// The roots of the mock roots' worlds are recorded where a test observes node records or the mock worlds' sharing, or
 		// mocks are laid out from them (`NodeRecordsObservation.laysOutMockRoots`), which a run lays out alike whether or not a
 		// test observes it, and the tree names comparison reads the same roots (`MockTreeNamesObservation`).
+		// safedi-mock-gate: the guard below takes the node-record path whenever NodeRecordsObservation.laysOutMockRoots is on.
 		guard NodeRecordsObservation.observer != nil || MockWorldsTableObservation.observer != nil || MockWorldsRowsObservation.observer != nil || MockWorldSharingObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots || MockTreeNamesObservation.observer != nil else {
 			return try await generateMockCode(
 				mockConditionalCompilation: mockConditionalCompilation,
@@ -137,6 +138,16 @@ extension DependencyTreeGenerator {
 		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
 			mockRootCandidates.reverse()
 		}
+		// The types whose `mock()` this run writes, where a test observes the homes their mocks would call (`MockHome`).
+		let typesMockedByThisRun: Set<TypeDescription>? = MockHomeObservation.observer.map { _ in
+			Set(mockRootCandidates.compactMap { instantiable in
+				let isDeclaredInCurrentModule = currentModuleSourceFilePaths.map { currentModuleSourceFilePaths in
+					instantiable.sourceFilePath.map(currentModuleSourceFilePaths.contains) ?? false
+				} ?? true
+				guard additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource) || isDeclaredInCurrentModule else { return nil }
+				return instantiable.concreteInstantiable
+			})
+		}
 		for instantiable in mockRootCandidates {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
 			// A public mock's tree is built from the scopes with holes.
@@ -166,11 +177,22 @@ extension DependencyTreeGenerator {
 					promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 				)
+				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
+					for call in MockHome.calls(of: instantiable, inWorld: TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true), mockedTypes: typesMockedByThisRun) {
+						observer(MockHomeReport(
+							caller: instantiable.concreteInstantiable.asSource,
+							calledType: call.calledType.asSource,
+							isInsideSendableFunction: call.isInsideSendableFunction,
+							outcome: call.refusal?.rawValue ?? MockHomeReport.callsHome,
+						))
+					}
+				}
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
 						worldFindsSendableCapture: Self.worldFindsSendableCapture(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
 						flatParameterMockDefaults: flatParameterMockDefaults,
+						declaredTypeNames: declaredTypeNames,
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot
@@ -266,7 +288,7 @@ extension DependencyTreeGenerator {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
 		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldFindsSendableCaptureByMockedType: worldFindsSendableCaptureByMockedType, handingTo: observer)
+			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldFindsSendableCaptureByMockedType: worldFindsSendableCaptureByMockedType, handingTo: observer.function)
 		}
 		try Self.validateFills(
 			inTreesRootedAt: mockRootsNeedingTree(for: .fills).map(\.scopeGenerator),
@@ -349,10 +371,10 @@ extension DependencyTreeGenerator {
 		)
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
-		let recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {
+		let recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {
 			nil
 		} else {
-			{ builtWholeContinuation.yield(($0, $1)) }
+			TaskLocalFunction { builtWholeContinuation.yield(($0, $1)) }
 		}
 		let unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
@@ -1299,12 +1321,12 @@ extension DependencyTreeGenerator {
 					// where they're promoted as root-level children.
 					continue
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
-					scope.propertiesToGenerate.append(.aliased(
-						dependency.property,
+					scope.propertiesToGenerate.append(Self.aliasedDependency(
+						dependency,
 						fulfilledBy: fulfillingProperty,
 						erasedToConcreteExistential: erasedToConcreteExistential,
 						onlyIfAvailable: onlyIfAvailable,
-						declarationReference: aliasDeclarationReferences.reference(to: dependency.declarationLocation),
+						declaredBy: scope.instantiable,
 					))
 				case .forwarded:
 					continue

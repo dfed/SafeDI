@@ -382,7 +382,10 @@ func executeSafeDIToolTest(
 																									try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
 																										// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
 																										try await MockTreeNamesChecks.sweeping {
-																											try await tool.generate()
+																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																												try await tool.generate()
+																											}
 																										}
 																									}
 																								}

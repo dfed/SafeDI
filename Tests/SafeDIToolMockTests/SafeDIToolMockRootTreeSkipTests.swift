@@ -479,20 +479,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_buildsTreeAfterAll_whenNodeRecordsRefuseRootLeftUnbuilt() async throws {
+		// Beneath an actor's argument the walk reads a configuration of the `Sendable` form whole into a local, which node
+		// records refuse once the tree is left unbuilt (`mockDefaultValuedParameter`).
 		try await expectTreeKept(of: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused, in: [
 			"""
 			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(detailBuilder: SendableInstantiator<Detail>) {
+			public actor Screen: Instantiable {
+			    public init(detail: Detail, detailBuilder: SendableInstantiator<Detail>) {
+			        self.detail = detail
 			        self.detailBuilder = detailBuilder
 			    }
 
+			    @Instantiated let detail: Detail
 			    @Instantiated let detailBuilder: SendableInstantiator<Detail>
 			}
 			""",
 			"""
 			@Instantiable
-			public final class Detail: Instantiable {
+			public final class Detail: Instantiable, Sendable {
 			    public init(title: String = "Detail") {
 			        self.title = title
 			    }
@@ -504,19 +508,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenTreeHoldsErasedInstantiator() async throws {
-		try await expectTreeKept(of: "Screen", outcome: "erasedInstantiator", in: [
+	mutating func mock_leavesRootUnbuilt_whenErasedInstantiatorForwardsTheBuiltTypesProperties() async throws {
+		let fixture = [
 			"""
 			public protocol Service {}
 			""",
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
-			    public init(serviceBuilder: ErasedInstantiator<Void, any Service>) {
+			    public init(serviceBuilder: ErasedInstantiator<Void, any Service>, namedBuilder: ErasedInstantiator<String, any Service>) {
 			        self.serviceBuilder = serviceBuilder
+			        self.namedBuilder = namedBuilder
 			    }
 
 			    @Instantiated(fulfilledByType: "LiveService") let serviceBuilder: ErasedInstantiator<Void, any Service>
+			    @Instantiated(fulfilledByType: "NamedService") let namedBuilder: ErasedInstantiator<String, any Service>
 			}
 			""",
 			"""
@@ -525,12 +531,78 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    public init() {}
 			}
 			""",
-		])
+			"""
+			@Instantiable
+			public final class NamedService: Service, Instantiable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    @Forwarded let name: String
+			}
+			""",
+		]
+		let (output, reports) = try await layingOutMockRoots(of: fixture)
+		#expect(reports.filter { $0.root == "Screen" } == [MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false)
+		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenMockedTypeReceivesValueOnlyIfAvailable() async throws {
-		try await expectTreeKept(of: "Screen", outcome: "onlyIfAvailableReceive", in: [
+	mutating func mock_keepsTreeToReportMismatch_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
+		let fixture = [
+			"Service.swift": """
+			public protocol Service {}
+			""",
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(serviceBuilder: ErasedInstantiator<Void, any Service>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "NamedService") let serviceBuilder: ErasedInstantiator<Void, any Service>
+			}
+			""",
+			"NamedService.swift": """
+			@Instantiable
+			public final class NamedService: Service, Instantiable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    @Forwarded let name: String
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		// The tree's build reports the mismatch, which a root left unbuilt would not.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):7:5: error: The first generic argument of `serviceBuilder: ErasedInstantiator<Void, any Service>` on `Screen` must be the @Forwarded properties of `NamedService`, which it builds. Declare it as `ErasedInstantiator<String, any Service>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockRootTreeSkipReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.filter { $0.root == "Screen" } == [MockRootTreeSkipReport(root: "Screen", outcome: "erasedInstantiator")])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenMockedTypeReceivesValueOnlyIfAvailable() async throws {
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
@@ -559,8 +631,31 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenRootLevelHoldsLazyWrapper() async throws {
-		try await expectTreeKept(of: "Screen", outcome: "lazyWrapperAtRoot", in: [
+	mutating func mock_leavesRootUnbuilt_whenMockedTypeReceivesLazyWrapperOnlyIfAvailable() async throws {
+		// `mock()` takes the wrapper's instance and binds a wrapper of it, which the mocked type is passed.
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(items: LazilyInstantiated<Value>?) {
+			        self.items = items
+			    }
+
+			    @Received(onlyIfAvailable: true) let items: LazilyInstantiated<Value>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenRootLevelHoldsLazyWrapper() async throws {
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
@@ -581,8 +676,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenRootLevelHoldsLoopMemberItsConstructionDoesNotRead() async throws {
-		try await expectTreeKept(of: "Root", outcome: "loopMemberReadOnlyInsideItsLoop", in: [
+	mutating func mock_leavesRootUnbuilt_whenRootLevelHoldsLoopMemberReadOnlyInsideItsLoop() async throws {
+		// `bBuilder` is read only inside the loop of `aBuilder` and `bBuilder`, which `x` reads from outside it.
+		try await expectTreeLeftUnbuilt(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -626,9 +722,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// Expects the run over `fixture` to leave `root`'s tree unbuilt, every other root's report aside, and to generate the
+	/// same mocks as a run that leaves no tree unbuilt.
+	private mutating func expectTreeLeftUnbuilt(of root: String, in fixture: [String]) async throws {
+		try await expectReport(of: root, outcome: MockRootTreeSkipReport.leftUnbuilt, in: fixture)
+	}
+
 	/// Expects the run over `fixture` to keep `root`'s tree with `outcome`, every other root's report aside, and to generate
 	/// the same mocks as a run that leaves no tree unbuilt.
 	private mutating func expectTreeKept(of root: String, outcome: String, in fixture: [String]) async throws {
+		try await expectReport(of: root, outcome: outcome, in: fixture)
+	}
+
+	/// Expects the run over `fixture` to report `outcome` of `root`, every other root's report aside, and to generate the
+	/// same mocks as a run that leaves no tree unbuilt.
+	private mutating func expectReport(of root: String, outcome: String, in fixture: [String]) async throws {
 		let (output, reports) = try await layingOutMockRoots(of: fixture)
 		#expect(reports.filter { $0.root == root } == [MockRootTreeSkipReport(root: root, outcome: outcome)])
 		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false)
@@ -646,7 +754,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ _ in }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
 				try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
 					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 						try await body(&filesToDelete)

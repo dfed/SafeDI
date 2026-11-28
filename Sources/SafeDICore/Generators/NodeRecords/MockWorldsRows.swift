@@ -238,6 +238,8 @@ struct MockWorldsRows: Sendable {
 				isMadeSendable: false,
 				cycleParameters: [],
 				callCycleArguments: [],
+				// No row is on a cycle, so no function's parameter hides its type's own reads.
+				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
 			)
 			return .success(made.record)
 		} catch let refusal as NodeRecordRefusal {
@@ -492,12 +494,16 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration)
 	}
 
-	func parameterType(of variant: VariantID, _ read: ReadID) -> TypeFactsParameter? {
-		graph.parameterType(of: variant, read)
+	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
+		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
 
-	func parameters(of variant: VariantID) -> [TypeFactsParameter] {
-		graph.parameters(of: variant)
+	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals) -> [TypeFactsParameter] {
+		graph.parameters(of: variant, arrivals: arrivals)
+	}
+
+	var rootReadArrivals: TypeFactsArrivals {
+		graph.rootReadArrivals
 	}
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
@@ -611,7 +617,6 @@ extension MockWorldsRows {
 			compare("functionAlwaysWritesReturn", "\(rowResolved.functionAlwaysWritesReturn)", "\(wholeResolved.functionAlwaysWritesReturn)")
 			compare("wrapsCallOnOneLine", "\(rowResolved.wrapsCallOnOneLine)", "\(wholeResolved.wrapsCallOnOneLine)")
 			compare("declaresOnlyItsFunction", "\(rowResolved.declaresOnlyItsFunction)", "\(wholeResolved.declaresOnlyItsFunction)")
-			compare("builtClosures", "\(rowResolved.builtClosures)", "\(wholeResolved.builtClosures)")
 			return differences
 		case let (.alias(rowAlias), .alias(wholeAlias)):
 			return NodeRecordsObservation.fieldDifferences(between: wholeAlias, and: rowAlias)
@@ -665,11 +670,11 @@ struct MockWorldBuiltWhole: Sendable {
 /// test lays mock roots out from them (`NodeRecordsObservation.laysOutMockRoots`).
 public enum MockWorldsRowsObservation {
 	/// Handed the rows' report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldsRowsReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldsRowsReport) -> Void>?
 
 	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
 	/// where `observer` is set: set by the generator around the module's lowering.
-	@TaskLocal static var recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)?
+	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
 }
 
 /// The rows of a module's mock worlds' shared graph (`MockWorldsRowsObservation`).

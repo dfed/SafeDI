@@ -117,12 +117,16 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2, 3, 4]
+		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		1: v1 session: LazilyInstantiated<Session>, record, calls []
 		  isSentToActor(d1): false
+		  sendableConfigurationTypeNames(): []
 		2: v2 tileBuilder: SendableInstantiator<Tile>, record, calls []
 		  hasExactlyOneParent(d2): true
+		  sendableConfigurationTypeNames(): []
 		3: v3 leaf: Leaf, record, calls []
+		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		4: v4 ticker: Ticker, no row: reads only if available, calls []
 		rows per variant: [1, 1, 1, 1, 1]
@@ -189,9 +193,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		rows:
 		0: v0 session: LazilyInstantiated<Session>, record, calls []
 		  isSentToActor(d0): false
+		  sendableConfigurationTypeNames(): []
 		1: v1 tileBuilder: SendableInstantiator<Tile>, record, calls []
 		  hasExactlyOneParent(d1): true
+		  sendableConfigurationTypeNames(): []
 		2: v2 leaf: Leaf, record, calls []
+		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		rows per variant: [1, 1, 1]
 		worlds:
@@ -267,10 +274,13 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2]
+		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		1: v1 clock: Clock, record, calls []
+		  sendableConfigurationTypeNames(): []
 		2: v2 session: LazilyInstantiated<Session>, record, calls []
 		  isSentToActor(d2): false
+		  sendableConfigurationTypeNames(): []
 		rows per variant: [1, 1, 1]
 		worlds:
 		\(worldLines)
@@ -342,9 +352,11 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		0: v0 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  sendableConfigurationTypeNames(): []
 		1: v0 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  sendableConfigurationTypeNames(): []
 		rows per variant: [2]
 		worlds:
 		AlphaScreen: [0]
@@ -419,8 +431,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		rows:
 		0: v0 leafBuilder: \(wrapperType), record, calls []
 		  isSentToActor(d0): true
+		  sendableConfigurationTypeNames(): []
 		1: v0 leafBuilder: \(wrapperType), record, calls []
 		  isSentToActor(d0): false
+		  sendableConfigurationTypeNames(): []
 		rows per variant: [2]
 		worlds:
 		AlphaScreen: [0]
@@ -493,6 +507,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		rows:
 		0: v0 leafBuilder: \(wrapperType), record, calls []
 		  isSentToActor(d0): true
+		  sendableConfigurationTypeNames(): []
 		rows per variant: [1]
 		worlds:
 		AlphaScreen: [0]
@@ -570,9 +585,11 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  hasExactlyOneParent(d0): true
 		  hasExactlyOneParent(d1): false
 		1: v1 badge: Badge, record, calls []
+		  sendableConfigurationTypeNames(): []
 		2: v0 tileBuilder: SendableInstantiator<Tile>, record, calls [1]
 		  hasExactlyOneParent(d0): true
 		  hasExactlyOneParent(d1): true
+		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		rows per variant: [2, 1]
 		worlds:
@@ -652,7 +669,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-				try await MockWorldsRowsObservation.$observer.withValue({ continuation.yield($0) }) {
+				try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await body(&filesMade)
 				}
 			}

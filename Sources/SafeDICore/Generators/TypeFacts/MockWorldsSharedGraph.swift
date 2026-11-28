@@ -523,7 +523,7 @@ extension TypeFactsGraph {
 
 	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:)`).
 	func parameterFacts(of variant: Int) -> String {
-		"\(parameters(of: VariantID(variant)).map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
+		"\(parameters(of: VariantID(variant), arrivals: TypeFactsReadArrivals(world: self)).map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
 	}
 }
 
