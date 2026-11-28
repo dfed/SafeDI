@@ -100,14 +100,15 @@ extension SeamPlaceLevels {
 		placesObservation.map(SeamPlacesOracle.mismatches(of:)) ?? []
 	}
 
-	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), then
-	/// hands the levels to `enclosingObserver`, the observer the caller set, if any.
-	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
+	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), and,
+	/// where it `comparesPlaceGraph`, each way the place graph answers otherwise than the per-site walk, then hands the levels
+	/// to `enclosingObserver`, the observer the caller set, if any. The graph fuzzer's runs compare no place graph here: the
+	/// graph's oracle compares it on the graph's first run (`collectingPlaceLevelDisagreements`), and comparing it here too
+	/// was about 40% of the samples of the seam corpus's tool runs.
+	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?, comparesPlaceGraph: Bool) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
 		TaskLocalFunction { placeLevels in
-			// The place graph must answer as the per-site walk (`SeamPlacesOracle`) until places come from facts, on every pass
-			// unless only the last settling pass is compared, which the graph's oracle does then.
-			let placesOracleMismatches = SeamPlacesOracle.comparesLastSettlingPassOnly ? [] : placeLevels.placesOracleMismatches
-			let routeAnswerMismatches = SeamPlaceTreeRoutes.areCompared ? placesOracleMismatches + placeLevels.placeVariantMismatches : []
+			// The place graph must answer as the per-site walk (`SeamPlacesOracle`) until places come from facts.
+			let routeAnswerMismatches = comparesPlaceGraph && SeamPlaceTreeRoutes.areCompared ? placeLevels.placesOracleMismatches + placeLevels.placeVariantMismatches : []
 			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
@@ -131,12 +132,12 @@ private struct PlacesComputationKey: Hashable {
 }
 
 /// What `operation` returns, with each distinct level disagreement (`SeamPlaceLevels.levelDisagreements`) of the holes
-/// of every seam the tool computes while it runs, in the order the tool first computes them. Where only the last settling
-/// pass is compared (`SeamPlacesOracle.comparesLastSettlingPassOnly`), the places oracle's follow, for the last computation
-/// of each seam's places and each public mock's, in the order the tool first computes each: one run settles each seam in
-/// one place, its own module's generation, and a later pass of a seam always follows the earlier in one task.
-func collectingPlaceLevelDisagreements<Result>(during operation: () async throws -> Result) async rethrows -> (result: Result, disagreements: [String]) {
-	let comparesLastSettlingPassOnly = SeamPlacesOracle.comparesLastSettlingPassOnly
+/// of every seam the tool computes while it runs, in the order the tool first computes them, and each way the place graph
+/// answers otherwise than the per-site walk (`placesOracleMismatches`). Where it `comparesLastSettlingPassOnly`, as the
+/// long run does, those follow, for the last computation of each seam's places and each public mock's only, in the order
+/// the tool first computes each: one run settles each seam in one place, its own module's generation, and a later pass of
+/// a seam always follows the earlier in one task.
+func collectingPlaceLevelDisagreements<Result>(comparesLastSettlingPassOnly: Bool = false, during operation: () async throws -> Result) async rethrows -> (result: Result, disagreements: [String]) {
 	let (stream, continuation) = AsyncStream.makeStream(of: (disagreements: [String], placeLevels: SeamPlaceLevels?).self)
 	let enclosingObserver = SeamPlaceLevels.observer
 	let result = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
