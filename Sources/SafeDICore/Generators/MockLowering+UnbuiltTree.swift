@@ -47,7 +47,8 @@ struct UnbuiltMockRoot: Sendable {
 		case treeCheck
 		/// The world does not answer the tree's names, or its signature (`MockTreeNamesFromWorld`).
 		case treeNames
-		/// An erased instantiator, whose built type's forwarded properties the tree's build checks.
+		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
+		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
 		/// The mocked type receives a value only if available, which the root passes `nil` where nothing binds it: owed by the
 		/// root's facts (the fold lane's `TypeFactsMockRootRecord`).
@@ -60,7 +61,7 @@ struct UnbuiltMockRoot: Sendable {
 		case loopMemberReadOnlyInsideItsLoop
 	}
 
-	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:)`).
+	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:declaredTypeNames:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
 		case keepsTree(Refusal)
@@ -68,7 +69,9 @@ struct UnbuiltMockRoot: Sendable {
 
 	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldFindsSendableCapture` is the world's
 	/// answer to the tree's capture check (`DependencyTreeGenerator.worldFindsSendableCapture(of:boundProperties:instancesReadThroughWrapperParameters:)`).
-	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldFindsSendableCapture: Bool?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> Outcome {
+	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
+	/// instantiator's first generic argument with the forwarded properties of the type it builds.
+	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldFindsSendableCapture: Bool?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames) -> Outcome {
 		let instantiable = promoted.instantiable
 		guard instantiable.generateMock != .public, promoted.surfacedByPublicMockCalls.isEmpty else { return .keepsTree(.publicMockOrCall) }
 		let treeChecks = worldFindsSendableCapture.map { promoted.scopeTreeChecks.answeringSendableCaptures(fromWorld: $0) } ?? promoted.scopeTreeChecks
@@ -80,14 +83,20 @@ struct UnbuiltMockRoot: Sendable {
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits),
 		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: promoted.allReceived)
 		else { return .keepsTree(.treeNames) }
-		// The tree's build checks the forwarded properties of the type each erased instantiator builds, which no fact holds.
-		let holdsErasedInstantiator = (0..<Int32(world.declarationCount)).contains { declaration in
+		// The tree's build reports an erased instantiator whose first generic argument is not the forwarded properties of the
+		// type it builds, so a root whose world holds one keeps its tree to report it. The world's places are the tree's,
+		// each checked as the tree checks a child it builds, through no other module's names
+		// (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree checks through
+		// its hole's modules, is no place of a mock root's world.
+		let holdsErasedInstantiatorForwardingOtherProperties = (0..<Int32(world.declarationCount)).contains { declaration in
 			switch world.kind(of: declaration) {
-			case .erasedInstantiator, .sendableErasedInstantiator: true
-			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy: false
+			case .erasedInstantiator, .sendableErasedInstantiator:
+				!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
+			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
+				false
 			}
 		}
-		guard !holdsErasedInstantiator else { return .keepsTree(.erasedInstantiator) }
+		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
 		guard !instantiable.dependencies.contains(where: { dependency in
 			switch dependency.source {
 			case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
