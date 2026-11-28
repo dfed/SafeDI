@@ -39,7 +39,8 @@
 /// declaration receives or renames a label only if available is no row; `DeclarationsAnsweringReads` judges a world,
 /// whose refusal takes no row, so it does not run here.
 ///
-/// Built only where a test observes the rows (`MockWorldsRowsObservation`). It holds every row's record for as long as
+/// Built only where a test observes the rows (`MockWorldsRowsObservation`) or turns sharing on, by the mock worlds'
+/// pre-pass (`MockWorldsSharing`). It holds every row's record for as long as
 /// the mock generation that made it keeps it: one run's.
 struct MockWorldsRows: Sendable {
 	/// Why a shared variant, with one world's names, has no record.

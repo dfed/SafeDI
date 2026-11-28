@@ -22,7 +22,7 @@
 /// whose world answers its tree's names (`MockTreeNamesFromWorld`), and that no check of its tree needs
 /// (`MockRootTreeChecks`), laid out from node records where a test turns them on
 /// (`NodeRecordsObservation.laysOutMockRoots`). Everything its lowering reads comes from its world and the signature the
-/// world's names lower (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:context:)`). Where its records refuse it, its tree is
+/// world's names lower (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`). Where its records refuse it, its tree is
 /// built after all, from its promotion (`DependencyTreeGenerator.PromotedMockRoot`), and lowered as every other root's.
 /// It holds the root's world, whose frozen table shares its storage with the other mock roots' tables, until the root is
 /// lowered.
@@ -117,7 +117,42 @@ struct UnbuiltMockRoot: Sendable {
 	}
 }
 
+/// The complete names of a mock root left unbuilt (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`): what the records of
+/// its world read of its lowering (`MockRootNames`), and the names its level binds, from which the names apart come.
+struct UnbuiltMockRootNames: Sendable {
+	let names: MockRootNames
+	let levelNames: MockLowering.RootLevelNames
+}
+
 extension UnbuiltMockRoot {
+	/// The root's complete names: those its signature lowers, and the names apart its level binds
+	/// (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`), read from its world and its signature alone,
+	/// so that the module's mock generation can name every root left unbuilt before any root is lowered, and the root's
+	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`) reads the same names.
+	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>) -> UnbuiltMockRootNames {
+		var names = MockRootNames(
+			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
+			passedUpBuilderNames: signature.passedUpBuilderNames,
+			uncoveredParameterNames: Dictionary(
+				signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
+				uniquingKeysWith: { first, _ in first },
+			),
+			edgesConfigurationsLeaveOut: cycleEdges,
+			placeBuilderBindings: [:],
+			wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
+			// `UnbuiltMockRoot.leavingTreeUnbuilt` keeps the tree of a root with such a loop member.
+			loopMembersBoundNowhere: [],
+			receivesPassedNil: worldRoot.receivesPassedNil,
+		)
+		let levelNames = NodeRecords.mockRootLevelNames(
+			in: world,
+			besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature),
+			renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature),
+		)
+		names.namesApart = levelNames.namesApart
+		return UnbuiltMockRootNames(names: names, levelNames: levelNames)
+	}
+
 	/// The imports the mock of `instantiable` takes outside its tree (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`),
 	/// its parameters classified from its world's names.
 	func fulfillersOfMockOutsideTree(of instantiable: Instantiable, mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> Set<FulfillerImports.Fulfiller> {
@@ -131,8 +166,9 @@ extension ScopeGenerator {
 	/// The mock of `instantiable`, whose tree `root` leaves unbuilt, laid out from the node records of its world, or `nil`
 	/// where they refuse it, and its tree must be built: what the walk of its tree writes
 	/// (`lowerMockRootWithTree(of:context:worldRoot:)`) where node records lay it out, every input read from its world and
-	/// its signature. A refusal is reported to no test, since the walk of the tree built after asks node records again.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, context: MockContext) -> MockLowering.Result? {
+	/// its signature, and `names`, the root's complete names (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`). A refusal is
+	/// reported to no test, since the walk of the tree built after asks node records again.
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext) -> MockLowering.Result? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`).
 		if instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
 			return MockLowering.Result(code: mockWithoutTree(of: instantiable, context: context))
@@ -151,23 +187,11 @@ extension ScopeGenerator {
 		outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
 		var world = root.world
-		world.mockRootNames = MockRootNames(
-			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
-			passedUpBuilderNames: signature.passedUpBuilderNames,
-			uncoveredParameterNames: Dictionary(
-				signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
-				uniquingKeysWith: { first, _ in first },
-			),
-			edgesConfigurationsLeaveOut: context.cycleEdges,
-			placeBuilderBindings: [:],
-			wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
-			// `UnbuiltMockRoot.leavingTreeUnbuilt` keeps the tree of a root with such a loop member.
-			loopMembersBoundNowhere: [],
-			receivesPassedNil: root.worldRoot.receivesPassedNil,
-		)
+		world.mockRootNames = names.names
 		guard let layout = nodeRecordsMockStatements(
 			of: instantiable,
 			world: world,
+			levelNames: names.levelNames,
 			// A module whose mock roots are left unbuilt calls no other module's public mock, so no call binds a builder
 			// (`DependencyTreeGenerator.generateMockCode`'s `leavesTreesUnbuilt`).
 			bindsOnlyNodesBesideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true),
@@ -176,8 +200,6 @@ extension ScopeGenerator {
 			},
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 			outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }),
-			levelNamesTaken: MockLowering.RootLevelNamesTaken(of: signature),
-			renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature),
 			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			reportsRefusal: false,
 		) else { return nil }

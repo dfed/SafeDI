@@ -338,8 +338,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await MockWorldsRowsObservation.$observer.withValue({ continuation.yield($0) }) {
-				try await body(&filesMade)
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldsRowsObservation.$observer.withValue({ continuation.yield($0) }) {
+					try await body(&filesMade)
+				}
 			}
 		}
 		continuation.finish()

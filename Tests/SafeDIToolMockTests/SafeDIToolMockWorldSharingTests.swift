@@ -1110,8 +1110,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await MockWorldSharingObservation.$observer.withValue({ continuation.yield($0) }) {
-			try await body(&filesMade)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldSharingObservation.$observer.withValue({ continuation.yield($0) }) {
+					try await body(&filesMade)
+				}
+			}
 		}
 		continuation.finish()
 		var reports = [MockWorldSharingReport]()

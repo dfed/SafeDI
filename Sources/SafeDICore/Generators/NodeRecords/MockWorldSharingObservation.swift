@@ -61,6 +61,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.
 		case rootReachesHole
+		/// The root keeps its generator tree, which names the root inside its walk, after the mock worlds' pre-pass has made
+		/// the rows (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
+		case rootKeepsTree
 		/// The world reaches a variant of the shared graph that is no row.
 		case reachesSharedVariantThatIsNoRow
 		/// The world reaches two variants of one shared declaration that differ only in the class a read is offered (a
