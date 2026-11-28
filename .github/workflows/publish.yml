@@ -31,13 +31,14 @@ jobs:
   # So every job uses the newest Swift release: Xcode 27.2 (Swift 6.4) on the
   # `xcode-27` image, the first GitHub image that has it, and Swift 6.4 on
   # Ubuntu 24.04 (`swift:6.4-noble`), not the default `swift:6.4` image's
-  # Ubuntu 26.04, whose newer glibc would become the oldest the Linux binaries
-  # run on (`--static-swift-stdlib` links Swift's runtime, not glibc). Each
-  # build passes `--build-system native`: Swift 6.4's default, Swift Build,
-  # puts the products elsewhere, and CI's release build of each source target
-  # needs native (Swift Build refuses `--target SafeDIMacros`). When a newer
-  # Swift ships, move all of these, ci.yml's "Build Release SafeDITool on
-  # Linux", and the pre-review script's release build together.
+  # Ubuntu 26.04: `--static-swift-stdlib` links Swift's runtime, not glibc,
+  # and against 26.04's glibc 2.43 the binary binds float math functions at
+  # GLIBC_2.43, so it would not run on Ubuntu 24.04 (ci.yml's "Build Release
+  # SafeDITool on Linux" checks the floor). Each
+  # build uses the toolchain's default build system, and reads where it put
+  # the binary from `--show-bin-path` (`SAFEDI_TOOL`). When a newer Swift
+  # ships, move all of these, ci.yml's "Build Release SafeDITool on Linux",
+  # and the pre-review script's release build together.
   build-macos:
     name: Build macOS
     runs-on: xcode-27
@@ -74,13 +75,16 @@ jobs:
       # tool's run time. The frontend and linker flags only leave out code nothing calls. The Linux jobs below and
       # ci.yml's "Build Release SafeDITool on Linux" build with the same optimization; change them together.
       - name: Build SafeDITool
-        run: xcrun swift build --build-system native -c release --product SafeDITool --arch ${{ matrix.architecture }} -Xswiftc -Xfrontend -Xswiftc -internalize-at-link -Xlinker -dead_strip
+        run: |
+          build=(xcrun swift build -c release --product SafeDITool --arch ${{ matrix.architecture }} -Xswiftc -Xfrontend -Xswiftc -internalize-at-link -Xlinker -dead_strip)
+          "${build[@]}"
+          echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
       - name: Strip binary
-        run: strip -rSTx .build/*/release/SafeDITool
+        run: strip -rSTx "$SAFEDI_TOOL"
       - name: Give SafeDITool executable permissions
-        run: chmod +x .build/*/release/SafeDITool
+        run: chmod +x "$SAFEDI_TOOL"
       - name: Smoke test
-        run: .build/*/release/SafeDITool --version
+        run: '"$SAFEDI_TOOL" --version'
       # The binary as it will ship (stripped, before signing), run as a user
       # runs it: a release build can miscompile what every test passed, as
       # 2.3.1's did for `query`, and as Xcode 26.4's did for 2.4.2's arm64
@@ -90,11 +94,11 @@ jobs:
       # the publish before anything is uploaded. The limit is for a hang.
       - name: Run generate and query with the Release SafeDITool
         timeout-minutes: 5
-        run: Scripts/query-release-smoke-test.sh .build/*/release/SafeDITool
+        run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       - name: Make codesigning folder
         run: |
           mkdir codesign
-          cp .build/*/release/SafeDITool codesign/
+          cp "$SAFEDI_TOOL" codesign/
       - name: Codesign
         run: |
           echo "${{ secrets.BASE_64_ENCODED_P12 }}" | base64 --decode > codesign/certificate.p12
@@ -152,23 +156,26 @@ jobs:
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
       - name: Build SafeDITool
-        run: swift build --build-system native -c release --product SafeDITool --static-swift-stdlib
+        run: |
+          build=(swift build -c release --product SafeDITool --static-swift-stdlib)
+          "${build[@]}"
+          echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
       - name: Strip binary
-        run: strip -s .build/release/SafeDITool
+        run: strip -s "$SAFEDI_TOOL"
       - name: Smoke test
-        run: .build/release/SafeDITool --version
+        run: '"$SAFEDI_TOOL" --version'
       # The binary as it will ship (stripped), run as a user runs it: a
       # release build can miscompile what every test passed, as 2.3.1's did
       # for `query`. A failure stops the publish before anything is uploaded.
       # The limit is for a hang.
       - name: Run generate and query with the Release SafeDITool
         timeout-minutes: 5
-        run: Scripts/query-release-smoke-test.sh .build/release/SafeDITool
+        run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       - name: Upload SafeDITool artifact
         uses: actions/upload-artifact@v7
         with:
           name: SafeDITool-linux-x86_64
-          path: .build/release/SafeDITool
+          path: ${{ env.SAFEDI_TOOL }}
 
   build-linux-arm64:
     name: Build Linux arm64
@@ -198,23 +205,26 @@ jobs:
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
       - name: Build SafeDITool
-        run: swift build --build-system native -c release --product SafeDITool --static-swift-stdlib
+        run: |
+          build=(swift build -c release --product SafeDITool --static-swift-stdlib)
+          "${build[@]}"
+          echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
       - name: Strip binary
-        run: strip -s .build/release/SafeDITool
+        run: strip -s "$SAFEDI_TOOL"
       - name: Smoke test
-        run: .build/release/SafeDITool --version
+        run: '"$SAFEDI_TOOL" --version'
       # The binary as it will ship (stripped), run as a user runs it: a
       # release build can miscompile what every test passed, as 2.3.1's did
       # for `query`. A failure stops the publish before anything is uploaded.
       # The limit is for a hang.
       - name: Run generate and query with the Release SafeDITool
         timeout-minutes: 5
-        run: Scripts/query-release-smoke-test.sh .build/release/SafeDITool
+        run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       - name: Upload SafeDITool artifact
         uses: actions/upload-artifact@v7
         with:
           name: SafeDITool-linux-arm64
-          path: .build/release/SafeDITool
+          path: ${{ env.SAFEDI_TOOL }}
 
   assemble-and-publish:
     name: Assemble Artifact Bundle and Publish
