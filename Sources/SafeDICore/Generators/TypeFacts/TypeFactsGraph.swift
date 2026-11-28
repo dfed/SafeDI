@@ -2295,10 +2295,32 @@ struct TypeFactsCycleFacts: Sendable {
 	/// one receive is crossed in one step rather than once for each declaration whose order is asked. Empty where only
 	/// twins close on each other and no node is on a cycle, where every node is its own target.
 	let orderWalkTargets: [Int32]
+	/// For each node, the group of nodes whose functions can close on one another: its component joined with its twins'
+	/// components, named by the least of them, or -1 for a node neither on a cycle nor a twin. The one cycle fold
+	/// (`cycleFunctionParameters(in:)`) and every reader that asks where a cycle can close read it.
+	let cycleGroups: [Int32]
 
 	/// The facts of a world over `graph`, or `nil` where no node is on a cycle and none has a twin.
 	fileprivate init?(graph: OrderedGraph<TypeFactsDeclaration>, twins: [Int32]) {
 		guard (0..<graph.nodes.count).contains(where: graph.isOnCycle) || twins.contains(where: { $0 >= 0 }) else { return nil }
 		orderWalkTargets = TypeFactsGraph.orderWalkTargets(of: graph)
+		var groupOfComponent = [Int32: Int32]()
+		func group(ofComponent component: Int32) -> Int32 {
+			var group = component
+			while let next = groupOfComponent[group] {
+				group = next
+			}
+			return group
+		}
+		for node in graph.nodes.indices where twins[node] >= 0 {
+			let ownGroup = group(ofComponent: graph.componentByNode[node])
+			let twinGroup = group(ofComponent: graph.componentByNode[Int(twins[node])])
+			if ownGroup != twinGroup {
+				groupOfComponent[max(ownGroup, twinGroup)] = min(ownGroup, twinGroup)
+			}
+		}
+		cycleGroups = graph.nodes.indices.map { node in
+			graph.isOnCycle(node) || twins[node] >= 0 ? group(ofComponent: graph.componentByNode[node]) : -1
+		}
 	}
 }

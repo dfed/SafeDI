@@ -161,25 +161,7 @@ extension TypeFactsGraph {
 		func reenters(_ child: Int32, in path: [Int32]) -> Bool {
 			reentersFill(child, in: path, closesOn: { closes(child, on: $0) })
 		}
-		// The groups of declarations whose functions can close on one another: components joined through twins.
-		var groupOfComponent = [ComponentID: ComponentID]()
-		func group(ofComponent component: ComponentID) -> ComponentID {
-			var group = component
-			while let next = groupOfComponent[group] {
-				group = next
-			}
-			return group
-		}
-		for declaration in 0..<Int32(declarationCount) where twins[Int(declaration)] >= 0 {
-			let ownGroup = group(ofComponent: component(of: declaration))
-			let twinGroup = group(ofComponent: component(of: twins[Int(declaration)]))
-			if ownGroup != twinGroup {
-				groupOfComponent[max(ownGroup, twinGroup)] = min(ownGroup, twinGroup)
-			}
-		}
-		let cycleGroups = (0..<Int32(declarationCount)).map { declaration in
-			isOnCycle(declaration) || twins[Int(declaration)] >= 0 ? group(ofComponent: component(of: declaration)) : -1
-		}
+		let cycleGroups = cycleFacts.cycleGroups
 		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
 			Self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups)
 		}
