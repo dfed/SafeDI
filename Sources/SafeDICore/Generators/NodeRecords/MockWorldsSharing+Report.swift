@@ -207,10 +207,8 @@ extension MockWorldsSharing {
 	/// (`TypeKeyBody.statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)`, as the
 	/// mock root's lowering lays them out), starting with the mocked type; none where both lay out alike.
 	private static func layoutDifferences(ofClean records: NodeRecords, from builtWhole: MockWorldBuiltWhole, wholeRecords: NodeRecords) -> [String] {
-		func text(_ body: [GeneratedCode]) -> String? {
-			TypeKeyBody.statements(ofRootBody: body, outerDeclarations: builtWhole.outerDeclarations, namesInScope: Set(builtWhole.outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map { GeneratedCode.lines($0).spelled() }
-		}
-		return text(records.rootBody) == text(wholeRecords.rootBody) ? [] : ["\(builtWhole.mockedType): the clean world lays out otherwise than the world built whole"]
+		let laysOutAlike = TypeKeyBody.laysOutAlike(records.rootBody, wholeRecords.rootBody, outerDeclarations: builtWhole.outerDeclarations, namesInScope: Set(builtWhole.outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName])
+		return laysOutAlike ? [] : ["\(builtWhole.mockedType): the clean world lays out otherwise than the world built whole"]
 	}
 
 	/// Every way the records of a clean world's top graph, its frontier's rows' records included, differ from the
