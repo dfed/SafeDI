@@ -34,8 +34,18 @@ struct SeamAssembledPlaces {
 	let drafts: SeamPlacesDrafts
 	/// Each own case's index by its sites' owner declaration, hole edge and family.
 	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
+	/// Each passed-up case's index by its call's level, its family and the called case it refers to.
+	let passedUpCaseByKey: [SeamPlacesCaseAssembly.PassedUpKey: Int]
 	/// The cases whose levels were not assembled, which the graph leaves out.
 	let unassembled: [String]
+
+	/// The case of the place `calledCase` names, which the call at `callPath`, a path of the seam's tree, presents in the
+	/// family `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call: its path crosses a fill, or
+	/// its case was not assembled.
+	func passedUpCaseIndex(presentedByCallAt callPath: [Property], isBuiltInSendableFunction: Bool, calledCase: SeamSignature.Places.CalledCase) -> Int? {
+		guard let callLevel = drafts.ownerLevel(ofSitePath: callPath) else { return nil }
+		return passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: callLevel, isSendable: isBuiltInSendableFunction, calledCase: calledCase)]
+	}
 
 	/// The own case of the place at `sitePath`, a site of the seam's tree, built in the family `isBuiltInSendableFunction`
 	/// names, or `nil` where the drafts place no such site: its path crosses a fill, or its case was not assembled.
@@ -127,6 +137,7 @@ extension SeamPlacesDrafts {
 			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
 			drafts: self,
 			ownCaseByKey: caseAssembly.ownCaseByKey,
+			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			unassembled: caseAssembly.unassembled,
 		)
 	}
