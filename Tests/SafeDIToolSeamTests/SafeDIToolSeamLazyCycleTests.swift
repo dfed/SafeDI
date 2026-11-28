@@ -765,7 +765,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesSeamsOwnTreeByWalk_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async throws {
+	mutating func generate_judgesSeamsOwnTreeByWalk_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async {
 		// The seam's tree above: its place graph hands the judgement of the omitted `theme` to the walk, since the value is a
 		// parameter of `A`'s builder function, and no other fallback: once for each of the three times the test harness runs
 		// `generate` over `App`.
