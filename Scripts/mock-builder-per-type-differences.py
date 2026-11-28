@@ -15,7 +15,9 @@ every function name is replaced by the text of the function it names.
 Anything unexpected fails closed: the pair is printed as unclassified and the exit status is 1. The count of
 unclassified pairs is the gate. While `AWAITING_CELLS` is empty the entry is held (exit 1) unless `--ignore-holds`.
 
-What a text comparison cannot show is listed, not assumed: that the type's initializer is not spelled `nonisolated`
+What it proves is "at most one builder per type, and the right text where there is one". An after text that keeps
+every function local is equal to the before text and passes: that builders exist where the conditions allow is a count
+for another gate. What a text comparison cannot show is listed, not assumed: that the type's initializer is not spelled `nonisolated`
 (condition 1) is in the type's source, not in the generated text; values are the value and override oracle's.
 """
 import hashlib, re, sys
@@ -179,6 +181,11 @@ class File:
             if stale: refuse(f"{where}: nothing reaches its local function {sorted(stale)[0]}")
         self.find_captures()
         self.builder_memo, self.reached_builders = {}, set()
+        for builder in self.builders.values():
+            lines = builder.scope.statements() + [line for function in builder.scope.functions.values() for line in function.body]
+            for label in builder.captures:
+                if not any(re.search(r"(?<![\w.`])" + re.escape(label) + r"(?![\w`:])", line) for line in lines):
+                    refuse(f"{builder.type_name}.{builder.name} takes '{label}' and never reads it")
         forms = {}
         for key in self.builders:
             form = (key[0], self.builder_normal_form(key))

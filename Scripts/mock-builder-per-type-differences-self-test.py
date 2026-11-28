@@ -106,6 +106,8 @@ def review_cases():
         ("a mock() attribute on its own line that the builder does not spell", once(before, signature, "    @MainActor\n" + signature), once(after, signature, "    @MainActor\n" + signature), False),
         ("a mock() attribute on its own line that the builder spells", once(before, signature, "    @MainActor\n" + signature),
          once(once(after, signature, "    @MainActor\n" + signature), opening, opening.replace("    static", "    @MainActor static")), False),
+        ("a capture the builder never reads", before,
+         after.replace("Screen3_6.__safeDI_mockBuilder(", "Screen3_6.__safeDI_mockBuilder(logger: logger, ").replace("extension Screen3_6 {\n    static func __safeDI_mockBuilder(", "extension Screen3_6 {\n    static func __safeDI_mockBuilder(logger: Logger, "), False),
         ("mocks under a compound condition", before.replace("#if DEBUG\n", "#if DEBUG || PREVIEWS\n"), after.replace("#if DEBUG\n", "#if DEBUG || PREVIEWS\n"), True),
         ("mocks under no condition", re.sub(r"(?m)^\}\n#endif\n", "}\n", re.sub(r"(?m)^#if DEBUG\n", "", before)), re.sub(r"(?m)^\}\n#endif\n", "}\n", re.sub(r"(?m)^#if DEBUG\n", "", after)), True),
     ]
