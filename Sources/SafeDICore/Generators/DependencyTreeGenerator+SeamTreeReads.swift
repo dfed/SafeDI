@@ -910,7 +910,7 @@ extension DependencyTreeGenerator.SeamReceiver {
 		var parts = [String]()
 		parts.append("property=\(property.asSource)")
 		parts.append("declaringType=\(declaringType.asSource)")
-		parts.append("location=\(declarationLocation.map { "\($0.filePath) \($0.order) \($0.placement)" } ?? "none")")
+		parts.append("location=\(declarationLocation.map { "\($0.filePath) \($0.order) \($0.position.map { "here(line: \($0.line), column: \($0.column))" } ?? "elsewhere")" } ?? "none")")
 		parts.append("access=\(access)")
 		parts.append("module=\(moduleName ?? "none")")
 		parts.append("instantiateMethodParameter=\(isInstantiateMethodParameter)")
