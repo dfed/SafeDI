@@ -1337,6 +1337,20 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
+		// A test checks each name against the namer a walk of the seam's keys asks, along each of the binding's paths.
+		if let observer = MemberBindingNameObservation.observer {
+			var namer = SeamMemberBindingNamer(reservedNames: reservedNames)
+			for binding in orderedBindings {
+				let namersNames = pathsByBinding[binding, default: []].map { path in
+					var scope = NameScopeID.root
+					for length in 1..<path.count {
+						scope = namer.scope(beneath: scope, claiming: namesByPath[Array(path.prefix(length)), default: []])
+					}
+					return namer.name(stem: binding.stem, caseName: binding.node.caseName, in: scope)
+				}
+				observer(nameByBinding[binding, default: ""], namersNames)
+			}
+		}
 		var namesByStem = [String: [ValuesBindingKey: String]]()
 		for (stem, bindingByKey) in bindingByKeyByStem {
 			for (key, binding) in bindingByKey {
