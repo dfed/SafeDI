@@ -38,7 +38,7 @@ Formatting changes from `./CLI/lint.sh` go in a commit of their own, after the c
 
 ### CI
 
-The rules for CI itself are in `.claude/rules/ci.md`, which loads when you read a workflow or a file under `.github/`: which runner a job uses, macOS steps, managing runs, timeouts, containers, `verify.yml`, the coverage gate, stand-ins for required checks. Read it before proposing a CI change from another file. `gh workflow run verify.yml --ref <branch> -f filter=<swift test filter>` runs the Linux test job's build for one branch.
+The rules for CI itself are in `.claude/rules/ci.md`, which loads when you read a workflow or a file under `.github/`: which runner a job uses, macOS steps, managing runs, timeouts, containers, `verify.yml`, the coverage gate, stand-ins for required checks. Read it before proposing a CI change from another file. `gh workflow run verify.yml --ref <branch> -f filter=<swift test filter>` runs the Linux test job's build for one branch. `-f switches='SAFEDI_NAME'` sets an environment switch the tests read (`.github/scripts/apply-test-switches.sh`).
 
 ## Architecture
 
