@@ -1490,6 +1490,7 @@ struct TypeFactsGraph: Sendable {
 		).rows
 		return UnionFacts(typesBeneath: typesBeneath, typesDeclaredEscaping: typesDeclaredEscaping, holesBeneath: holesBeneath)
 	}
+
 	/// In a seam's own tree, whether a hole is beneath each node along every edge, fills included: column 0. Empty in any
 	/// other world.
 	let casesBeneath: BitRows
