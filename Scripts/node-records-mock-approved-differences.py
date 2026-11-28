@@ -285,6 +285,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         bm=re.match(r'\s*let `?([^`:= ]+(?: [^`:= ]+)*)`?(?::| =)',stmt)
         if bm and re.match(r'^\w+$',bm.group(1)) and '__safeDI_'+bm.group(1)!=name and stem(name)!='__safeDI_'+bm.group(1):
             newname='__safeDI_'+bm.group(1)
+            # a copy named for its binding must not take the name of a function it is nested in, whose calls
+            # inside it would then read as its own: it is named apart as the records name a function apart,
+            # with trailing underscores, and entry 21 gives it the walk's name only as that entry allows
+            enclosing=set(value for value in entered.values() if isinstance(value,str))
+            while newname in enclosing: newname+='_'
             newline=re.sub(r'(?<![\w.])'+re.escape(name)+(r'(?=[()])' if name in NOTHING_HANDED else r'(?=\()'),newname,newline)
         if guard and base_indent>8: ALSO_USED.append('10')
         if name in NOTHING_HANDED and base_indent>8: ALSO_USED.append('30')
