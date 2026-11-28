@@ -9877,7 +9877,48 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
 	/// its shape, reduced, as a hand-written regression test; removing the seeds is the last step of the fix.
-	static let knownIssues = addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes)
+	static let knownIssues = addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes))
+
+	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
+	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
+	/// other walks (2553, 2669, 3577), or a function is reached only through the nearest place of its type within a function
+	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
+	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'
+	/// value-oracle fixtures with every mock root laid out.
+	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
+
+	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
+	/// mock root laid out. Each is listed under another shape too, which the run without layout shows alone. The change that
+	/// stops choosing a cycle edge by name deletes this list.
+	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
+		508, 991, 1_366, 1_857, 1_970, 2_013, 2_553, 2_669, 3_180, 3_577, 4_117, 4_428, 4_549, 4_781, 4_786, 4_795,
+	]
+
+	/// Why the value-oracle fixture changes a laid-out mock: the root mocks the fixture adds make a configuration take the
+	/// `Sendable` form, which the comparison of the two runs' mocks reads past, and node records refuse a mock root whose
+	/// world reads a field of a configuration of that form (`readsFieldStoredAsClosure` in `MockLowering+NodeRecords.swift`,
+	/// reported as `mockDefaultValuedParameter`), since which types take it is a fact of every mock root of the module
+	/// together, which a root's world does not hold. So the mock keeps the walk's statements in the value-oracle run and is
+	/// laid out in the corpus run. The shape goes once the world holds the module's `Sendable` configurations.
+	static let sendableConfigurationKeepsWalkReason = "With every mock root laid out from node records, the root mocks the value-oracle fixture adds make a configuration take the `Sendable` form, under which node records refuse a mock root that reads one of its fields, so that mock keeps the walk's statements in the value-oracle run and is laid out in the corpus run; the walk is the known-right path, so no value differs"
+
+	/// The base corpus's seeds that show `sendableConfigurationKeepsWalkReason`, observed in the long run with every mock root
+	/// laid out.
+	static let sendableConfigurationKeepsWalkSeeds: [UInt64] = [3_855, 3_880]
+
+	/// `issues` with `cycleEdgeChosenByNameReason`'s and `sendableConfigurationKeepsWalkReason`'s shapes, each combined with
+	/// its seeds' other shapes, where the run lays
+	/// out every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
+	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`); `issues` unchanged otherwise.
+	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
+		guard NodeRecordsChecks.laysOutMockRoots else { return issues }
+		return GraphFuzzerKnownIssue.adding(
+			.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
+			reason: sendableConfigurationKeepsWalkReason,
+			seeds: sendableConfigurationKeepsWalkSeeds,
+			to: GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: cycleEdgeChosenByNameSeeds, to: issues),
+		)
+	}
 
 	/// Why a graph that draws `GraphFuzzerGenerator.addingRepeatedAncestorShapes`'s roll changes under a renaming: the
 	/// roll's `RepeatScreen` and `RepeatFlow` are a two-type lazy cycle, which shows `lazyCycleConfigurationFieldReason`.

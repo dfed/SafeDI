@@ -168,6 +168,11 @@ extension NodeRecords {
 			}
 			let binding = mockOverridesBinding(of: local, to: .member(label, of: overrides))
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
+		} else if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
+			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
+			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
+			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
+			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else {
 			let firstParent = world.parents(of: declaration).first?.parent ?? 0
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
