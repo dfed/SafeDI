@@ -9882,7 +9882,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
 	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
 	/// other walks (2553, 2669, 3577), or a function is reached only through the nearest place of its type within a function
-	/// entered only with new configurations, so it reads no override that the other naming reads (508, 991, 3180). The
+	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
 	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'
 	/// value-oracle fixtures with every mock root laid out.
 	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
@@ -9890,7 +9890,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
 	/// mock root laid out. Each is listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
-	static let cycleEdgeChosenByNameSeeds: [UInt64] = [508, 991, 2_553, 2_669, 3_180, 3_577]
+	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
+		508, 991, 1_366, 1_857, 1_970, 2_013, 2_553, 2_669, 3_180, 3_577, 4_117, 4_428, 4_549, 4_781, 4_786, 4_795,
+	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape combined with each of its seeds' other shapes, where the run lays
 	/// out every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
