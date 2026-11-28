@@ -53,9 +53,13 @@ extension TypeKeyLayout {
 		for owner in membersByClass.indices {
 			allocator.reserve(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
 		}
-		functionNames = membersByClass.indices.map { owner in
-			guard let representative = representative(of: owner) else { return "" }
-			return allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+		// Each name is claimed here and spelled as its slot, which the root's text replaces once it is spelled (`NameSlots`).
+		let claimedFunctionNames = membersByClass.indices.map { owner in
+			representative(of: owner).map { allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label)) }
+		}
+		functionNames = []
+		for name in claimedFunctionNames {
+			functionNames.append(name.map { slot(naming: $0) } ?? "")
 		}
 		// Each call names its locals after the function it calls and the parameter, apart from every other call's.
 		for owner in membersByClass.indices {
@@ -71,10 +75,16 @@ extension TypeKeyLayout {
 					continue
 				}
 				for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) where argument.bindsBeforeCall {
-					boundArgumentNames[CallSite(owner: owner, index: index), default: [:]][argument.parameterName] = allocator.claim("\(functionNames[callee])__\(argument.parameterName)".spelledAsJoinedIdentifier)
+					boundArgumentNames[CallSite(owner: owner, index: index), default: [:]][argument.parameterName] = slot(naming: allocator.claim("\(claimedFunctionNames[callee] ?? "")__\(argument.parameterName)".spelledAsJoinedIdentifier))
 				}
 			}
 		}
+	}
+
+	/// The slot of `name`, which the root's text replaces with `name` once it is spelled.
+	private mutating func slot(naming name: String) -> String {
+		slotNames.append(name)
+		return NameSlots.slot(slotNames.count - 1)
 	}
 
 	// MARK: Spelling
@@ -127,7 +137,9 @@ extension TypeKeyLayout {
 				lineEnd: representative.lineEnd,
 			).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
 		}
-		return spelledStatements(ofClass: 0, indentation: TypeKeyBody.rootStatementIndentation, functionCode: functionCode)
+		return spelledStatements(ofClass: 0, indentation: TypeKeyBody.rootStatementIndentation, functionCode: functionCode).map { statements in
+			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
+		}
 	}
 
 	/// The statements of `owner`'s body, each with the functions declared before it, each indented by `indentation`.

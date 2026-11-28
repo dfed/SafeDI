@@ -353,7 +353,10 @@ struct TypeKeyLayout {
 	/// The value each cycle parameter of a place holds at every call of its function, where every call passes one.
 	var normalizedCycleParameters = [Int: [String: PathValue]]()
 	var isDecorated = [Bool]()
+	/// Each class's function name, as its slot (`NameSlots`), and `""` for a class with no representative.
 	var functionNames = [String]()
+	/// The names the layout claims, by slot.
+	var slotNames = [String]()
 	/// The variants of the per-type plan, which call places name by index; empty where the layout reads the path key's plan
 	/// alone.
 	var variants = [CycleVariantRecord]()
