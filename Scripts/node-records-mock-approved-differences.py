@@ -1039,9 +1039,21 @@ def e18(text,walk):
         if not re.match(r'^\w+$',label): continue
         result=drop_nil_parameter(lines,name,parameter,label)
         if result is not None:
-            lines=result;dropped_any=True
+            lines=wrapper_of_function_taking_nothing(result,name);dropped_any=True
     if dropped_any and '\n'.join(lines)==text: return walk
     return text
+def wrapper_of_function_taking_nothing(lines,name):
+    """entry 25's extension (lead, 11-28 10:58Z; alias pair 364): once its one parameter is dropped the function
+    takes nothing, and a wrapper whose closure only calls it is written as the walk writes a wrapper of a
+    function that takes nothing, handed the function itself"""
+    out=[];i=0
+    while i<len(lines):
+        if i+2<len(lines) and lines[i].rstrip().endswith('> {') and lines[i+1].strip()==name+'()' and lines[i+2].strip()=='}' \
+                and len(lines[i+2])-len(lines[i+2].lstrip())==len(lines[i])-len(lines[i].lstrip()):
+            out.append(lines[i].rstrip()[:-2]+'('+name+')'); i+=3
+        else:
+            out.append(lines[i]); i+=1
+    return out
 def drop_nil_parameter(lines,name,parameter,label):
     """the walk's lines without one parameter of every function of one name, or None where some call hands it a
     value, some function of the name does not declare it, or its name's scope cannot be followed"""
@@ -1414,7 +1426,11 @@ AWAITING_CELLS = {
     # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z): the
     # cell (one such function read from two parents) is not named yet
     '30': [],
-    '18': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle'],
+    # the second is entry 25's extension's cell (lead, 11-28 10:58Z), the alias pair
+    '18': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle',
+        'SafeDIToolLazyCycleNearestDeclarationTests/generate_createsAliasOfParameterLabel_whenDeclaringScopeIsBuiltAsLabel',
+    ],
     '26': ['SafeDIToolMockKindsLazyCycleValueTests/mock_buildsWalksValues_whenCycleClosingCallPassesValueMockTakesUnderNameApartFromItsLabel'],
     '21 per function': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTwoBodiesNameOneVariantsFunctionApart',

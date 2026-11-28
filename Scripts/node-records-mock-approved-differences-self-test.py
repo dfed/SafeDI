@@ -211,6 +211,13 @@ CASES = [
      once('let database = Database()', 'let database = Database(safeDIOverrides.second)'), 'both'),
     ('30', 'the function’s text differs from the walk’s nested one',
      once('let database = Database()', 'let database = Database( )')),
+    ('18-wrapper', 'a call of the walk hands the parameter a value',
+     once('__safeDI_aBuilder(renamed: nil)', '__safeDI_aBuilder(renamed: x)'), 'walk'),
+    ('18-wrapper', 'the records’ function writes a name where the walk’s read its parameter',
+     once('return A(renamed: nil, midBuilder: midBuilder)', 'return A(renamed: renamed, midBuilder: midBuilder)')),
+    ('18-wrapper', 'the records’ wrapper is handed another function',
+     once('__safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))',
+          '__safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))')),
 ]
 
 
