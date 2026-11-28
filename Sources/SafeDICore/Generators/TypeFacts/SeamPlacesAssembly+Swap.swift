@@ -39,6 +39,33 @@ struct SeamAssembledPlaces {
 	/// The cases whose levels were not assembled, which the graph leaves out.
 	let unassembled: [String]
 
+	/// Whether a level whose declarations hold a parameter of a builder function a lazy cycle closes on is reached along more
+	/// than one route: it has two parents or more, or a level above it has. The parameters a type's builder function takes
+	/// follow from where the cycles beneath it close, which can differ between those routes, while the graph holds one level,
+	/// and so one list of parameters, for all of them. A stand-in until the per-variant cycle fold drafts such a type's levels
+	/// per variant: a seam whose graph holds one is handed to its callers as every place, as before. One pass down from each
+	/// level with several parents, then one read of each level reached.
+	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
+		let levels = places.levels
+		var children = [[Int]](repeating: [], count: levels.count)
+		for (index, level) in levels.enumerated() {
+			for parent in level.parents {
+				children[parent].append(index)
+			}
+		}
+		var isReachedAlongSeveralRoutes = levels.map { $0.parents.count > 1 }
+		var levelsToVisit = levels.indices.filter { isReachedAlongSeveralRoutes[$0] }
+		while let level = levelsToVisit.popLast() {
+			for child in children[level] where !isReachedAlongSeveralRoutes[child] {
+				isReachedAlongSeveralRoutes[child] = true
+				levelsToVisit.append(child)
+			}
+		}
+		return levels.indices.contains { index in
+			isReachedAlongSeveralRoutes[index] && places.declarationLists[levels[index].declarationList].contains(where: \.isCycleParameter)
+		}
+	}
+
 	/// The case of the place `calledCase` names, which the call at `callPath`, a path of the seam's tree, presents in the
 	/// family `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call: its path crosses a fill, or
 	/// its case was not assembled.
