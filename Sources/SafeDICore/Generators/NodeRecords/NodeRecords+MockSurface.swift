@@ -82,8 +82,7 @@ extension NodeRecords {
 						propertyType: (world.property(of: childDeclaration) ?? record.property).typeDescription,
 					))
 				}
-			case let .closer(closingOn: child):
-				let closedOn = declarationByVariant[Int(child)]
+			case let .closer(_, building: closedOn):
 				guard let property = world.property(of: closedOn) else { return nil }
 				let concreteType = world.scope(of: closedOn).instantiable.concreteInstantiable
 				let field = MockLowering.cycleClosingOverridesField(boundAs: property.label, concreteType: concreteType)

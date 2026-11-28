@@ -219,11 +219,28 @@ public enum MockLowering {
 
 extension ScopeGenerator {
 	/// This mock root's code, lowered from its finished generator tree. The walk rethrows what the steps it shares with the
-	/// emitter throw. `worldRoot` is the root of the mock root's world, where a test observes node records
-	/// (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
-	func lowerMockRoot(context: MockContext, worldRoot: ConstructionScope? = nil) async throws -> MockLowering.Result {
+	/// emitter throw. `worldRoot` is the mock root's world, where a test observes node records
+	/// (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`),
+	/// and `promotion` what `createMockRootScopeGenerator` decided of the root, where a test compares tree names.
+	func lowerMockRoot(context: MockContext, worldRoot: MockWorldRoot? = nil, promotion: MockRootPromotion? = nil) async throws -> MockLowering.Result {
 		// A mock root's scope is always a root's.
 		guard case let .root(instantiable, _) = scopeData else { return MockLowering.Result(code: "") }
+		// Where a test compares them, the names `mock()`'s parameters are chosen from, read from the tree as
+		// `lowerRootSignature(of:context:)` reads them, and the signature itself, against those the root's world answers.
+		if let worldRoot, let promotion, let observer = MockTreeNamesObservation.observer {
+			let orderedChildren = orderedChildrenComputedAfresh(propertiesGeneratedLater: [])
+			observer(MockTreeNamesObservation.report(
+				of: instantiable,
+				tree: treeNames(of: instantiable, readsFills: false),
+				inputs: mockRootParameterInputs(of: instantiable),
+				childrenInBuildOrder: orderedChildren.compactMap(\.generator.property),
+				rootLevelNodes: orderedChildren.map(\.generator.mockLevelNode),
+				signature: lowerRootSignature(of: instantiable, context: context),
+				flatParameterMockDefaults: context.flatParameterMockDefaults,
+				worldRoot: worldRoot.scope,
+				promotion: promotion,
+			))
+		}
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {
 			// A public mock's root (`MockLowering+PublicMocks.swift`).
 			return try await lowerPublicMockRoot(of: instantiable, publicMockContext: publicMockContext, context: context)

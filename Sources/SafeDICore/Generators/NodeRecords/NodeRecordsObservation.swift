@@ -23,11 +23,11 @@
 /// differ from the records the tree's places made: at every place, the record of the place's node must equal the
 /// place's own.
 public enum NodeRecordsObservation {
-	/// Whether a root whose world node records accept is laid out from them, rather than from its tree's places, where
-	/// `observer` is set. Off unless a test turns it on; the tree's places are laid out where the engine cannot lay the
-	/// records out. The tree is still planned and laid out beside the records, for the comparison, so the engine lays each
-	/// such root out twice: a test that counts the engine's views sees each count twice, and the mode must drop the tree's
-	/// plan before it is turned on for every run, or generate time doubles.
+	/// Whether a root whose world node records accept is laid out from them, rather than from its tree's places, whether or
+	/// not `observer` is set, which only records. Off unless a test turns it on; the tree's places are laid out where the
+	/// engine cannot lay the records out. Where `observer` is set the tree is still planned and laid out beside the records,
+	/// for the comparison, so the engine lays each such root out twice: a test that counts the engine's views sees each
+	/// count twice. A run no test observes plans no tree beside the records.
 	@TaskLocal public static var laysOutRoots = false
 
 	/// The nodes a test claims as a kind would (`NodeRecords.claim(of:in:)`), by their concrete type's name, each
@@ -35,18 +35,20 @@ public enum NodeRecordsObservation {
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
 	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
-	/// rather than written by the mock's walk, where `observer` is set. Off unless a test turns it on: the two write other
-	/// text for a node beneath a function, which is handed its override where the walk's captures the root's.
+	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
+	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
+	/// captures the root's.
 	@TaskLocal public static var laysOutMockRoots = false
 
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
 	@TaskLocal public static var joinsMockWorldTermsInReverse = false
 
-	/// Handed each mocked type and the root of its mock root's world as the mock root is built, where a test observes node records
+	/// Handed each mocked type and its mock root's world (`MockWorldRoot`) as the mock root is built, where a test observes
+	/// node records or `laysOutMockRoots` is on
 	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`). A task local rather than a parameter: an optional closure
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
-	@TaskLocal static var recordsMockWorldRoot: (@Sendable (TypeDescription, ConstructionScope) -> Void)?
+	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: (@Sendable (NodeRecordsReport) -> Void)?
@@ -171,6 +173,17 @@ public enum NodeRecordsObservation {
 		return differences
 	}
 
+	/// Whether each argument of `nodeRecords` is `tree`'s, or reads the nearest declaration of its label where `tree`'s,
+	/// the same argument otherwise, reads `nil`.
+	static func differOnlyWhereTreeReadsNilOfLabel(_ tree: [PlaceRead], _ nodeRecords: [PlaceRead]) -> Bool {
+		guard tree.count == nodeRecords.count else { return false }
+		for (treeRead, nodeRecordsRead) in zip(tree, nodeRecords) where treeRead != nodeRecordsRead {
+			let treeReadWithRecordsSource = PlaceRead(argumentLabel: treeRead.argumentLabel, label: treeRead.label, property: treeRead.property, source: .binding(label: treeRead.label), staysOutsideSendableFunctions: treeRead.staysOutsideSendableFunctions)
+			guard treeRead.source == .nil, treeReadWithRecordsSource == nodeRecordsRead else { return false }
+		}
+		return true
+	}
+
 	/// The fields of `nodeRecords` that differ from `tree`'s, children aside.
 	private static func fieldDifferences(between tree: BuiltPlaceRecord, and nodeRecords: BuiltPlaceRecord) -> [String] {
 		var differences = [String]()
@@ -183,7 +196,11 @@ public enum NodeRecordsObservation {
 		compare("concreteType", tree.concreteType, nodeRecords.concreteType)
 		compare("isExtension", tree.isExtension, nodeRecords.isExtension)
 		compare("target", tree.target, nodeRecords.target)
-		compare("arguments", tree.arguments, nodeRecords.arguments)
+		// Where one function serves a call that answers a read only if available and a call that does not, its record
+		// reads the declaration at each argument the tree's place at the second call reads `nil` at, and the two write the
+		// same code, the call passing `nil`: such a difference has a name of its own, which a test may approve where the
+		// two texts are equal. Any other difference of the arguments keeps the plain name.
+		compare(differOnlyWhereTreeReadsNilOfLabel(tree.arguments, nodeRecords.arguments) ? NodeRecordsReport.argumentsOfOptionalParameterDifferenceName : "arguments", tree.arguments, nodeRecords.arguments)
 		compare("forwardedProperties", tree.forwardedProperties, nodeRecords.forwardedProperties)
 		compare("cycleParameters", tree.cycleParameters, nodeRecords.cycleParameters)
 		compare("callCycleArguments", tree.callCycleArguments, nodeRecords.callCycleArguments)
@@ -201,6 +218,11 @@ public enum NodeRecordsObservation {
 
 /// One production root's node records, beside its tree's places (`NodeRecordsObservation`).
 public struct NodeRecordsReport: Sendable {
+	/// The name, in a line of `differences`, of a place's arguments where they differ only as one function with an
+	/// optional parameter makes them differ: the tree's place reads `nil` where the records read the nearest declaration
+	/// of the argument's label.
+	public static let argumentsOfOptionalParameterDifferenceName = "arguments of an optional parameter"
+
 	/// The root's concrete type.
 	public let root: String
 	/// Why node records refused the root's world (`NodeRecordRefusal`), or `nil` where they made its records.
@@ -222,4 +244,27 @@ public struct NodeRecordsReport: Sendable {
 	/// Whether the root is a mock's: its records are compared with no tree's, so `differences` is empty, and a test
 	/// compares the code laid out from them, or the values that code builds, with the mock's walk's.
 	public var isMockRoot = false
+	/// The root's code as its tree spells it and as it is laid out from node records, where both were laid out: what a
+	/// test rewrites by the approved differences before it reports the root as differing.
+	public var comparedTexts: NodeRecordsComparedTexts?
+	/// The differences among `differences` that no text shows, a capture or a label only the tree's checks see: no
+	/// approved difference of the texts accounts for one.
+	public var differencesNoTextShows = [String]()
+}
+
+/// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).
+public struct NodeRecordsComparedTexts: Sendable {
+	/// The code the tree's places spell.
+	public let tree: String
+	/// The code laid out from node records.
+	public let nodeRecords: String
+}
+
+/// What node records are made of for a mock root, where a test observes them: the root of the mock root's world, and the
+/// receives only if available its promotion found production passes `nil`
+/// (`DependencyTreeGenerator.receivesPassedNilInMockTree`), which the mock root's bindings hold for the tree and no fact
+/// of the world holds.
+struct MockWorldRoot: Sendable {
+	let scope: ConstructionScope
+	let receivesPassedNil: MockReceivesPassedNil
 }

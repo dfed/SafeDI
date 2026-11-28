@@ -82,7 +82,7 @@ extension NodeRecords {
 				let recorded = entries.filter { entry in
 					switch entry {
 					case let .place(child): !isLeftOut(declarationByVariant[Int(child)], beneath: concreteType)
-					case let .closer(closingOn: child): !isLeftOut(declarationByVariant[Int(child)], beneath: concreteType)
+					case let .closer(_, building: closedOn): !isLeftOut(closedOn, beneath: concreteType)
 					}
 				}
 				guard var configurationRecord = mockConfigurationRecord(of: declaration, children: recorded, requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
@@ -94,8 +94,10 @@ extension NodeRecords {
 				if top.recordsConfiguration {
 					configurationRecord.oneWayConstruction = mockOneWayConstruction(of: declaration, children: entries, parentConcreteType: top.parentConcreteType, isBeneathCycleEdge: !top.isReachable, walkOrder: top.walkOrder, in: world)
 				} else {
-					let readsConfiguration = !ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: configurationRecord.usesMockInitializer, builderTypesDeclaredEscaping: []).defaultParameters.isEmpty
-						|| !Self.mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
+					// As the walk reads it (`MockLowering.Walk.readsConfigurationBuiltAfresh(of:usesMockInitializer:)`): whether the
+					// construction, which no override reaches beneath a repeated ancestor, reads a default from a configuration it
+					// builds afresh.
+					let readsConfiguration = !Self.mockFieldArgumentsReadAfresh(of: declaration, among: Self.mockConfigurationFieldArguments(of: declaration, in: world), in: world).isEmpty
 					configurationRecord.beneathRepeatedAncestor = MockLowering.ConfigurationRecord.BeneathRepeatedAncestor(
 						readsConfiguration: readsConfiguration,
 						isPublicMock: false,
@@ -108,8 +110,8 @@ extension NodeRecords {
 									concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
 									recordIndex: top.finishedChildren.first(where: { $0.property == property })?.recordIndex,
 								)
-							case let .closer(closingOn: child):
-								return MockLowering.ConfigurationRecord.NestedChild(concreteType: world.scope(of: declarationByVariant[Int(child)]).instantiable.concreteInstantiable, recordIndex: nil)
+							case let .closer(_, building: closedOn):
+								return MockLowering.ConfigurationRecord.NestedChild(concreteType: world.scope(of: closedOn).instantiable.concreteInstantiable, recordIndex: nil)
 							}
 						},
 					)
@@ -168,7 +170,7 @@ extension NodeRecords {
 		let childProperties = children.compactMap { entry -> Property? in
 			switch entry {
 			case let .place(child): mockBuiltRecord(of: child).flatMap { _ in world.property(of: declarationByVariant[Int(child)]) }
-			case let .closer(closingOn: child): world.property(of: declarationByVariant[Int(child)])
+			case let .closer(_, building: closedOn): world.property(of: closedOn)
 			}
 		}
 		return MockLowering.OneWayConstruction(
