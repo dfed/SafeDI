@@ -166,8 +166,8 @@ final class Scope: Hashable {
 			fulfilledBy: Property,
 			erasedToConcreteExistential: Bool,
 			onlyIfAvailable: Bool,
-			/// How the alias’s assignment refers to its `@Received` declaration.
-			declarationReference: AliasDeclarationReferences.Reference?,
+			/// The `@Received` declaration the alias’s assignment names in a comment, `Type.label`.
+			declarationReference: String,
 		)
 
 		/// The property this scope declares.
@@ -891,10 +891,6 @@ extension ScopeRecord {
 	}
 }
 
-/// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
-/// the generators of the scopes it creates exist.
-/// A case of a place graph, told apart from another graph's case of the same index by the graph's query, whose identity
-/// orders nothing.
 /// A case of a place graph as a set tells it apart: its indices are its own graph's, so two graphs' cases are told apart by
 /// the graph's identity, which orders nothing.
 extension CalledBuilders {
@@ -911,21 +907,7 @@ extension CalledBuilders {
 	/// route of the inner seam's enum holds and another lacks is read of the caller's scope too
 	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`). The tree's fills and the per-type facts' fill rows both read it.
 	static func caseFields(of places: [SeamSignature.Hole], calledBuilders: CalledBuilders?, in placesQuery: SeamSignature.Places.Query?, innerScopeReaders: InnerScopeReaders?) -> ScopeGenerator.CaseFields {
-		var holdingCases = [SeamSignature.Places.Query.ResolvedCase]()
-		var holdingCasesSeen = Set<HoldingCaseKey>()
-		var readsEveryPlaceFromGraph = placesQuery != nil
-		if let placesQuery, let calledBuilders {
-			for place in places {
-				guard let holding = calledBuilders.holdingCase(ofSite: place.site, in: placesQuery) else {
-					readsEveryPlaceFromGraph = false
-					break
-				}
-				if holdingCasesSeen.insert(HoldingCaseKey(holding)).inserted {
-					holdingCases.append(holding)
-				}
-			}
-		}
-		var caseFields = if readsEveryPlaceFromGraph, let firstPlace = places.first {
+		var caseFields = if let placesQuery, let firstPlace = places.first, let holdingCases = calledBuilders?.holdingCases(ofSites: places.map(\.site), in: placesQuery) {
 			ScopeGenerator.caseFields(ofResolvedCases: holdingCases, hole: firstPlace)
 		} else {
 			ScopeGenerator.caseFields(of: places)
@@ -954,6 +936,8 @@ struct HoldingCaseKey: Hashable {
 	let caseIndex: Int
 }
 
+/// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
+/// the generators of the scopes it creates exist.
 private struct ScopeGeneratorUnderConstruction: Sendable {
 	/// - Parameters:
 	///   - property: The property the scope builds, with its ID in `scope`'s interner, or `nil` for a root.
@@ -2274,7 +2258,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 		fulfillingProperty: Property,
 		erasedToConcreteExistential: Bool,
 		onlyIfAvailable: Bool,
-		declarationReference: AliasDeclarationReferences.Reference?,
+		declarationReference: String,
 	) {
 		// An alias that keeps the label of the dependency it retypes is not in scope where its
 		// own value is read, so it does not shadow a lazily instantiated property further up the tree.
@@ -2570,7 +2554,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 			guard reachesFilledSite else {
 				// The call hands on what the call's own member of the seam's or public mock's struct returns.
 				if let memberCall = route?.memberCall {
-					return .init(label: label, value: memberCall, passedUpStruct: route?.passedUpStruct)
+					return .init(label: label, value: memberCall, passesPlacesUp: true, passedUpStruct: route?.passedUpStruct)
 				}
 				guard isPublicMockCall else {
 					if enumKey.holeType.builtType.isOptional {
@@ -2580,14 +2564,14 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 						let closureIndent = ScopeGenerator.standardIndent
 						let bodyIndent = closureIndent + ScopeGenerator.standardIndent
 						var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: calledBuilders.scopeEnums)
-						let functions = levelsWithoutScope.functionDeclarations(reachedFrom: [enumKey], indent: bodyIndent)
+						let functions = levelsWithoutScope.functions(reachedFrom: [enumKey], indent: bodyIndent)
 						let value = """
 						{
-						\(functions.joined(separator: "\n"))
+						\(functions.map(\.declaration).joined(separator: "\n"))
 						\(bodyIndent)return \(levelsWithoutScope.call(ofLevel: enumKey, handing: ReservedName.nilBuilderSource))
 						\(closureIndent)}()
 						"""
-						return .init(label: label, value: value)
+						return .init(label: label, value: value, levelFunctionNames: functions.map(\.name))
 					}
 					return .init(label: label, value: "")
 				}

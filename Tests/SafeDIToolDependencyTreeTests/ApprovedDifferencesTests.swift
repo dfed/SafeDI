@@ -197,6 +197,42 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_returnsNil_whenNestedFunctionNamedApartLiesBesideAReferenceToTheOuterFunction() {
+		// Inside `__safeDI_a`, the call of the root's `__safeDI_b` would read the nested `__safeDI_b_` once it took the
+		// tree's name.
+		let nodeRecordsText = """
+		func __safeDI_b() -> B {
+		    B()
+		}
+		func __safeDI_a() -> A {
+		    func __safeDI_b_() -> B {
+		        B()
+		    }
+		    return A(first: __safeDI_b_(), second: __safeDI_b())
+		}
+		"""
+		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
+		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+	}
+
+	@Test
+	func rewrite_restoresTheTreesName_whenNestedFunctionNamedApartIsTheNearestDeclarationAtEveryReference() {
+		let nodeRecordsText = """
+		func __safeDI_b() -> B {
+		    B()
+		}
+		func __safeDI_a() -> A {
+		    func __safeDI_b_() -> B {
+		        B()
+		    }
+		    return A(first: __safeDI_b_(), second: __safeDI_b_())
+		}
+		"""
+		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
+		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
+	}
+
+	@Test
 	func rewrite_returnsNil_whenAReferenceLiesInsideABodyThatDeclaresTheTreesName() {
 		// Inside `__safeDI_a`, which nests a `__safeDI_b` of its own, the call of the outer `__safeDI_b_` would read the
 		// nested function under the tree's name.
@@ -299,6 +335,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 		return fixture
 	}
 
+	/// `Root` builds `T1`, which captures `t3Builder`, and `T4`, whose `@Sendable` builder function builds `T1` again.
 	private static let nameKeptApartTypes = """
 	@Instantiable public final class T1: Instantiable {
 	    public init(t2Builder: Instantiator<T2>, anyT0Builder: ErasedInstantiator<(), AnyT0>, service: Service) {
