@@ -251,6 +251,38 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
 	}
 
+	// MARK: Tests – entry 24 on one function, a cycle both families open
+
+	@Test
+	func rewrite_writesTheTreesText_whenPlainAndSendableBuildersOpenOneCycle() {
+		#expect(SharedCycleFunctionRewrite.rewritten(Self.sharedCycleFunctionRecordsText, treeText: Self.sharedCycleFunctionTreeText) == Self.sharedCycleFunctionTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sharedCycleFunctionRecordsText, treeText: Self.sharedCycleFunctionTreeText)?.entries == [24])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenPlainFunctionsBodyIsNotTheSendableFunctions() {
+		// The plain builder's function builds `T3` with another argument, so it is not the shared function's body.
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: """
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            return T3(againBuilder: againBuilder)
+		""", with: """
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            return T3(againBuilder: againBuilder, extra: 1)
+		""")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionRecordsText)
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenSendablePlaceReadsAnotherBinding() {
+		// A second difference, which no entry approves: the root hands its initializer another builder.
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: "self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)", with: "self.init(plainBuilder: plainBuilder, sendableBuilder: SendableInstantiator<T3>(__safeDI_againBuilder))")
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) != nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) == nil)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -441,6 +473,45 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Fixture.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		return try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 	}
+
+	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`
+	/// (`SafeDIToolPerTypePlanShapesTests`' `generate_laysRootOutWithOneSendableFunctionForBothFamilies_…`).
+	private static let sharedCycleFunctionRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_againBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        func __safeDI_plainBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	        let sendableBuilder = SendableInstantiator<T3>(__safeDI_againBuilder)
+	        self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sharedCycleFunctionRecordsText`.
+	private static let sharedCycleFunctionTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_plainBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
+	        self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+	    }
+	}
+	"""
 
 	private static let generatedFilePreamble = generatedFileHeader + """
 	#if canImport(SafeDI)

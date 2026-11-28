@@ -68,8 +68,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
-	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, whose one `@Sendable`
-	/// function the per-type plan writes and the records do not yet (`opensCycleVariantInBothFamilies(entries:in:)`).
+	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, in a shape whose one
+	/// `@Sendable` function the records do not lay out (`VariantSharedAcrossFamilies`): only places the root builds
+	/// itself, one of them `@Sendable`, whose function takes no cycle parameter, outside a seam's tree and outside a world
+	/// whose cycle members are built two ways.
 	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
@@ -394,7 +396,12 @@ struct NodeRecords: Sendable {
 		// The names each body gives the functions it declares and refers to, as today's tree names them.
 		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
 		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
-		guard !holdsCycle || !Self.opensCycleVariantInBothFamilies(entries: entries, in: world) else {
+		// Where a type on a cycle is opened in both families, the variant built in a `@Sendable` function is laid out as one
+		// function, which every call of the type's places makes (`VariantSharedAcrossFamilies`). A mock's world keeps its
+		// tree for such a type (it writes today's two functions), and a world whose cycle members are built two ways keeps
+		// its plan, whose calls by index the shared variant's would collide with.
+		let sharedAcrossFamilies = try holdsCycle && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
+		guard sharedAcrossFamilies == nil || !isBuiltTwoWays else {
 			throw NodeRecordRefusal.cycleSharedAcrossFamilies
 		}
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
@@ -561,13 +568,17 @@ struct NodeRecords: Sendable {
 						cycleArguments: cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant)),
 						in: world,
 					)
-					children.append(.indented(.place(PlacePlan(code: .empty, record: closer)), by: indentation))
+					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
 					closedOn.insert(callee)
 					// A call that hands a `Sendable` wrapper its function refers to the function it closes on from a
 					// `@Sendable` function.
 					if Self.buildsInSendableFunction(closedOnDeclaration, in: world) {
 						fromSendableFunction.insert(callee)
 					}
+				case let .place(callee) where sharedAcrossFamilies?.callsSharedVariant(callee) == true:
+					// The variant's place calls its one function, which the layout declares.
+					let call = try Self.closingRecord(closingOn: world.declaration(of: callee), from: variant, cycleArguments: cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant)), in: world)
+					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(call, closingOn: callee) ?? call)), by: indentation))
 				case let .place(callee):
 					children.append(.indented(places[Int(callee)], by: indentation))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -627,9 +638,15 @@ struct NodeRecords: Sendable {
 				guard !reachesCycleVariant[Int(variant)] || !isSendable && !Self.buildsInSendableFunction(world.declaration(of: variant), in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			}
 		}
-		self.cycleVariants = try cycleVariants.map { variant in
-			guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-			return CycleVariantRecord(record: built, isInSendableFamily: false, labels: [], answers: [])
+		// The shared variant takes no cycle parameter (`VariantSharedAcrossFamilies`), and is built by its initializer.
+		// The function is `@Sendable`, since a `@Sendable` function calls it.
+		self.cycleVariants = if let sharedAcrossFamilies, case let .built(record)? = records[Int(sharedAcrossFamilies.variantNamingFunction)], case let .built(sendableRecord) = Self.record(.built(record), functionName: nil, isMadeSendable: true, cycleParameters: [], callCycleArguments: []) {
+			[CycleVariantRecord(record: sendableRecord, isInSendableFamily: true, labels: [], answers: [])]
+		} else {
+			try cycleVariants.map { variant in
+				guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+				return CycleVariantRecord(record: built, isInSendableFamily: false, labels: [], answers: [])
+			}
 		}
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
@@ -650,7 +667,8 @@ struct NodeRecords: Sendable {
 	let rootBody: [GeneratedCode]
 
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
-	/// (`ClosingPlaceRecord.targetVariant`), or none where the root's body holds each place as today's tree builds it.
+	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world
+	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.
 	let cycleVariants: [CycleVariantRecord]
 
 	/// The index among `cycleVariantIndex`'s variants of the variant `entry` builds or closes on, or `nil` where it builds

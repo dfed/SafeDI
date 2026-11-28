@@ -177,9 +177,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesWorld_whenTypeBelowTheRootOpensOneCycleInBothFamilies() async throws {
-		// `Mid`'s plain and `@Sendable` builders each build `T3`, whose builder closes its cycle in both families. The
-		// per-type plan writes one `@Sendable` function both families call, which node records do not write yet, so the
-		// world keeps its tree.
+		// `Mid`'s plain and `@Sendable` builders each build `T3`, whose builder closes its cycle in both families. Node
+		// records write the one function both families call only where the root holds the places itself.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				"""
