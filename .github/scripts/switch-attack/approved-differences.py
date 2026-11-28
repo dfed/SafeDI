@@ -120,6 +120,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 # in terms of the enclosing scope before the level's calls are collected here
                 if r and r[3] is not None: level.add((name,r[2],r[3]))
     members=[];seen_nothing_handed=set()
+    # a function the records declare inside a function hides a function of its name that mock()'s own level
+    # declares: a use of the name there, and in what is nested there, is a use of the nearer one
+    shadowed=entered.get(('shadowed',),frozenset())
+    if base_indent>8:
+        shadowed=shadowed|frozenset(f.group(3) for f in (FUNC.match(x) for x in lines) if f and len(f.group(1))==base_indent)
     while i<len(lines):
         line=lines[i]
         own=FUNC.match(line)
@@ -130,6 +135,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             end=block_end(lines,i)
             scope=dict(entered)
             scope[('sendable above',)]=entered.get(('sendable above',),False) or own.group(2) in NONISOLATED_MARKS
+            scope[('shadowed',)]=shadowed
             out.append(line)
             out+=expand(lines[i+1:end],hoisted,base_indent+4,scope,nearest,visible|level,referenced)
             out.append(lines[end])
@@ -141,11 +147,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             i+=1; continue
         hit=None
         for name in hoisted:
-            if name in line:
+            if name in line and name not in shadowed:
                 r=find_call_arg(line,name)
                 if r: hit=(name,)+r; break
                 # entry 30: a function handed nothing is called with nothing, or handed on as a value
-                if name in NOTHING_HANDED and (i,name) not in seen_nothing_handed and re.search(r'(?<![\w.`])'+re.escape(name)+r'(?=\(\)|\))',line):
+                if name in NOTHING_HANDED and (i,name) not in seen_nothing_handed and re.search(r'(?<![\w.`])'+re.escape(name)+r'(?=\(|\))',line):
                     seen_nothing_handed.add((i,name))
                     hit=(name,0,0,None,None); break
         if not hit:
@@ -329,6 +335,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             inside[('expr',('slot',how[1]))]=expr
         inside[('left out',)]=left_out
         inside[('sendable above',)]=entered.get(('sendable above',),False) or marker in NONISOLATED_MARKS
+        inside[('shadowed',)]=shadowed
         sub=expand(sub,hoisted,base_indent+4,inside,below,visible|level,referenced)
         inst+=sub+[ind+'}']
         # find statement start in out
@@ -467,7 +474,7 @@ def unhoist(text,walk=None):
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
                     hoisted[m.group(3)]=(body[k],[b[12:] if b else b for b in body[k+1:e]],guard)
                     k=e+1
-                elif m and len(m.group(1))==8 and m.group(4)=='' and reads_no_configuration(body[k+1:block_end(body,k)]):
+                elif m and len(m.group(1))==8 and reads_no_configuration(body[k+1:block_end(body,k)]) and all(re.match(r'^`?\w+`?: ',p) for p in split_top(m.group(4))):
                     # entry 30 (lead, 11-28 10:55Z): a function handed nothing that reads no configuration
                     e=block_end(body,k)
                     nothing_handed[m.group(3)]=(k,e)
@@ -483,13 +490,34 @@ def unhoist(text,walk=None):
             for position,x in enumerate(body):
                 b=re.match(r'        let `?(\w+)`?(?::| =)',x)
                 if b: bound_by_mock.setdefault(b.group(1),position)
+            # the functions mock()'s own level declares, each with the lines of its block
+            level_functions=[]
+            for position,x in enumerate(body):
+                f=FUNC.match(x)
+                if f and len(f.group(1))==8: level_functions.append((f.group(3),position,block_end(body,position)))
             for nothing_name,(k,e) in list(nothing_handed.items()):
                 text_of=body[k+1:e]
                 own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
+                own|=set(p.split(':')[0].strip('`') for p in split_top(FUNC.match(body[k]).group(4)))
+                # every function of mock()'s level that the moved function could come to be nested in: one that
+                # names it, and one that names such a one
+                reaching={nothing_name};grew=True
+                while grew:
+                    grew=False
+                    for name,start,stop in level_functions:
+                        if name in reaching: continue
+                        if any(re.search(r'(?<![\w.`])'+re.escape(r)+r'(?![\w`])',x) for x in body[start+1:stop] for r in reaching):
+                            reaching.add(name);grew=True
                 for n,position in bound_by_mock.items():
                     if n in own or not any(re.search(r'(?<![\w.`])'+re.escape(n)+r'(?![\w`:])',x) for x in text_of): continue
-                    binds=re.compile(r'\b(?:let|var) `?'+re.escape(n)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(n)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(n)+r'`?: ')
-                    if position>k or sum(1 for x in body if binds.search(x))!=1:
+                    binds=re.compile(r'\b(?:let|var|for) `?'+re.escape(n)+r'`?\b|\b(?:let|var|for)\s*\([^)]*\b'+re.escape(n)+r'\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(n)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(n)+r'`?: ')
+                    # mock() itself binds the name once (no parameter of mock() has it, since its body may not
+                    # declare a parameter again), before the function; and no function the moved function could
+                    # be nested in binds it, in its parameters or anywhere in its block. A function it cannot be
+                    # nested in may bind the name for itself: that binding is never between the two reads.
+                    at_level=sum(1 for x in body if re.match(r'        (?:let|var) `?'+re.escape(n)+r'`?\b',x))
+                    inside=any(binds.search(x) for name,start,stop in level_functions if name in reaching and name!=nothing_name for x in body[start:stop])
+                    if position>k or at_level!=1 or inside:
                         del nothing_handed[nothing_name]; break
             if nothing_handed:
                 kept=[];k=0
@@ -1448,7 +1476,50 @@ def e25(text,walk):
         i+=1
     if changed and ours==theirs: return walk
     return text
-REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25)]
+APART_REFERENCE=re.compile(r'(?<![\w.`])(__safeDI_\w*?[A-Za-z0-9])(_*)(?=[(),]|$)')
+def e11_scopes(text,walk):
+    # entry 11 with entry 29's extension to the inner function (lead, 11-28 15:20Z), one scope at a time. The
+    # records name every function of mock()'s own level apart from every other, so two functions the rewrites
+    # above nest in two bodies, neither inside the other, keep two names (`__safeDI_r0_`, `__safeDI_r0__`)
+    # where the walk names both `__safeDI_r0`. Only names may differ, and every reference must follow: the two
+    # texts have the same lines once trailing underscores are taken off function names, and each use of a
+    # function's name resolves, in each text by that text's own names and scopes, to the declaration on the
+    # same line. Nothing else is forgiven, and the walk's text is returned only then.
+    if text==walk: return text
+    ours=text.split('\n');theirs=walk.split('\n')
+    if len(ours)!=len(theirs): return text
+    strip=lambda line: APART_REFERENCE.sub(lambda m:m.group(1),line)
+    if any(a!=b and strip(a)!=strip(b) for a,b in zip(ours,theirs)): return text
+    def indent(line): return len(line)-len(line.lstrip()) if line.strip() else 10**6
+    def declarations(lines):
+        found=[]
+        for j,line in enumerate(lines):
+            f=FUNC.match(line)
+            if not f: continue
+            depth=len(f.group(1))
+            start=j
+            while start>0 and indent(lines[start-1])>=depth: start-=1
+            stop=j
+            while stop+1<len(lines) and indent(lines[stop+1])>=depth: stop+=1
+            found.append((f.group(3),j,depth,start,stop))
+        return found
+    def resolved(lines):
+        found=declarations(lines);names=set(d[0] for d in found)
+        keys=[(d[0],d[2],d[3]) for d in found]
+        if len(keys)!=len(set(keys)): return None  # one scope declares one name twice: not followed
+        out=[]
+        for i,line in enumerate(lines):
+            for m in APART_REFERENCE.finditer(line):
+                name=m.group(1)+m.group(2)
+                if name not in names: continue
+                visible=[d for d in found if d[0]==name and d[3]<=i<=d[4]]
+                out.append((i,max(visible,key=lambda d:d[2])[1] if visible else None))
+        return out
+    mine=resolved(ours);walks=resolved(theirs)
+    if mine is None or walks is None or mine!=walks or any(target is None for _,target in mine): return text
+    return walk
+e11_scopes=per_mock(e11_scopes)
+REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
