@@ -1,10 +1,12 @@
 #!/bin/bash
 # lay-out-mocks.sh CHECKOUT
 # Turns on mock layout from node records in CHECKOUT's SafeDITool sources, for the mock on/off gate. The tool never reads
-# SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS (only test support does), so a built tool lays out only with these two edits:
-# `laysOutMockRoots` defaults to `true`, and mock generation takes the node-record path when it is set, as when a test
-# observes records. Each edit finds its line by pattern, not by position, so it applies to any head of the mock kinds
-# integration whatever moved around it, and fails, naming the file, when its line is gone or appears twice.
+# SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS (only test support does), so a built tool lays out only when `laysOutMockRoots`
+# defaults to `true`: that one line is the switch, found by pattern, not by position, so the edit applies to any head of
+# the mock kinds integration whatever moved around it, and fails, naming the file, when the line is gone or appears
+# twice. Heads before mock generation read the switch itself (up to 0e0b7fc5f) took the node-record path only when a
+# test observed records, so on those the script also adds the switch to that guard; on a later head, whose guard reads
+# the switch however it is spelled, it checks only that some guard of the file does.
 set -u
 root=$1
 edit() {
@@ -15,6 +17,11 @@ edit() {
 }
 edit Sources/SafeDICore/Generators/NodeRecords/NodeRecordsObservation.swift \
   '(@TaskLocal public static var laysOutMockRoots) = false$' '\1 = true'
-edit Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift \
-  'guard NodeRecordsObservation\.observer != nil else \{' 'guard NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots else {'
+orchestration=Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift
+if grep -qE 'guard NodeRecordsObservation\.observer != nil else \{' "$root/$orchestration"; then
+  edit "$orchestration" 'guard NodeRecordsObservation\.observer != nil else \{' 'guard NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots else {'
+elif ! grep -qE 'guard .*NodeRecordsObservation\.laysOutMockRoots' "$root/$orchestration"; then
+  echo "lay-out-mocks.sh: $orchestration has no guard that reads NodeRecordsObservation.laysOutMockRoots, and no older guard to add it to" >&2
+  exit 1
+fi
 git -C "$root" diff --stat
