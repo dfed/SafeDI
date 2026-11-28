@@ -785,6 +785,7 @@ struct TypeFactsGraph: Sendable {
 
 		self.graph = graph
 		self.forMockGeneration = forMockGeneration
+		hasRoot = seeds == nil
 		self.mockRootNames = mockRootNames
 		self.holesArePlaces = holesArePlaces
 		self.constructions = constructions
@@ -1431,6 +1432,9 @@ struct TypeFactsGraph: Sendable {
 
 	/// Whether the world is a mock root's.
 	let forMockGeneration: Bool
+	/// Whether the graph has a root, declaration 0 with variant 0: every world's graph but the mock worlds' shared graph,
+	/// whose variants start from seeds (`MockWorldsSharedGraph`).
+	let hasRoot: Bool
 	/// Whether the world's holes are places: a seam's own tree, or a public mock's.
 	let holesArePlaces: Bool
 

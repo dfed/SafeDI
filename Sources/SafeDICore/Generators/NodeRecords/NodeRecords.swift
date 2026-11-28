@@ -157,6 +157,11 @@ protocol NodeRecordVariantFacts {
 	var isMockWorld: Bool { get }
 	/// What a mock root's lowering names that the records of its world read; empty for a production root's world.
 	var mockRootNames: MockRootNames { get }
+	/// The root's declaration, `nil` for a graph with no root: the mock worlds' shared graph, whose variants start from the
+	/// calls the worlds make into it (`MockWorldsSharedGraph`).
+	var rootDeclaration: DeclarationID? { get }
+	/// The root's variant, `nil` for a graph with no root, as `rootDeclaration` is.
+	var rootVariant: VariantID? { get }
 }
 
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
@@ -183,6 +188,14 @@ extension TypeFactsGraph: NodeRecordSources {
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
 		key >= 0 ? propertyTable[Int(answerProperties[Int(key)])] : nil
+	}
+
+	var rootDeclaration: DeclarationID? {
+		hasRoot ? 0 : nil
+	}
+
+	var rootVariant: VariantID? {
+		hasRoot ? 0 : nil
 	}
 }
 
