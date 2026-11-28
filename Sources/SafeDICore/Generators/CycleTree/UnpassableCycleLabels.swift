@@ -92,6 +92,16 @@ extension TypeFactsGraph {
 				parameters: parameters.map { ($0.property, $0.redeclaration, $0.isForwarded) },
 			))
 		}
+		// What each variant's function takes, with its receivers, as a seam's place graph reads it.
+		if let solved {
+			let variantParameters = variantCycleParameters(of: solved)
+			for variant in (0..<variantCount).map(VariantID.init) {
+				let declaration = declaration(of: variant)
+				let parameters = variantParameters.parameters(of: variant)
+				guard !parameters.isEmpty else { continue }
+				factsLines.insert(variantLine(name: name(declaration), parameters: parameters.map { ($0.parameter.property, $0.receiver.type, $0.receiver.declarationLocation) }))
+			}
+		}
 		var treeLines = Set<String>()
 		var visited = Set<[AnyHashable]>()
 		var generatorsToVisit = [(generator: tree, path: [String]())]
@@ -102,6 +112,9 @@ extension TypeFactsGraph {
 				let name = "\(instantiable.concreteInstantiable.asSource) for \(generator.declaration?.property.asSource ?? "the root")"
 				let membersAbove = path.filter { typesOfComponent[name, default: []].contains($0) }
 				guard visited.insert([ObjectIdentifier(generator), membersAbove]).inserted else { continue }
+				if solved != nil, generator.declaresCycleParameters {
+					treeLines.insert(variantLine(name: name, parameters: generator.cycleParameters.map { ($0.property, $0.receiver.chain.last, $0.receiver.declarationLocation) }))
+				}
 				if generator.declaresCycleParameters {
 					treeLines.insert(line(
 						type: name,
@@ -120,6 +133,12 @@ extension TypeFactsGraph {
 			generatorsToVisit.append(contentsOf: generator.children.map { ($0, pathBeneath) })
 		}
 		return (factsLines.sorted(), treeLines.sorted())
+	}
+
+	/// The line of one function's parameters with their receivers, prefixed `variant`.
+	private func variantLine(name: String, parameters: [(property: Property, receiverType: TypeDescription?, receiverLocation: Dependency.DeclarationLocation?)]) -> String {
+		let takes = parameters.map { "\($0.property.asSource) received by \($0.receiverType?.asSource ?? "none") at \(String(describing: $0.receiverLocation))" }
+		return "variant \(name) takes \(takes.joined(separator: "; "))"
 	}
 }
 
