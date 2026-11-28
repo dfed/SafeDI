@@ -562,6 +562,91 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_buildsWorldOnlyWhileLoweringRoot_whenRootMayBeLeftUnbuilt() async throws {
+		// `Root`'s world refuses its tree names, and `Screen`'s scopes refuse it before any world is built. `Root` sorts first,
+		// so a world built in the promotion loop would report it first; built while the roots are lowered, it reports after.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Token, panel: Panel, badge: Badge) {
+			        self.token = token
+			        self.panel = panel
+			        self.badge = badge
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let panel: Panel
+			    @Instantiated let badge: Badge
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (output, reports) = try await layingOutMockRoots(of: fixture)
+		#expect(reports == [
+			MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck"),
+			MockRootTreeSkipReport(root: "Root", outcome: "treeNames"),
+		])
+		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false)
+		#expect(output.mockFiles == outputWithTrees.mockFiles)
+	}
+
+	@Test
 	mutating func mock_keepsTree_whenTreeDeclaresLabelItReceivesInTwoForms() async throws {
 		try await expectTreeKept(of: "Screen", outcome: "treeCheck", in: [
 			"""

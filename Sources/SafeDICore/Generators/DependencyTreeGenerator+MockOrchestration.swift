@@ -96,12 +96,13 @@ extension DependencyTreeGenerator {
 		var promotedScopesValidatedForHiddenReceives = Set<ObjectIdentifier>()
 		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var mockRoots = [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)]()
-		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
-		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
-		// world reaches another module's public mock keeps its tree, which the module's checks of those calls read.
+		// Where node records lay mock roots out, the internal mock roots that may need no generator tree, each with its
+		// promotion, from which its tree is built after all where its world or its records refuse it (`UnbuiltMockRoot`). A
+		// root whose world reaches another module's public mock keeps its tree, which the module's checks of those calls read.
+		// No world of these roots is built until they are lowered.
 		let leavesTreesUnbuilt = NodeRecordsObservation.laysOutMockRoots && MockRootTreeSkipObservation.leavesTreesUnbuilt
 		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
-		var unbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot)]()
+		var unbuiltMockRoots = [(candidate: UnbuiltMockRoot.Candidate, promoted: PromotedMockRoot)]()
 		// The imports each mock root's file takes for the types its tree builds, folded over its world as soon as the mock
 		// root is accepted, so no world's table is kept until the roots are lowered.
 		var foldedMockImportsByType = [TypeDescription: Set<FulfillerImports.Fulfiller>]()
@@ -162,20 +163,19 @@ extension DependencyTreeGenerator {
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 				)
 				if leavesTreesUnbuilt {
-					switch UnbuiltMockRoot.leavingTreeUnbuilt(
+					switch UnbuiltMockRoot.candidate(
 						promoted,
 						worldFindsSendableCapture: Self.worldFindsSendableCapture(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
-						flatParameterMockDefaults: flatParameterMockDefaults,
 						foreignPublicMockTypes: foreignPublicMockTypes,
 					) {
-					case let .leftUnbuilt(unbuilt):
+					case let .candidate(candidate):
 						let worldRoot = promoted.worldRoot
 						foldedMockImportsByType[instantiable.concreteInstantiable] = TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
 						foldedSendableConfigurationTypeNamesByType[instantiable.concreteInstantiable] = TypeFactsSendableConfigurations(
 							root: worldRoot,
 							mockedTypeIsActor: instantiable.declarationType == .actorType,
 						).typeNames
-						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
+						unbuiltMockRoots.append((candidate: candidate, promoted: promoted))
 						continue
 					case let .keepsTree(refusal):
 						MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal.rawValue))
@@ -219,8 +219,8 @@ extension DependencyTreeGenerator {
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
 		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
-		// unbuilt is in none of these walks: its world reaches no other module's public mock
-		// (`UnbuiltMockRoot.leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:foreignPublicMockTypes:)`),
+		// unbuilt, or whose tree is built only once the roots are lowered, is in none of these walks: its world reaches no other
+		// module's public mock (`UnbuiltMockRoot.candidate(_:worldFindsSendableCapture:foreignPublicMockTypes:)`),
 		// so its tree would hold no call and add no type to `reachedTypes` that the intersection keeps.
 		if !seams.foreignPublicMocks.isEmpty {
 			var reachedTypes = Set<TypeDescription>()
@@ -303,8 +303,8 @@ extension DependencyTreeGenerator {
 		// across every root that references the type, so the annotation has to agree, and each root's lowering reads the
 		// union. Each is folded from the root's world (`TypeFactsSendableConfigurations`).
 		var sendableConfigurationTypeNames = Set<String>()
-		for (instantiable, _, _) in unbuiltMockRoots {
-			sendableConfigurationTypeNames.formUnion(foldedSendableConfigurationTypeNamesByType[instantiable.concreteInstantiable, default: []])
+		for (candidate, _) in unbuiltMockRoots {
+			sendableConfigurationTypeNames.formUnion(foldedSendableConfigurationTypeNamesByType[candidate.instantiable.concreteInstantiable, default: []])
 		}
 		for (instantiable, mockRoot) in mockRoots {
 			let foldedTypeNames = foldedSendableConfigurationTypeNamesByType[instantiable.concreteInstantiable, default: []]
@@ -329,21 +329,25 @@ extension DependencyTreeGenerator {
 			publicMockContext: publicMockContext,
 			foreignPublicMocks: foreignPublicMocks,
 		)
-		// Each root left unbuilt is laid out from its node records with no tree; where they refuse it, its tree is built after
-		// all, in type order, and it is lowered with the others. Its promotion passed, and the build's own checks do not
-		// reach such a root (it holds no erased instantiator, no check of its tree is needed, and it is no public mock), so
-		// the build throws nothing the loop above would have collected; anything it threw would still fail the run.
-		let unbuiltLowerings = try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
-			ScopeGenerator.lowerUnbuiltMockRoot(instantiableAndUnbuilt.1, of: instantiableAndUnbuilt.0, context: mockContext)
+		// Each root left unbuilt is laid out from its node records with no tree, its world built in the task that lowers it and
+		// released once it is lowered, so at most `BoundedConcurrency.mockRootWidth` worlds are alive at once; where its world
+		// or its records refuse it, its tree is built after all, in type order, and it is lowered with the others. Its
+		// promotion passed, and the build's own checks do not reach such a root (it holds no erased instantiator, no check of
+		// its tree is needed, and it is no public mock), so the build throws nothing the loop above would have collected;
+		// anything it threw would still fail the run.
+		let unbuiltOutcomes = try await BoundedConcurrency.map(unbuiltMockRoots.map(\.candidate), width: BoundedConcurrency.mockRootWidth) { candidate, _ in
+			UnbuiltMockRoot.laidOut(candidate, flatParameterMockDefaults: flatParameterMockDefaults, context: mockContext)
 		}
-		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
-		for ((instantiable, unbuilt, promoted), lowered) in zip(unbuiltMockRoots, unbuiltLowerings) {
-			if let lowered {
-				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
+		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, lowered: MockLowering.Result, fulfillersOutsideTree: Set<FulfillerImports.Fulfiller>)]()
+		for ((candidate, promoted), outcome) in zip(unbuiltMockRoots, unbuiltOutcomes) {
+			let instantiable = candidate.instantiable
+			switch outcome {
+			case let .laidOut(lowered, fulfillersOutsideTree):
+				laidOutUnbuiltMockRoots.append((instantiable: instantiable, lowered: lowered, fulfillersOutsideTree: fulfillersOutsideTree))
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
-			} else {
+			case let .keepsTree(refusal):
+				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal?.rawValue ?? MockRootTreeSkipReport.builtAfterRecordsRefused))
 				try await mockRoots.append((instantiable: instantiable, scopeGenerator: buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo).generator))
-				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.builtAfterRecordsRefused))
 			}
 		}
 		unbuiltMockRoots = []
@@ -394,13 +398,13 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree join the others in type order.
-		let loweredRoots = (loweredTreeRoots + laidOutUnbuiltMockRoots.map { instantiable, unbuilt, lowered in
+		let loweredRoots = (loweredTreeRoots + laidOutUnbuiltMockRoots.map { instantiable, lowered, fulfillersOutsideTree in
 			(
 				root: GeneratedRoot(
 					typeDescription: instantiable.concreteInstantiable,
 					sourceFilePath: instantiable.sourceFilePath,
 					code: "",
-					fulfillers: foldedMockImports[instantiable.concreteInstantiable, default: []].union(unbuilt.fulfillersOfMockOutsideTree(of: instantiable, mockDefaults: flatParameterMockDefaults)),
+					fulfillers: foldedMockImports[instantiable.concreteInstantiable, default: []].union(fulfillersOutsideTree),
 				),
 				lowered: MockLowering.LoweredRoot(
 					mockedType: instantiable.concreteInstantiable,
