@@ -76,11 +76,20 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     then resolve by label and type, as its tree resolves them: each receive beneath a call reads the first
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
-	init(world: some NodeRecordSources, rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
-		guard (0..<Int32(world.declarationCount)).contains(where: { world.edgeFacts(from: $0).contains { Self.opensSendableFunction($0) } }) else {
+	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a `@Sendable`
+	///     function, and each variant it visits; `nil` where it counts none.
+	init(world: some NodeRecordSources, rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+		var declarationsScanned = 0
+		guard (0..<Int32(world.declarationCount)).contains(where: { declaration in
+			declarationsScanned += 1
+			return world.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
+		}) else {
+			GenerationWork.record(declarationsScanned, by: step)
 			sendableFunctionCapturesWrapper = false
 			return
 		}
+		var variantsVisited = 0
+		defer { GenerationWork.record(declarationsScanned + variantsVisited, by: step) }
 		var sendableFunctionCapturesWrapper = false
 		let receiveTypes = mockRoot == nil ? [] : Self.receiveTypesReadFromAbove(in: world)
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot?.wrapperParameters ?? [], by: \.property.label)
@@ -96,6 +105,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		// A stack, since a tree can be as deep as the module has types.
 		var stack: [VariantID] = [world.rootVariant]
 		while let caller = stack.popLast() {
+			variantsVisited += 1
 			let callerAnsweringDeclarations = answeringDeclarations[Int(caller)] ?? []
 			let edgeFacts = world.edgeFacts(from: world.declaration(of: caller))
 			for (edgeIndex, callee) in world.calls(of: caller).enumerated() where answeringDeclarations[Int(callee)] == nil {

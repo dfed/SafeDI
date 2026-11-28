@@ -77,16 +77,20 @@ struct UnbuiltMockRoot: Sendable {
 		var declarationVisits = 0
 		let passesNilToPinnedReceives = !promoted.receivesPassedNil.pinnedWhereverBuilt.isEmpty || !promoted.receivesPassedNil.labelsPinnedFromAbove.isEmpty
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
+		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits),
 		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: promoted.allReceived)
 		else { return .keepsTree(.treeNames) }
 		// The tree's build checks the forwarded properties of the type each erased instantiator builds, which no fact holds.
+		var declarationsScanned = 0
 		let holdsErasedInstantiator = (0..<Int32(world.declarationCount)).contains { declaration in
-			switch world.kind(of: declaration) {
+			declarationsScanned += 1
+			return switch world.kind(of: declaration) {
 			case .erasedInstantiator, .sendableErasedInstantiator: true
 			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy: false
 			}
 		}
+		GenerationWork.record(declarationsScanned, by: .scanningMockWorldForErased)
 		guard !holdsErasedInstantiator else { return .keepsTree(.erasedInstantiator) }
 		guard !instantiable.dependencies.contains(where: { dependency in
 			switch dependency.source {
