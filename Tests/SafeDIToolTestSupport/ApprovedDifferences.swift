@@ -207,15 +207,31 @@ extension FunctionText {
 			guard name != function.name, name.hasPrefix("__safeDI_"),
 			      treeLines.contains(Self.replacingReferences(to: function.name, with: name, in: lines[function.range.lowerBound]))
 			else { continue }
-			// A local function is in scope throughout the body that declares it, so the body enclosing each function of the
-			// tree's name, or the whole text where no function encloses one, is where that name would hide this one.
-			let hidingBodies = functions.filter { $0.name == name }.map { declaration in
+			// A local function is in scope throughout the body that declares it, and a reference reads the nearest declaration of
+			// its name: the one whose declaring body, the function enclosing it or the whole text where none does, is the
+			// innermost holding the reference.
+			func declaringBody(of declaration: Function) -> Range<Int> {
 				functions.filter { $0.range.lowerBound < declaration.range.lowerBound && $0.range.upperBound >= declaration.range.upperBound }
 					.min { $0.range.count < $1.range.count }?.range ?? lines.indices
 			}
+			func lies(_ body: Range<Int>, within enclosingBody: Range<Int>) -> Bool {
+				enclosingBody.lowerBound <= body.lowerBound && body.upperBound <= enclosingBody.upperBound
+			}
+			let ownBody = declaringBody(of: function)
+			let hidingBodies = functions.filter { $0.name == name }.map(declaringBody(of:))
+			// Under the tree's name, the function must be the nearest declaration at each of its references: no body that
+			// declares that name lies within its own body and holds a reference, as a function it encloses would hide it there,
+			// or one beside it would clash with it. And each reference to the tree's name inside its own body must keep the
+			// declaration it reads, one whose body lies within the function's own, or the function, nearer, would take it.
 			guard !lines.indices.contains(where: { index in
-				hidingBodies.contains { $0.contains(index) } && Self.references(function.name, in: lines[index])
-			})
+				Self.references(function.name, in: lines[index])
+					&& (!ownBody.contains(index) || hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) })
+			}),
+				!lines.indices.contains(where: { index in
+					ownBody.contains(index)
+						&& Self.references(name, in: lines[index])
+						&& !hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) && $0 != ownBody }
+				})
 			else { continue }
 			lines = lines.map { Self.replacingReferences(to: function.name, with: name, in: $0) }
 			return true
