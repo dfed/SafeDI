@@ -66,11 +66,32 @@ struct TypeFactsPropertyFacts: Sendable {
 struct TypeFactsReceives: Sendable {
 	let received: BitRows
 	let required: BitRows
+	/// What each node's subtree requires from above it with the receives inside fills counted, as a seam's
+	/// `requiredReceivedProperties` holds them: the fold of `required` along every edge, fill edges included. Sibling
+	/// order reads `required`, whose fold leaves fills out.
+	let requiredIncludingFills: BitRows
+	/// For each fill edge, by its position among the graph's edges, what the fill binds from the site's scope struct
+	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:innerScopeReaders:handedMemoByLabel:)`), each property with its
+	/// optional forms: all of it, and the part that hides the fill's reads from the caller. `nil` in a world without
+	/// fills.
+	let fillStructRows: (bound: BitRows, hiddenFromCaller: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
 	let requiredAliasFulfilling: BitRows
 
+	/// The properties a fill binds from the site's scope struct along `edge`, in increasing ID order: none along an edge
+	/// that is no fill's.
+	func boundFromScopeStruct(atEdge edge: Int) -> [Int32] {
+		fillStructRows?.bound.columns(inRow: edge) ?? []
+	}
+
+	/// Those of `boundFromScopeStruct(atEdge:)` that hide the fill's reads of them from the caller, which the fold
+	/// including fills leaves out along the edge.
+	func hiddenFromCaller(atEdge edge: Int) -> [Int32] {
+		fillStructRows?.hiddenFromCaller.columns(inRow: edge) ?? []
+	}
+
 	var wordCount: Int {
-		received.wordCount + required.wordCount + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
+		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillStructRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
 	}
 }
 
@@ -103,6 +124,10 @@ enum SiblingOrder {
 		/// its tree receives its own property, which its builder function rebinds (`ScopeGenerator`'s
 		/// `reboundPropertiesByChildIndex`); empty for every other child.
 		var reboundByChild = [[Int]]()
+		/// The children on a loop that a sibling outside their loop, or a rename, reads: the rest are read only inside their
+		/// loop (`ScopeGenerator`'s `loopMembersReadOnlyInsideTheirLoop()`). Only a generated child reads: a child that lists
+		/// a property a sibling lists before it is never built.
+		var readOutsideTheirLoop = Set<Int>()
 	}
 
 	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Result {
@@ -112,6 +137,14 @@ enum SiblingOrder {
 		let loops = found.loopByChild
 		result.loopByChild = loops
 		result.reboundByChild = found.reboundByChild
+		if loops.contains(where: { $0 >= 0 }) {
+			let firstListingIndices = Set(graph.siblings.map(\.index))
+			for (index, dependencies) in graph.dependencies.enumerated() where firstListingIndices.contains(index) || children[index].property < 0 {
+				for dependency in dependencies where children[index].isAlias || loops[dependency] != loops[index] {
+					result.readOutsideTheirLoop.insert(dependency)
+				}
+			}
+		}
 		// One child, or none, has no sibling to order against, but can be a loop of its own.
 		guard children.count > 1 else {
 			result.orderedIndices = Array(children.indices)

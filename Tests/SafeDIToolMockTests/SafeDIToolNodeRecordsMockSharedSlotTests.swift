@@ -393,6 +393,10 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+		// In `Bravo`'s mock, the `Bravo` that `Alpha` builds again is reached only beneath `Charlie` -> `Alpha`, the edge the
+		// configurations leave out, so no node that builds its `Screen` has a configuration: its call of `Screen`'s public
+		// mock hands no overrides, as the walk's does.
+		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
 		let comparison = try await DifferentialValueOracle.compare(
@@ -403,6 +407,74 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph),
 			filesToDelete: &filesToDelete,
 		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutCallsAnotherModulesPublicMock() async throws {
+		// In `Alpha`'s mock, the `Alpha` that `Bravo` builds again is built only beneath `Bravo` -> `Alpha`, the edge the
+		// configurations leave out, where the walk calls `Screen`'s public mock with no overrides, and so does the laid-out
+		// mock's function of `Alpha`, which only that edge reaches. In `Bravo`'s mock one function of `Alpha` serves the call
+		// along a kept edge and the lap's, and both hand the call its configuration's field.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class Analytics: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(analytics: Analytics) {
+				        self.analytics = analytics
+				    }
+
+				    @Instantiated let analytics: Analytics
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
+				"Marked.swift": Self.markedFile,
+				"Alpha.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Alpha: Instantiable, Marked {
+				    public init(screen: Screen, bravoBuilder: Instantiator<Bravo>) {
+				        self.screen = screen
+				        self.bravoBuilder = bravoBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let bravoBuilder: Instantiator<Bravo>
+				    public var marker = ""
+				}
+				""",
+				"Bravo.swift": "import SafeDI\n\n" + Self.type("Bravo", building: ["Alpha"]),
+			], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
+		let names = ["Alpha", "Bravo"]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 5))
+				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 0, steps: 5), graph: ["Bravo": ["Alpha"]]),
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
@@ -560,7 +632,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		        }
 		        func __safeDI_alphaBuilder(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
 		            let bravoBuilder = Instantiator<Bravo> { __safeDI_bravoBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bravoBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bravoBuilder) } else { Alpha(bravoBuilder: bravoBuilder) }
+		            return Alpha(bravoBuilder: bravoBuilder)
 		        }
 		        let bravoBuilder = Instantiator<Bravo> { __safeDI_bravoBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bravoBuilder)) }
 		        return Alpha(bravoBuilder: bravoBuilder)
@@ -723,6 +795,16 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		return graph
 	}
 
+	/// For each call of `type`'s public mock in the mocks `output` generates, in order, whether it hands the mock no
+	/// overrides.
+	private static func publicMockCallsHandingNoOverrides(of type: String, in output: MultiModuleTestOutput) -> [Bool] {
+		output.moduleNames.flatMap { moduleName in
+			(output.modules[moduleName]?.generatedFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { _, text in
+				text.split(separator: "\n").filter { $0.contains("\(type).__safeDI_mock(") }.map { $0.hasSuffix("\(type).__safeDI_mock()") }
+			}
+		}
+	}
+
 	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
 	/// each root, sorted by root.
 	private static func layingOutMockRoots<Output>(
@@ -733,7 +815,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ continuation.yield($0) }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}
 		}

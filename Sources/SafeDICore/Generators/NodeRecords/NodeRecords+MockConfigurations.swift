@@ -29,16 +29,59 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
+		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)?.items.compactMap(\.record)
+	}
+
+	/// The variants of a clean mock world's top graph where its walk takes a row's configuration records rather than
+	/// descending (`mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): the row each frontier variant
+	/// takes, and how many places each row's subtree enters, the row's own included, which the walk's order counts.
+	struct MockConfigurationFrontier {
+		/// The row each variant of the top graph takes, `nil` for a variant of the world's own (`FrontierRowRecords.rowByVariant`).
+		let rowByVariant: [Int32?]
+		/// The places each row's subtree enters, by row ID (`MockWorldsConfigurationRecords.enteredCountByRow`).
+		let enteredCountByRow: [Int]
+		/// Whether each row's node is overridden by its configuration, by row ID, as the shared graph answers it.
+		let isOverriddenByConfigurationByRow: [Bool]
+	}
+
+	/// What the walk of a world's configured nodes finishes, in order: a configuration record, or, at a variant of a clean
+	/// world's frontier, the row it takes there, with the pair its frame carries, the concrete type of the node that places
+	/// it (`nil` beneath the root) and the walk order it is entered at.
+	enum MockConfigurationItem {
+		case record(MockLowering.ConfigurationRecord)
+		case frontier(row: Int32, pair: MockWorldsConfigurationRecords.Pair, parentConcreteType: String?, walkOrder: Int)
+
+		/// The record, `nil` at the frontier.
+		var record: MockLowering.ConfigurationRecord? {
+			if case let .record(record) = self {
+				record
+			} else {
+				nil
+			}
+		}
+	}
+
+	/// The walk of `mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`, which, at a variant `frontier` gives a
+	/// row, records the row (`MockConfigurationItem.frontier`) rather than descending, and counts the places its subtree
+	/// enters in the walk's order, so the records beneath are given the order the walk gives them; with the pairs each
+	/// frontier variant is reached with, in walk order. A frontier variant is never beneath a repeated ancestor nor a
+	/// nested child of one, since the table shares nothing a cycle reaches, so no record's index names one.
+	func mockConfigurationItems(
+		in world: some NodeRecordSources,
+		frontier: MockConfigurationFrontier?,
+		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
+	) -> (items: [MockConfigurationItem], pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]])? {
 		let edgesLeftOut = world.mockRootNames.edgesConfigurationsLeaveOut
 		func isLeftOut(_ child: DeclarationID, beneath parentConcreteType: String?) -> Bool {
 			guard !edgesLeftOut.isEmpty, let parentConcreteType else { return false }
 			return edgesLeftOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: world.scope(of: child).instantiable.concreteInstantiable.asSource))
 		}
-		var configurationRecords = [MockLowering.ConfigurationRecord]()
+		var items = [MockConfigurationItem]()
+		var pairsByFrontierVariant = [VariantID: [MockWorldsConfigurationRecords.Pair]]()
 		var configuredAncestorTypes = Set<String>()
 		var isBeneathRepeatedAncestor = false
 		var walkOrder = 0
-		var stack = [MockConfigurationFrame(variant: 0, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: 0, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
+		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {
 			let entries = bodyEntries[Int(top.variant)]
 			if top.next < entries.count {
@@ -50,13 +93,22 @@ extension NodeRecords {
 				// The type the node's declaration builds, as the walk enters it: a record's concrete type is the property's where
 				// a declaration names the type that fulfills it.
 				let concreteType = world.scope(of: childDeclaration).instantiable.concreteInstantiable.asSource
-				let ownConcreteType = top.variant == 0 ? nil : world.scope(of: declarationByVariant[Int(top.variant)]).instantiable.concreteInstantiable.asSource
+				let ownConcreteType = top.variant == world.rootVariant ? nil : world.scope(of: declarationByVariant[Int(top.variant)]).instantiable.concreteInstantiable.asSource
+				let requiresSendable = top.requiresSendable || record.isSendable || top.childrenAreBuiltForActorArgument
+				let childrenAreBuiltForActorArgument = Self.childrenAreBuiltForActorArgument(of: childDeclaration, isBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world)
+				if let frontier, let row = frontier.rowByVariant[Int(child)] {
+					let pair = MockWorldsConfigurationRecords.Pair(requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument)
+					items.append(.frontier(row: row, pair: pair, parentConcreteType: ownConcreteType, walkOrder: walkOrder))
+					pairsByFrontierVariant[child, default: []].append(pair)
+					walkOrder += frontier.enteredCountByRow[Int(row)]
+					continue
+				}
 				let repeatsAncestor = !configuredAncestorTypes.insert(concreteType).inserted
 				stack.append(MockConfigurationFrame(
 					variant: child,
 					parentConcreteType: ownConcreteType,
-					requiresSendable: top.requiresSendable || record.isSendable || top.childrenAreBuiltForActorArgument,
-					childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: childDeclaration, isBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world),
+					requiresSendable: requiresSendable,
+					childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument,
 					isReachable: top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType),
 					insertedType: repeatsAncestor ? nil : concreteType,
 					wasBeneathRepeatedAncestor: isBeneathRepeatedAncestor,
@@ -85,17 +137,14 @@ extension NodeRecords {
 					case let .closer(_, building: closedOn): !isLeftOut(closedOn, beneath: concreteType)
 					}
 				}
-				guard var configurationRecord = mockConfigurationRecord(of: declaration, children: recorded, requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
-				configurationRecord.fulfillers = FulfillerImports.Fulfiller.fulfillers(
-					building: instantiable,
-					forPropertyOfType: (world.property(of: declaration)?.typeDescription ?? instantiable.concreteInstantiable).asInstantiatedType,
-					callingHandWrittenMock: !handWrittenMockDefaultParameters[instantiable.concreteInstantiable, default: []].isEmpty,
-				)
+				guard var configurationRecord = Self.mockConfigurationRecord(of: declaration, children: mockConfigurationChildren(of: recorded, in: world, frontier: frontier), requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
 				if top.recordsConfiguration {
-					configurationRecord.oneWayConstruction = mockOneWayConstruction(of: declaration, children: entries, parentConcreteType: top.parentConcreteType, isBeneathCycleEdge: !top.isReachable, walkOrder: top.walkOrder, in: world)
+					configurationRecord.oneWayConstruction = Self.mockOneWayConstruction(of: declaration, children: mockConfigurationChildren(of: entries, in: world, frontier: frontier), parentConcreteType: top.parentConcreteType, isBeneathCycleEdge: !top.isReachable, walkOrder: top.walkOrder, in: world)
 				} else {
-					let readsConfiguration = !ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: configurationRecord.usesMockInitializer, builderTypesDeclaredEscaping: []).defaultParameters.isEmpty
-						|| !Self.mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
+					// As the walk reads it (`MockLowering.Walk.readsConfigurationBuiltAfresh(of:usesMockInitializer:)`): whether the
+					// construction, which no override reaches beneath a repeated ancestor, reads a default from a configuration it
+					// builds afresh.
+					let readsConfiguration = !Self.mockFieldArgumentsReadAfresh(of: declaration, among: Self.mockConfigurationFieldArguments(of: declaration, in: world), in: world).isEmpty
 					configurationRecord.beneathRepeatedAncestor = MockLowering.ConfigurationRecord.BeneathRepeatedAncestor(
 						readsConfiguration: readsConfiguration,
 						isPublicMock: false,
@@ -114,8 +163,8 @@ extension NodeRecords {
 						},
 					)
 				}
-				configurationRecords.append(configurationRecord)
-				recordIndex = configurationRecords.count - 1
+				items.append(.record(configurationRecord))
+				recordIndex = items.count - 1
 			} else {
 				recordIndex = nil
 			}
@@ -123,40 +172,78 @@ extension NodeRecords {
 				stack[stack.count - 1].finishedChildren.append(MockLowering.FinishedConfiguredChild(property: property, recordIndex: recordIndex))
 			}
 		}
-		return configurationRecords
+		return (items: items, pairsByFrontierVariant: pairsByFrontierVariant)
+	}
+
+	/// A child of a configured node of a mock root's world as its configuration reads it: a place, with its record where
+	/// it builds a property (`mockBuiltRecord(of:)`) and whether it is overridden by its configuration
+	/// (`isOverriddenByConfiguration(_:in:)`), or a call that closes a cycle on the place of `building`. A world's body
+	/// entries are read so (`mockConfigurationChildren(of:in:frontier:)`), and so are the rows a row of the mock worlds'
+	/// shared graph calls (`MockWorldsConfigurationRecords`), so that one maker makes the record of either.
+	enum MockConfigurationChild {
+		case place(DeclarationID, record: BuiltPlaceRecord?, isOverriddenByConfiguration: Bool)
+		case closer(building: DeclarationID)
+	}
+
+	/// `entries`, places of this world's bodies, as a configuration reads them. A variant of a clean world's frontier is a
+	/// leaf of its top graph, which holds none of the children its row's subtree builds, so whether it is overridden by
+	/// its configuration is its row's answer (`MockConfigurationFrontier.isOverriddenByConfigurationByRow`).
+	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordSources, frontier: MockConfigurationFrontier?) -> [MockConfigurationChild] {
+		entries.map { entry in
+			switch entry {
+			case let .place(child):
+				let declaration = declarationByVariant[Int(child)]
+				let isOverriddenByConfiguration = if let frontier, let row = frontier.rowByVariant[Int(child)] {
+					frontier.isOverriddenByConfigurationByRow[Int(row)]
+				} else {
+					Self.isOverriddenByConfiguration(declaration, in: world)
+				}
+				return .place(declaration, record: mockBuiltRecord(of: child), isOverriddenByConfiguration: isOverriddenByConfiguration)
+			case let .closer(_, building: closedOn):
+				return .closer(building: closedOn)
+			}
+		}
 	}
 
 	/// The configuration record of `declaration`, a configured node of a mock root's world whose configuration holds a
-	/// field for each of `children`, as the walk records it (`MockLowering.ConfigurationRecord.init(of:children:)`).
-	private func mockConfigurationRecord(
+	/// field for each of `children`, as the walk records it (`MockLowering.ConfigurationRecord.init(of:children:)`), with
+	/// the declarations whose modules code that builds it needs imported, and no one-way construction, which reads where
+	/// the node is placed (`mockOneWayConstruction(of:children:parentConcreteType:isBeneathCycleEdge:walkOrder:in:)`).
+	static func mockConfigurationRecord(
 		of declaration: DeclarationID,
-		children: [BodyEntry],
+		children: [MockConfigurationChild],
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
 		in world: some NodeRecordSources,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockLowering.ConfigurationRecord? {
 		let instantiable = world.scope(of: declaration).instantiable
-		let usesMockInitializer = Self.usesHandWrittenMock(declaration, in: world)
+		let usesMockInitializer = usesHandWrittenMock(declaration, in: world)
 		guard let childFieldSources = mockChildFieldSources(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
 		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
 		let handWrittenDefaults = handWrittenMockDefaultParameters[instantiable.concreteInstantiable, default: []]
 		// The configuration's default-valued fields are those its construction reads (`mockConfigurationFieldArguments(of:in:)`).
-		let fieldLabels = Set(Self.mockConfigurationFieldArguments(of: declaration, in: world).map(\.argument.label))
-		return MockLowering.ConfigurationRecord(
+		let fieldLabels = Set(mockConfigurationFieldArguments(of: declaration, in: world).map(\.argument.label))
+		var record = MockLowering.ConfigurationRecord(
 			concreteType: instantiable.concreteInstantiable,
 			usesMockInitializer: usesMockInitializer,
 			childFieldSources: childFieldSources,
 			builderParameters: MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesMockInitializer),
 			defaultFields: construction.defaultParameters.filter { fieldLabels.contains($0.label) }.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: handWrittenDefaults) },
 		)
+		record.fulfillers = FulfillerImports.Fulfiller.fulfillers(
+			building: instantiable,
+			forPropertyOfType: (world.property(of: declaration)?.typeDescription ?? instantiable.concreteInstantiable).asInstantiatedType,
+			callingHandWrittenMock: !handWrittenDefaults.isEmpty,
+		)
+		return record
 	}
 
 	/// What the one-way check reads of `declaration`, a configured node of a mock root's world whose children are
 	/// `children`, every one of them (`MockLowering.OneWayConstruction.init(of:construction:children:parentConcreteType:isBeneathCycleEdge:walkOrder:)`).
-	private func mockOneWayConstruction(
+	static func mockOneWayConstruction(
 		of declaration: DeclarationID,
-		children: [BodyEntry],
+		children: [MockConfigurationChild],
 		parentConcreteType: String?,
 		isBeneathCycleEdge: Bool,
 		walkOrder: Int,
@@ -164,11 +251,11 @@ extension NodeRecords {
 	) -> MockLowering.OneWayConstruction? {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard let property = world.property(of: declaration) else { return nil }
-		let usesMockInitializer = Self.usesHandWrittenMock(declaration, in: world)
-		let childProperties = children.compactMap { entry -> Property? in
-			switch entry {
-			case let .place(child): mockBuiltRecord(of: child).flatMap { _ in world.property(of: declarationByVariant[Int(child)]) }
-			case let .closer(_, building: closedOn): world.property(of: closedOn)
+		let usesMockInitializer = usesHandWrittenMock(declaration, in: world)
+		let childProperties = children.compactMap { child -> Property? in
+			switch child {
+			case let .place(childDeclaration, record, _): record.flatMap { _ in world.property(of: childDeclaration) }
+			case let .closer(building: closedOn): world.property(of: closedOn)
 			}
 		}
 		return MockLowering.OneWayConstruction(

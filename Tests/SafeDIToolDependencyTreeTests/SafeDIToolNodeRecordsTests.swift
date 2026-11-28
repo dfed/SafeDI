@@ -135,9 +135,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        func __safeDI_child() -> Child {
-		            #sourceLocation(file: "\(output.fixtures["Child.swift"])", line: 7)
-		            let tracker: LazilyInstantiated<Analytics>? = analytics
-		            #sourceLocation()
+		            let tracker: LazilyInstantiated<Analytics>? = analytics // Declared as Child.tracker
 		            return Child(tracker: tracker)
 		        }
 		        let child: Child = __safeDI_child()
@@ -465,8 +463,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			)
 		}
 		#expect(reports.map(\.root) == ["Screen", "Home"])
-		// The records of `Screen`'s tree, which holds its hole, and of `Home`'s are made, and a seam's own tree is not laid out.
-		#expect(reports.map(\.refusal) == ["notLaidOut", "notLaidOut"])
+		// The records of `Screen`'s tree, which holds its hole, and of `Home`'s are made, and a seam's own tree keeps its
+		// tree's code, which the report names apart from the engine's refusals.
+		#expect(reports.map(\.refusal) == ["ownSeamRoot", "ownSeamRoot"])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
@@ -541,9 +540,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            X()
 				        }
 				        func __safeDI_readerBuilder(x: LazilyInstantiated<X>) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x.instance
-				            #sourceLocation()
+				            let renamed: X = x.instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_lazyParent() -> LazyParent {
@@ -559,9 +556,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            return Holder(reader: reader)
 				        }
 				        func __safeDI_reader(x: X) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x
-				            #sourceLocation()
+				            let renamed: X = x // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -587,9 +582,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            return Holder(reader: reader)
 				        }
 				        func __safeDI_reader(x: X) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x
-				            #sourceLocation()
+				            let renamed: X = x // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -602,9 +595,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            X()
 				        }
 				        func __safeDI_readerBuilder(x: LazilyInstantiated<X>) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x.instance
-				            #sourceLocation()
+				            let renamed: X = x.instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_lazyParent() -> LazyParent {
@@ -986,7 +977,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ continuation.yield($0) }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}
 		}

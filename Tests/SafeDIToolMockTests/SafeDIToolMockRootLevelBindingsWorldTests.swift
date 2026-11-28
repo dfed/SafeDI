@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// What a mock root's level binds (`MockLowering.rootLevelBindings(of:signature:rootLevelNodes:callsBindNothing:)`), read
+/// What a mock root's level binds (`MockTreeNamesFromWorld.rootLevel(of:signature:rootLevelNodes:)`), read
 /// from the root's world beside the tree's, in the tree names comparison (`MockTreeNamesObservation`).
 struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 	// MARK: Initialization

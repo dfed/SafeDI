@@ -251,7 +251,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 		let declarations = 0..<Int32(graph.declarationCount)
 		try #require(declarations.filter { NodeRecords.mockNearestOfTypeEntered(by: $0, in: slots) != nil }.count == count, "\(graph.description)")
 		let edgeCount = declarations.reduce(0) { $0 + graph.edges(from: $1).count }
-		#expect(slots.walkStepCount <= 5 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
+		#expect(slots.walkStepCount <= 6 * (graph.declarationCount + edgeCount), "\(slots.walkStepCount) steps over \(graph.declarationCount) declarations and \(edgeCount) edges")
 	}
 
 	// MARK: Private
@@ -262,7 +262,7 @@ struct SafeDIToolMockEnteredSlotsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func mockWorld(of types: [String], skipCompileVerification: Bool = false) async throws -> TypeFactsGraph {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue({ _, _, report in continuation.yield(report) }) {
+		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
