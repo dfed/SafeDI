@@ -38,6 +38,9 @@ struct UnbuiltMockRoot: Sendable {
 	let signature: MockLowering.RootSignature
 	/// The nodes of the root's level, in build order, read off the world.
 	let rootLevelNodes: [MockLowering.LevelNode]
+	/// The members of the root's loops of builders the root's level binds no wrapper of: read only inside their loop, and
+	/// not by the mocked type's construction.
+	let loopMembersBoundNowhere: Set<Property>
 
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
 	enum Refusal: String, Sendable {
@@ -50,9 +53,6 @@ struct UnbuiltMockRoot: Sendable {
 		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
 		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
-		/// A member of a loop of builders at the root's level that the mocked type's construction does not read, which the
-		/// level binds no wrapper of: owed by the root's facts (the fold lane's `TypeFactsMockRootRecord`).
-		case loopMemberReadOnlyInsideItsLoop
 	}
 
 	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:declaredTypeNames:)`).
@@ -91,17 +91,36 @@ struct UnbuiltMockRoot: Sendable {
 			}
 		}
 		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
+		// The members of the root's loops of builders read only inside their loop that the construction does not read, which
+		// the root's level binds no wrapper of, as `ScopeGenerator`'s `loopMembersReadOnlyInsideTheirLoop()` finds them: the
+		// construction reads each dependency it receives or instantiates, the child of that exact property, or, where there
+		// is none, the child of its other form.
 		let rootEdges = world.edgeFacts(from: 0)
-		// The construction reads each dependency it receives or instantiates, in either form (`loopMembersReadOnlyInsideTheirLoop()`).
-		let constructionReadProperties = Set(instantiable.dependencies.compactMap { dependency -> Property? in
+		let childProperties = Set(rootEdges.compactMap { world.property(of: $0.child) })
+		var constructionReadProperties = Set<Property>()
+		var constructionReadUnwrappedProperties = Set<Property>()
+		for dependency in instantiable.dependencies {
 			switch dependency.source {
-			case .received, .instantiated: dependency.property.asUnwrappedProperty
-			case .aliased, .forwarded: nil
+			case .received, .instantiated:
+				if childProperties.contains(dependency.property) {
+					constructionReadProperties.insert(dependency.property)
+				} else {
+					constructionReadUnwrappedProperties.insert(dependency.property.asUnwrappedProperty)
+				}
+			case .aliased, .forwarded:
+				continue
 			}
+		}
+		let membersReadOutsideTheirLoop = Set(world.rootLoopMembersReadOutsideTheirLoop)
+		let loopMembersBoundNowhere = Set(rootEdges.compactMap { edge -> Property? in
+			guard edge.loop >= 0,
+			      !membersReadOutsideTheirLoop.contains(edge.child),
+			      let property = world.property(of: edge.child),
+			      !constructionReadProperties.contains(property),
+			      !constructionReadUnwrappedProperties.contains(property.asUnwrappedProperty)
+			else { return nil }
+			return property
 		})
-		guard !rootEdges.contains(where: { edge in
-			edge.loop >= 0 && !(world.property(of: edge.child).map { constructionReadProperties.contains($0.asUnwrappedProperty) } ?? false)
-		}) else { return .keepsTree(.loopMemberReadOnlyInsideItsLoop) }
 		return .leftUnbuilt(UnbuiltMockRoot(
 			worldRoot: MockWorldRoot(scope: worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			world: world,
@@ -109,6 +128,7 @@ struct UnbuiltMockRoot: Sendable {
 			inputs: rootInputs.inputs,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
+			loopMembersBoundNowhere: loopMembersBoundNowhere,
 		))
 	}
 }
@@ -236,8 +256,7 @@ extension ScopeGenerator {
 				edgesConfigurationsLeaveOut: context.cycleEdges,
 				placeBuilderBindings: [:],
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
-				// `UnbuiltMockRoot.leavingTreeUnbuilt` keeps the tree of a root with such a loop member.
-				loopMembersBoundNowhere: [],
+				loopMembersBoundNowhere: root.loopMembersBoundNowhere,
 				receivesPassedNil: root.worldRoot.receivesPassedNil,
 			)),
 			bindsOnlyNodes: levelBindings.bindsOnlyNodes,

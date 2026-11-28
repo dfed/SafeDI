@@ -649,8 +649,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenRootLevelHoldsLoopMemberItsConstructionDoesNotRead() async throws {
-		try await expectTreeKept(of: "Root", outcome: "loopMemberReadOnlyInsideItsLoop", in: [
+	mutating func mock_leavesRootUnbuilt_whenRootLevelHoldsLoopMemberReadOnlyInsideItsLoop() async throws {
+		// `bBuilder` is read only inside the loop of `aBuilder` and `bBuilder`, which `x` reads from outside it.
+		try await expectTreeLeftUnbuilt(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
