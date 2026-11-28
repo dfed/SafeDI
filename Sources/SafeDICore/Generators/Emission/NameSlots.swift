@@ -57,7 +57,7 @@ enum NameSlots {
 	}
 
 	/// The run's mark, which every slot holds after its opening character.
-	private static let mark = String(UInt64.random(in: 0 ... UInt64.max), radix: 36) + "."
+	private static let mark = String(UInt64.random(in: 0...UInt64.max), radix: 36) + "."
 	private static let opening = Array("\u{E000}\(mark)".utf8)
 	private static let closing = Array("\u{E001}".utf8)
 }
