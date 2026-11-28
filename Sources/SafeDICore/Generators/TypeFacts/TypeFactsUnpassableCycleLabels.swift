@@ -179,17 +179,26 @@ extension TypeFactsGraph {
 		// Every place of a declaration on a cycle, in the order a walk from the root first meets each.
 		var places = [CyclePlace]()
 		var visitedPlaces = Set<CyclePlace>()
-		func visit(_ declaration: Int32, path: [Int32]) {
+		// An explicit stack, which pops in the order recursion would visit: a tree is as deep as the module has types.
+		var path = [Int32]()
+		var walk: [(declaration: Int32, exits: Bool)] = [(0, false)]
+		while let (declaration, exits) = walk.popLast() {
+			guard !exits else {
+				path.removeLast()
+				continue
+			}
 			let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
-			guard visitedPlaces.insert(place).inserted else { return }
+			guard visitedPlaces.insert(place).inserted else { continue }
 			if cycleGroups[Int(declaration)] >= 0 {
 				places.append(place)
 			}
-			for child in edges(from: declaration) where !closes(child, on: declaration) && !path.contains(where: { closes(child, on: $0) }) {
-				visit(child, path: path + [declaration])
+			let children = edges(from: declaration).filter { child in
+				!closes(child, on: declaration) && !path.contains(where: { closes(child, on: $0) })
 			}
+			path.append(declaration)
+			walk.append((declaration, true))
+			walk.append(contentsOf: children.reversed().map { ($0, false) })
 		}
-		visit(0, path: [])
 
 		var parameters = [CyclePlace: [String: (property: Property, passedForms: Set<Property>, requiredForms: Set<Property>)]]()
 		// The labels declared between each place's function and a call that closes a cycle on it, with those of every
@@ -212,9 +221,15 @@ extension TypeFactsGraph {
 						body.requiredForms.insert(property)
 					}
 				}
-				func walk(_ declaration: Int32, path: [Int32], hidden: Set<Property>, declaredBelow: [String: CycleParameter.Redeclaration]) {
+				// An explicit stack, since a body is as deep as the module has types. What a walk gathers goes into sets and
+				// merges that keep the first declaration in source order, and a visit is keyed by all it reads, so the
+				// order of the visits decides nothing.
+				var walk: [(declaration: Int32, path: [Int32], hidden: Set<Property>, declaredBelow: [String: CycleParameter.Redeclaration])] = [
+					(place.declaration, place.componentMembersAbove, [], [:]),
+				]
+				while let (declaration, path, hidden, declaredBelow) = walk.popLast() {
 					let membersAbove = componentMembers(of: declaration, in: path)
-					guard visited.insert([declaration, membersAbove, hidden, declaredBelow]).inserted else { return }
+					guard visited.insert([declaration, membersAbove, hidden, declaredBelow]).inserted else { continue }
 					for ownReceive in ownReceives[Int(declaration)] {
 						receive(ownReceive.property, isRequired: ownReceive.isRequired, beneath: hidden)
 					}
@@ -239,11 +254,10 @@ extension TypeFactsGraph {
 								}
 							}
 						} else {
-							walk(child, path: pathBeneath, hidden: hiddenBeneath, declaredBelow: declaredBeneath)
+							walk.append((child, pathBeneath, hiddenBeneath, declaredBeneath))
 						}
 					}
 				}
-				walk(place.declaration, path: place.componentMembersAbove, hidden: [], declaredBelow: [:])
 				let declaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]])
 				for closedOn in closedOnPlaces {
 					let handedOn = merging(labelsDeclaredBeforeACloser[closedOn, default: [:]], declaredBeforeACloser)

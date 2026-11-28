@@ -74,17 +74,7 @@ enum NodeRecordsChecks {
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
-		// The walk a run no test observes reads must find a cycle exactly where the world does
-		// (`NodeRecordsObservation.cycleWalkObserver`): where it finds one the world does not, such a run keeps a root on
-		// its tree that the records lay out.
-		let enclosingCycleWalkObserver = NodeRecordsObservation.cycleWalkObserver
-		let cycleWalkObserver = TaskLocalFunction<@Sendable (String, Bool, Bool) -> Void> { root, walkHoldsCycle, worldHoldsCycle in
-			if walkHoldsCycle != worldHoldsCycle {
-				Issue.record(Comment(rawValue: "The cycle walk of root \(root) finds \(walkHoldsCycle ? "a" : "no") cycle where its world holds \(worldHoldsCycle ? "one" : "none")"))
-			}
-			enclosingCycleWalkObserver?(root, walkHoldsCycle, worldHoldsCycle)
-		}
-		// The same walk must find a cycle member built two ways wherever the records' per-type plan of cycles holds a
+		// The walk of a world's declarations must find a cycle member may be built two ways wherever the records' per-type plan of cycles holds a
 		// variant: where it finds none, a run no test observes keeps a root on its tree that the plan lays out.
 		let enclosingCycleVariantsWalkObserver = NodeRecordsObservation.cycleVariantsWalkObserver
 		let cycleVariantsWalkObserver = TaskLocalFunction<@Sendable (String, Bool, Bool) -> Void> { root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant in
@@ -93,10 +83,8 @@ enum NodeRecordsChecks {
 			}
 			enclosingCycleVariantsWalkObserver?(root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant)
 		}
-		return try await NodeRecordsObservation.$cycleWalkObserver.withValue(cycleWalkObserver) {
-			try await NodeRecordsObservation.$cycleVariantsWalkObserver.withValue(cycleVariantsWalkObserver) {
-				try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
-			}
+		return try await NodeRecordsObservation.$cycleVariantsWalkObserver.withValue(cycleVariantsWalkObserver) {
+			try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
 		}
 	}
 

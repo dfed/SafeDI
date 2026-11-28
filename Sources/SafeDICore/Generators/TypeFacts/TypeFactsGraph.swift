@@ -126,94 +126,25 @@ enum TypeFactsConstruction: UInt8, Sendable {
 /// each path builds, to be compared with it; nothing generates from it yet. It holds its columns, and a record per node,
 /// for as long as its owner keeps it; nothing of it is stored between runs or handed to another module's run.
 struct TypeFactsGraph: Sendable {
-	/// What a world's cycles are, found before the world is built.
-	enum CycleShape: Sendable {
-		/// No declaration of the world is on a cycle.
-		case none
-		/// Some declaration is on a cycle, and every record a cycle holds is built by one declaration only.
-		case everyMemberBuiltOneWay
-		/// A record a cycle holds is built by two declarations: two properties, or one property in two forms (a wrapper
-		/// and not, erased and not, a fill and a child), each a node of its own.
-		case memberBuiltTwoWays
-	}
-
-	/// The shape of the cycles of the world `root` builds, as the graph's `isOnCycle` answers it, found without building
-	/// the graph: the walk the graph's build makes over the same declarations and edges, a child the record instantiates
-	/// and a fill a call passes, keeping no fact. A leaf, an alias or a hole, has no edge, so no cycle holds one, and
-	/// leaving the leaves out changes no other declaration's component. A record a cycle holds that any other declaration
-	/// builds, on a cycle or not, counts as built two ways, which can only over-count what the per-type plan of cycles
-	/// lays out (`NodeRecords.cycleVariants`). It holds the walk's nodes until it returns.
-	static func cycleShape(root: ConstructionScope) -> CycleShape {
-		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
-			var targets = [TypeFactsDeclaration]()
-			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
-				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-			}
-			for case let .fill(hole, child, fillContext) in declaration.scope.holeArguments {
-				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true))
-			}
-			return targets
-		}
-		var declarationCountByRecord = [ObjectIdentifier: Int]()
-		for node in graph.nodes {
-			declarationCountByRecord[ObjectIdentifier(node.scope.identity), default: 0] += 1
-		}
-		var holdsCycle = false
-		for index in graph.nodes.indices where graph.isOnCycle(index) {
-			guard declarationCountByRecord[ObjectIdentifier(graph.nodes[index].scope.identity), default: 0] < 2 else { return .memberBuiltTwoWays }
-			holdsCycle = true
-		}
-		return holdsCycle ? .everyMemberBuiltOneWay : .none
-	}
-
 	/// - Parameters:
 	///   - forMockGeneration: Whether the world is a mock root's, whose receives only if available read what the mock root
 	///     binds or pins (`ReadChannel.mock`), and whose types are built with their hand-written mocks.
 	init(root: ConstructionScope, forMockGeneration: Bool) {
-		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
-		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
-		// its scope's properties to generate, or among its fills, is appended in edge order.
-		var edgeEntries = [Int32]()
-		var edgeIsFill = [Bool]()
-		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
-		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
-		var fillsOfCalls = [FillsOfCall]()
-		// Each call that passes fills, with the fills and dispatchers that decide which are `@Sendable`
-		// (`TypeFactsFillSendability`), their keys by dense IDs.
-		var sendabilityCalls = [TypeFactsFillSendability.Call]()
-		var fillKeys = TypeFactsInterner<String>()
-		// The walk asks for a node's edges once, in node order, so this counts the nodes.
-		var nodeIndex: Int32 = -1
-		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
-			nodeIndex += 1
-			guard declaration.key.leaf == .none else { return [] }
-			var targets = [TypeFactsDeclaration]()
-			for (index, propertyToGenerate) in declaration.scope.propertiesToGenerate.enumerated() {
-				switch propertyToGenerate {
-				case let .instantiated(property, child, erasedToConcreteExistential, propertyID):
-					targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-				case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _):
-					targets.append(TypeFactsDeclaration(leafOf: declaration.scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable))
-				case let .hole(property, erasedToConcreteExistential):
-					targets.append(TypeFactsDeclaration(leafOf: declaration.scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false))
-				}
-				edgeEntries.append(Int32(index))
-				edgeIsFill.append(false)
-			}
-			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
-			for case let (index, .fill(hole, child, fillContext)) in declaration.scope.holeArguments.enumerated() {
-				fillEdges.append((Int32(edgeEntries.count), hole))
-				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true))
-				edgeEntries.append(Int32(index))
-				edgeIsFill.append(true)
-			}
-			if !fillEdges.isEmpty {
-				fillHoles += fillEdges
-				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(Self.sendabilityCall(of: declaration.scope, at: nodeIndex, fillEdges: fillEdges, keys: &fillKeys))
-			}
-			return targets
-		}
+		self.init(walk: TypeFactsWalk(root: root), forMockGeneration: forMockGeneration)
+	}
+
+	/// - Parameters:
+	///   - walk: The walk of the world's declarations, which a caller that asked its cycle shape first hands on.
+	///   - forMockGeneration: Whether the world is a mock root's, whose receives only if available read what the mock root
+	///     binds or pins (`ReadChannel.mock`), and whose types are built with their hand-written mocks.
+	init(walk: TypeFactsWalk, forMockGeneration: Bool) {
+		let graph = walk.graph
+		let edgeEntries = walk.edgeEntries
+		let edgeIsFill = walk.edgeIsFill
+		let fillHoles = walk.fillHoles
+		let fillsOfCalls = walk.fillsOfCalls
+		let sendabilityCalls = walk.sendabilityCalls
+		var fillKeys = walk.fillKeys
 		let nodes = graph.nodes
 		var properties = TypeFactsInterner<Property>()
 		var types = TypeFactsInterner<TypeDescription>()
@@ -1093,7 +1024,7 @@ struct TypeFactsGraph: Sendable {
 	/// each fill edge's place, and the dispatchers the tree declares for the call where no enclosing call declares one of
 	/// their enums (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
 	/// as `FillsOfCall` declares them: their names, which decide nothing here, from an allocator of their own.
-	private static func sendabilityCall(of scope: ConstructionScope, at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
+	fileprivate static func sendabilityCall(of scope: ConstructionScope, at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
 		let fills = fillEdges.map { edge, hole in
 			TypeFactsFillSendability.Fill(edge: edge, key: keys.id(of: ScopeGenerator.fillKey(of: hole)), holeIsSendable: hole.isSendable)
 		}
@@ -2315,4 +2246,92 @@ struct FillsOfCall {
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
 	private let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
+}
+
+/// The one walk of a world's declarations from its root, before any fact is folded: the ordered graph of every declaration
+/// the root builds (a child its record instantiates, an alias or a hole it declares, a fill a call passes), and what the
+/// world reads of each edge as the walk asks for it. A caller asks its cycle shape (`cycleShape`) before it decides to
+/// build the world, and hands it to the world and to the root's imports (`TypeFactsImports(walk:)`), so neither walks the
+/// declarations again. It holds the graph and the edges' entries until its last taker drops it.
+struct TypeFactsWalk {
+	init(root: ConstructionScope) {
+		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
+		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
+		// its scope's properties to generate, or among its fills, is appended in edge order.
+		var edgeEntries = [Int32]()
+		var edgeIsFill = [Bool]()
+		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
+		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
+		var fillsOfCalls = [FillsOfCall]()
+		// Each call that passes fills, with the fills and dispatchers that decide which are `@Sendable`
+		// (`TypeFactsFillSendability`), their keys by dense IDs.
+		var sendabilityCalls = [TypeFactsFillSendability.Call]()
+		var fillKeys = TypeFactsInterner<String>()
+		// The walk asks for a node's edges once, in node order, so this counts the nodes.
+		var nodeIndex: Int32 = -1
+		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
+			nodeIndex += 1
+			guard declaration.key.leaf == .none else { return [] }
+			var targets = [TypeFactsDeclaration]()
+			for (index, propertyToGenerate) in declaration.scope.propertiesToGenerate.enumerated() {
+				switch propertyToGenerate {
+				case let .instantiated(property, child, erasedToConcreteExistential, propertyID):
+					targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
+				case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _):
+					targets.append(TypeFactsDeclaration(leafOf: declaration.scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable))
+				case let .hole(property, erasedToConcreteExistential):
+					targets.append(TypeFactsDeclaration(leafOf: declaration.scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false))
+				}
+				edgeEntries.append(Int32(index))
+				edgeIsFill.append(false)
+			}
+			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
+			for case let (index, .fill(hole, child, fillContext)) in declaration.scope.holeArguments.enumerated() {
+				fillEdges.append((Int32(edgeEntries.count), hole))
+				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true))
+				edgeEntries.append(Int32(index))
+				edgeIsFill.append(true)
+			}
+			if !fillEdges.isEmpty {
+				fillHoles += fillEdges
+				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(of: declaration.scope, at: nodeIndex, fillEdges: fillEdges, keys: &fillKeys))
+			}
+			return targets
+		}
+		self.graph = graph
+		self.edgeEntries = edgeEntries
+		self.edgeIsFill = edgeIsFill
+		self.fillHoles = fillHoles
+		self.fillsOfCalls = fillsOfCalls
+		self.sendabilityCalls = sendabilityCalls
+		self.fillKeys = fillKeys
+	}
+
+	/// What a world's cycles are, as the per-type plan of cycles reads them (`NodeRecords.cycleVariants`).
+	enum CycleShape {
+		/// No declaration of the world is on a cycle.
+		case none
+		/// Some declaration is on a cycle, and the walk never meets again a declaration it finished that is on a cycle or
+		/// reaches one, so no member of a cycle is built two ways.
+		case everyMemberBuiltOneWay
+		/// The walk meets again a declaration it finished that is on a cycle or reaches one
+		/// (`OrderedGraph.reentersFinishedNodeReachingCycle`): every world whose plan holds a cycle variant built two ways
+		/// is one, and some that are not, which only cost the world being built.
+		case memberMayBeBuiltTwoWays
+	}
+
+	var cycleShape: CycleShape {
+		guard graph.nodes.indices.contains(where: graph.isOnCycle) else { return .none }
+		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
+	}
+
+	let graph: OrderedGraph<TypeFactsDeclaration>
+	/// Each edge's entry among its scope's properties to generate, or among its fills, in edge order.
+	let edgeEntries: [Int32]
+	let edgeIsFill: [Bool]
+	let fillHoles: [(edge: Int32, hole: SeamSignature.Hole)]
+	let fillsOfCalls: [FillsOfCall]
+	let sendabilityCalls: [TypeFactsFillSendability.Call]
+	let fillKeys: TypeFactsInterner<String>
 }

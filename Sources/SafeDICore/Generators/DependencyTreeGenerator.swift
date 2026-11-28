@@ -997,8 +997,11 @@ public actor DependencyTreeGenerator {
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
 			var treeForcers: [TreeForcer] = [.seamWorld]
 			var nodeRecordsLayout: NodeRecordsLayout?
+			// The walk of the world's declarations, where the decision made one, which the root's imports read before it is
+			// dropped, so no tree is built while it is held.
+			var worldWalk: TypeFactsWalk?
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers) = Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk) = Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
@@ -1006,6 +1009,8 @@ public actor DependencyTreeGenerator {
 					mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
 				)
 			}
+			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope)).fulfillers
+			worldWalk = nil
 			if let nodeRecordsLayout {
 				// The work of building the tree a test compares is no run's, so the tests that count a run's work count
 				// none of it.
@@ -1023,7 +1028,7 @@ public actor DependencyTreeGenerator {
 					instantiable: scope.instantiable,
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
 					built: .nodeRecords(nodeRecordsLayout, comparisonTree: comparisonTree),
-					fulfillers: TypeFactsImports(root: constructionScope).fulfillers,
+					fulfillers: rootFulfillers,
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
@@ -1145,7 +1150,7 @@ public actor DependencyTreeGenerator {
 				instantiable: scope.instantiable,
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
 				built: built,
-				fulfillers: TypeFactsImports(root: constructionScope).fulfillers,
+				fulfillers: rootFulfillers,
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,

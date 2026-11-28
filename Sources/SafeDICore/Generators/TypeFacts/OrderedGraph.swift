@@ -40,6 +40,10 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		var componentStack: [Int32] = [0]
 		var componentByNode: [Int32] = [0]
 		var componentSizes = [Int32]()
+		// Whether each node is on the walk's own stack: an edge to a node the walk reached before is a back edge exactly
+		// when its target is, and otherwise enters a node whose walk is finished (a forward or cross edge).
+		var isOnWalkStack = [true]
+		var finishedNodeTargets = [Int32]()
 		var frames = [Frame(node: 0, edges: edges(root))]
 		while let frame = frames.last {
 			let node = Int(frame.node)
@@ -48,6 +52,9 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 				let target = frame.edges[frame.nextEdge]
 				if let targetIndex = indexByNode[target] {
 					targetsByNode[node].append(targetIndex)
+					if !isOnWalkStack[Int(targetIndex)] {
+						finishedNodeTargets.append(targetIndex)
+					}
 					if isOnComponentStack[Int(targetIndex)] {
 						lowestReachedByNode[node] = min(lowestReachedByNode[node], targetIndex)
 					}
@@ -62,10 +69,12 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 					isOnComponentStack.append(true)
 					componentStack.append(targetIndex)
 					componentByNode.append(0)
+					isOnWalkStack.append(true)
 					frames.append(Frame(node: targetIndex, edges: edges(target)))
 				}
 			} else {
 				frames.removeLast()
+				isOnWalkStack[node] = false
 				if lowestReachedByNode[node] == frame.node {
 					// Every node above this one on the component stack reaches it and is reached from it.
 					var size: Int32 = 0
@@ -98,6 +107,32 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		self.parentByNode = parentByNode
 		self.componentByNode = componentByNode
 		self.componentSizes = componentSizes
+		self.finishedNodeTargets = finishedNodeTargets
+	}
+
+	/// Whether the walk meets again, by an edge that is neither the one it first reached a node by nor one back to a node
+	/// on its own stack, a node it finished that is on a cycle or reaches one: a declaration that a cycle's member, or
+	/// what builds one, is reached from twice. A graph whose every such edge enters what reaches no cycle answers `false`
+	/// without folding anything.
+	var reentersFinishedNodeReachingCycle: Bool {
+		guard !finishedNodeTargets.isEmpty, nodes.indices.contains(where: isOnCycle) else { return false }
+		// Components are numbered so that every component a node reaches comes before it, so one pass in that order
+		// folds whether each reaches a cycle.
+		var nodesByComponent = [[Int32]](repeating: [], count: componentSizes.count)
+		for index in nodes.indices {
+			nodesByComponent[Int(componentByNode[index])].append(Int32(index))
+		}
+		var componentReachesCycle = [Bool](repeating: false, count: componentSizes.count)
+		for component in componentSizes.indices {
+			var reachesCycle = componentSizes[component] > 1
+			for node in nodesByComponent[component] where !reachesCycle {
+				for target in edges(from: Int(node)) where Int(target) == Int(node) || componentByNode[Int(target)] != Int32(component) && componentReachesCycle[Int(componentByNode[Int(target)])] {
+					reachesCycle = true
+				}
+			}
+			componentReachesCycle[component] = reachesCycle
+		}
+		return finishedNodeTargets.contains { componentReachesCycle[Int(componentByNode[Int($0)])] }
 	}
 
 	/// The nodes in first-reach order: `nodes[0]` is the root.
@@ -185,4 +220,6 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// The node the walk first reached each node from; the root's is itself.
 	private let parentByNode: [Int32]
 	private let componentSizes: [Int32]
+	/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
+	private let finishedNodeTargets: [Int32]
 }
