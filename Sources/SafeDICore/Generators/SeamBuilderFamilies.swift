@@ -39,13 +39,18 @@ struct GeneratedNameAllocator: Sendable {
 		consulted = names
 	}
 
-	/// Claims `base`, with `_` appended while it or any name `occupied` gives for it is taken, and returns what it claimed.
-	mutating func claim(_ base: String, occupying occupied: (String) -> [String] = { [$0] }) -> String {
-		var name = base
-		while occupied(name).contains(where: { taken.contains($0) || consulted.contains($0) }) {
+	/// Claims `base`, with `_` appended while it is taken, and returns what it claimed.
+	///
+	/// The names taken only grow, so every name before the one last claimed for `base` is still taken: the search starts
+	/// there, and a root that claims one base many times (a function per place of one label) appends once per claim,
+	/// rather than once per name claimed before it.
+	mutating func claim(_ base: String) -> String {
+		var name = lastClaimedByBase[base] ?? base
+		while taken.contains(name) || consulted.contains(name) {
 			name = "\(name)_".spelledAsJoinedIdentifier
 		}
-		taken.formUnion(occupied(name))
+		taken.insert(name)
+		lastClaimedByBase[base] = name
 		return name
 	}
 
@@ -58,6 +63,8 @@ struct GeneratedNameAllocator: Sendable {
 	private(set) var taken: Set<String>
 	/// The names reserved without being copied, asked in turn.
 	private let consulted: NamesConsultedInTurn
+	/// The name each base was last claimed as by `claim(_:)`, where its next claim's search starts.
+	private var lastClaimedByBase = [String: String]()
 }
 
 // MARK: - Shaping a seam's builders
