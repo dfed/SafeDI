@@ -1376,7 +1376,65 @@ def e28(text,walk=None):
             j=k
         i+=1
     return '\n'.join(lines)
-REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26)]
+PIN_TO_NIL=re.compile(r'^( +)let (\w+): (.+\?) = nil$')
+PIN_READ=re.compile(r'^( +)let (\w+): (.+\?) = (\w+)$')
+def bound_by_mock(lines):
+    """the names mock()'s own body binds (eight spaces deep), which a promoted dependency's name is one of"""
+    return set(b.group(1) for b in (re.match(r'        let `?(\w+)`?(?::| =)',x) for x in lines) if b)
+def block_after(lines,i):
+    """the last line of the block line i stands in"""
+    indent=len(lines[i])-len(lines[i].lstrip());j=i
+    while j+1<len(lines) and (not lines[j+1].strip() or len(lines[j+1])-len(lines[j+1].lstrip())>=indent): j+=1
+    return j
+def e25(text,walk):
+    """entry 25 as approved 04:30Z, in its one-function pin form (lead, 11-28 10:58Z): one variant of a reader
+    serves the places a label is pinned in and those it is not, reading the promoted dependency by its own
+    name, and a place that pins the label binds that name to nil above the reader. The walk's reader of a
+    pinned place writes nil; its reader of a place that is not pinned binds the label to the promoted
+    dependency on a line of its own and reads the label, which makes it a function where the records' is one
+    expression. Both texts are brought to one form and compared byte for byte: in the records' text a name
+    mock()'s body binds, bound again to nil, is written nil where it is read beneath that binding; in a copy
+    of the walk's text the line that binds an optional label to a name mock()'s body binds is folded into the
+    reads of the label, and a function left with only its return, called once on the line after it, is the
+    expression it returns. Nothing else is forgiven: the pair is equal only if the two results are."""
+    if text==walk: return text
+    ours=text.split('\n');promoted=bound_by_mock(ours);changed=False;i=0
+    while i<len(ours):
+        pin=PIN_TO_NIL.match(ours[i])
+        if not pin or pin.group(2) not in promoted or len(pin.group(1))<=8: i+=1; continue
+        name=pin.group(2);last=block_after(ours,i)
+        read=re.compile(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`:])')
+        again=re.compile(r'\b(?:let|var) `?'+re.escape(name)+r'`?(?! *:[^=]*\? = nil$)\b')
+        if any(again.search(x) and not PIN_TO_NIL.match(x) for x in ours[i+1:last+1]): return text
+        ours[i+1:last+1]=[x if PIN_TO_NIL.match(x) and PIN_TO_NIL.match(x).group(2)==name else read.sub('nil',x) for x in ours[i+1:last+1]]
+        del ours[i];changed=True
+    theirs=walk.split('\n');promoted_by_walk=bound_by_mock(theirs);i=0
+    while i<len(theirs):
+        f=FUNC.match(theirs[i])
+        if not f: i+=1; continue
+        indent=len(f.group(1));folded=False
+        while i+1<len(theirs):
+            bind=PIN_READ.match(theirs[i+1])
+            if not bind or len(bind.group(1))!=indent+4 or bind.group(4) not in promoted_by_walk or bind.group(2)==bind.group(4): break
+            label=bind.group(2);end=block_end(theirs,i)
+            if any(re.search(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ',x) for x in theirs[i+2:end]): return text
+            read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`:])')
+            theirs[i+2:end]=[read.sub(bind.group(4),x) for x in theirs[i+2:end]]
+            del theirs[i+1];folded=True;changed=True
+        if folded:
+            end=block_end(theirs,i)
+            call=re.match(r'^( +)let (\w+): .+ = '+re.escape(f.group(3))+r'\(\)$',theirs[end+1]) if end+1<len(theirs) else None
+            body=theirs[i+1:end]
+            if f.group(4)=='' and call and len(call.group(1))==indent and len(body)==1 and body[0].startswith(' '*(indent+4)+'return '):
+                first=i
+                while first>0 and (not theirs[first-1].strip() or len(theirs[first-1])-len(theirs[first-1].lstrip())>=indent): first-=1
+                uses=sum(len(re.findall(r'(?<![\w.`])'+re.escape(f.group(3))+r'(?![\w`])',x)) for x in theirs[first:block_after(theirs,i)+1])
+                if uses==2:
+                    theirs[i:end+2]=[' '*indent+'let '+call.group(2)+' = '+body[0].strip()[len('return '):]]
+        i+=1
+    if changed and ours==theirs: return walk
+    return text
+REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25)]
 
 
 def rewritten(text, walk):
@@ -1426,6 +1484,9 @@ AWAITING_CELLS = {
     # SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionOnNoCycleEntersCycleAtSendableFunction
     # at c2f611531, which passes on Swift 6.2, has also passed on 6.3 and 6.4
     '24': [],
+    # the one-function pin form (lead, 11-28 10:58Z): counts when the two buildsTheWalksValues cells of the
+    # pins have run compiled; they are not named yet
+    '25': [],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],

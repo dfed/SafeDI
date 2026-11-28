@@ -218,6 +218,15 @@ CASES = [
     ('18-wrapper', 'the records’ wrapper is handed another function',
      once('__safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))',
           '__safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))')),
+    ('25', 'the pinned place binds the promoted name to a value',
+     once('let thing_Instantiator__Thing: Instantiator<Thing>? = nil', 'let thing_Instantiator__Thing: Instantiator<Thing>? = thing_Other')),
+    ('25', 'the reader beneath the pinned place reads another promoted name',
+     once('{ safeDIBuilder(thing_Instantiator__Thing) } else { Lower(thing: thing_Instantiator__Thing) }\n            return',
+          '{ safeDIBuilder(thing_Thing) } else { Lower(thing: thing_Instantiator__Thing) }\n            return')),
+    ('25', 'the walk’s reader of the place that is not pinned binds its label to another promoted name',
+     once('let thing: Instantiator<Thing>? = thing_Instantiator__Thing', 'let thing: Instantiator<Thing>? = thing_Thing'), 'walk'),
+    ('25', 'the walk’s reader of the pinned place hands a value',
+     once('{ safeDIBuilder(nil) } else { Lower(thing: nil) }', '{ safeDIBuilder(nil) } else { Lower(thing: thing) }'), 'walk'),
 ]
 
 
