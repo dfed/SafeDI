@@ -261,7 +261,7 @@ extension DependencyTreeGenerator {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
 		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldFindsSendableCaptureByMockedType: worldFindsSendableCaptureByMockedType, handingTo: observer)
+			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldFindsSendableCaptureByMockedType: worldFindsSendableCaptureByMockedType, handingTo: observer.function)
 		}
 		try Self.validateFills(
 			inTreesRootedAt: mockRootsNeedingTree(for: .fills).map(\.scopeGenerator),
@@ -1226,12 +1226,12 @@ extension DependencyTreeGenerator {
 					// where they're promoted as root-level children.
 					continue
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
-					scope.propertiesToGenerate.append(.aliased(
-						dependency.property,
+					scope.propertiesToGenerate.append(Self.aliasedDependency(
+						dependency,
 						fulfilledBy: fulfillingProperty,
 						erasedToConcreteExistential: erasedToConcreteExistential,
 						onlyIfAvailable: onlyIfAvailable,
-						declarationReference: aliasDeclarationReferences.reference(to: dependency.declarationLocation),
+						declaredBy: scope.instantiable,
 					))
 				case .forwarded:
 					continue

@@ -690,9 +690,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        let __safeDI_profileBuilder__safeDIBuilder = safeDIOverrides.profileBuilder
 		        @Sendable nonisolated func __safeDI_profileBuilder() -> Profile {
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 6)
-		            let account: User = user
-		            #sourceLocation()
+		            let account: User = user // Declared as Profile.account
 		            return if let safeDIBuilder = __safeDI_profileBuilder__safeDIBuilder { safeDIBuilder(account) } else { Profile(account: account) }
 		        }
 		        let profileBuilder = SendableInstantiator<Profile>(__safeDI_profileBuilder)
@@ -898,7 +896,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ continuation.yield($0) }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}
 		}

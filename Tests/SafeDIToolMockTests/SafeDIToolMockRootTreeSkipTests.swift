@@ -650,7 +650,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ _ in }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
 				try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
 					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 						try await body(&filesToDelete)
