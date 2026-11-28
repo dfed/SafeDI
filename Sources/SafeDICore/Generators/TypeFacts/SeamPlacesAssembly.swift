@@ -72,11 +72,18 @@ extension SeamPlacesDrafts {
 				return .init(property: property, function: .other)
 			}
 		}
+		// Solved only where the places from facts replace the walk's: the fold recurses on the graph's routes, which a
+		// tangle of cycles makes too many, until the per-variant fold of the facts core replaces it.
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
-		// bindings.
+		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
+		// after the properties its type forwards.
 		func declarations(of variant: VariantID) -> [SeamSignature.Places.Declaration] {
 			let parameterDeclarations = variant == rootVariant ? parameters.map(drafter.parameterDeclaration(of:)) : []
-			return parameterDeclarations + world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || !$0.isForwarded }.map { drafter.declaration(of: $0, atVariant: variant).declaration }
+			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || !$0.isForwarded }
+			let forwardedCount = bindings.prefix { $0.isForwarded }.count
+			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant).declaration }
+			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
 		// What a parent declares on the way to a level: the level's property, declared by the parent's type.
 		func declaredSegment(of draft: SeamPlacesLevelDraft, from parent: SeamPlacesLevelID) -> [SeamSignature.Hole.DeclaredProperty] {
@@ -396,8 +403,11 @@ extension SeamPlacesDrafts {
 				}
 			} else {
 				for index in levelsByDraft[draft.id] ?? [] {
+					// A level a cycle splits keeps, for each way it is entered, the parents whose routes enter it so.
+					let isInLine = inLineLevelByDraft[draft.id] == index
 					for parent in draft.parents where buildsInLine(parent) {
-						guard let parentIndex = inLineLevelByDraft[parent], !assembled[index].parents.contains(parentIndex) else { continue }
+						let entries = self.entries(of: draft.id, through: parent)
+						guard isInLine ? entries.buildsInLine || !entries.closesCycle : entries.closesCycle, let parentIndex = inLineLevelByDraft[parent], !assembled[index].parents.contains(parentIndex) else { continue }
 						assembled[index].parents.append(parentIndex)
 						assembled[index].declaredSegmentByParent.append(declaredSegment(of: draft, from: parent))
 					}
@@ -516,7 +526,7 @@ extension SeamPlacesLevelAssembly {
 					pathTypes: level.pathTypes,
 					closesOn: level.closesOn,
 					parents: zip(level.parents, level.declaredSegmentByParent).map { parent, segment in
-						"\(spelledKey(levels[parent].key)) declaring \(segment.map { "\($0.property.label) by \($0.declaringType?.asSource ?? "none") at \($0.declarationLocation.map { "\($0.order) \($0.placement)" } ?? "none")" }.joined(separator: ", "))"
+						"\(spelledKey(levels[parent].key)) declaring \(segment.map { "\($0.property.label) by \($0.declaringType?.asSource ?? "none") at \(Dependency.DeclarationLocation.reportSpelling(of: $0.declarationLocation))" }.joined(separator: ", "))"
 					}.sorted(),
 				)
 			}

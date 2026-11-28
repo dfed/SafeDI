@@ -94,25 +94,21 @@ extension SeamPlaceLevels {
 		return ["The route query answers \(report.mismatches) questions of `\(seamType.asSource)` otherwise than the per-site walk: " + report.mismatchSamples.joined(separator: "; ")]
 	}
 
-	/// Test only, deleted before merge: each way the seam's place graph answers otherwise than its per-site walk
-	/// (`SeamPlacesOracle`).
+	/// The place graph's test read, deleted when places come from facts: each way the seam's place graph answers otherwise
+	/// than its per-site walk (`SeamPlacesOracle`).
 	var placesOracleMismatches: [String] {
 		placesObservation.map(SeamPlacesOracle.mismatches(of:)) ?? []
 	}
 
-	/// Test only, deleted before merge: a `validateFills` call's findings judged by case otherwise than per place
-	/// (`FillCaseJudgementOracle`).
-	var fillJudgementMismatches: [String] {
-		fillJudgement.map(FillCaseJudgementOracle.mismatches(of:)) ?? []
-	}
-
 	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), then
 	/// hands the levels to `enclosingObserver`, the observer the caller set, if any.
-	static func checkingPathStructs(handingOn enclosingObserver: (@Sendable (SeamPlaceLevels) -> Void)?) -> @Sendable (SeamPlaceLevels) -> Void {
-		{ placeLevels in
-			// Test only, deleted before merge: the place graph must answer as the per-site walk (`SeamPlacesOracle`).
-			let routeAnswerMismatches = SeamPlaceTreeRoutes.areCompared ? placeLevels.placesOracleMismatches + placeLevels.placeVariantMismatches : []
-			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.callShapeComparisonMismatches + placeLevels.callShapeFoldMismatches + placeLevels.placeCaseFactMismatches + placeLevels.fillJudgementMismatches + placeLevels.caseFieldsMismatches {
+	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
+		TaskLocalFunction { placeLevels in
+			// The place graph must answer as the per-site walk (`SeamPlacesOracle`) until places come from facts, on every pass
+			// unless only the last settling pass is compared, which the graph's oracle does then.
+			let placesOracleMismatches = SeamPlacesOracle.comparesLastSettlingPassOnly ? [] : placeLevels.placesOracleMismatches
+			let routeAnswerMismatches = SeamPlaceTreeRoutes.areCompared ? placesOracleMismatches + placeLevels.placeVariantMismatches : []
+			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
 			enclosingObserver?(placeLevels)
@@ -128,21 +124,45 @@ extension SeamPlaceLevels {
 	}
 }
 
+/// One computation of places: a seam's, which each pass that settles its signature computes again, or a public mock's.
+private struct PlacesComputationKey: Hashable {
+	let seamType: TypeDescription
+	let isPublicMock: Bool
+}
+
 /// What `operation` returns, with each distinct level disagreement (`SeamPlaceLevels.levelDisagreements`) of the holes
-/// of every seam the tool computes while it runs, in the order the tool first computes them.
+/// of every seam the tool computes while it runs, in the order the tool first computes them. Where only the last settling
+/// pass is compared (`SeamPlacesOracle.comparesLastSettlingPassOnly`), the places oracle's follow, for the last computation
+/// of each seam's places and each public mock's, in the order the tool first computes each: one run settles each seam in
+/// one place, its own module's generation, and a later pass of a seam always follows the earlier in one task.
 func collectingPlaceLevelDisagreements<Result>(during operation: () async throws -> Result) async rethrows -> (result: Result, disagreements: [String]) {
-	let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
+	let comparesLastSettlingPassOnly = SeamPlacesOracle.comparesLastSettlingPassOnly
+	let (stream, continuation) = AsyncStream.makeStream(of: (disagreements: [String], placeLevels: SeamPlaceLevels?).self)
 	let enclosingObserver = SeamPlaceLevels.observer
-	let result = try await SeamPlaceLevels.$observer.withValue({ placeLevels in
-		continuation.yield(placeLevels.levelDisagreements() + placeLevels.routeQueryShadowMismatches + placeLevels.placesOracleMismatches + placeLevels.routeStepMismatches + placeLevels.placeVariantMismatches + placeLevels.callShapeComparisonMismatches + placeLevels.callShapeFoldMismatches + placeLevels.placeCaseFactMismatches + placeLevels.fillJudgementMismatches + placeLevels.caseFieldsMismatches)
+	let result = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
+		let placesOracleMismatches = comparesLastSettlingPassOnly ? [] : placeLevels.placesOracleMismatches
+		continuation.yield((placeLevels.levelDisagreements() + placeLevels.routeQueryShadowMismatches + placesOracleMismatches + placeLevels.routeStepMismatches + placeLevels.placeVariantMismatches + placeLevels.placeCaseFactMismatches, comparesLastSettlingPassOnly ? placeLevels : nil))
 		enclosingObserver?(placeLevels)
 	}) {
 		try await operation()
 	}
 	continuation.finish()
 	var disagreements = [String]()
-	for await computedDisagreements in stream {
+	var lastPlaceLevelsByKey = [PlacesComputationKey: SeamPlaceLevels]()
+	var keysInOrder = [PlacesComputationKey]()
+	for await (computedDisagreements, placeLevels) in stream {
 		for disagreement in computedDisagreements where !disagreements.contains(disagreement) {
+			disagreements.append(disagreement)
+		}
+		if let placeLevels {
+			let key = PlacesComputationKey(seamType: placeLevels.seamType, isPublicMock: placeLevels.isPublicMock)
+			if lastPlaceLevelsByKey.updateValue(placeLevels, forKey: key) == nil {
+				keysInOrder.append(key)
+			}
+		}
+	}
+	for key in keysInOrder {
+		for disagreement in lastPlaceLevelsByKey[key]?.placesOracleMismatches ?? [] where !disagreements.contains(disagreement) {
 			disagreements.append(disagreement)
 		}
 	}
@@ -155,7 +175,7 @@ func collectingPlaceLevelDisagreements<Result>(during operation: () async throws
 func collectingRootFunctionKeyDisagreements<Result>(during operation: () async throws -> Result) async rethrows -> (result: Result, disagreements: [String]) {
 	let (stream, continuation) = AsyncStream.makeStream(of: [RootFunctionHoisting.Occurrence].self)
 	let enclosingObserver = RootFunctionHoisting.observer
-	let result = try await RootFunctionHoisting.$observer.withValue({ occurrences in
+	let result = try await RootFunctionHoisting.$observer.withValue(TaskLocalFunction { occurrences in
 		continuation.yield(occurrences)
 		enclosingObserver?(occurrences)
 	}) {

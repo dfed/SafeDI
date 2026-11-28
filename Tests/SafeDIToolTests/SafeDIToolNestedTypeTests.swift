@@ -552,9 +552,7 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    public convenience init() {
 		        let service = Feature.Service()
 		        func __safeDI_consumer() -> Feature.Consumer {
-		            #sourceLocation(file: "\(output.fixtures["Service.swift"])", line: 15)
-		            let serviceProtocol: ServiceProtocol = service
-		            #sourceLocation()
+		            let serviceProtocol: ServiceProtocol = service // Declared as Feature.Consumer.serviceProtocol
 		            return Feature.Consumer(serviceProtocol: serviceProtocol)
 		        }
 		        let consumer: Feature.Consumer = __safeDI_consumer()
@@ -614,9 +612,7 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		        }
 		        let serviceBuilder = Instantiator<Feature.Service>(__safeDI_serviceBuilder)
 		        func __safeDI_consumer() -> Feature.Consumer {
-		            #sourceLocation(file: "\(output.fixtures["Service.swift"])", line: 13)
-		            let renamedServiceBuilder: Instantiator<Feature.Service> = serviceBuilder
-		            #sourceLocation()
+		            let renamedServiceBuilder: Instantiator<Feature.Service> = serviceBuilder // Declared as Feature.Consumer.renamedServiceBuilder
 		            return Feature.Consumer(renamedServiceBuilder: renamedServiceBuilder)
 		        }
 		        let consumer: Feature.Consumer = __safeDI_consumer()
@@ -1051,19 +1047,19 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_qualifiesOpaqueType_whenExtensionReceivesOpaqueTypeOfUnqualifiedNestedProtocol() async throws {
+	mutating func mock_qualifiesExistentialType_whenExtensionReceivesExistentialOfUnqualifiedNestedProtocol() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
 				public final class Consumer {
 				    public protocol ServiceProtocol {}
 
-				    public init(service: some ServiceProtocol) {}
+				    public init(service: any ServiceProtocol) {}
 				}
 
 				@Instantiable(generateMock: true)
 				extension Consumer: Instantiable {
-				    public static func instantiate(service: some ServiceProtocol) -> Consumer {
+				    public static func instantiate(service: any ServiceProtocol) -> Consumer {
 				        Consumer(service: service)
 				    }
 				}
