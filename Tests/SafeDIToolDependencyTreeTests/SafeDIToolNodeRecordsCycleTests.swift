@@ -377,6 +377,78 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable() async throws {
+		// `T1` receives `t2` only if available, beneath `Root`’s `t2`, where it is still being built, and beneath `t1Builder`,
+		// where it is built: one function per variant would hand `nil` at both calls, so the root keeps its tree, which
+		// passes `t2` down to the second call.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let t2: T2
+					    @Instantiated let t1Builder: Instantiator<T0>
+					    public init(t2: T2, t1Builder: Instantiator<T0>) { self.t2 = t2; self.t1Builder = t1Builder }
+					}
+					@Instantiable public final class T0: Instantiable {
+					    @Instantiated let t2Builder: Instantiator<T2>
+					    public init(t2Builder: Instantiator<T2>) { self.t2Builder = t2Builder }
+					}
+					@Instantiable public final class T2: Instantiable {
+					    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
+					    public init(anyT1Builder: ErasedInstantiator<(), AnyT1>) { self.anyT1Builder = anyT1Builder }
+					}
+					@Instantiable public final class T1: Instantiable {
+					    @Received(onlyIfAvailable: true) let t2: T2?
+					    @Instantiated let t0Builder: Instantiator<T0>
+					    public init(t2: T2?, t0Builder: Instantiator<T0>) { self.t2 = t2; self.t0Builder = t0Builder }
+					}
+					public final class AnyT1 {
+					    public init(_ value: T1) { self.value = value }
+					    public let value: T1
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_t2(t2: T2?) -> T2 {
+			            let anyT1Builder = ErasedInstantiator<(), AnyT1> {
+			                AnyT1(__safeDI_anyT1Builder(t2: t2))
+			            }
+			            return T2(anyT1Builder: anyT1Builder)
+			        }
+			        func __safeDI_anyT1Builder(t2: T2?) -> T1 {
+			            let t0Builder = Instantiator<T0> {
+			                __safeDI_t0Builder(t2: t2)
+			            }
+			            return T1(t2: t2, t0Builder: t0Builder)
+			        }
+			        func __safeDI_t0Builder(t2: T2?) -> T0 {
+			            let t2Builder = Instantiator<T2> {
+			                __safeDI_t2(t2: t2)
+			            }
+			            return T0(t2Builder: t2Builder)
+			        }
+			        let t2: T2 = __safeDI_t2(t2: nil)
+			        let t1Builder = Instantiator<T0> {
+			            __safeDI_t0Builder(t2: t2)
+			        }
+			        self.init(t2: t2, t1Builder: t1Builder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenTheFactsAnswerTheParametersOfTheFunctionACycleClosesOn() async throws {
 		// `Step`, between `Screen`'s place and the call that closes the cycle on it, declares `session`, which `Screen` receives,
 		// so `Screen`'s function takes it, as the facts answer.
