@@ -727,6 +727,76 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreesCycleClosingScopePassesValueThatTierCalledInClosedOnFunctionOmits() async {
+		// As above, with `Root` a seam: its own tree is judged as a production root's is. The value `Service`'s `public`
+		// tier omits is a parameter of `A`'s builder function, which the seam's place graph does not judge at the calls of the
+		// function yet, so the walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`).
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			Self.tierOmissionError(provider: "Mid", fixtures)
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
+				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated let service: Service", "@Instantiated let midBuilder: Instantiator<Mid>", "@Instantiated let detourBuilder: Instantiator<Detour>"]),
+				seamFixtureType(named: "Mid", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "Detour", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreeBuildsClosedOnFunctionAlongTwoRoutes() async {
+		// The seam `Root` builds `A` beneath both `X` and `Y`, and `A`'s builder function takes `theme`, which `Mid` declares
+		// between `A` and the scope that closes the cycle on it; `A` calls `Service`'s `public` tier, which omits `theme`. The
+		// seam's place graph holds one level of `A` for both routes, whose functions could take different parameters, so the
+		// walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`): both
+		// routes drop `Mid`'s `theme`, which is reported once.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			Self.tierOmissionError(provider: "Mid", fixtures)
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
+				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let y: Y"]),
+				seamFixtureType(named: "X", declarations: ["@Instantiated let a: A"]),
+				seamFixtureType(named: "Y", declarations: ["@Instantiated let a: A"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated let service: Service", "@Instantiated let midBuilder: Instantiator<Mid>"]),
+				seamFixtureType(named: "Mid", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let aBuilder: Instantiator<A>"]),
+			]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_judgesSeamsOwnTreeByWalkOnce_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async throws {
+		// The seam's tree above: its place graph hands the judgement of the omitted `theme` to the walk once, since the value
+		// is a parameter of `A`'s builder function.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
+				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated let service: Service", "@Instantiated let midBuilder: Instantiator<Mid>", "@Instantiated let detourBuilder: Instantiator<Detour>"]),
+				seamFixtureType(named: "Mid", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "Detour", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			]), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		let fallbackSteps: [GenerationWork.Step] = [
+			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
+			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
+		]
+		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
+		for await work in stream where fallbackSteps.contains(work.step) {
+			fallbacks[work.step, default: 0] += work.elementCount
+		}
+		#expect(fallbacks == [
+			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 1,
+			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorAtScopeBetween_whenConstantClosingCycleOnLazilyInstantiatedDeclarationPassesValueThatTierCalledInClosedOnFunctionOmits() async {
 		// As above, with `Root` declaring `a` lazily instantiated and `Mid`'s constant `a` closing the cycle on it: the
 		// function the cycle closes on is the wrapper's, which `Mid`'s `a` calls with its own `theme`.

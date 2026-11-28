@@ -544,6 +544,7 @@ extension DependencyTreeGenerator {
 			let fulfillers: Set<FulfillerImports.Fulfiller>
 			let receivedValueSupplies: ReceivedValueSupplies?
 			let rootScope: ConstructionScope?
+			let seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
 			if let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable) {
 				scopeGenerator = ScopeGenerator.reseating(treeRootedAt: firstPassTree.generator, of: seam.concreteInstantiable, seamRoot: seamRoot)
 				// The pass's tree holds no seam call or fill (`confirmingPassFindsNothingNew`), so every record it reaches is
@@ -551,6 +552,8 @@ extension DependencyTreeGenerator {
 				fulfillers = firstPassTree.fulfillers
 				receivedValueSupplies = firstPassTree.receivedValueSupplies
 				rootScope = firstPassTree.rootScope
+				// Nor any call of a seam's tier.
+				seamTierOmissions = .omissions([])
 				if let observer = SeamTreeReuseObservation.comparesBuiltTrees {
 					let treeBuiltAnew = try builtTree().generator
 					observer(ReusedSeamTree(
@@ -565,6 +568,9 @@ extension DependencyTreeGenerator {
 				fulfillers = TypeFactsImports(root: tree.rootScope).fulfillers
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
+				seamTierOmissions = emittingModule.map { emittingModule in
+					SeamTierOmissionsFromPlaces.judgement(ofSeamRootedAt: tree.rootScope, seam: seam, signature: finalSeamRoot.signature, isReadableFile: emittingModule.isReadableFile)
+				}
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's
 			// initializers out from them: they are written around its tree's body (`ScopeGenerator.generateSeamRootCode`).
@@ -579,6 +585,7 @@ extension DependencyTreeGenerator {
 				// Held only beside the root's scope, where node records are made of it: a run keeps a root's info for
 				// every seam, and holding each seam's root in it grew what a run of many seams allocates by about 1%.
 				ownSeamRoot: rootScope == nil ? nil : finalSeamRoot,
+				seamTierOmissions: seamTierOmissions,
 			))
 		}
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules

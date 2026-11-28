@@ -132,18 +132,29 @@ extension TypeFactsFunctionOpened {
 /// build is built in its own function. The levels of the routes to those calls are `closingLevels`, which the re-entries
 /// read (`closesOn`).
 struct SeamPlacesDrafts: Sendable {
-	init(world: TypeFactsGraph) {
+	/// What a seam's drafts lead to: the edges whose routes they draft levels for.
+	enum Targets: Sendable {
+		/// The seam's own places: its holes, and the calls that pass places up.
+		case places
+		/// The calls of seams' tiers that omit a parameter, or pass one no tier takes, which `SeamTierOmissionsFromPlaces`
+		/// judges. Their drafts hold no site and no case.
+		case callsOmittingParameters
+	}
+
+	/// - Parameter targets: What the drafts lead to; a target is drafted as a place is, its level being the one before
+	///   its edge.
+	init(world: TypeFactsGraph, targets: Targets = .places) {
 		let variantCount = world.variantCount
 		let fillByEdge = Dictionary(world.fills.map { (Int($0.edge), $0) }, uniquingKeysWith: { first, _ in first })
-		/// Whether the edge's child is a place of the seam's own: a hole, or a call that passes places up.
+		/// Whether the edge's child is a target: for places, a hole or a call that passes places up.
 		func isPlaceEdge(target: DeclarationID) -> Bool {
 			let node = world.graph.nodes[Int(target)]
-			switch node.key.leaf {
-			case .hole:
+			switch (targets, node.key.leaf) {
+			case (.places, .hole):
 				return true
-			case .alias:
+			case (.places, .alias), (.callsOmittingParameters, .hole), (.callsOmittingParameters, .alias):
 				return false
-			case .none:
+			case (.places, .none):
 				return node.scope.holeArguments.contains { argument in
 					switch argument {
 					case .passUp:
@@ -152,6 +163,8 @@ struct SeamPlacesDrafts: Sendable {
 						false
 					}
 				}
+			case (.callsOmittingParameters, .none):
+				return node.scope.seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
 			}
 		}
 		let rootVariant = world.rootVariant(0)

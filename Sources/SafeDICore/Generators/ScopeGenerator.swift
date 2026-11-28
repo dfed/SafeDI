@@ -3761,9 +3761,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			isOwnFile: isOwnFile,
 			generatorsLeadingToOmissions: generatorsLeadingToOmissions,
 		).judged()
+		return withProviderReceivers(omissions)
+	}
+
+	/// `omissions`, found of the tree rooted at this scope, with the receives in this seam's tree that make each provider
+	/// that is a pass-through parameter of the seam one, where this scope is a seam's root: such a provider is declared by
+	/// no type, and the receives say why the seam takes it.
+	nonisolated func withProviderReceivers(_ omissions: [SeamTierOmission]) -> [SeamTierOmission] {
 		guard case let .root(_, seamRoot?) = scopeData else { return omissions }
-		// A provider that is a pass-through parameter of this seam is declared by no type: the receives in this seam's
-		// tree that make it one say why the seam takes it.
 		return omissions.map { omission in
 			var omission = omission
 			if omission.providerDeclaringType == nil {

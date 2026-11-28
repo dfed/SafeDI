@@ -2017,6 +2017,41 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWhereSeamRefersToProvider_whenProviderInSeamsOwnTreeIsInFileThatCannotBeRead() async {
+		// As above, with `Root` a seam: its own tree is judged as a production root's is. A provider in a file the run cannot
+		// read is reported where the module refers to what leads to the call, which the seam's place graph does not find yet,
+		// so the walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.providerInUnreadableFile`).
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):11:5: error: `Holder` in module `Base` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.providedValueModules(appPackage: "Other", hasUnreadableSpelling: true)[0],
+					ModuleFixture(
+						name: "Base",
+						packageName: "Other",
+						swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Holder", declarations: ["@Forwarded let theme: \(Self.unreadableThemeType)", "@Instantiated let service: Service"])],
+						dependencies: ["Feature"],
+						deletesSwiftFilesAfterRunning: true,
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: ["import Base\nimport Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>"])],
+						dependencies: ["Feature", "Base"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_callsPackageTierPassingValue_whenCallerInSamePackageHoldsValue(integration: MultiModuleIntegration) async throws {

@@ -736,8 +736,11 @@ public actor DependencyTreeGenerator {
 		var treeForcers: [TreeForcer] = [.seamWorld]
 		/// The root's tree per path where its code is laid out from its plan by type and the caller draws the trees.
 		var drawnTree: ScopeGenerator?
+		/// For a seam's own tree, what its place graph finds of the values the tiers it calls omit, read where the tree is
+		/// built (`SeamTierOmissionsFromPlaces`); `nil` for every other root, whose tree the walk judges.
+		var seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -748,6 +751,7 @@ public actor DependencyTreeGenerator {
 			self.ownSeamRoot = ownSeamRoot
 			self.treeForcers = treeForcers
 			self.drawnTree = drawnTree
+			self.seamTierOmissions = seamTierOmissions
 		}
 
 		/// The root's place tree, where this run built one for its code.
