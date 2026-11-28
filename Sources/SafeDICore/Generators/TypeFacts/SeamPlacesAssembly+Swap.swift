@@ -18,17 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// A seam's whole place graph assembled from its facts drafts, in place of the walk's, where a test turns the switch on
-// (`NodeRecordsObservation.assemblesPlacesFromFacts`): what the oracle runs the generator on. The per-case additions
-// the facts do not give yet (the called copies, the declarations replaced on paths to calls, the re-entering
-// declarations) are carried over from the walk's case each assembled case matches.
+// A seam's whole place graph assembled from its facts drafts. Every run builds it for a seam whose tree holds a place or
+// passes a builder up, for `holes(of:)` to read its fields by case. Where a test turns the switch on
+// (`NodeRecordsObservation.assemblesPlacesFromFacts`), it also replaces the walk's graph, which is what the oracle runs the
+// generator on. The per-case additions the facts do not give yet (the called copies, the declarations replaced on paths
+// to calls, the re-entering declarations) are then carried over from the walk's case each assembled case matches.
+
+/// A seam's place graph assembled from its facts drafts, without the per-case additions the walk's cases carry.
+struct SeamAssembledPlaces {
+	/// The levels, the declaration lists and the cases.
+	let places: SeamSignature.Places
+	/// The variant each case's owner level is drafted at, by case index.
+	let ownerVariantOfCase: [VariantID]
+	/// The drafts the graph is assembled from, which place a site of the seam's tree (`SeamPlacesDrafts.ownerLevel(ofSitePath:)`).
+	let drafts: SeamPlacesDrafts
+}
 
 extension SeamPlacesDrafts {
-	/// The graph assembled from the drafts, with each of `stored`'s cases' index in it: the assembled case of the same
-	/// spelling (`SeamPlacesLevelAssembly.spellings(of:levels:)`), else the first of the same kind, family and owner, each
-	/// assembled case matched once; `nil` for a stored case none matches.
-	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess, replacing stored: SeamSignature.Places) -> (places: SeamSignature.Places, assembledIndexOfStoredCase: [Int?]) {
-		let assembly = assembledLevels(parameters: parameters, access: access)
+	/// The graph assembled from the drafts.
+	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess) -> SeamAssembledPlaces {
+		let assembly = assembledLevels(parameters: parameters, access: access, solvesCycleFunctionParameters: true)
 		let caseAssembly = assembly.cases(of: self, access: access)
 		var fold = SeamPlacesCaseAssembly.PlacesInTreeFold(drafts: self, cases: caseAssembly)
 		// Each child's places in its tree, the union over the levels that share its list.
@@ -58,17 +67,47 @@ extension SeamPlacesDrafts {
 				))
 			}
 		}
+		return SeamAssembledPlaces(
+			places: SeamSignature.Places(levels: assembly.levels, cases: caseAssembly.cases, declarationLists: lists),
+			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
+			drafts: self,
+		)
+	}
+
+	/// The level of the scope that owns the site at `path`, a site of the seam's tree, from the root to the hole's own
+	/// property: the variant the path's scopes reach from the seam's root, each property an edge its body builds in
+	/// order, and the hole's edge there. `nil` for a path that leaves the drafts' edges, as one inside a fill does, which the
+	/// facts world starts again beneath.
+	func ownerLevel(ofSitePath path: [Property]) -> SeamPlacesLevelID? {
+		var variant = world.rootVariant(0)
+		for (index, property) in path.enumerated() {
+			let targets = world.edges(from: world.declaration(of: variant))
+			guard let edge = targets.firstIndex(where: { world.graph.nodes[Int($0)].property == property }), !world.graph.nodes[Int(targets[edge])].key.isFill else { return nil }
+			let edgeIndex = edge - targets.startIndex
+			guard index + 1 < path.count else { return SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)) }
+			let callees = world.calls(of: variant)
+			variant = callees[callees.startIndex + edgeIndex]
+		}
+		return nil
+	}
+}
+
+extension SeamAssembledPlaces {
+	/// The graph with the per-case additions of `stored`'s cases, the walk's, and each of `stored`'s cases' index in it: the
+	/// assembled case of the same spelling (`SeamPlacesLevelAssembly.spellings(of:levels:)`), else the first of the same
+	/// kind, family and owner, each assembled case matched once; `nil` for a stored case none matches.
+	func replacing(_ stored: SeamSignature.Places) -> (places: SeamSignature.Places, assembledIndexOfStoredCase: [Int?]) {
 		// Each stored case's match among the assembled ones.
-		let assembledSpellings = SeamPlacesLevelAssembly.spellings(of: caseAssembly.cases, levels: assembly.levels)
+		let assembledSpellings = SeamPlacesLevelAssembly.spellings(of: places.cases, levels: places.levels)
 		let storedSpellings = SeamPlacesLevelAssembly.spellings(of: stored.cases, levels: stored.levels)
 		func head(_ spelling: String) -> Substring {
 			spelling.prefix { $0 != ";" }
 		}
-		var unmatched = Set(caseAssembly.cases.indices)
+		var unmatched = Set(places.cases.indices)
 		var assembledIndexOfStoredCase = [Int?]()
 		for storedSpelling in storedSpellings {
-			let match = caseAssembly.cases.indices.first { unmatched.contains($0) && assembledSpellings[$0] == storedSpelling }
-				?? caseAssembly.cases.indices.first { unmatched.contains($0) && head(assembledSpellings[$0]) == head(storedSpelling) }
+			let match = places.cases.indices.first { unmatched.contains($0) && assembledSpellings[$0] == storedSpelling }
+				?? places.cases.indices.first { unmatched.contains($0) && head(assembledSpellings[$0]) == head(storedSpelling) }
 			if let match {
 				unmatched.remove(match)
 			}
@@ -80,7 +119,7 @@ extension SeamPlacesDrafts {
 				storedCaseOfAssembled[assembledIndex] = storedIndex
 			}
 		}
-		let cases = caseAssembly.cases.enumerated().map { index, placeCase in
+		let cases = places.cases.enumerated().map { index, placeCase in
 			let storedCase = storedCaseOfAssembled[index].map { stored.cases[$0] }
 			return SeamSignature.Places.Case(
 				ownerLevel: placeCase.ownerLevel,
@@ -97,6 +136,6 @@ extension SeamPlacesDrafts {
 				narrowestAccess: placeCase.narrowestAccess,
 			)
 		}
-		return (SeamSignature.Places(levels: assembly.levels, cases: cases, declarationLists: lists), assembledIndexOfStoredCase)
+		return (SeamSignature.Places(levels: places.levels, cases: cases, declarationLists: places.declarationLists), assembledIndexOfStoredCase)
 	}
 }

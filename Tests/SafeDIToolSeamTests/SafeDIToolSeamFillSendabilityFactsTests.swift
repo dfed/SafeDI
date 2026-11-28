@@ -107,9 +107,10 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// 13 visits per call: the two graphs that hold every call visit five per call, and three graphs per call that hold
-		// one call visit one each.
-		#expect(work == [104, 416])
+		// 15 visits per call: the two graphs that hold every call visit five per call, and five graphs per call that hold
+		// one call visit one each, among them the facts worlds a seam's place graph is assembled from
+		// (`SeamAssembledPlaces`).
+		#expect(work == [120, 480])
 	}
 
 	// MARK: Private

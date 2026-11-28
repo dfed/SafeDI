@@ -38,13 +38,15 @@ extension DependencyTreeGenerator {
 	/// (`bindsReceivesAgain`), a receive the mock binds again (`mockBindsAgain(receiving:beneath:)`) is a declaration of the
 	/// scope that makes it, bound before its children, and `parameters` are the mock's root level
 	/// (`PublicMockRootLevel`), whose `namesApartAtRoot` no level declares and whose `receiversByParameter` are the declarations
-	/// that receive each parameter's own form (`PublicMockRootLevel.receiversByField`).
+	/// that receive each parameter's own form (`PublicMockRootLevel.receiversByField`). `assembledPlaces` is a seam's place
+	/// graph from its facts (`SeamAssembledPlaces`), which the fields are to be read by case from.
 	static func holes(
 		of seam: Instantiable,
 		generator: ScopeGenerator,
 		bindsReceivesAgain: Bool = false,
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
 		parameters: [SeamSignature.Parameter],
+		assembledPlaces _: SeamAssembledPlaces? = nil,
 		receiversByParameter: [Property: [SeamSignature.Receiver]] = [:],
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
