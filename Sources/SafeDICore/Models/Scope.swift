@@ -891,10 +891,6 @@ extension ScopeRecord {
 	}
 }
 
-/// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
-/// the generators of the scopes it creates exist.
-/// A case of a place graph, told apart from another graph's case of the same index by the graph's query, whose identity
-/// orders nothing.
 /// A case of a place graph as a set tells it apart: its indices are its own graph's, so two graphs' cases are told apart by
 /// the graph's identity, which orders nothing.
 struct HoldingCaseKey: Hashable {
@@ -911,6 +907,8 @@ struct HoldingCaseKey: Hashable {
 	let caseIndex: Int
 }
 
+/// A scope whose generator `ScopeRecord.createScopeGenerator` is creating, with what the generator is created from once
+/// the generators of the scopes it creates exist.
 private struct ScopeGeneratorUnderConstruction: Sendable {
 	/// - Parameters:
 	///   - property: The property the scope builds, with its ID in `scope`'s interner, or `nil` for a root.
@@ -2529,7 +2527,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 			guard reachesFilledSite else {
 				// The call hands on what the call's own member of the seam's or public mock's struct returns.
 				if let memberCall = route?.memberCall {
-					return .init(label: label, value: memberCall, passedUpStruct: route?.passedUpStruct)
+					return .init(label: label, value: memberCall, passesPlacesUp: true, passedUpStruct: route?.passedUpStruct)
 				}
 				guard isPublicMockCall else {
 					if enumKey.holeType.builtType.isOptional {
@@ -2539,14 +2537,14 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 						let closureIndent = ScopeGenerator.standardIndent
 						let bodyIndent = closureIndent + ScopeGenerator.standardIndent
 						var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: calledBuilders.scopeEnums)
-						let functions = levelsWithoutScope.functionDeclarations(reachedFrom: [enumKey], indent: bodyIndent)
+						let functions = levelsWithoutScope.functions(reachedFrom: [enumKey], indent: bodyIndent)
 						let value = """
 						{
-						\(functions.joined(separator: "\n"))
+						\(functions.map(\.declaration).joined(separator: "\n"))
 						\(bodyIndent)return \(levelsWithoutScope.call(ofLevel: enumKey, handing: ReservedName.nilBuilderSource))
 						\(closureIndent)}()
 						"""
-						return .init(label: label, value: value)
+						return .init(label: label, value: value, levelFunctionNames: functions.map(\.name))
 					}
 					return .init(label: label, value: "")
 				}
