@@ -534,7 +534,7 @@ extension DependencyTreeGenerator {
 			let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) { try tree(memo: &comparisonMemo) }
 			// A root whose seam call passes a fill, laid out from records, builds no tree: records refuse every fill `validateFills`
 			// may report (`NodeRecordRefusal.fillFinding`). A test still judges the tree it builds beside the records.
-			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.acceptedRootWithFillFindings != nil ? comparisonTree : nil
+			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.judgesRootFillsOnTree != nil ? comparisonTree : nil
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,
 				instantiable: scope.instantiable,

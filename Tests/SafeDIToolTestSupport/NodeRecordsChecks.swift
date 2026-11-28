@@ -189,10 +189,14 @@ enum NodeRecordsChecks {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
 					// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
 					// until records refuse every such fill.
-					try await NodeRecordsObservation.$acceptedRootWithFillFindings.withValue(TaskLocalFunction { root in
-						Issue.record(Comment(rawValue: "Node records laid out root \(root), whose fills validateFills reports on its tree"))
-						if let reportPath {
-							append("\(testName)\t\(root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
+					try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
+						do {
+							try await rootFills.check()
+						} catch {
+							Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
+							if let reportPath {
+								append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
+							}
 						}
 					}) {
 						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in

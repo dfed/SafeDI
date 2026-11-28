@@ -435,16 +435,15 @@ public actor DependencyTreeGenerator {
 		// seam call passes a fill, where records of filled calls lay it out, needs none either: records refuse every fill
 		// `validateFills` may report (`NodeRecordRefusal.fillFinding`), and every `@Sendable` function of a fill that captures
 		// a wrapper (`sendableFunctionCapturesWrapper`). A test judges the tree it builds beside such a root's records
-		// (`RootScopeInfo.fillValidationTree`), and names the root where either check reports on it.
+		// (`RootScopeInfo.fillValidationTree`), handed both checks.
 		try Self.validateFills(inTreesRootedAt: roots.compactMap(\.scopeGenerator), callerModule: seams.currentModule)
-		if let observer = NodeRecordsObservation.acceptedRootWithFillFindings {
+		if let observer = NodeRecordsObservation.judgesRootFillsOnTree {
+			let callerModule = seams.currentModule
 			for (root, fillValidationTree) in roots.compactMap({ root in root.fillValidationTree.map { (root, $0) } }) {
-				do {
-					try Self.validateFills(inTreesRootedAt: [fillValidationTree], callerModule: seams.currentModule)
-					try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: [(instantiable: root.instantiable, scopeGenerator: fillValidationTree)])
-				} catch {
-					observer(root.instantiable.concreteInstantiable.asSource)
-				}
+				await observer(.init(root: root.instantiable.concreteInstantiable.asSource, check: {
+					try Self.validateFills(inTreesRootedAt: [fillValidationTree], callerModule: callerModule)
+					try await self.validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: [(instantiable: root.instantiable, scopeGenerator: fillValidationTree)])
+				}))
 			}
 		}
 		try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: roots.compactMap(\.tree))
@@ -769,7 +768,7 @@ public actor DependencyTreeGenerator {
 		/// The root's tree per path where its code is laid out from its plan by type and the caller draws the trees.
 		var drawnTree: ScopeGenerator?
 		/// The tree a test builds beside the node records of a root laid out from them whose seam call passes a fill, which the
-		/// checks of fills judge to show the records refuse what they report (`NodeRecordsObservation.acceptedRootWithFillFindings`);
+		/// checks of fills judge to show the records refuse what they report (`NodeRecordsObservation.judgesRootFillsOnTree`);
 		/// `nil` for every other root, and in every run no test observes.
 		var fillValidationTree: ScopeGenerator?
 

@@ -30,7 +30,7 @@ import Testing
 /// cycle, or as the fill of another seam's hole (fills nested in a fill), once or twice (two fills of each place), beside
 /// a sibling or not. Each graph runs with the records of filled
 /// calls off and on: the two report the same diagnostics, or both generate, and node records never lay out a root whose
-/// fills `validateFills` reports (`checkingNodeRecords`' `acceptedRootWithFillFindings`), nor one whose records differ
+/// fills `validateFills` reports (`checkingNodeRecords`' `judgesRootFillsOnTree`), nor one whose records differ
 /// from its tree's.
 struct SafeDIToolSeamFillFindingAttackTests: ~Copyable {
 	// MARK: Initialization
