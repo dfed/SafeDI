@@ -44,7 +44,6 @@ public enum SeamPlacesOracle {
 	/// (`placesOracleCappedGraphCount`).
 	public static let passedUpCaseLimit = 8
 
-
 	/// Told of each graph `mismatches(of:)` compares whether its report was capped, when a long run counts them.
 	@TaskLocal public static var cappedGraphObserver: TaskLocalFunction<@Sendable (_ isCapped: Bool) -> Void>?
 
