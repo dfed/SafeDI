@@ -93,9 +93,9 @@ extension SeamPlacesCaseAssembly {
 			}
 		}
 
-		/// The levels of every edge of `key`'s variant's body.
-		private func levels(of key: VariantKey) -> [SeamPlacesLevelID] {
-			(0..<Int32(drafts.world.edges(from: drafts.world.declaration(of: key.variant)).count)).map { SeamPlacesLevelID(variant: key.variant, edge: $0) }
+		/// The edges of `key`'s variant's body, as indices of its levels.
+		private func edges(of key: VariantKey) -> Range<Int32> {
+			0..<Int32(drafts.world.edges(from: drafts.world.declaration(of: key.variant)).count)
 		}
 
 		/// The cases beneath every edge of a variant's body, folded once per strongly connected set of variants and family.
@@ -107,23 +107,44 @@ extension SeamPlacesCaseAssembly {
 			return casesByVariant[key] ?? []
 		}
 
-		/// Tarjan's step from `key`: numbers it, follows its in-line calls, and folds the set it closes, if any.
-		private mutating func connect(_ key: VariantKey) {
+		/// Tarjan's walk from `start`: numbers each variant it reaches, follows its in-line calls, and folds each set it
+		/// closes. An explicit stack keeps the recursive order, so a chain of in-line calls takes no frame per call.
+		private mutating func connect(_ start: VariantKey) {
+			var frames = [(key: VariantKey, edges: Range<Int32>)]()
+			enter(start, frames: &frames)
+			while let frame = frames.last {
+				guard let edge = frame.edges.first else {
+					frames.removeLast()
+					foldSet(closedAt: frame.key)
+					if let parent = frames.last {
+						lowLink[parent.key] = min(lowLink[parent.key] ?? 0, lowLink[frame.key] ?? 0)
+					}
+					continue
+				}
+				frames[frames.count - 1].edges = frame.edges.dropFirst()
+				guard let successor = self.edge(SeamPlacesLevelID(variant: frame.key.variant, edge: edge), isSendable: frame.key.isSendable).successor else { continue }
+				if let successorIndex = discoveryIndex[successor] {
+					if onStack.contains(successor) {
+						lowLink[frame.key] = min(lowLink[frame.key] ?? successorIndex, successorIndex)
+					}
+				} else {
+					enter(successor, frames: &frames)
+				}
+			}
+		}
+
+		/// Numbers `key` and pushes its frame.
+		private mutating func enter(_ key: VariantKey, frames: inout [(key: VariantKey, edges: Range<Int32>)]) {
 			discoveryIndex[key] = discoveryIndex.count
 			lowLink[key] = discoveryIndex[key]
 			stack.append(key)
 			onStack.insert(key)
-			for level in levels(of: key) {
-				guard let successor = edge(level, isSendable: key.isSendable).successor else { continue }
-				if let successorIndex = discoveryIndex[successor] {
-					if onStack.contains(successor) {
-						lowLink[key] = min(lowLink[key] ?? successorIndex, successorIndex)
-					}
-				} else {
-					connect(successor)
-					lowLink[key] = min(lowLink[key] ?? 0, lowLink[successor] ?? 0)
-				}
-			}
+			frames.append((key, edges(of: key)))
+		}
+
+		/// Folds the set `key` closes, if it is the first of its set the walk reached: the cases beneath every edge of its
+		/// members, and of the sets they reach, each case once.
+		private mutating func foldSet(closedAt key: VariantKey) {
 			guard lowLink[key] == discoveryIndex[key], let start = stack.lastIndex(of: key) else { return }
 			let members = Array(stack[start...])
 			stack.removeSubrange(start...)
@@ -131,8 +152,8 @@ extension SeamPlacesCaseAssembly {
 			let memberSet = Set(members)
 			var found = [Int]()
 			for member in members {
-				for level in levels(of: member) {
-					let (local, successor) = edge(level, isSendable: member.isSendable)
+				for edge in edges(of: member) {
+					let (local, successor) = self.edge(SeamPlacesLevelID(variant: member.variant, edge: edge), isSendable: member.isSendable)
 					found += local
 					if let successor, !memberSet.contains(successor) {
 						found += casesByVariant[successor] ?? []
