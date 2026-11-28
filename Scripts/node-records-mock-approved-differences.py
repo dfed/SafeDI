@@ -119,7 +119,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
                 if r and r[3] is not None: level.add((name,r[2],r[3]))
-    members=[]
+    members=[];seen_nothing_handed=set()
     while i<len(lines):
         line=lines[i]
         own=FUNC.match(line)
@@ -144,6 +144,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             if name in line:
                 r=find_call_arg(line,name)
                 if r: hit=(name,)+r; break
+                # entry 30: a function handed nothing is called with nothing, or handed on as a value
+                if name in NOTHING_HANDED and (i,name) not in seen_nothing_handed and re.search(r'(?<![\w.`])'+re.escape(name)+r'(?=\(\)|\))',line):
+                    seen_nothing_handed.add((i,name))
+                    hit=(name,0,0,None,None); break
         if not hit:
             out.append(line); i+=1; continue
         name,s,e,expr,loop=hit
@@ -281,8 +285,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         bm=re.match(r'\s*let `?([^`:= ]+(?: [^`:= ]+)*)`?(?::| =)',stmt)
         if bm and re.match(r'^\w+$',bm.group(1)) and '__safeDI_'+bm.group(1)!=name and stem(name)!='__safeDI_'+bm.group(1):
             newname='__safeDI_'+bm.group(1)
-            newline=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=\()',newname,newline)
+            newline=re.sub(r'(?<![\w.])'+re.escape(name)+(r'(?=[()])' if name in NOTHING_HANDED else r'(?=\()'),newname,newline)
         if guard and base_indent>8: ALSO_USED.append('10')
+        if name in NOTHING_HANDED and base_indent>8: ALSO_USED.append('30')
         marker=m.group(2)
         if marker=='@Sendable nonisolated func ' and entered.get(('sendable above',)) and ((base_indent,newname) in WALK_PLAIN or (base_indent,stem(newname)) in WALK_PLAIN):
             # entry 24's rule in a mock: a function the records declare in mock()'s body, out of a @Sendable
@@ -358,6 +363,10 @@ LEFT_OUT_CHOICE='__safeDI_entered.isLeftOut ? '
 # field, of the argument's own label, of the fresh configuration the copy was handed, and only where the walk's
 # mock holds the line without the argument (one fact read from the walk).
 SERVED={}
+# entry 30: the functions of this mock that are handed nothing and read no configuration
+NOTHING_HANDED=set()
+def reads_no_configuration(body):
+    return not any('safeDIOverrides' in x or '__safeDI_entered' in x or HANDED in x for x in body)
 WALK_LINES=set()
 SERVES_BOTH=set()
 FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)$')
@@ -435,7 +444,7 @@ def unhoist(text,walk=None):
             end=j+1
             while lines[end]!='    }': end+=1
             body=lines[j+1:end]
-            hoisted={};rest=[];k=0
+            hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
                 if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
@@ -444,8 +453,33 @@ def unhoist(text,walk=None):
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
                     hoisted[m.group(3)]=(body[k],[b[12:] if b else b for b in body[k+1:e]],guard)
                     k=e+1
+                elif m and len(m.group(1))==8 and m.group(4)=='' and reads_no_configuration(body[k+1:block_end(body,k)]):
+                    # entry 30 (lead, 11-28 10:55Z): a function handed nothing that reads no configuration
+                    e=block_end(body,k)
+                    nothing_handed[m.group(3)]=(k,e)
+                    rest.append(body[k]);k+=1
                 else:
                     rest.append(body[k]);k+=1
+            # entry 30: such a function is moved only where it captures nothing but mock()'s own parameters, so
+            # no name mock()'s body binds may be one its text holds (a name its own text binds aside)
+            bound_by_mock=set(b.group(1) for b in (re.match(r'        let `?(\w+)`?(?::| =)',x) for x in body) if b)
+            for nothing_name,(k,e) in list(nothing_handed.items()):
+                text_of=body[k+1:e]
+                own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
+                if any(re.search(r'(?<![\w.`])'+re.escape(n)+r'(?![\w`:])',x) for n in bound_by_mock-own for x in text_of):
+                    del nothing_handed[nothing_name]
+            if nothing_handed:
+                kept=[];k=0
+                while k<len(rest):
+                    m=FUNC.match(rest[k])
+                    if m and len(m.group(1))==8 and m.group(3) in nothing_handed:
+                        e=block_end(rest,k)
+                        hoisted[m.group(3)]=(rest[k],[b[12:] if b else b for b in rest[k+1:e]],None)
+                        k=e+1
+                    else:
+                        kept.append(rest[k]);k+=1
+                rest=kept
+            NOTHING_HANDED.clear();NOTHING_HANDED.update(nothing_handed)
             SERVED.clear();SERVES_BOTH.clear()
             expanded=expand([choose_left_out(x,False) for x in rest],hoisted,8)
             both=set(served for served,ways in SERVED.items() if len(ways)==2)
@@ -1377,6 +1411,9 @@ AWAITING_CELLS = {
     # one function serving a call with a configuration and one without (lead, 11-28 08:00Z): the kinds
     # integrator's value cells for it are not named yet
     '27': [],
+    # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z): the
+    # cell (one such function read from two parents) is not named yet
+    '30': [],
     '18': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle'],
     '26': ['SafeDIToolMockKindsLazyCycleValueTests/mock_buildsWalksValues_whenCycleClosingCallPassesValueMockTakesUnderNameApartFromItsLabel'],
     '21 per function': [
@@ -1413,7 +1450,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))

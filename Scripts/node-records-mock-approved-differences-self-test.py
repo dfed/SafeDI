@@ -205,6 +205,12 @@ CASES = [
      once('__safeDI_entered.leavingOut.entering(1, Child.SafeDIMockConfiguration())', '__safeDI_entered.leavingOut.entering(1, Child.SafeDIMockConfiguration(state: nil))')),
     ('27', 'the argument reads a field of another name',
      once('Child(parentBuilder: parentBuilder, state: __safeDI_entered.configuration.state)', 'Child(parentBuilder: parentBuilder, state: __safeDI_entered.configuration.title)')),
+    ('30', 'the function captures a name mock()’s body binds, in both texts',
+     once('MyService.mock(database: database)', 'MyService.mock(database: second)'), 'both'),
+    ('30', 'the function reads a configuration, in both texts',
+     once('let database = Database()', 'let database = Database(safeDIOverrides.second)'), 'both'),
+    ('30', 'the function’s text differs from the walk’s nested one',
+     once('let database = Database()', 'let database = Database( )')),
 ]
 
 
