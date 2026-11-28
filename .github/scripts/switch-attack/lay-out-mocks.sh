@@ -6,7 +6,8 @@
 # the mock kinds integration whatever moved around it, and fails, naming the file, when the line is gone or appears
 # twice. Heads before mock generation read the switch itself (up to 0e0b7fc5f) took the node-record path only when a
 # test observed records, so on those the script also adds the switch to that guard; on a later head, whose guard reads
-# the switch however it is spelled, it checks only that some guard of the file does.
+# the switch however it is spelled (marked by a `safedi-mock-gate:` comment from 093dc30df on), it checks only that
+# the marker is there or that some guard of the file reads the switch.
 set -u
 root=$1
 edit() {
@@ -18,7 +19,9 @@ edit() {
 edit Sources/SafeDICore/Generators/NodeRecords/NodeRecordsObservation.swift \
   '(@TaskLocal public static var laysOutMockRoots) = false$' '\1 = true'
 orchestration=Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift
-if grep -qE 'guard NodeRecordsObservation\.observer != nil else \{' "$root/$orchestration"; then
+if grep -qF 'safedi-mock-gate:' "$root/$orchestration"; then
+  : # The marker above the guard says it takes the node-record path whenever laysOutMockRoots is on.
+elif grep -qE 'guard NodeRecordsObservation\.observer != nil else \{' "$root/$orchestration"; then
   edit "$orchestration" 'guard NodeRecordsObservation\.observer != nil else \{' 'guard NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots else {'
 elif ! grep -qE 'guard .*NodeRecordsObservation\.laysOutMockRoots' "$root/$orchestration"; then
   echo "lay-out-mocks.sh: $orchestration has no guard that reads NodeRecordsObservation.laysOutMockRoots, and no older guard to add it to" >&2
