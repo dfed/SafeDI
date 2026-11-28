@@ -98,7 +98,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// row, where built whole it makes both.
 		#expect(report.printed == """
 		rows:
-		0: clock: Clock
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -173,9 +173,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// once for the run however many worlds share it, while built whole each world makes all four records, so the
 		// records made without sharing grow with the roots and the rows made with it do not.
 		#expect(report.rows.map(\.printed) == [
-			"0: first: First, reading edgesConfigurationsLeaveOut(): []",
-			"1: second: Second, reading edgesConfigurationsLeaveOut(): []",
-			"2: third: Third",
+			"0: first: First, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
+			"1: second: Second, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
+			"2: third: Third, reading sendableConfigurationTypeNames(): []",
 		])
 		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
 		#expect(report.configurationEntryCount == 3)
@@ -217,7 +217,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `session` is the row.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>
+		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -253,15 +253,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			)
 		}
 		// `panel` is each root's own child, which the table keeps in the world's graph. `tileBuilder`, the declaration the
-		// worlds call first, is built in a `@Sendable` function of its own, whose record has no row yet (`refused
-		// sendable`), so each world reaches a shared variant that is no row and is built whole. What lifts it: a row of a
-		// record the worlds call first that is built in a `@Sendable` function (`NodeRecordRefusal.sendable` in the shared
-		// graph); the test then shows `tileBuilder`'s row and both worlds clean.
+		// worlds call first, is built in a `@Sendable` function of its own, a record only where exactly one body builds it
+		// (`NodeRecords.mockSendableRefusals(of:in:)`): the shared graph gives it no parent, so each world answers from the
+		// parents it reaches it through, and the row logs the answer.
 		#expect(report.printed == """
 		rows:
+		0: tileBuilder: SendableInstantiator<Tile>, reading hasExactlyOneParent(d0): true, sendableConfigurationTypeNames(): []
 		worlds:
-		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 2, shared 0, built whole 2
-		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 2, shared 0, built whole 2
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
 	}
@@ -302,7 +302,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `leaf` is the row.
 		#expect(report.printed == """
 		rows:
-		0: leaf: Leaf, reading edgesConfigurationsLeaveOut(): []
+		0: leaf: Leaf, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -356,7 +356,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// from the mock root (`OnlyIfAvailableAnswers`); the test then shows `badge`'s row and both worlds clean.
 		#expect(report.printed == """
 		rows:
-		0: footer: Footer
+		0: footer: Footer, reading sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
 		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
@@ -410,7 +410,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// test then shows `badge`'s row.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>
+		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 2, shared 1, built whole 3
 		BetaScreen: clean, own 2, shared 1, built whole 3
@@ -457,7 +457,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `leaf` is the row.
 		#expect(report.printed == """
 		rows:
-		0: leaf: AnyLeaf
+		0: leaf: AnyLeaf, reading sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -507,7 +507,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `sign` is the row.
 		#expect(report.printed == """
 		rows:
-		0: sign: Sign, reading edgesConfigurationsLeaveOut(): []
+		0: sign: Sign, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -559,8 +559,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// the root's names whether it binds `source` or `service` apart, which neither root does.
 		#expect(report.printed == """
 		rows:
-		0: service: Service
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false
+		0: service: Service, reading sendableConfigurationTypeNames(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
 		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
 		worlds:
 		AlphaScreen: clean, own 1, shared 2, built whole 4
@@ -609,8 +609,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `worker`'s row holds `clock`'s.
 		#expect(report.printed == """
 		rows:
-		0: worker: Worker, reading edgesConfigurationsLeaveOut(): []
-		1: clock: Clock
+		0: worker: Worker, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: clock: Clock, reading sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 3
 		BetaScreen: clean, own 1, shared 1, built whole 3
@@ -699,12 +699,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// have none.
 		#expect(report.printed == """
 		rows:
-		0: gauge: Gauge, reading edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading edgesConfigurationsLeaveOut(): []
-		2: label: Label, reading edgesConfigurationsLeaveOut(): []
-		0: gauge: Gauge, reading edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading edgesConfigurationsLeaveOut(): []
-		2: label: Label, reading edgesConfigurationsLeaveOut(): []
+		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading firstParentCapturesOverridesLocal(d2): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
@@ -790,9 +790,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `AlphaScreen` is an actor, whose children are built for an argument of its initializer, so `gauge` is reached
 		// beneath it building its children for that argument and beneath `BetaScreen` not; `dial` and `label` read neither.
 		#expect(report.rows.map(\.printed) == [
-			"0: gauge: Gauge, reading edgesConfigurationsLeaveOut(): []",
-			"1: dial: Dial, reading edgesConfigurationsLeaveOut(): []",
-			"2: label: Label, reading edgesConfigurationsLeaveOut(): []",
+			"0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
+			"1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
+			"2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
 		])
 		#expect(report.rows.map(\.configurationEntryCount) == [2, 1, 1])
 		#expect(report.configurationEntryCount == 4)
@@ -1347,7 +1347,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// beside `Sidebar`'s. Its records, made with the world's names, equal those the tree's names make built whole.
 		#expect(report.printed == """
 		rows:
-		0: clock: Clock
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
 		worlds:
 		Screen: clean, own 3, shared 1, built whole 4
 		Sidebar: clean, own 2, shared 1, built whole 3
@@ -1423,7 +1423,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// its world names it, and it is clean: it takes `icon`'s row, where `Root`'s world makes every record itself.
 		#expect(report.printed == """
 		rows:
-		0: icon: Icon
+		0: icon: Icon, reading sendableConfigurationTypeNames(): []
 		worlds:
 		Root: built whole (rootKeepsTree), own 3, shared 0, built whole 3
 		Sidebar: clean, own 1, shared 1, built whole 2
@@ -1470,7 +1470,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldSharingObservation.$observer.withValue({ continuation.yield($0) }) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await body(&filesMade)
 				}
 			}

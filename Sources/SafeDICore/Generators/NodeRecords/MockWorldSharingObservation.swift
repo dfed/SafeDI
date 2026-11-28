@@ -29,7 +29,7 @@
 /// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
 public enum MockWorldSharingObservation {
 	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldSharingReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldSharingReport) -> Void>?
 }
 
 /// The rows a module's mock worlds share, what each world built and took, and every way sharing changed a world's records
@@ -65,7 +65,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.
 		case rootReachesHole
-		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:)`):
+		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:)`):
 		/// the tree names the root inside its walk, after the mock worlds' pre-pass has made the rows
 		/// (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
 		case rootKeepsTree

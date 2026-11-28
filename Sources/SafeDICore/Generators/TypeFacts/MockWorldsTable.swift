@@ -427,7 +427,7 @@ struct MockWorldsTable: Sendable {
 /// What a test observes of the mock worlds' sharing (`MockWorldsTable`), where it sets `observer`.
 public enum MockWorldsTableObservation {
 	/// Handed the table's report once per module's mock generation, where this is set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldsTableReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldsTableReport) -> Void>?
 }
 
 /// The counts of the mock worlds' table: its distinct declarations, those shareable, and each world's; and every way a

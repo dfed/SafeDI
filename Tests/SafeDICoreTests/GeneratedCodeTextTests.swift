@@ -203,6 +203,45 @@ struct GeneratedCodeTextTests {
 		#expect(mismatches == [])
 	}
 
+	@Test
+	func withoutIntegrationSpellings_dropsTrailingComments_whenLinesEndInOne() {
+		let text = "let a = A() // Declared as Root.a\nb() // c"
+		#expect(GeneratedCodeText.withoutIntegrationSpellings(text) == "let a = A()\nb()")
+	}
+
+	@Test
+	func withoutIntegrationSpellings_returnsWhatFoundationSearchReturns_forEveryStringOfUpToFiveTokens() {
+		// Every string of up to five of these tokens: the part the pass looks for, a slash, a line feed, a carriage return
+		// that forms `"\r\n"` with a line feed, and a combining mark that extends the scalar before it.
+		let tokens = [" // ", "/", "\n", "\r", "x", "\u{301}"]
+		let texts = Self.strings(of: tokens, upToLength: 5)
+		// Foundation’s search matches whole `Character`s, so it misses the part where a combining mark extends its last
+		// scalar; the pass finds its bytes, which only names a body otherwise (the case below).
+		let partsBeforeCombiningMark = tokens.prefix(1).map { $0 + "\u{301}" }
+		let mismatches = texts.filter { text in
+			Array(GeneratedCodeText.withoutIntegrationSpellings(text).utf8) != Array(Self.withoutIntegrationSpellingsThroughFoundation(text).utf8)
+		}
+		#expect(texts.count == 9_331)
+		#expect(mismatches.filter { text in !partsBeforeCombiningMark.contains { Array(text.utf8).firstRange(of: Array($0.utf8)) != nil } } == [])
+	}
+
+	@Test
+	func withoutIntegrationSpellings_dropsComment_whenCombiningMarkExtendsItsLastSpace() {
+		// Foundation’s search does not find `" // "` here, since its space and the mark are one `Character`.
+		let text = "a() // \u{301}b"
+		#expect(Self.withoutIntegrationSpellingsThroughFoundation(text) == text)
+		#expect(GeneratedCodeText.withoutIntegrationSpellings(text) == "a()")
+	}
+
+	/// The expression `GeneratedCodeText.withoutIntegrationSpellings(_:)` replaces.
+	private static func withoutIntegrationSpellingsThroughFoundation(_ text: String) -> String {
+		let trailingComment = " // "
+		guard text.contains(trailingComment) else { return text }
+		return text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+			String(line[..<(line.range(of: trailingComment)?.lowerBound ?? line.endIndex)])
+		}.joined(separator: "\n")
+	}
+
 	/// A line feed, a carriage return that forms `"\r\n"` with a line feed beside it, a multi-byte character, a combining
 	/// accent that extends the character before it, and plain text.
 	private static let lineTokens = ["x", "\n", "\r", "é", "\u{301}", " "]

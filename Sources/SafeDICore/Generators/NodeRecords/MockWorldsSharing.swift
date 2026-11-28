@@ -22,9 +22,9 @@
 /// `NodeRecordsObservation.sharesMockWorlds` is on and the module has two mock roots or more. It holds the worlds'
 /// table and shared graph (`MockWorldsTable`, `MockWorldsSharedGraph`), the rows of the shared graph made with each
 /// world's names (`MockWorldsRows`), and the complete names of each mock root left unbuilt
-/// (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`), which that root's lowering reads rather than naming the root again.
+/// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:)`), though its lowering still reads the names its walk
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
@@ -77,20 +77,21 @@ extension DependencyTreeGenerator {
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), or `nil` where `NodeRecordsObservation.sharesMockWorlds`
 	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
 	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
-	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:)`), in type order, the order
+	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:)`), in type order, the order
 	/// the module lowers its mock roots.
 	static func mockWorldsSharing(
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeWorldRootsByType: [TypeDescription: ConstructionScope],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
+		sendableConfigurationTypeNames: Set<String>,
 	) -> MockWorldsSharing? {
 		guard NodeRecordsObservation.sharesMockWorlds, unbuiltMockRoots.count + treeWorldRootsByType.count >= 2 else { return nil }
 		var worlds = unbuiltMockRoots.map { instantiable, unbuilt in
-			MockWorldsSharing.World(mockedType: instantiable.concreteInstantiable, root: unbuilt.worldRoot.scope, names: unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges))
+			MockWorldsSharing.World(mockedType: instantiable.concreteInstantiable, root: unbuilt.worldRoot.scope, names: unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames))
 		}
 		for (mockedType, root) in treeWorldRootsByType {
-			let names = treeMockRootsNamedFromWorld[mockedType].map { $0.named.completeNames(of: $0.instantiable, cycleEdges: cycleEdges) }
+			let names = treeMockRootsNamedFromWorld[mockedType].map { $0.named.completeNames(of: $0.instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) }
 			worlds.append(MockWorldsSharing.World(mockedType: mockedType, root: root, names: names))
 		}
 		return MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })

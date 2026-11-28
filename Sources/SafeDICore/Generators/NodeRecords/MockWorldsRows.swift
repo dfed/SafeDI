@@ -22,8 +22,12 @@
 /// variant and set of answers its record read of a world's names (`MockRootNames`). The shared graph has no mock root,
 /// so its own names are empty: a variant's row is made with the names of the first world that reaches it, and each
 /// answer its making read is logged (`MockRootNamesLog`); a later world that answers every logged question alike takes
-/// the row, and one that answers one otherwise makes another row of the same variant with its own names. No path,
-/// parent, count or world identity enters a row's identity: only the variant, the log, and the rows it calls.
+/// the row, and one that answers one otherwise makes another row of the same variant with its own names. What a record's
+/// making asks of its declaration's parents (whether an actor is sent it, whether one body builds it, whether its first
+/// parent is a `@Sendable` function's node whose overrides local it captures) differs by world, since a shared
+/// declaration's parents do and the shared graph gives the declaration a world calls first none: the world answers each
+/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
+/// the log, and the rows it calls.
 ///
 /// A row holds its record with the overrides its placing body hands its children unresolved
 /// (`ValuePath.handedToChildrenByPlacingBody`), which each body that places it resolves, and its record's `PlanNode` is
@@ -76,7 +80,7 @@ struct MockWorldsRows: Sendable {
 		/// The rows the variant calls, by row ID, in the order its body builds them.
 		let callees: [Int32]
 		/// Each question the record's making asked of the world's names, with the answer it read, in the order it asked.
-		let namesLog: [(question: MockRootNamesQuestion, answer: String)]
+		let namesLog: [(question: MockWorldQuestion, answer: String)]
 		/// Whether the module's configurations leave out the edge from the variant's node to each callee
 		/// (`MockRootNames.edgesConfigurationsLeaveOut`), in the order of `callees`, where the node is overridden by its
 		/// configuration, whose fields and walk read it (`NodeRecords.mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`);
@@ -112,6 +116,7 @@ struct MockWorldsRows: Sendable {
 			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
 			defer { rowOfVariantByWorld.append(rowOfVariant) }
 			guard let names, world.builtWholeReason == nil else { continue }
+			let parents = MockWorldParents(world: world, shared: graph)
 			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
 			// module has types.
 			for call in world.frontierCalls where rowOfVariant[Int(call.sharedVariant)] == nil {
@@ -128,13 +133,13 @@ struct MockWorldsRows: Sendable {
 					stack.removeLast()
 					let calleeRows = top.callees.compactMap { rowOfVariant[Int($0)] }
 					let existing = rowsByVariant[Int(top.variant)].first { row in
-						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names) == $0.answer }
+						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names, parents: parents) == $0.answer }
 					}
 					if let existing {
 						rowOfVariant[Int(top.variant)] = existing
 					} else {
 						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log))
+						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
 						let content = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels)
 						let calleesLeftOut: [Bool]? = if case .success = content {
@@ -233,6 +238,8 @@ struct MockWorldsRows: Sendable {
 				isMadeSendable: false,
 				cycleParameters: [],
 				callCycleArguments: [],
+				// No row is on a cycle, so no function's parameter hides its type's own reads.
+				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
 			)
 			return .success(made.record)
 		} catch let refusal as NodeRecordRefusal {
@@ -280,10 +287,31 @@ struct MockWorldsRows: Sendable {
 }
 
 /// The mock worlds' shared graph, read with one world's names, which log what each record reads of them: the world a
-/// row's record is made in (`MockWorldsRows`). Made for one row, on the task that makes it.
+/// row's record is made in (`MockWorldsRows`). Where it is made for one world (`parents`), it answers what a record asks
+/// of a declaration's parents as that world does, and logs each answer beside the names'; otherwise it answers from the
+/// shared graph's own parents. Made for one row, on the task that makes it.
 struct MockWorldsRowWorld: NodeRecordSources {
 	let graph: TypeFactsGraph
 	let names: LoggedMockRootNames
+	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
+	var parents: MockWorldParents?
+
+	func isSentToActor(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)
+	}
+
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.hasExactlyOneParent(declaration), $0.hasExactlyOneParent(declaration)) } ?? graph.hasExactlyOneParent(declaration)
+	}
+
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), $0.firstParentCapturesOverridesLocal(declaration)) } ?? graph.firstParentCapturesOverridesLocal(declaration)
+	}
+
+	private func logged(_ question: MockWorldParentsQuestion, _ answer: Bool) -> Bool {
+		names.log.record(.parents(question), answer: "\(answer)")
+		return answer
+	}
 
 	var mockRootNames: LoggedMockRootNames {
 		names
@@ -470,12 +498,16 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration)
 	}
 
-	func parameterType(of variant: VariantID, _ read: ReadID) -> TypeFactsParameter? {
-		graph.parameterType(of: variant, read)
+	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
+		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
 
-	func parameters(of variant: VariantID) -> [TypeFactsParameter] {
-		graph.parameters(of: variant)
+	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals) -> [TypeFactsParameter] {
+		graph.parameters(of: variant, arrivals: arrivals)
+	}
+
+	var rootReadArrivals: TypeFactsArrivals {
+		graph.rootReadArrivals
 	}
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
@@ -589,7 +621,6 @@ extension MockWorldsRows {
 			compare("functionAlwaysWritesReturn", "\(rowResolved.functionAlwaysWritesReturn)", "\(wholeResolved.functionAlwaysWritesReturn)")
 			compare("wrapsCallOnOneLine", "\(rowResolved.wrapsCallOnOneLine)", "\(wholeResolved.wrapsCallOnOneLine)")
 			compare("declaresOnlyItsFunction", "\(rowResolved.declaresOnlyItsFunction)", "\(wholeResolved.declaresOnlyItsFunction)")
-			compare("builtClosures", "\(rowResolved.builtClosures)", "\(wholeResolved.builtClosures)")
 			return differences
 		case let (.alias(rowAlias), .alias(wholeAlias)):
 			return NodeRecordsObservation.fieldDifferences(between: wholeAlias, and: rowAlias)
@@ -643,11 +674,11 @@ struct MockWorldBuiltWhole: Sendable {
 /// test lays mock roots out from them (`NodeRecordsObservation.laysOutMockRoots`).
 public enum MockWorldsRowsObservation {
 	/// Handed the rows' report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldsRowsReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldsRowsReport) -> Void>?
 
 	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
 	/// where `observer` is set: set by the generator around the module's lowering.
-	@TaskLocal static var recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)?
+	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
 }
 
 /// The rows of a module's mock worlds' shared graph (`MockWorldsRowsObservation`).
