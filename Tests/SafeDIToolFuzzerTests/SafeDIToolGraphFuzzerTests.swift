@@ -9894,12 +9894,30 @@ struct SafeDIToolGraphFuzzerTests {
 		508, 991, 1_366, 1_857, 1_970, 2_013, 2_553, 2_669, 3_180, 3_577, 4_117, 4_428, 4_549, 4_781, 4_786, 4_795,
 	]
 
-	/// `issues` with `cycleEdgeChosenByNameReason`'s shape combined with each of its seeds' other shapes, where the run lays
+	/// Why the value-oracle fixture changes a laid-out mock: the root mocks the fixture adds make a configuration take the
+	/// `Sendable` form, which the comparison of the two runs' mocks reads past, and node records refuse a mock root whose
+	/// world reads a field of a configuration of that form (`readsFieldStoredAsClosure` in `MockLowering+NodeRecords.swift`,
+	/// reported as `mockDefaultValuedParameter`), since which types take it is a fact of every mock root of the module
+	/// together, which a root's world does not hold. So the mock keeps the walk's statements in the value-oracle run and is
+	/// laid out in the corpus run. The shape goes once the world holds the module's `Sendable` configurations.
+	static let sendableConfigurationKeepsWalkReason = "With every mock root laid out from node records, the root mocks the value-oracle fixture adds make a configuration take the `Sendable` form, under which node records refuse a mock root that reads one of its fields, so that mock keeps the walk's statements in the value-oracle run and is laid out in the corpus run; the walk is the known-right path, so no value differs"
+
+	/// The base corpus's seeds that show `sendableConfigurationKeepsWalkReason`, observed in the long run with every mock root
+	/// laid out.
+	static let sendableConfigurationKeepsWalkSeeds: [UInt64] = [3_855, 3_880]
+
+	/// `issues` with `cycleEdgeChosenByNameReason`'s and `sendableConfigurationKeepsWalkReason`'s shapes, each combined with
+	/// its seeds' other shapes, where the run lays
 	/// out every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
 	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`); `issues` unchanged otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
 		guard NodeRecordsChecks.laysOutMockRoots else { return issues }
-		return GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: cycleEdgeChosenByNameSeeds, to: issues)
+		return GraphFuzzerKnownIssue.adding(
+			.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
+			reason: sendableConfigurationKeepsWalkReason,
+			seeds: sendableConfigurationKeepsWalkSeeds,
+			to: GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: cycleEdgeChosenByNameSeeds, to: issues),
+		)
 	}
 
 	/// Why a graph that draws `GraphFuzzerGenerator.addingRepeatedAncestorShapes`'s roll changes under a renaming: the
