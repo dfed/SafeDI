@@ -553,16 +553,14 @@ extension TypeFactsGraph: TypeFactsWorld {
 		}
 		let keys = keys(of: variant)
 		// The wrapper that answers the read's unwrapped value, where the variant is keyed by one.
-		let wrapperName: String?
-		switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
-		case .none, .beingBuilt, .madeAgain:
-			return nil
-		case .declared, .optionalParameter:
-			wrapperName = nil
+		let wrapperName: String? = switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
+		case .none, .beingBuilt, .madeAgain, .declared, .optionalParameter:
+			// No wrapper answers the read: the parameter takes the forms the declaration receives, whatever binding keys it.
+			nil
 		case .optionalLazilyInstantiatedParameter:
-			wrapperName = Dependency.lazilyInstantiatedType
+			Dependency.lazilyInstantiatedType
 		case .optionalSendableLazilyInstantiatedParameter:
-			wrapperName = Dependency.sendableLazilyInstantiatedType
+			Dependency.sendableLazilyInstantiatedType
 		}
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
