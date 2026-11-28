@@ -247,7 +247,7 @@ struct TypeKeyLayout {
 
 	/// What a plan node's reads look up outside its own body, whatever context it is in: the labels, and the names of the
 	/// functions its closers call.
-	struct Domain {
+	struct Domain: Sendable {
 		var labels = Set<String>()
 		var closedOnFunctionNames = Set<String>()
 		/// Whether a closer beneath the node's own body, rather than one of its own statements, calls a function declared
@@ -383,9 +383,14 @@ struct TypeKeyLayout {
 	/// The rows whose functions another layout spells: a class whose representative is one is spelled as a reference
 	/// (`RowReference`), its text put in its place once every layout is done (`NameSlots.replacingRowReferences`).
 	var rowsSpelledElsewhere = Set<Int32>()
-	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRowTexts`), which checks and spells no call
+	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRows`), which checks and spells no call
 	/// its root makes.
 	var isModulePass = false
+	/// What the module's pass read of each row it laid out (`PrelaidRows`), which a world reads in place of the row's
+	/// records, or `nil` where the layout reads every record itself.
+	var prelaidRows: PrelaidRows?
+	/// The skeleton each body read from the module's pass was read from.
+	var skeletonsByBody = [Int: RowSkeleton]()
 	/// The references to rows spelled elsewhere, by the index each reference's marker holds.
 	var rowReferences = [RowReference]()
 	/// The text of each row's function this layout spells, its names as slots numbered within it.

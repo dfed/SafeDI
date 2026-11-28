@@ -255,7 +255,15 @@ extension TypeKeyLayout {
 		func passed(_ owner: Int) -> String {
 			reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed }.map { "\($0): \(parameterTypes[owner][$0]?.asSource ?? "")" }.joined(separator: ", ")
 		}
-		return [passed(owner)] + statements(ofClass: owner).map { statement in calleeClass(of: statement).map(passed) ?? "" }
+		// A label the function does not take is spelled as the root's declaration it captures, or `nil`.
+		let unpassed = reads[membersByClass[owner][0]].compactMap { label -> String? in
+			switch outcomes[owner][label] {
+			case .passed?: nil
+			case .captured?: "\(label)="
+			case .none?, nil: "\(label)~"
+			}
+		}.joined(separator: ", ")
+		return [passed(owner), unpassed] + statements(ofClass: owner).map { statement in calleeClass(of: statement).map(passed) ?? "" }
 	}
 
 	/// The names `owner`'s function's text can hold, by their roles (`FunctionSlotRole`), where its text is `key`'s.

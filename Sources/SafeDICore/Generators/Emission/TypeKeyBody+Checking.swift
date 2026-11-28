@@ -104,7 +104,7 @@ extension TypeKeyLayout {
 		// answer is the class's, and asking it for every member walked every member again.
 		var isNilByRead = [NilReadKey: Bool]()
 		// The module's pass of rows checks no call its root makes: each world checks its own calls of the rows.
-		for body in bodies.indices where !(isModulePass && body == 0) {
+		for body in bodies.indices where !(isModulePass && body == 0) && skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
 			let statements = bodies[body].statements
 			if let record = bodies[body].record {

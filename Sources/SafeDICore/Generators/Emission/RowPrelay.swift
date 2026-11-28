@@ -73,11 +73,34 @@ struct RowPrelayPlan: TypeKeyVariantPlan {
 	}
 }
 
+/// What the module's pass read of a row's body, which a world reads in place of the row's records: the records of the
+/// body's statements and what the walk declares of them (`TypeKeyLayout.declareChildren`), the labels the body reads from
+/// above and those some read requires, and the body's structural key outside any family, as the pass's ids spell it.
+/// Each is the row's own, whatever world reads it.
+struct RowSkeleton: Sendable {
+	let children: [PlaceRecord]
+	let positionsByLabel: [String: [Int]]
+	let positionsByDeclaredFunction: [String: [Int]]
+	let declaredFunctions: [String: TypeKeyLayout.DeclaredFunction]
+	let reads: [String]
+	let requiredReads: Set<String>
+	let structuralKey: String
+}
+
+/// What the module's pass of rows hands each world: the text of each row's function by its mark, the skeleton of each
+/// row it read, and the domain of each plan node it read.
+struct PrelaidRows: Sendable {
+	var texts: [RowTextKey: PrelaidFunctionText]
+	var skeletons: [Int32: RowSkeleton]
+	var domains: [PlanNode: TypeKeyLayout.Domain]
+}
+
 extension TypeKeyBody {
 	/// The text of each row's function, laid out once for the module from `rows`, the rows every world calls at its
-	/// frontier, keyed as a world's layout keys the row's text (`RowTextKey`), with the text of every row they reach. The
-	/// root declares `outerDeclarations`, a statement per label some row captures. Throws where the rows are not laid out.
-	static func prelaidRowTexts(of rows: [RowPrelayInput], outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String>) throws(TypeKeyRefusal) -> [RowTextKey: PrelaidFunctionText] {
+	/// frontier, keyed as a world's layout keys the row's text (`RowTextKey`), with the text of every row they reach, and
+	/// what the pass read of each row. The root declares `outerDeclarations`, a statement per label some row captures.
+	/// Throws where the rows are not laid out.
+	static func prelaidRows(of rows: [RowPrelayInput], outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String>) throws(TypeKeyRefusal) -> PrelaidRows {
 		let plan = RowPrelayPlan(rows: rows)
 		let rootStatements = try resolvingCalls(in: plan.rootStatements, ofBody: 0, plan: plan)
 		var layout = TypeKeyLayout()
@@ -89,6 +112,41 @@ extension TypeKeyBody {
 			CycleVariantRecord(record: rows[index].record, isInSendableFamily: plan.isInSendableFamily(index + 1), labels: plan.labels(of: index + 1), answers: plan.answers(of: index + 1))
 		}
 		_ = try layOut(rootStatements, in: &layout, laysOutEveryLoop: true).get()
-		return layout.rowTexts
+		var skeletons = [Int32: RowSkeleton]()
+		var parts = StructuralKeyParts()
+		for body in layout.bodies.indices.dropFirst() {
+			guard let record = layout.bodies[body].record, let row = record.row, skeletons[row] == nil else { continue }
+			let children = TypeKeyLayout.statementCodes(of: record.children).compactMap(TypeKeyLayout.record(of:))
+			let key = layout.structuralKey(of: body, isInSendableFamily: false, parts: &parts, keysVariantParameters: false)
+			skeletons[row] = RowSkeleton(
+				children: children,
+				positionsByLabel: layout.bodies[body].positionsByLabel,
+				positionsByDeclaredFunction: layout.bodies[body].positionsByDeclaredFunction,
+				declaredFunctions: layout.declaredFunctionsByBody[body] ?? [:],
+				reads: layout.reads[body],
+				requiredReads: layout.requiredReads[body],
+				structuralKey: key.map(String.init).joined(separator: ","),
+			)
+		}
+		return PrelaidRows(texts: layout.rowTexts, skeletons: skeletons, domains: layout.domainsByNode)
+	}
+
+	/// `statementsSpellingRows(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:rowsSpelledElsewhere:)`
+	/// for a world that reads each row the module's pass read from `prelaid`, and spells none of them.
+	static func statementsReadingPrelaidRows(
+		ofRootBody rootBody: [GeneratedCode],
+		outerDeclarations: [Property],
+		namesInScope: Set<String>,
+		rootPassedArgumentNames: Set<String>,
+		prelaid: PrelaidRows,
+	) -> Result<(statements: [GeneratedCode], references: [RowReference]), TypeKeyRefusal> {
+		var layout = TypeKeyLayout()
+		layout.declareOuter(outerDeclarations)
+		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
+		layout.rootPassedArgumentNames = rootPassedArgumentNames
+		layout.prelaidRows = prelaid
+		layout.domainsByNode = prelaid.domains
+		layout.rowsSpelledElsewhere = Set(prelaid.skeletons.keys)
+		return layOut(rootBody, in: &layout, laysOutEveryLoop: true).map { ($0, layout.rowReferences) }
 	}
 }
