@@ -124,6 +124,9 @@ public struct GenerationWork: Sendable {
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
+		/// Folding the columns of the mock worlds' shared graph (`MockWorldsColumns`): each shared declaration, and each
+		/// entry its columns write. Once per module, never per world: a world joins the columns.
+		case foldingMockWorldColumns
 	}
 
 	/// The step that did the work.

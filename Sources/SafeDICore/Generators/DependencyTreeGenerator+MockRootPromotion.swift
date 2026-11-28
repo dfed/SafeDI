@@ -767,6 +767,11 @@ extension DependencyTreeGenerator {
 		var worldRoot: ConstructionScope {
 			ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		}
+
+		/// Whether the mock passes `nil` to a receive a required receive pins (`MockReceivesPassedNil`).
+		var passesNilToPinnedReceives: Bool {
+			!receivesPassedNil.pinnedWhereverBuilt.isEmpty || !receivesPassedNil.labelsPinnedFromAbove.isEmpty
+		}
 	}
 
 	/// A mock root's generator tree and the root of its world, which every build of the generator is made from: the world
