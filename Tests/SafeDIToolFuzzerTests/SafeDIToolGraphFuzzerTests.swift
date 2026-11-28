@@ -3244,20 +3244,36 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test
 	func placesOracle_comparesEachSeamsLastSettlingPassOnce_whenComparingLastSettlingPassOnly() async throws {
 		// Seam corpus seed 614 settles each of its 19 seams over five or six observed passes, and the long run compares only
-		// the last of each: once, by the graph's oracle, with the run's own observer leaving the places to it.
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: 614, features: [.generateDependencyTree])
+		// the last of each, once: by the graph's oracle, the tool run's own observer leaving the place graph to it.
+		let (observationCountBySeam, comparisonCount) = try await placesOracleCounts(ofSeamCorpusSeed: 614, comparesLastSettlingPassOnly: true)
+		#expect(observationCountBySeam.count == 19)
+		#expect(observationCountBySeam.values.allSatisfy { $0 >= 5 })
+		#expect(comparisonCount == observationCountBySeam.count)
+	}
+
+	@Test
+	func placesOracle_comparesEveryPassOnce_whenComparingEveryPass() async throws {
+		// The smoke seeds compare every pass of seed 614's 19 seams, each once: by the graph's oracle, the tool run's own
+		// observer leaving the place graph to it, where it compared each pass a second time.
+		let (observationCountBySeam, comparisonCount) = try await placesOracleCounts(ofSeamCorpusSeed: 614, comparesLastSettlingPassOnly: false)
+		#expect(observationCountBySeam.count == 19)
+		#expect(comparisonCount == observationCountBySeam.values.reduce(0, +))
+	}
+
+	/// How many times each seam's places were observed on the first tool run of a seam corpus seed's graph, as the fuzzer
+	/// runs it, and how many times the places oracle compared them (`SeamPlacesOracle.cappedGraphObserver`).
+	private func placesOracleCounts(ofSeamCorpusSeed seed: UInt64, comparesLastSettlingPassOnly: Bool) async throws -> (observationCountBySeam: [String: Int], comparisonCount: Int) {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		let (observedSeams, observedSeamsContinuation) = AsyncStream.makeStream(of: String.self)
 		let (comparisons, comparisonsContinuation) = AsyncStream.makeStream(of: Void.self)
-		_ = try await SeamPlacesOracle.$comparesLastSettlingPassOnly.withValue(true) {
-			try await SeamPlacesOracle.$cappedGraphObserver.withValue(TaskLocalFunction { _ in comparisonsContinuation.yield() }) {
-				try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-					if placeLevels.placesObservation != nil {
-						observedSeamsContinuation.yield(placeLevels.seamType.asSource)
-					}
-				}) {
-					try await collectingPlaceLevelDisagreements {
-						try await GraphFuzzerOracle.toolOutcome(of: fixture, integration: .moduleInfo)
-					}
+		_ = try await SeamPlacesOracle.$cappedGraphObserver.withValue(TaskLocalFunction { _ in comparisonsContinuation.yield() }) {
+			try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
+				if placeLevels.placesObservation != nil {
+					observedSeamsContinuation.yield(placeLevels.seamType.asSource)
+				}
+			}) {
+				try await collectingPlaceLevelDisagreements(comparesLastSettlingPassOnly: comparesLastSettlingPassOnly) {
+					try await GraphFuzzerOracle.toolOutcome(of: fixture, integration: .moduleInfo)
 				}
 			}
 		}
@@ -3271,9 +3287,7 @@ struct SafeDIToolGraphFuzzerTests {
 		for await _ in comparisons {
 			comparisonCount += 1
 		}
-		#expect(observationCountBySeam.count == 19)
-		#expect(observationCountBySeam.values.allSatisfy { $0 >= 5 })
-		#expect(comparisonCount == observationCountBySeam.count)
+		return (observationCountBySeam, comparisonCount)
 	}
 
 	@Test
@@ -6877,8 +6891,8 @@ struct SafeDIToolGraphFuzzerTests {
 					let seeds = (batchStart..<min(batchStart + Self.longRunBatchSize, configuration.iterations))
 						.map(configuration.seed(at:))
 					nextBatchIndex += 1
-					group.addTask { try await SeamPlacesOracle.$comparesLastSettlingPassOnly.withValue(true) { try await SeamPlacesOracle.$cappedGraphObserver.withValue(placesOracleCappedGraphObserver) { try await GraphFuzzerPhaseAccount.$current.withValue(phaseContext) {
-						var results = try await GraphFuzzerOracle.results(forSeeds: seeds, features: corpus.features, isolatingValueGraphsOf: corpus.isolatedValueGraphSeeds, concurrentToolRuns: 1) { seed in
+					group.addTask { try await SeamPlacesOracle.$cappedGraphObserver.withValue(placesOracleCappedGraphObserver) { try await GraphFuzzerPhaseAccount.$current.withValue(phaseContext) {
+						var results = try await GraphFuzzerOracle.results(forSeeds: seeds, features: corpus.features, isolatingValueGraphsOf: corpus.isolatedValueGraphSeeds, concurrentToolRuns: 1, comparesLastSettlingPassOnly: true) { seed in
 							report.append("seed \(seed)")
 						}
 						for index in results.indices where results[index].passesBesidesBuilderSurface
@@ -6912,7 +6926,7 @@ struct SafeDIToolGraphFuzzerTests {
 							report.append("finished \(result.fixture.seed)")
 						}
 						return (batchIndex, results)
-					} } } }
+					} } }
 				}
 				for _ in 0..<concurrentBatchCount {
 					addNextBatch()
