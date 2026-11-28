@@ -42,6 +42,16 @@ def last_two_swapped(first, second):
     return edit
 
 
+def last(old, new):
+    """the last occurrence of one text replaced"""
+    def edit(text):
+        if old not in text:
+            raise SystemExit('the fixture no longer holds: ' + old)
+        position = text.rindex(old)
+        return text[:position] + new + text[position + len(old):]
+    return edit
+
+
 def bound_again_in(function, line):
     """a line written first in the body of each function of one name"""
     import re
@@ -242,6 +252,18 @@ CASES = [
      bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
     ('30-bound', 'the moved function reads another name mock()’s body binds',
      once('            let user: Draft? = user_Draft\n            return LiveApi(user: user)', '            let user: Draft? = user\n            return LiveApi(user: user)')),
+    ('11-scopes', 'a body calls the function the records name for the other body',
+     last('                __safeDI_r0_(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n', '                __safeDI_r0__(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n')),
+    ('11-scopes', 'the walk’s second body uses a function of another name',
+     last('                let r0 = SendableLazilyInstantiated<R0>(__safeDI_r0)\n', '                let r0 = SendableLazilyInstantiated<R0>(__safeDI_x0)\n'), 'walk'),
+    ('30-captured', 'a call hands the moved function another value than the binding of its parameter’s name',
+     last('                __safeDI_r1(x0: x0)\n', '                __safeDI_r1(x0: nil)\n')),
+    ('30-bound-elsewhere', 'the function the moved one is nested in binds the name itself, in both texts',
+     once('        @Sendable nonisolated func __safeDI_m1Builder() -> M1 {\n',
+          '        @Sendable nonisolated func __safeDI_m1Builder() -> M1 {\n            let x0 = X0()\n'), 'both'),
+    ('30-hidden', 'the function at mock()’s level that a nested function of its name hides builds another value',
+     last('{ safeDIBuilder() } else { X0() }\n        }\n        let x0 = SendableLazilyInstantiated<X0>(__safeDI_x0)',
+          '{ safeDIBuilder() } else { X0( ) }\n        }\n        let x0 = SendableLazilyInstantiated<X0>(__safeDI_x0)')),
     ('20-self-nearest', 'the function’s call of itself enters a place with a new configuration',
      once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }',
           '{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(Screen.SafeDIMockConfiguration())) }')),
