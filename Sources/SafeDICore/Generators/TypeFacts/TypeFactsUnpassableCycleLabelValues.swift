@@ -20,7 +20,7 @@
 
 extension TypeFactsGraph {
 	/// The labels no one parameter can pass (`TypeFactsCycleFunctionParameters.unpassableLabels`, of `solved`, this
-	/// world's `cycleFunctionParameters()`) as the diagnostic reports each (`UnpassableCycleLabel`), each once, in the
+	/// world's `cycleFunctionParameters(in:)`) as the diagnostic reports each (`UnpassableCycleLabel`), each once, in the
 	/// order the fold finds them: the type the function builds, the first receive of the label in the function's body, the
 	/// forms the body receives, and the declaration between the function and a call that closes a cycle on it that
 	/// precedes the others in source order.
@@ -52,7 +52,7 @@ extension TypeFactsGraph {
 	/// `ScopeGenerator.inOrderTheBodyFirstReceives` meets it: the function's own type's receives, then each declaration it
 	/// builds depth first, each type's receives before its children's, in declaration order, each declaration once. The
 	/// body ends at each call that closes a cycle (`closesCycle(_:on:)`) and skips each it re-enters a fill at
-	/// (`reentersFill(_:in:closesOn:)`), as `cycleFunctionParameters()` walks it. A call that closes a cycle on another
+	/// (`reentersFill(_:in:closesOn:)`), as `cycleFunctionParameters(in:)` walks it. A call that closes a cycle on another
 	/// function receives that function's parameters, at that function's first receive of each, reached through the call;
 	/// a call that closes a cycle on this function receives what this walk meets. `nil` where the walk meets no receive of
 	/// the label.

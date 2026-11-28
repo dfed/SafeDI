@@ -80,7 +80,7 @@ extension TypeFactsGraph {
 	/// above the call. Such a call hands the closed-on function its parameters, so it receives, of a label, the one
 	/// parameter that function takes for it: the functions' parameters are solved together, to a fixed point, as the
 	/// tree's are.
-	func cycleFunctionParameters() -> TypeFactsCycleFunctionParameters {
+	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsCycleFunctionParameters {
 		var ownReceives = [[(property: Property, isRequired: Bool)]]()
 		var declaredLabels = [[String: CycleParameter.Redeclaration]]()
 		// The forms each declaration provides to the scopes beneath it, as `ScopeGenerator.providedProperties` lists them.
@@ -321,7 +321,7 @@ extension TypeFactsGraph {
 				let taken = parameters[place, default: [:]].filter { !unpassableByDeclaration[place.declaration, default: []].contains($0.key) }
 				// Only the labels the function takes are ordered, so the walk stops once each is met.
 				let labelIDs = GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters)
-				let order = taken.isEmpty ? [] : parameterOrder(of: place.declaration, among: Set(taken.keys.compactMap { labelIDs.existingID(of: $0) }))
+				let order = taken.isEmpty ? [] : parameterOrder(of: place.declaration, among: Set(taken.keys.compactMap { labelIDs.existingID(of: $0) }), in: cycleFacts)
 				var orderedLabels = order.map { labelTexts[Int($0)] }
 				orderedLabels.append(contentsOf: Set(taken.keys).subtracting(orderedLabels).sorted())
 				return (place, orderedLabels.compactMap { label in

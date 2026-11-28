@@ -26,7 +26,7 @@ public enum UnpassableCycleLabelObservation {
 	/// today's tree reports a label no one parameter can pass.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ todaysTreeReports: Bool) -> Void>?
 	/// Called for each production root, mock root and inline tree of a foreign seam with the root's name, the labels the
-	/// per-type facts find no one parameter can pass (`TypeFactsGraph.cycleFunctionParameters()`) and those today's tree
+	/// per-type facts find no one parameter can pass (`TypeFactsGraph.cycleFunctionParameters(in:)`) and those today's tree
 	/// reports, each as its diagnostic reads it (`UnpassableCycleLabel.observedDescription`), sorted; then the parameters
 	/// of each function a lazy cycle closes on as the facts find them and as today's tree declares them, one line per
 	/// place that takes one, sorted.
@@ -44,22 +44,23 @@ extension UnpassableCycleLabel {
 
 extension TypeFactsGraph {
 	/// Hands `observer` what the facts of this world find of the functions lazy cycles close on beside what `tree`, the
-	/// tree of `root`, holds. Test only.
+	/// tree of `root`, holds: of a world without a cycle (`cycleFacts`), the facts find nothing. Test only.
 	func compareCycleFunctionParameters(of root: String, with tree: ScopeGenerator, observer: (_ root: String, _ factsLabels: [String], _ todaysTreeLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void) {
 		// The comparison is a test's, so the work it does is no step of generation a test counts (`GenerationWork`).
-		let solved = GenerationWork.$observer.withValue(nil) { cycleFunctionParameters() }
+		let solved = cycleFacts.map { cycleFacts in GenerationWork.$observer.withValue(nil) { cycleFunctionParameters(in: cycleFacts) } }
 		let lines = cycleFunctionParameterLines(of: solved, comparedWith: tree)
 		observer(
 			root,
-			Set(unpassableCycleLabelValues(of: solved).map(\.observedDescription)).sorted(),
+			Set((solved.map(unpassableCycleLabelValues(of:)) ?? []).map(\.observedDescription)).sorted(),
 			Set(tree.unpassableCycleLabelsInTree.map(\.observedDescription)).sorted(),
 			lines.facts,
 			lines.tree,
 		)
 	}
 
-	/// One line per place whose function takes a parameter, from `solved` and from `tree`, each sorted.
-	private func cycleFunctionParameterLines(of solved: TypeFactsCycleFunctionParameters, comparedWith tree: ScopeGenerator) -> (facts: [String], tree: [String]) {
+	/// One line per place whose function takes a parameter, from `solved` (none where the world holds no cycle) and from
+	/// `tree`, each sorted.
+	private func cycleFunctionParameterLines(of solved: TypeFactsCycleFunctionParameters?, comparedWith tree: ScopeGenerator) -> (facts: [String], tree: [String]) {
 		func typeName(_ declaration: DeclarationID) -> String {
 			graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable.asSource
 		}
@@ -79,9 +80,10 @@ extension TypeFactsGraph {
 		}
 		var typesOfComponent = [String: Set<String>]()
 		var factsLines = Set<String>()
-		for (place, parameters) in solved.places {
+		let cycleGroups = solved?.cycleGroups ?? []
+		for (place, parameters) in solved?.places ?? [] {
 			typesOfComponent[name(place.declaration), default: []].formUnion(
-				(0..<DeclarationID(declarationCount)).filter { solved.cycleGroups[Int($0)] == solved.cycleGroups[Int(place.declaration)] }.map(name),
+				(0..<DeclarationID(declarationCount)).filter { cycleGroups[Int($0)] == cycleGroups[Int(place.declaration)] }.map(name),
 			)
 			guard !parameters.isEmpty else { continue }
 			factsLines.insert(line(

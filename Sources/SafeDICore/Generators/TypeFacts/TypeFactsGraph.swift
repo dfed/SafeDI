@@ -840,7 +840,7 @@ struct TypeFactsGraph: Sendable {
 		self.nodeProperties = nodeProperties
 		self.builtTypes = builtTypes
 		self.edgeFacts = edgeFacts
-		orderWalkTargets = Self.orderWalkTargets(of: graph)
+		cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
 		self.bindings = bindings
 		self.bindingOffsets = bindingOffsets
 		self.twins = twins
@@ -1446,15 +1446,9 @@ struct TypeFactsGraph: Sendable {
 	let builtTypes: [Int32]
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
 	let edgeFacts: [TypeFactsEdge]
-	/// For each node, the node the walk that orders a function's parameters (`parameterOrder(of:)`) visits in its place:
-	/// the node itself, or, for a node that reaches no cycle, receives nothing from above (`ownParameterOrderLabels(of:)`
-	/// is empty) and has one child, that child's target. The nodes passed over add no label, reach the target by their one
-	/// edge, which is no call, and are never the target of a call (a call targets a node on a cycle), so the walk meets
-	/// the labels it met before in the same order, and a chain of screens leading to one receive is crossed in one step
-	/// rather than once for each declaration whose order is asked. Built once with the graph, one entry per node; empty
-	/// where no node is on a cycle, since a function no cycle closes on is asked no order, so every node is its own target
-	/// and a world laid out without a cycle pays nothing for the column.
-	let orderWalkTargets: [Int32]
+	/// What only a world that holds a cycle has (`TypeFactsCycleFacts`): `nil` where no declaration is on a cycle and
+	/// none has a twin, so no caller can ask such a world a cycle's facts.
+	let cycleFacts: TypeFactsCycleFacts?
 	/// Every node's bindings, each node's in a run starting at its offset; the last offset is the count.
 	let bindings: [TypeFactsWorldBinding]
 	let bindingOffsets: [Int32]
@@ -1561,9 +1555,9 @@ struct TypeFactsGraph: Sendable {
 		return labels
 	}
 
-	/// `orderWalkTargets`, found with one pass over the nodes in post order on an explicit stack, and a second that
-	/// follows each chain of passed-over nodes once.
-	private static func orderWalkTargets(of graph: OrderedGraph<TypeFactsDeclaration>) -> [Int32] {
+	/// `TypeFactsCycleFacts.orderWalkTargets`, found with one pass over the nodes in post order on an explicit stack, and
+	/// a second that follows each chain of passed-over nodes once.
+	fileprivate static func orderWalkTargets(of graph: OrderedGraph<TypeFactsDeclaration>) -> [Int32] {
 		let count = graph.nodes.count
 		guard (0..<count).contains(where: graph.isOnCycle) else { return [] }
 		// Whether each node reaches no node on a cycle, itself included, computed once its children are.
@@ -2283,4 +2277,28 @@ struct FillsOfCall {
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
 	private let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
+}
+
+/// The facts only a world that holds a cycle has: a declaration on a cycle, or one with a twin, a value and a lazily
+/// instantiated wrapper of one label and type that close on each other (`TypeFactsGraph.twins`). Only
+/// `TypeFactsGraph.init` makes one, and only for such a world (`TypeFactsGraph.cycleFacts`), and every fact no world
+/// without a cycle can need takes it: the order of a function's parameters (`parameterOrder(of:in:)`), a variant's
+/// parameters (`parameters(of:arrivals:in:)`), and the parameters of the functions lazy cycles close on
+/// (`cycleFunctionParameters(in:)`). So a caller cannot compute them for a world without a cycle, whatever it forgets
+/// to check, and such a world pays nothing for them. Holds one column per node, for as long as the world lives.
+struct TypeFactsCycleFacts: Sendable {
+	/// For each node, the node the walk that orders a function's parameters (`parameterOrder(of:in:)`) visits in its
+	/// place: the node itself, or, for a node that reaches no cycle, receives nothing from above
+	/// (`ownParameterOrderLabels(of:)` is empty) and has one child, that child's target. The nodes passed over add no
+	/// label, reach the target by their one edge, which is no call, and are never the target of a call (a call targets a
+	/// node on a cycle), so the walk meets the labels it met before in the same order, and a chain of screens leading to
+	/// one receive is crossed in one step rather than once for each declaration whose order is asked. Empty where only
+	/// twins close on each other and no node is on a cycle, where every node is its own target.
+	let orderWalkTargets: [Int32]
+
+	/// The facts of a world over `graph`, or `nil` where no node is on a cycle and none has a twin.
+	fileprivate init?(graph: OrderedGraph<TypeFactsDeclaration>, twins: [Int32]) {
+		guard (0..<graph.nodes.count).contains(where: graph.isOnCycle) || twins.contains(where: { $0 >= 0 }) else { return nil }
+		orderWalkTargets = TypeFactsGraph.orderWalkTargets(of: graph)
+	}
 }
