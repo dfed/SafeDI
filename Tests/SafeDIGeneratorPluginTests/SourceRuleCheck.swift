@@ -71,6 +71,12 @@ enum SourceRule: String, CaseIterable {
 	/// built with `-enable-testing`, passed. A task group's element is a struct of the same fields, which those builds
 	/// compile correctly.
 	case taskGroupTupleElement
+	/// A `@TaskLocal` whose value is a function, optional or not. Swift 6.3's release builds (Swift 6.3.3 on Linux, the
+	/// published binaries' toolchain, and Xcode 26.4's) crash in `swift_task_localValuePush` ("Bad pointer dereference at
+	/// 0xfffffffffffffff8") whenever `withValue` binds such a value, `nil` included, so 2.4.2's `query graph` crashed; the
+	/// tests, built in debug, passed. A task-local function is held in a `TaskLocalFunction`, a struct, which every build
+	/// binds.
+	case taskLocalFunction
 	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
 	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
 	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
@@ -91,6 +97,15 @@ enum SourceRule: String, CaseIterable {
 	/// held a subtree's code. A text transform at every node goes over UTF-8 bytes (`GeneratedCodeText`); a site that
 	/// runs a bounded number of times, or over a few elements (an `[String]` of attributes), is waived with why.
 	case stringScan
+	/// The root read as the literal `0` in the node records (`Sources/SafeDICore/Generators/NodeRecords/`): an argument
+	/// labeled as a declaration or a variant (`of:`, `from:`, `variant:`, `declaration:`, `builtBy:`, `atLevelOf:`,
+	/// `parent:`), an operand of `==`, `!=` or `>` beside a name of one (`declaration`, `variant`, `parent`, `node`,
+	/// `level`, `child`, `callee`, `caller`, `member`, `home`, `root`, or a name ending `Declaration`, `Variant` or
+	/// `Parent`), what `??` gives in place of such a name or of a `min()` or `max()`, a subscript's index, or a value in
+	/// the initial value of a binding typed with `VariantID` or `DeclarationID`. A world of several roots seeds a variant
+	/// per root, so the records read the root as their source gives it (`NodeRecordVariantFacts.rootVariant` and
+	/// `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
+	case nodeRecordsRootLiteral
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -113,6 +128,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .uncheckedConcurrency, .taskGroupTupleElement:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
+		case .taskLocalFunction:
+			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .engineFeatureName:
 			path.hasPrefix("Sources/SafeDICore/Generators/Emission/TypeKeyBody") || path == "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift"
 		case .typeFactsFoldModelName:
@@ -126,6 +143,8 @@ enum SourceRule: String, CaseIterable {
 			].contains(path)
 		case .stringScan:
 			path.hasPrefix("Sources/SafeDICore/Generators/")
+		case .nodeRecordsRootLiteral:
+			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
 		}
 	}
 }
@@ -394,6 +413,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			record(.uniqueKeysWithValues, at: label, message)
 		}
+		if let label = node.label?.text, Self.rootArgumentLabels.contains(label), Self.isZero(node.expression) {
+			record(.nodeRecordsRootLiteral, at: node.expression, Self.rootLiteralMessage)
+		}
 		return .visitChildren
 	}
 
@@ -456,6 +478,82 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		return .visitChildren
 	}
 
+	override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
+		let isTaskLocal = node.attributes.contains { element in
+			element.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "TaskLocal"
+		}
+		if isTaskLocal {
+			for binding in node.bindings where Self.holdsFunction(binding) {
+				record(.taskLocalFunction, at: binding.pattern, "a task-local function crashes Swift 6.3’s release builds in `swift_task_localValuePush` when `withValue` binds it: hold it in a `TaskLocalFunction`")
+			}
+		}
+		return .visitChildren
+	}
+
+	override func visit(_ node: SubscriptCallExprSyntax) -> SyntaxVisitorContinueKind {
+		if let index = node.arguments.first, index.label == nil, Self.isZero(index.expression) {
+			record(.nodeRecordsRootLiteral, at: index.expression, Self.rootLiteralMessage)
+		}
+		return .visitChildren
+	}
+
+	override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
+		// Unfolded, a binary operator's operands are the elements beside it, which bind tighter than any other operator
+		// these sites use.
+		let elements = Array(node.elements)
+		for index in elements.indices.dropFirst().dropLast() {
+			guard let operatorText = elements[index].as(BinaryOperatorExprSyntax.self)?.operator.text else { continue }
+			let left = elements[index - 1]
+			let right = elements[index + 1]
+			if Self.rootComparisonOperators.contains(operatorText) {
+				for (literal, other) in [(left, right), (right, left)] where Self.isZero(literal) && Self.namesDeclarationOrVariant(other) {
+					record(.nodeRecordsRootLiteral, at: literal, Self.rootLiteralMessage)
+				}
+			} else if operatorText == "??", Self.isZero(right), Self.namesDeclarationOrVariant(left) || Self.isExtremum(left) {
+				record(.nodeRecordsRootLiteral, at: right, Self.rootLiteralMessage)
+			}
+		}
+		return .visitChildren
+	}
+
+	/// Whether `binding`, a binding of a `@TaskLocal`, holds a function: its type, through any optional, parentheses and
+	/// attributes, is a function type, or, without a type, its value is a closure.
+	private static func holdsFunction(_ binding: PatternBindingSyntax) -> Bool {
+		guard var type = binding.typeAnnotation?.type else {
+			return binding.initializer?.value.is(ClosureExprSyntax.self) ?? false
+		}
+		while true {
+			if let optional = type.as(OptionalTypeSyntax.self) {
+				type = optional.wrappedType
+			} else if let implicitlyUnwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+				type = implicitlyUnwrapped.wrappedType
+			} else if let attributed = type.as(AttributedTypeSyntax.self) {
+				type = attributed.baseType
+			} else if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, element.firstName == nil {
+				type = element.type
+			} else if let identifier = type.as(IdentifierTypeSyntax.self), identifier.name.text == "Optional",
+			          let arguments = identifier.genericArgumentClause?.arguments, arguments.count == 1,
+			          let argument = arguments.first.flatMap({ TypeSyntax($0.argument) })
+			{
+				type = argument
+			} else {
+				return type.is(FunctionTypeSyntax.self)
+			}
+		}
+	}
+
+	override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
+		if let type = node.typeAnnotation?.type,
+		   type.tokens(viewMode: .sourceAccurate).contains(where: { Self.identifierTypesOfDeclarationsAndVariants.contains($0.text) }),
+		   let value = node.initializer?.value
+		{
+			for token in value.tokens(viewMode: .sourceAccurate) where token.tokenKind == .integerLiteral("0") {
+				record(.nodeRecordsRootLiteral, at: token, Self.rootLiteralMessage)
+			}
+		}
+		return .visitChildren
+	}
+
 	override func visit(_ node: RegexLiteralExprSyntax) -> SyntaxVisitorContinueKind {
 		if node.regex.text.contains(Self.builderFunctionNamePrefix) {
 			record(.builderFunctionNamePrefix, at: node.regex, Self.builderFunctionNamePrefixMessage)
@@ -464,6 +562,45 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	// MARK: Private
+
+	private static let rootLiteralMessage = "the node records read the root as their source gives it (`rootVariant`, `rootDeclaration`), never as the literal `0`"
+
+	/// The argument labels that name a declaration or a variant (`nodeRecordsRootLiteral`).
+	private static let rootArgumentLabels: Set = ["of", "from", "variant", "declaration", "builtBy", "atLevelOf", "parent"]
+
+	/// The operators that compare a declaration or a variant with the root (`nodeRecordsRootLiteral`).
+	private static let rootComparisonOperators: Set = ["==", "!=", ">"]
+
+	/// The names of a declaration or a variant (`nodeRecordsRootLiteral`), beside those ending in `rootNameSuffixes`.
+	private static let rootNames: Set = ["declaration", "variant", "parent", "node", "level", "child", "callee", "caller", "member", "home", "root"]
+
+	/// The endings of a name of a declaration or a variant (`nodeRecordsRootLiteral`).
+	private static let rootNameSuffixes = ["Declaration", "Variant", "Parent"]
+
+	/// The types of a declaration's and a variant's IDs (`nodeRecordsRootLiteral`).
+	private static let identifierTypesOfDeclarationsAndVariants: Set = ["VariantID", "DeclarationID"]
+
+	/// Whether `expression` is the integer literal `0`.
+	private static func isZero(_ expression: some SyntaxProtocol) -> Bool {
+		expression.as(IntegerLiteralExprSyntax.self)?.literal.text == "0"
+	}
+
+	/// Whether `expression` is a name, or a member, that names a declaration or a variant, read through `?` or not.
+	private static func namesDeclarationOrVariant(_ expression: ExprSyntax) -> Bool {
+		if let optionalChaining = expression.as(OptionalChainingExprSyntax.self) {
+			namesDeclarationOrVariant(optionalChaining.expression)
+		} else if let name = expression.as(DeclReferenceExprSyntax.self)?.baseName.text ?? expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text {
+			rootNames.contains(name) || rootNameSuffixes.contains { name.hasSuffix($0) }
+		} else {
+			false
+		}
+	}
+
+	/// Whether `expression` calls `min()` or `max()`, which `??` gives the root in place of when nothing is there.
+	private static func isExtremum(_ expression: ExprSyntax) -> Bool {
+		guard let calledName = expression.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text else { return false }
+		return calledName == "min" || calledName == "max"
+	}
 
 	private static let trappingFunctionNames: Set = ["fatalError", "precondition", "preconditionFailure", "assert", "assertionFailure"]
 

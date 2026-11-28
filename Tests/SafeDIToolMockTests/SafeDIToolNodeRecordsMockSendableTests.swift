@@ -375,34 +375,6 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			""",
 			"sendable",
 		),
-		// A child of the `@Sendable` node is built in a function of its own.
-		(
-			"""
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(middleBuilder: SendableInstantiator<Middle>) {
-			        self.middleBuilder = middleBuilder
-			    }
-
-			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
-			}
-
-			@Instantiable
-			public struct Middle: Instantiable {
-			    public init(leafBuilder: Instantiator<Leaf>) {
-			        self.leafBuilder = leafBuilder
-			    }
-
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init() {}
-			}
-			""",
-			"sendable",
-		),
 		// A sibling's function takes the name of the local, which the walk names apart.
 		(
 			"""
@@ -433,26 +405,24 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			""",
 			"sendable",
 		),
-		// The `@Sendable` node's construction reads a field of its configuration, of the `Sendable` form, which the
-		// default-valued parameter kind does not make yet. Its local is named and typed as a configuration.
+		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
+		// function that builds its node.
 		(
 			"""
 			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(childBuilder: SendableInstantiator<Child>) {
-			        self.childBuilder = childBuilder
+			public actor Root: Instantiable {
+			    public init(client: Client, clientBuilder: SendableInstantiator<Client>) {
+			        self.client = client
+			        self.clientBuilder = clientBuilder
 			    }
 
-			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			    @Instantiated let client: Client
+			    @Instantiated let clientBuilder: SendableInstantiator<Client>
 			}
 
 			@Instantiable
-			public struct Child: Instantiable {
-			    public init(flag: Bool = false) {
-			        self.flag = flag
-			    }
-
-			    let flag: Bool
+			public final class Client: Instantiable, Sendable {
+			    public init(timeout: Int = 30) {}
 			}
 			""",
 			"mockDefaultValuedParameter",
@@ -467,6 +437,180 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [refusal])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenWrapperThatBuildsNothingIsChildOfSendableNode() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(middleBuilder: SendableInstantiator<Middle>) {
+			        self.middleBuilder = middleBuilder
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			    public var middle: Middle { middleBuilder.instantiate() }
+			}
+
+			@Instantiable
+			public struct Middle: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			    public var leaf: Leaf { leafBuilder.instantiate() }
+			}
+
+			@Instantiable
+			public struct Leaf: Instantiable, Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// The wrapper's function captures the local the `@Sendable` function captures. The type-key layout declares it in the
+		// root's body, `@Sendable` since a `@Sendable` function calls it, where the walk nests it in that function (approved
+		// difference 24).
+		#expect(output.generatedFiles?["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middleBuilder: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middleBuilder: middleBuilder
+		            )
+		        }
+
+		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                middleBuilder: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middleBuilder = middleBuilder
+		            }
+
+		            let middleBuilder: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
+		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+		            if let safeDIBuilder = __safeDI_middleBuilder__overrides.leafBuilder { safeDIBuilder() } else { Leaf() }
+		        }
+		        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {
+		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+		            return if let safeDIBuilder = __safeDI_middleBuilder__overrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Middle(leafBuilder: leafBuilder) }
+		        }
+		        let middleBuilder = SendableInstantiator<Middle>(__safeDI_middleBuilder)
+		        return Root(middleBuilder: middleBuilder)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().middle.leaf"),
+				DifferentialValueProbe(name: "overridden leaf", expression: #"Root.mock(safeDIOverrides: .init(middleBuilder: .init(leafBuilder: { var leaf = Leaf(); leaf.marker = "leaf"; return leaf }))).middle.leaf"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"leaf\""), "\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsEachFieldOfSendableConfiguration_whenNodeOfSendableFormTakesDefaultValuedParameter() async throws {
+		// `Child` is built in a `@Sendable` function, and `Leaf` in one of another root, so each configuration takes the
+		// `Sendable` form, which stores each field as a `@Sendable` closure the node's construction calls.
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(childBuilder: SendableInstantiator<Child>, leaf: Leaf) {
+			        self.childBuilder = childBuilder
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			    @Instantiated let leaf: Leaf
+			    public var child: Child { childBuilder.instantiate() }
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Other: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+			""",
+			"Types.swift": """
+			@Instantiable
+			public struct Child: Instantiable, Sendable {
+			    public init(flag: Bool = false) {
+			        self.flag = flag
+			    }
+
+			    let flag: Bool
+			}
+
+			@Instantiable
+			public struct Leaf: Instantiable, Sendable {
+			    public init(level: Int = 1) {
+			        self.level = level
+			    }
+
+			    let level: Int
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		let overridden = "Root.mock(safeDIOverrides: .init(childBuilder: .init(flag: true), leaf: .init(level: 7)))"
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().child"),
+				DifferentialValueProbe(name: "overridden child", expression: "\(overridden).child"),
+				DifferentialValueProbe(name: "overridden leaf", expression: "\(overridden).leaf"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Each field the overrides set was read: the call of its closure passed it.
+		#expect(comparison.featureDescription.contains("flag: Bool true"), "\(comparison.featureDescription)")
+		#expect(comparison.featureDescription.contains("level: Int 7"), "\(comparison.featureDescription)")
 	}
 
 	@Test
@@ -546,9 +690,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        let __safeDI_profileBuilder__safeDIBuilder = safeDIOverrides.profileBuilder
 		        @Sendable nonisolated func __safeDI_profileBuilder() -> Profile {
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 6)
-		            let account: User = user
-		            #sourceLocation()
+		            let account: User = user // Declared as Profile.account
 		            return if let safeDIBuilder = __safeDI_profileBuilder__safeDIBuilder { safeDIBuilder(account) } else { Profile(account: account) }
 		        }
 		        let profileBuilder = SendableInstantiator<Profile>(__safeDI_profileBuilder)
@@ -754,7 +896,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ continuation.yield($0) }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}
 		}

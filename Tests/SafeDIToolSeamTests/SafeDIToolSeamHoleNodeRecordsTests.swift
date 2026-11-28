@@ -113,7 +113,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-			try await NodeRecordsObservation.$observer.withValue({ continuation.yield($0) }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		}

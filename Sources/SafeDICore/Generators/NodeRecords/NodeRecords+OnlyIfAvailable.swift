@@ -77,8 +77,9 @@ extension NodeRecords {
 ///
 /// Rule 1 of the per-type facts keys a read only if available alike whether it is `nil` or a value, so one variant can be
 /// called where the read is `nil` and where it is a value. Such a variant reads the value: its function takes the label
-/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:)`), a member
-/// of a cycle like any other, whose calls around the cycle hand the parameter on. So does a variant one call of which
+/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:)`). A member of
+/// a production cycle does so only where its function takes each such label as a parameter (`TypeFactsOutcome.parameter`);
+/// a mock's, like any other, whose calls around the cycle hand the parameter on. So does a variant one call of which
 /// sees a declaration and another that declaration's optional form, as beneath a mock root's override of a receive only
 /// if available and beneath a type that instantiates the label. A world in which two calls of one variant see
 /// declarations of one label that differ otherwise is refused (`onlyIfAvailableAnsweredApart`). Only the labels some
@@ -138,7 +139,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for parameter in rootParameters where labels.contains(parameter.label) {
 			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available))
 		}
-		contextByVariant[0] = rootContext
+		contextByVariant[Int(world.rootVariant)] = rootContext
 		// By variant, whether a sibling built before each call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
 		// By variant, for each label a required receive pins from above in some place of the mock
@@ -154,9 +155,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
 		let pinnedLabels = world.isMockWorld ? labels.filter { world.mockRootNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
-			pinsByVariant[0][label] = [[]]
+			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
-		var variantsToVisit: [VariantID] = [0]
+		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
 			// A rename or a hole is a leaf of the scope that declares it, which reads for it (below).
@@ -173,7 +174,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// Inside the node's builder function, its forwarded properties are the nearest declarations of their labels.
 			// A mock root binds its children on one level with what `mock()` takes and binds before them, each form of a label
 			// under a name of its own, so no child of the root hides another declaration of its label there.
-			let bindsLevelBesideParameters = variant == 0 && world.isMockWorld
+			let bindsLevelBesideParameters = variant == world.rootVariant && world.isMockWorld
 			var contextInside = context
 			// A mock root's forwarded properties are parameters of `mock()`, which `rootParameters` hold beside every other
 			// value `mock()` binds under the label or apart from it.
@@ -241,13 +242,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let declaredLabels = bindsLevelBesideParameters ? [] : Set(edges.compactMap { world.property(of: $0)?.label })
 						.union(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
-					let pinsNothing = variant == 0 && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
+					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {
 							for requiredReceive in requiredReceives where requiredReceive.label == label {
 								pinsAbove = pinsAbove.filter { $0.propertiesRead != requiredReceive.propertiesRead }
-								pinsAbove.insert(Pin(propertiesRead: requiredReceive.propertiesRead, variant: variant, isMockRootsOwn: variant == 0))
+								pinsAbove.insert(Pin(propertiesRead: requiredReceive.propertiesRead, variant: variant, isMockRootsOwn: variant == world.rootVariant))
 							}
 							if pinsByVariant[Int(callee)][label, default: []].insert(pinsAbove).inserted {
 								calleeIsReadAgain = true
@@ -261,17 +262,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// statement for every call, so a label one fulfills is not taken as a parameter.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && renamedLabels.isDisjoint(with: labelsOneCallAnswers)) else {
-						throw .onlyIfAvailableAnsweredApart
-					}
-					// The facts key `nil` with a lazy wrapper where no answer in the declared form reaches the read (rule A's
-					// second stage), so one variant holds a call that passes the wrapper's instance and a call that passes `nil`,
-					// which records read from the variant's key alone (`lazilyInstantiatedInstanceProperties(of:variant:in:)`)
-					// cannot tell apart. Refused until lane 2's emitted half of rule 3's second stage (due Nov 30) keys `nil` with
-					// the wrapper parameter in the code too.
-					guard !labelsOneCallAnswers.contains(where: { label in
-						(existingContext[label] ?? calleeContext[label] ?? []).contains { $0.state == .available && $0.property.propertyType.isLazilyInstantiated }
-					}) else {
+					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
+					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
+					// it as a parameter, and refused where the function captures it.
+					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
+					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && renamedLabels.isDisjoint(with: labelsOneCallAnswers)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)
@@ -294,7 +289,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let pinning = try Self.pins(of: dependency, among: pinsByVariant[Int(variant)][dependency.property.label] ?? [])
 					if pinning.isPinnedAtEveryCall {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
-					} else if try Self.binding(reading: dependency.property, in: context) == nil {
+					} else if Self.binding(reading: dependency.property, in: context) == nil {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if !pinning.pins.isEmpty {
 						pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
@@ -321,7 +316,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if !childBindings.isEmpty {
 							renameContext[fulfillingProperty.label] = childBindings
 						}
-						binding = try Self.binding(reading: fulfillingProperty, in: renameContext)
+						binding = Self.binding(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.typeDescription.isOptional)
@@ -347,6 +342,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// Whether the mock root's own type declares the receive: the mock root's level holds the binding itself, so no
 		/// function of its own binds `nil` for only what it builds.
 		let isMockRootsOwn: Bool
+	}
+
+	/// Whether `variant`'s tree reads each of `labels` from above, and its function takes every such read as a parameter
+	/// (`TypeFactsOutcome.parameter`).
+	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordSources) -> Bool {
+		var labelsTaken = Set<String>()
+		for (read, outcome) in zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)) where labels.contains(world.text(ofLabel: world.read(read).label)) {
+			guard outcome == .parameter else { return false }
+			labelsTaken.insert(world.text(ofLabel: world.read(read).label))
+		}
+		return labelsTaken == labels
 	}
 
 	/// How a rename only if available is bound where its scope is built.
@@ -397,17 +403,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
-	private static func binding(reading property: Property, in context: [String: [Binding]]) throws(NodeRecordRefusal) -> Property? {
-		let providingBindings = (context[property.label] ?? []).filter { binding in
-			binding.state != .hiddenAvailable && ScopeGenerator.provides(binding.property, aFormReadBy: property)
-		}
-		if let available = providingBindings.first(where: { $0.state == .available }) {
-			return available.property
-		}
-		// An `Instantiator` still being built, or built after the branch, is given to the read where its loop of builders
-		// holds only builders (`ReceivedBuilderLoops`), which rebinds it: a loop of builders, refused.
-		guard !providingBindings.contains(where: \.property.propertyType.isInstantiator) else { throw .builderLoop }
-		return nil
+	/// A declaration still being built, or built after the branch, is passed nothing: where the tree passes a builder of
+	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(from:)`).
+	private static func binding(reading property: Property, in context: [String: [Binding]]) -> Property? {
+		(context[property.label] ?? []).first { binding in
+			binding.state == .available && ScopeGenerator.provides(binding.property, aFormReadBy: property)
+		}?.property
 	}
 
 	/// The pins of the mock root's binding of the label of `dependency`, which a variant's type receives only if
@@ -443,6 +444,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// to `nil` for everything it builds (`NodeRecords.MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:)`).
 	func variantsPinningReceives(of variant: VariantID) -> [Property: Set<VariantID>] {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
+	}
+
+	/// Answers that find every receive only if available of each of `variantCount` variants available, and bind no rename
+	/// of one: those of a graph that holds no such receive, as the rows of the mock worlds' shared graph hold none, whose
+	/// variants of such receives are no row (`MockWorldsRows.NoRowReason.readsOnlyIfAvailable`).
+	init(answeringNothingAmong variantCount: Int) {
+		unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
+		renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+		variantsPinningReceiveByVariant = []
 	}
 
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.

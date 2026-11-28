@@ -112,6 +112,10 @@ struct BuiltPlaceRecord: Sendable {
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
 	/// nothing reads the value.
 	var declaresOnlyItsFunction = false
+	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
+	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
+	/// another world with that world's names.
+	var row: Int32?
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -121,11 +125,6 @@ struct BuiltPlaceRecord: Sendable {
 	/// What the construction hands each closure parameter after `arguments`.
 	var closureArguments: [ClosureArgumentEntry] {
 		callFields?.closureArguments ?? []
-	}
-
-	/// The closures the place builds for the builders its call hands on (`CallFields.builtClosures`).
-	var builtClosures: [BuiltClosure] {
-		callFields?.builtClosures ?? []
 	}
 
 	/// The values the place's function is handed on every call (`PassedArgument`), after `cycleParameters`.
@@ -267,6 +266,11 @@ struct AliasPlaceRecord: Sendable {
 	/// The names of the root functions the text calls (`RootFunctionRecord`), which the text does not declare: the root
 	/// declares them, from the place's plan, and nothing renames them, so none is among `calledFunctionNames`.
 	var calledRootFunctionNames = [String]()
+	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
+	/// keeps in place rather than leaving to the root, and the level functions a builder argument's closure declares
+	/// (`BuilderCallArgument.levelFunctionNames`). The text calls them where it declares them, so nothing outside the text
+	/// reads them, and none is among `declaredFunctionNames` or `calledFunctionNames`.
+	var keptFunctionNames = [String]()
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
 	/// writes `text`.
 	var call: InPlaceCall?

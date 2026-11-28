@@ -48,12 +48,22 @@ extension NodeRecords {
 		)
 	}
 
-	/// Refuses `world`, which holds a cycle, where a variant of a node on a cycle holds an optional parameter's key: one
-	/// body takes the label as an optional parameter there (rule 1), where today's tree may write a body per value or `nil`;
-	/// or where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated wrapper and otherwise: a twin.
+	/// Refuses `world`, which holds a cycle, where a variant of a node on a cycle holds an optional parameter's key at a
+	/// read that some call passes `nil` (`TypeFactsReadArrivals`): its one body takes the label as an optional parameter
+	/// there (rule 1), where today's tree may write a body per value or `nil`, or pass a value at a call that closes the
+	/// cycle where the first call passes `nil`. A read every call answers is one body in the tree too, which the records
+	/// write. Or where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated wrapper and otherwise: a
+	/// twin.
+	///
+	/// The arrivals are folded only for a world one of whose cycle variants holds the key.
 	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		var readArrivals: TypeFactsReadArrivals?
 		for variant in 0..<Int32(world.variantCount) where !world.isMockWorld && world.isOnCycle(world.declaration(of: variant)) {
-			guard !world.keys(of: variant).contains(TypeFactsGraph.optionalParameterKey) else { throw .cycleVariantsPartitionApart }
+			for (position, key) in world.keys(of: variant).enumerated() where key == TypeFactsGraph.optionalParameterKey {
+				let arrivals = readArrivals ?? TypeFactsReadArrivals(world: world)
+				readArrivals = arrivals
+				guard arrivals.arrivals(at: position, of: variant) == .answer else { throw .cycleVariantsPartitionApart }
+			}
 		}
 		var isLazyByIdentity = [CycleID: Bool]()
 		// A mock's function on a cycle reads its configuration from the place it is handed, whatever form built that place
@@ -67,27 +77,6 @@ extension NodeRecords {
 			}
 			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { throw .cycleVariantsPartitionApart }
 			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
-		}
-	}
-
-	/// Refuses `world`, which holds a cycle, where one of its types receives a builder, plainly, only if available or
-	/// through a rename.
-	/// - Throws: `cycleReceivesBuilder` where a type of a production world receives a builder. A mock root's world lays
-	///   out its loops of builders from the records (`loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-	static func refuseReceivedBuilders(inWorldWithCycle world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard !world.isMockWorld else { return }
-		for declaration in 0..<Int32(world.declarationCount) {
-			for dependency in world.scope(of: declaration).instantiable.dependencies {
-				let read: Property? = switch dependency.source {
-				case .received:
-					dependency.property
-				case let .aliased(fulfillingProperty, _, _):
-					fulfillingProperty
-				case .instantiated, .forwarded:
-					nil
-				}
-				guard read?.asUnwrappedProperty.propertyType.isConstant ?? true else { throw .cycleReceivesBuilder }
-			}
 		}
 	}
 
@@ -308,7 +297,7 @@ extension NodeRecords {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
-			isNamed[0] = true
+			isNamed[Int(world.rootVariant)] = true
 			let isMockWorld = world.isMockWorld
 			func closedOn(_ entry: BodyEntry) -> Set<VariantID> {
 				switch entry {
@@ -321,7 +310,7 @@ extension NodeRecords {
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
 			// names apart is built in a function named after that name (`mockConstructionRecord`).
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: 0).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {
@@ -364,7 +353,7 @@ extension NodeRecords {
 			}
 			// Whether a mock's variant took a name apart that only some of the bodies that hold its place give it.
 			var isNamedApartByOnlySomeBodies = false
-			var bodies: [VariantID] = [0]
+			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
 				let enclosing = enclosingFunctionNames[Int(variant)]
 				let body = entries[Int(variant)]

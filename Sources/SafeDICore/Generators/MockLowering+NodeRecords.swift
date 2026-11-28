@@ -23,9 +23,9 @@ extension ScopeGenerator {
 	/// root `worldRoot` builds, or `nil` where the mock's walk writes them: node records refuse the world, as they refuse
 	/// every mock root's where no test turns `NodeRecordsObservation.laysOutMockRoots` on (the mock root's facts are
 	/// owed there), the mock binds a value that is no node of it (`bindsOnlyNodesBesideNames` is false, or a name the
-	/// mocked type is passed is none a binding gives, by `rootBindings` of the names the world's level binds), a node's configuration is
-	/// among `sendableConfigurationTypeNames` and holds a field its construction reads, or the engine cannot lay the
-	/// records out. Each node reads its override from the overrides its body's function was
+	/// mocked type is passed is none a binding gives, by `rootBindings` of the names the world's level binds), or the engine cannot lay the
+	/// records out. A node whose configuration's type is among `sendableConfigurationTypeNames` calls each field that is
+	/// no function, which that form stores as a closure. Each node reads its override from the overrides its body's function was
 	/// handed (`NodeRecords.mockConfigurationField(named:)`), which the root's body reads of `mock()`'s own parameter. The
 	/// root is reported to the test that observes node records (`NodeRecordsObservation.observer`), which alone hands a
 	/// mock root its world. The world answers its records `rootNames`, the names the root's level binds its nodes apart
@@ -39,19 +39,22 @@ extension ScopeGenerator {
 	/// Anything the records throw refuses the world (`NodeRecords.refusingWhatRecordsThrow(_:)`), whose walk reports it.
 	@inline(never)
 	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {
-		nodeRecordsMockStatements(of: instantiable, world: TypeFactsGraph(root: worldRoot, forMockGeneration: true, mockRootNames: rootNames), bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: outerDeclarations, levelNamesTaken: levelNamesTaken, renamesAbove: renamesAbove, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, reportsRefusal: true)
-	}
-
-	/// The same, laid out from `world`, the mock root's world, whose `mockRootNames` hold all but the names apart, which a
-	/// root left unbuilt built before (`UnbuiltMockRoot`). A refusal is reported only where `reportsRefusal` holds: such a
-	/// root's tree is built after a refusal, and its walk asks the records again (`lowerUnbuiltMockRoot(_:of:context:)`).
-	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {
-		var world = world
+		var world = TypeFactsGraph(root: worldRoot, forMockGeneration: true, mockRootNames: rootNames)
 		// The names the root binds apart are the world's: what `mock()`'s signature names apart, with each node of the root's
 		// level the level names apart, which the world's edges from the root say.
 		let levelNames = NodeRecords.mockRootLevelNames(in: world, besideNamesTaken: levelNamesTaken, renamesAbove: renamesAbove)
 		world.mockRootNames.namesApart = levelNames.namesApart
+		return nodeRecordsMockStatements(of: instantiable, world: world, levelNames: levelNames, bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: outerDeclarations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, reportsRefusal: true)
+	}
+
+	/// The same, laid out from `world`, the mock root's world, whose `mockRootNames` are complete, and `levelNames`, the
+	/// names the root's level binds, from which its names apart came: a root left unbuilt names both before it is lowered
+	/// (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`). A refusal is reported only where `reportsRefusal` holds: such a
+	/// root's tree is built after a refusal, and its walk asks the records again (`lowerUnbuiltMockRoot(_:of:names:context:)`).
+	@inline(never)
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {
+		var world = world
+		world.mockRootNames.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
 		// again are declarations the nodes' reads resolve to.
 		let bindings = rootBindings(levelNames)
@@ -78,6 +81,7 @@ extension ScopeGenerator {
 		switch NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil) }) {
 		case let .success(made):
 			nodeRecords = made
+			MockWorldsRowsObservation.recordsWorldBuiltWhole?(instantiable.concreteInstantiable, MockWorldBuiltWhole(mockedType: instantiable.concreteInstantiable.asSource, world: world, records: made, outerDeclarations: outerDeclarations))
 		case let .failure(refusal):
 			report(refusal: refusal, everyRefusal: refusal == .recordsThrew ? [.recordsThrew] : NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil), isLaidOut: false, recordCount: 0)
 			return nil
@@ -87,14 +91,15 @@ extension ScopeGenerator {
 			report(refusal: .mockRootBindsOtherThanNodes, everyRefusal: [.mockRootBindsOtherThanNodes], isLaidOut: false, recordCount: 0)
 			return nil
 		}
-		// A configuration of the `Sendable` form stores each field that is no function as a `@Sendable` closure, which a
-		// construction calls. Which types take that form is a fact of every mock root of the module together, which a root's
-		// world does not hold, so the records read each field as a value and such a root keeps the walk's statements.
-		let readsFieldStoredAsClosure = (1..<Int32(world.declarationCount)).contains { declaration in
-			sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
-				&& !NodeRecords.mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
-		}
-		guard !readsFieldStoredAsClosure else {
+		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
+		// function that builds its node (`MockLowering.Walk.isInsideActorArgument`), where the records read the overrides
+		// the function was handed. The values are the same, but the text is not, so such a root keeps the walk's statements.
+		let readsSendableFieldBeneathActor = (0..<Int32(world.declarationCount)).contains { NodeRecords.isActorBuiltWithInitializer($0, in: world) }
+			&& (1..<Int32(world.declarationCount)).contains { declaration in
+				sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
+					&& !NodeRecords.mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
+			}
+		guard !readsSendableFieldBeneathActor else {
 			report(refusal: .mockDefaultValuedParameter, everyRefusal: [.mockDefaultValuedParameter], isLaidOut: false, recordCount: 0)
 			return nil
 		}

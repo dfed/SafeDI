@@ -27,7 +27,7 @@ extension NodeRecords {
 	/// are in its tree (`NodeRecords.init(world:seamTree:outerDeclarations:declaredTypeNames:)`). The mocked type's own
 	/// receive is not discharged: the mock offers it an override, which the root binds (`mockRootBindsOtherThanNodes`),
 	/// or hands it a dependency the mock promotes beside it, which the root's own construction reads.
-	static func mockOnlyIfAvailableDischarges(of declaration: DeclarationID) -> Set<NodeRecordRefusal> {
-		declaration == 0 ? [] : [.onlyIfAvailable]
+	static func mockOnlyIfAvailableDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Set<NodeRecordRefusal> {
+		declaration == world.rootDeclaration ? [] : [.onlyIfAvailable]
 	}
 }
