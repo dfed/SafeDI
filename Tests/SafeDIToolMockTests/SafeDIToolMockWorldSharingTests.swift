@@ -699,12 +699,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// have none.
 		#expect(report.printed == """
 		rows:
-		0: gauge: Gauge, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		2: label: Label, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		0: gauge: Gauge, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		2: label: Label, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		0: gauge: Gauge, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		0: gauge: Gauge, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
@@ -790,9 +790,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `AlphaScreen` is an actor, whose children are built for an argument of its initializer, so `gauge` is reached
 		// beneath it building its children for that argument and beneath `BetaScreen` not; `dial` and `label` read neither.
 		#expect(report.rows.map(\.printed) == [
-			"0: gauge: Gauge, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
-			"1: dial: Dial, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
-			"2: label: Label, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
+			"0: gauge: Gauge, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
+			"1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
+			"2: label: Label, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
 		])
 		#expect(report.rows.map(\.configurationEntryCount) == [2, 1, 1])
 		#expect(report.configurationEntryCount == 4)

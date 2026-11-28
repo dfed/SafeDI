@@ -368,6 +368,7 @@ extension DependencyTreeGenerator {
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeWorldRootsByType: treeWorldRootsByType,
 			cycleEdges: mockContext.cycleEdges,
+			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 		)
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
@@ -379,7 +380,7 @@ extension DependencyTreeGenerator {
 		let unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
-				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges)
+				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
 				return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)
 			}
 		}

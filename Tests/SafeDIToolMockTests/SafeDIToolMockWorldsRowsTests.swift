@@ -585,11 +585,11 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  hasExactlyOneParent(d0): true
 		  hasExactlyOneParent(d1): false
 		1: v1 badge: Badge, record, calls []
-		  sendableConfigurationTypeNames(): []
+		  sendableConfigurationTypeNames(): [Tile]
 		2: v0 tileBuilder: SendableInstantiator<Tile>, record, calls [1]
 		  hasExactlyOneParent(d0): true
 		  hasExactlyOneParent(d1): true
-		  sendableConfigurationTypeNames(): []
+		  sendableConfigurationTypeNames(): [Tile]
 		  edgesConfigurationsLeaveOut(): []
 		rows per variant: [2, 1]
 		worlds:

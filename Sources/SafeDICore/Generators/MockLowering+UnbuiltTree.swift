@@ -133,7 +133,7 @@ struct UnbuiltMockRoot: Sendable {
 	}
 }
 
-/// The complete names of a mock root left unbuilt (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`): what the records of
+/// The complete names of a mock root left unbuilt (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`): what the records of
 /// its world read of its lowering (`MockRootNames`), and the names its level binds, from which the names apart come.
 struct UnbuiltMockRootNames: Sendable {
 	let names: MockRootNames
@@ -144,8 +144,10 @@ extension UnbuiltMockRoot {
 	/// The root's complete names: those its signature lowers, and the names apart its level binds
 	/// (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`), read from its world and its signature alone,
 	/// so that the module's mock generation can name every root left unbuilt before any root is lowered, and the root's
-	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`) reads the same names.
-	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>) -> UnbuiltMockRootNames {
+	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`) reads the same names. The configurations of
+	/// the `Sendable` form are the module's, `sendableConfigurationTypeNames`, unioned over every mock root before any is
+	/// named, which the root's lowering reads too, so a row made from these names reads what its world built whole reads.
+	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>, sendableConfigurationTypeNames: Set<String>) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
 			passedUpBuilderNames: signature.passedUpBuilderNames,
@@ -165,6 +167,7 @@ extension UnbuiltMockRoot {
 			renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature),
 		)
 		names.namesApart = levelNames.namesApart
+		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		return UnbuiltMockRootNames(names: names, levelNames: levelNames)
 	}
 
@@ -207,7 +210,7 @@ extension ScopeGenerator {
 	/// The mock of `instantiable`, whose tree `root` leaves unbuilt, laid out from the node records of its world, or `nil`
 	/// where they refuse it, and its tree must be built: what the walk of its tree writes
 	/// (`lowerMockRootWithTree(of:context:worldRoot:)`) where node records lay it out, every input read from its world and
-	/// its signature, and `names`, the root's complete names (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`). A refusal is
+	/// its signature, and `names`, the root's complete names (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`). A refusal is
 	/// reported to no test, since the walk of the tree built after asks node records again.
 	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext) -> MockLowering.Result? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`).
