@@ -160,7 +160,7 @@ extension MockLowering {
 	/// walk reads them off the root's generator's children (`ScopeGenerator.mockLevelNode`): each of the root's
 	/// declarations by its edge's build position. A dependency promoted to the root again, from a tree that receives it, is
 	/// an edge to a property the root already lists: the walk builds it once, under the first
-	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level, and a hole's site binds no property node.
+	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level.
 	static func rootLevelNodes(ofWorld world: some NodeRecordSources) -> [LevelNode] {
 		let edges = world.edges(from: 0)
 		let edgeFacts = world.edgeFacts(from: 0)
@@ -169,12 +169,13 @@ extension MockLowering {
 		return edgeIndices.map { edgeIndex -> LevelNode in
 			let child = edges[edgeIndex]
 			guard !edgeFacts[edgeIndex].isFill, let property = world.property(of: child), listedProperties.insert(property).inserted else { return .other }
-			switch world.kind(of: child) {
-			case .alias:
+			// No node of the level is a hole: only a public mock's tree is built with holes
+			// (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`), whose root is lowered without node
+			// records (`lowerPublicMockRoot(of:publicMockContext:context:)`), and no test's public mock builds a hole at its
+			// root's level, which the tree names comparison would read as a property node.
+			if case .alias = world.kind(of: child) {
 				return .alias(property)
-			case .hole:
-				return .other
-			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
+			} else {
 				return .property(property, isUnavailableDependency: world.scope(of: child).isUnavailableDependency)
 			}
 		}
