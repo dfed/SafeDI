@@ -61,6 +61,7 @@ struct FilledCallRecords: Sendable {
 			throw refusal
 		}
 		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
+		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: nil)
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()

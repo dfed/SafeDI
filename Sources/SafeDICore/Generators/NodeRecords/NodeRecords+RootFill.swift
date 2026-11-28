@@ -124,6 +124,28 @@ struct FillFacts: Sendable {
 		return false
 	}
 
+	/// Whether a `@Sendable` function of the fill's tree may capture a field the fill binds that is a wrapper but not
+	/// `Sendable`, which the tree reports as an error (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): some
+	/// edge beneath the fill's node opens a `@Sendable` function while the fill binds such a field. A read inside the fill
+	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
+	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
+	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
+		let bindsWrapper = hole.fields.contains { field in
+			let unwrapped = field.property.asUnwrappedProperty
+			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
+		}
+		guard bindsWrapper else { return false }
+		var pending = [declaration]
+		var visited: Set = [declaration]
+		while let node = pending.popLast() {
+			guard !world.edgeFacts(from: node).contains(where: \.opens.isSendable) else { return true }
+			for child in world.edges(from: node) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return false
+	}
+
 	/// The number of variants of each declaration of `world`.
 	static func routeCounts(in world: TypeFactsGraph) -> [Int] {
 		var counts = [Int](repeating: 0, count: world.declarationCount)
