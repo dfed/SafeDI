@@ -73,6 +73,17 @@ struct UnbuiltMockRoot: Sendable {
 		guard instantiable.generateMock != .public, promoted.surfacedByPublicMockCalls.isEmpty else { return .keepsTree(.publicMockOrCall) }
 		let treeChecks = worldFindsSendableCapture.map { promoted.scopeTreeChecks.answeringSendableCaptures(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
+		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults)
+	}
+
+	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root
+	/// keeps its tree but a public mock, a call of another module's public mock in the module, and a check of its tree
+	/// (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:)`). The mock worlds' pre-pass names a
+	/// root that keeps its tree with it (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:cycleEdges:)`),
+	/// since those reasons are the tree's own, not the world's names': the world names a public mock or a root that
+	/// calls one no more than it does unbuilt (`MockTreeNamesFromWorld.Refusal`).
+	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> Outcome {
+		let instantiable = promoted.instantiable
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
 		let passesNilToPinnedReceives = !promoted.receivesPassedNil.pinnedWhereverBuilt.isEmpty || !promoted.receivesPassedNil.labelsPinnedFromAbove.isEmpty

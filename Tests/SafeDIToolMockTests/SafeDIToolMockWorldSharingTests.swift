@@ -1273,6 +1273,164 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesRowsOfWorldWhoseRootKeepsTree_whenTreeCheckNeedsTree() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(token: Token, panel: Panel, badge: Badge) {
+					        self.token = token
+					        self.panel = panel
+					        self.badge = badge
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let panel: Panel
+					    @Instantiated let badge: Badge
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Sidebar: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(token: Token, clock: Clock) {
+					        self.token = token
+					        self.clock = clock
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let clock: Clock
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Badge: Instantiable {
+					    public init(token: Token?) {
+					        self.token = token
+					    }
+
+					    @Received(onlyIfAvailable: true) let token: Token?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Token: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Clock: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Screen` declares `token` again beneath it in two forms, so the check of cycle labels needs its tree and the root
+		// keeps it; its world still names it, so the pre-pass names it from its world and its world takes `clock`'s row
+		// beside `Sidebar`'s. Its records, made with the world's names, equal those the tree's names make built whole.
+		#expect(report.printed == """
+		rows:
+		0: clock: Clock
+		worlds:
+		Screen: clean, own 3, shared 1, built whole 4
+		Sidebar: clean, own 2, shared 1, built whole 3
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWholeAsItsRootKeepsTree_whenRootCallsAnotherModulesPublicMock() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(analytics: Analytics) {
+			        self.analytics = analytics
+			    }
+
+			    @Instantiated let analytics: Analytics
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen, banner: Banner) {
+			        self.screen = screen
+			        self.banner = banner
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Sidebar: Instantiable {
+			    public init(banner: Banner) {
+			        self.banner = banner
+			    }
+
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable
+			public final class Banner: Instantiable {
+			    public init(icon: Icon) {
+			        self.icon = icon
+			    }
+
+			    @Instantiated let icon: Icon
+			}
+
+			@Instantiable
+			public final class Icon: Instantiable {
+			    public init() {}
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// The module calls `Feed`'s public mock, so every root keeps its tree. `Root`'s world calls it, which its world
+		// cannot name (`MockTreeNamesFromWorld.Refusal.callOrPlace`), so its world is built whole; `Sidebar` calls none, so
+		// its world names it, and it is clean: it takes `icon`'s row, where `Root`'s world makes every record itself.
+		#expect(report.printed == """
+		rows:
+		0: icon: Icon
+		worlds:
+		Root: built whole (rootKeepsTree), own 3, shared 0, built whole 3
+		Sidebar: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

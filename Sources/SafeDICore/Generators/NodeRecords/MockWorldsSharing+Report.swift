@@ -171,7 +171,7 @@ extension MockWorldsSharing {
 	/// Whether the world at `index` is clean, and its records where it is. Where several reasons apply, the first in this
 	/// order is the world's: what its own graph holds first, a hole and then a cycle through its root, since either keeps
 	/// the table from sharing anything of the world whatever names it has (`MockWorldsTable`), a hole before a root that
-	/// keeps its tree by ruling; then a root that keeps its tree, which holds no names to take rows with; then the table's
+	/// keeps its tree by ruling; then a root that keeps its tree and its world does not name, which holds no names to take rows with; then the table's
 	/// reason (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; then
 	/// records refused built whole, beside which no clean records can be compared; then a shared variant the world reaches
 	/// that has no row; and last a refusal of the clean records themselves.
