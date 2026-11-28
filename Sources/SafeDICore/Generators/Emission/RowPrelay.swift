@@ -45,7 +45,7 @@ struct RowPrelayPlan: TypeKeyVariantPlan {
 		rows[body - 1].record
 	}
 
-	func childIndices(ofPlaceAt path: [Int], inBody body: Int) -> [Int] {
+	func childIndices(ofPlaceAt _: [Int], inBody body: Int) -> [Int] {
 		body == 0 ? Array(rows.indices) : Array(TypeKeyLayout.statementCodes(of: rows[body - 1].record.children).indices)
 	}
 
