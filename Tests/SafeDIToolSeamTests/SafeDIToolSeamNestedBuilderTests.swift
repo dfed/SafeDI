@@ -3211,7 +3211,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		], visible: Self.modules(feature: feature + [fulfiller], app: [root]), probes: [DifferentialValueProbe("Root().folder.fileBuilder.instantiate().folderBuilder.instantiate().service")])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenFourSeamsReachOneAnotherThroughEachOthersEnums() async throws {
 		// Each seam reaches the enums of the others through a neighbor; copies of different ages taken from different
@@ -3294,7 +3294,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
 		let enclosingObserver = SeamPlaceLevels.observer
 		var writtenFiles = [URL]()
-		_ = try await SeamPlaceLevels.$observer.withValue({ placeLevels in
+		_ = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
 			if let observation = placeLevels.placesObservation {
 				continuation.yield(observation)
 			}
@@ -3406,7 +3406,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		#expect(pathFromS2 == ["to0: Instantiator<S0>", "to3: Instantiator<S3>"])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenFourSeamsFormSeveralCyclesOfInstantiators() async throws {
 		try await expectOutput(of: Self.fourSeamsInCyclesModules, [
@@ -3463,7 +3463,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		], visible: Self.modules(feature: Self.fourSeamsInCyclesFeature + [Self.fourSeamsInCyclesFulfiller], app: [Self.fourSeamsInCyclesRoot]), probes: [DifferentialValueProbe("Root().s0.to3.instantiate().to2.instantiate().to3.instantiate().service")])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenThreeSeamsEachPassUpThePlacesOfTheOthers() async throws {
 		// Each seam builds every panel, and each panel holds a place and calls the next seam, so each seam passes up the
@@ -3584,7 +3584,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		], visible: Self.modules(feature: feature + [fulfiller], app: [root]), probes: [DifferentialValueProbe("Root().s0.p1Builder.instantiate().s2Builder.instantiate().p0Builder.instantiate().s1Builder.instantiate().p2Builder.instantiate().service")])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenThreeSeamsWithOnePanelEachPassUpThePlaceOfTheNext() async throws {
 		// Each seam builds one panel, which holds a place `svc: any Service` and calls the next seam, so each seam passes up
@@ -3783,6 +3783,54 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			let passedUpLabels = holes.filter { $0.innerSeamType != nil }.map { "\($0.scopeSeamType.asSource).\($0.property.label): \($0.builderLabel)" }
 			return "\(stored.seamType.asSource) builds [\(ownLabels.joined(separator: ", "))], passes up [\(passedUpLabels.joined(separator: ", "))]"
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func executeSafeDIToolMultiModuleTest_comparesEachSeamsLastSettlingPassOnce_whenTestDoesNotCompareEveryPass() async throws {
+		// Each seam of the ring settles over several passes, and a test compares the place graph of the last of each, once.
+		let (observationCountBySeam, comparisonCount) = try await placesOracleCountsOfThreeSeamRing()
+		#expect(observationCountBySeam.count == 3)
+		#expect(observationCountBySeam.values.allSatisfy { $0 >= 2 })
+		#expect(comparisonCount == observationCountBySeam.count)
+	}
+
+	@Test(.comparingPlaceGraphOnEveryPass)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func executeSafeDIToolMultiModuleTest_comparesEverySettlingPass_whenTestComparesPlaceGraphOnEveryPass() async throws {
+		let (observationCountBySeam, comparisonCount) = try await placesOracleCountsOfThreeSeamRing()
+		#expect(observationCountBySeam.count == 3)
+		#expect(observationCountBySeam.values.allSatisfy { $0 >= 2 })
+		#expect(comparisonCount == observationCountBySeam.values.reduce(0, +))
+	}
+
+	/// How many times each seam's places were observed while the test helper ran the tool on the ring of three seams, and
+	/// how many times the places oracle compared a place graph (`SeamPlacesOracle.cappedGraphObserver`).
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func placesOracleCountsOfThreeSeamRing() async throws -> (observationCountBySeam: [String: Int], comparisonCount: Int) {
+		let modules = Self.modules(feature: Self.threeSeamRing, app: [Self.fulfilling("DefaultService", "Service"), Self.root(["@Instantiated public let token: Token", "@Instantiated public let s0: S0"])])
+		let (observedSeams, observedSeamsContinuation) = AsyncStream.makeStream(of: String.self)
+		let (comparisons, comparisonsContinuation) = AsyncStream.makeStream(of: Void.self)
+		_ = try await SeamPlacesOracle.$cappedGraphObserver.withValue(TaskLocalFunction { _ in comparisonsContinuation.yield() }) {
+			try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
+				if placeLevels.placesObservation != nil {
+					observedSeamsContinuation.yield(placeLevels.seamType.asSource)
+				}
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+		}
+		observedSeamsContinuation.finish()
+		comparisonsContinuation.finish()
+		var observationCountBySeam = [String: Int]()
+		for await seam in observedSeams {
+			observationCountBySeam[seam, default: 0] += 1
+		}
+		var comparisonCount = 0
+		for await _ in comparisons {
+			comparisonCount += 1
+		}
+		return (observationCountBySeam, comparisonCount)
 	}
 
 	/// Three seams that each build every panel, each panel holding a place of `Service` and building the next seam, so each

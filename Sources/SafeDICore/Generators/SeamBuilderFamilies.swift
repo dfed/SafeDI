@@ -39,13 +39,18 @@ struct GeneratedNameAllocator: Sendable {
 		consulted = names
 	}
 
-	/// Claims `base`, with `_` appended while it or any name `occupied` gives for it is taken, and returns what it claimed.
-	mutating func claim(_ base: String, occupying occupied: (String) -> [String] = { [$0] }) -> String {
-		var name = base
-		while occupied(name).contains(where: { taken.contains($0) || consulted.contains($0) }) {
+	/// Claims `base`, with `_` appended while it is taken, and returns what it claimed.
+	///
+	/// The names taken only grow, so every name before the one last claimed for `base` is still taken: the search starts
+	/// there, and a root that claims one base many times (a function per place of one label) appends once per claim,
+	/// rather than once per name claimed before it.
+	mutating func claim(_ base: String) -> String {
+		var name = lastClaimedByBase[base] ?? base
+		while taken.contains(name) || consulted.contains(name) {
 			name = "\(name)_".spelledAsJoinedIdentifier
 		}
-		taken.formUnion(occupied(name))
+		taken.insert(name)
+		lastClaimedByBase[base] = name
 		return name
 	}
 
@@ -58,6 +63,8 @@ struct GeneratedNameAllocator: Sendable {
 	private(set) var taken: Set<String>
 	/// The names reserved without being copied, asked in turn.
 	private let consulted: NamesConsultedInTurn
+	/// The name each base was last claimed as by `claim(_:)`, where its next claim's search starts.
+	private var lastClaimedByBase = [String: String]()
 }
 
 // MARK: - Shaping a seam's builders
@@ -79,9 +86,6 @@ extension DependencyTreeGenerator {
 		/// The member call each step of the route of each of the seam's own sites makes, in the route's order
 		/// (`SeamSignature.Hole.RouteStep.Member`).
 		var routeMembersBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]()
-		/// The step of each case on a route, with its member call, by its edge (`ScopeEnumsByType.routeStepByEdge`), of every
-		/// hole type.
-		var routeStepByEdge = [RouteEdge: SeamRouteStepAndMember]()
 		/// Each route beside its steps by edge, of every hole type, while the tests observe the seam's places.
 		var routeStepObservations = [SeamRouteStepObservation]()
 		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
@@ -277,7 +281,6 @@ extension DependencyTreeGenerator {
 		var routeMembersBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]()
 		var memberBindingNodesByLabel = [String: [ValuesBindingKey: Set<BindingNode>]]()
 		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
-		var routeStepByEdge = [RouteEdge: SeamRouteStepAndMember]()
 		var routeStepObservations = [SeamRouteStepObservation]()
 		var builders = [SeamSignature.Builder]()
 		var internalNameByFamily = [SeamSignature.ScopeEnum.Key: String]()
@@ -328,8 +331,6 @@ extension DependencyTreeGenerator {
 					routeMembersBySite[site] = members
 				}
 				innerScopeNodesByKey.merge(byType.innerScopeNodesByKey) { $0.union($1) }
-				// An edge names its hole type, so no two hole types' steps share one.
-				routeStepByEdge.merge(byType.routeStepByEdge) { first, _ in first }
 				routeStepObservations += byType.routeStepObservations
 				for (site, enumPlace) in byType.enumPlaceBySite {
 					holesBySite[site]?.enumPlace = enumPlace
@@ -564,7 +565,7 @@ extension DependencyTreeGenerator {
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepByEdge: routeStepByEdge, routeStepObservations: routeStepObservations)
+		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations)
 	}
 
 	/// A call whose fill leads to a place, the builder filled, and the type of the scope value it hands: what one inner scope's

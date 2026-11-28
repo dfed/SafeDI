@@ -494,7 +494,6 @@ extension DependencyTreeGenerator {
 		guard draftsPlaceLevels else { return HolesAndPlaces(holes: sortedHoles) }
 		// The paths to the calls that close cycles, after every place's and call's: where a cycle re-enters a scope is a fact
 		// of the route, which the graph's query reads from these levels.
-		placesBuilder.beginClosingCalls()
 		for (closingSite, closesOn) in closingCallSites(in: generator) {
 			var childDeclarationsOnPathToCall = [ObjectIdentifier: ChildDeclarations]()
 			var levels = fields(
@@ -573,7 +572,7 @@ extension DependencyTreeGenerator {
 		var places = SeamSignature.Places(levels: [], cases: [])
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		/// What the tests observe of the places, while they observe them (`SeamPlaceLevels.observer`), which the caller hands
-		/// on with the routes its builders compute (`handOnObservedPlaceLevels(with:)`).
+		/// on with the routes its builders compute (`handOnObservedPlaceLevels(with:isPublicMock:)`).
 		var observedPlaceLevels: SeamPlaceLevels?
 
 		/// The case of each of `holes`, or `-1` for a place a call passes up.
@@ -581,10 +580,12 @@ extension DependencyTreeGenerator {
 			holes.map { caseIndexBySite[$0.site] ?? -1 }
 		}
 
-		/// Hands what the tests observe of the places on to them, with each route `builders` computed beside its steps by edge.
-		func handOnObservedPlaceLevels(with builders: ShapedBuilders) {
+		/// Hands what the tests observe of the places on to them, with each route `builders` computed beside its steps by edge,
+		/// and whether they are a public mock's.
+		func handOnObservedPlaceLevels(with builders: ShapedBuilders, isPublicMock: Bool) {
 			guard var observedPlaceLevels else { return }
 			observedPlaceLevels.routeSteps = builders.routeStepObservations
+			observedPlaceLevels.isPublicMock = isPublicMock
 			SeamPlaceLevels.observer?(observedPlaceLevels)
 		}
 	}
@@ -756,7 +757,7 @@ extension DependencyTreeGenerator {
 
 	/// The `@Sendable` function a scope built as `property`, of the type `builtType`, opens: a level of a seam's own tree,
 	/// or a call that presents the places of the seam it builds.
-	private static func sendableFunction(openedBy property: Property, building builtType: TypeDescription) -> SeamSignature.Hole.UncarriedDeclaration.SendableFunction {
+	static func sendableFunction(openedBy property: Property, building builtType: TypeDescription) -> SeamSignature.Hole.UncarriedDeclaration.SendableFunction {
 		if ScopeGenerator.isBuilder(property) {
 			.instantiator(builtType: builtType)
 		} else if case .sendableLazilyInstantiated = property.propertyType {
@@ -779,12 +780,8 @@ extension DependencyTreeGenerator {
 		var candidateByCaseKey = [String: Int]()
 		var candidateByHole = [Int]()
 		for (index, hole) in passedUpHoles.enumerated() {
-			guard hole.enumPlace != nil else {
-				candidateByHole.append(candidates.count)
-				candidates.append(index)
-				continue
-			}
-			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			// A hole with no enum place is a case of its own, as `caseJudgement` keys it: a case key holds spaces.
+			let caseKey = hole.enumPlace != nil ? ScopeGenerator.fillCaseKey(of: hole) : "#\(index)"
 			if let candidate = candidateByCaseKey[caseKey] {
 				candidateByHole.append(candidate)
 			} else {
@@ -2572,31 +2569,18 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool = true,
 	) throws {
-		// EXPERIMENT: the graph judge reports.
-		let findings = fillFindings(inTreesRootedAt: generators, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, byCase: true)
-		// Test only, deleted before merge: the same findings judged once per case and answer, for the tests' oracle, which
-		// rides on the levels' observer (`FillCaseJudgementComparison`).
-		if let observer = SeamPlaceLevels.observer {
-			let byCase = fillFindings(inTreesRootedAt: generators, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, byCase: true)
-			var observation = SeamPlaceLevels(seamType: .simple(name: "", generics: []), places: [])
-			// In the order the error prints them (`DependencyTreeGeneratorError.fillFindings`), which no judge's order decides.
-			func printed(_ findings: [DependencyTreeGeneratorError.FillFinding]) -> [String] {
-				findings.sorted { $0.precedesInSourceOrder($1) }.flatMap(\.sourceDiagnostics).map(\.formatted)
-			}
-			observation.fillJudgement = .init(perPlace: printed(findings), byCase: printed(byCase))
-			observer(observation)
-		}
+		let findings = fillFindings(inTreesRootedAt: generators, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 		if !findings.isEmpty {
 			throw DependencyTreeGeneratorError.fillFindings(findings)
 		}
 	}
 
-	/// EXPERIMENT (F2 step 2): `byCase` judges one representative place per case and per distinct answer.
+	/// The findings of the fills in the trees rooted at `generators`, each call's judged one representative place per case
+	/// and per distinct answer (`caseJudgement(of:call:callerModule:compilesGeneratedMocks:seamTreeReceives:)`).
 	static func fillFindings(
 		inTreesRootedAt generators: [ScopeGenerator],
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
-		byCase: Bool,
 	) -> [DependencyTreeGeneratorError.FillFinding] {
 		// The findings of each key, in the order the keys are first met, those that differ only in the places they name merged.
 		var keys = [String]()
@@ -2637,12 +2621,9 @@ extension DependencyTreeGenerator {
 			// children of its parent, which are the fills of that call, and what the calls inside the fills of public mock calls
 			// enclosing it hide from the fills of public mock calls nested in those fills (`inheritedCalledCopyDeclarations`).
 			// A fill that stands for another place's (`ScopeGenerator.FillStoodFor`) is visited once more for that place, with
-			// the place's own hole and what the calls hide from its own key, where the place's own fill would be.
-			var generatorsToVisit = [(generator: root, hidden: FillReentryHidings?.none, call: ScopeGenerator?.none, isFillOfPublicMockCall: false, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]](), placeStoodFor: SeamSignature.Hole?.none)]
-			while let (generator, hidden, call, isFillOfPublicMockCall, inheritedCalledCopyDeclarations, placeStoodFor) = generatorsToVisit.popLast() {
-				if !byCase, let hole = placeStoodFor ?? generator.fillHole, let child = generator.children.first, let call {
-					findingsOfFill(of: hole, fill: generator, reads: FillTreeReads(walking: child), call: call, hidden: hidden ?? FillReentryHidings(), requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives).forEach(record)
-				}
+			// what the calls hide from the place's own key, where the place's own fill would be.
+			var generatorsToVisit = [(generator: root, hidden: FillReentryHidings?.none, isFillOfPublicMockCall: false, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]]())]
+			while let (generator, hidden, isFillOfPublicMockCall, inheritedCalledCopyDeclarations) = generatorsToVisit.popLast() {
 				// A seam call's children are its fills, which are judged against the calls inside any of them. A public mock's call
 				// inside one of its fills that re-enters a level function the call declares hands it only what that call reads of its
 				// own scope (`PublicMockLevelFunctions.Reentry`), the nearest declaration inline reads, so the declarations on the path
@@ -2656,7 +2637,7 @@ extension DependencyTreeGenerator {
 					[:]
 				}
 				if generator.seamCall != nil {
-					findingsOfCasesNestedByType(filledBy: generator.children, standingFor: generator.fillsStoodFor, calledBuilders: byCase ? generator.calledBuilders : nil, callerModule: callerModule).forEach(record)
+					findingsOfCasesNestedByType(filledBy: generator.children, standingFor: generator.fillsStoodFor, calledBuilders: generator.calledBuilders, callerModule: callerModule).forEach(record)
 				}
 				// A public mock call nested in a fill of an enclosing public mock call hands its own fills what they read of the
 				// caller's scope from that enclosing fill's, which the calls inside the enclosing call's fills that re-enter it hand
@@ -2718,14 +2699,12 @@ extension DependencyTreeGenerator {
 					}
 					return childHidden
 				}
-				if byCase {
-					caseJudgement(of: childrenToVisit.filter(\.child.treeHoldsCallOrFill).compactMap { child, stoodFor in
-						guard let hole = stoodFor?.hole ?? child.fillHole, child.children.first != nil else { return nil }
-						return CaseJudgementEntry(hole: hole, fill: child, hidden: hiddenOf(child, stoodFor) ?? FillReentryHidings())
-					}, call: generator, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives).forEach(record)
-				}
+				caseJudgement(of: childrenToVisit.filter(\.child.treeHoldsCallOrFill).compactMap { child, stoodFor in
+					guard let hole = stoodFor?.hole ?? child.fillHole, child.children.first != nil else { return nil }
+					return CaseJudgementEntry(hole: hole, fill: child, hidden: hiddenOf(child, stoodFor) ?? FillReentryHidings())
+				}, call: generator, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives).forEach(record)
 				generatorsToVisit.append(contentsOf: childrenToVisit.reversed().filter(\.child.treeHoldsCallOrFill).map { child, stoodFor in
-					(child, hiddenOf(child, stoodFor), generator, generator.publicMockCall != nil && child.fillHole != nil, childInheritedCalledCopyDeclarations, stoodFor?.hole)
+					(child, hiddenOf(child, stoodFor), generator.publicMockCall != nil && child.fillHole != nil, childInheritedCalledCopyDeclarations)
 				})
 			}
 		}
@@ -2749,13 +2728,16 @@ extension DependencyTreeGenerator {
 	/// case's routes read of that label (`SeamSignature.Places.Query.labelVariants(ofLabel:at:)`), each against the emitting
 	/// place with that label's facts and naming route the variant's. A cycle a fill closes on the seam's path is judged by the
 	/// graph's depths for a case of the called seam's own places, and at each place for a place the call passes up, whose
-	/// path runs through the seams that pass it up. A case some of whose places have no holding case, and every case of a call
-	/// with no graph, is judged per label by place.
+	/// path runs through the seams that pass it up. Every case of a call with no graph, or with a case whose places no one
+	/// graph holds (`heldCases(of:by:)`), is judged per label by place.
 	private static func caseJudgement(of entries: [CaseJudgementEntry], call: ScopeGenerator, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
-		guard let calledBuilders = call.calledBuilders, !calledBuilders.places.cases.isEmpty else {
+		guard let calledBuilders = call.calledBuilders,
+		      !calledBuilders.places.cases.isEmpty,
+		      let held = heldCases(of: entries, by: calledBuilders)
+		else {
 			return placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
 		}
-		let callQuery = calledBuilders.placesQuery
+		let callQuery = held.callQuery
 		// The first site of the call's places of each case, in the call's graph and in the graph of the seam whose tree holds
 		// the place, found the first time a declaration's buildability asks.
 		var siteByHoldingCase: [HoldingCaseKey: SeamSignature.Hole.Site]?
@@ -2773,26 +2755,8 @@ extension DependencyTreeGenerator {
 			}
 			return siteByHoldingCase?[HoldingCaseKey(holding)]
 		}
-		var groupKeys = [String]()
-		var groups = [String: [CaseJudgementEntry]]()
-		for (index, entry) in entries.enumerated() {
-			let key = entry.hole.enumPlace != nil ? ScopeGenerator.fillCaseKey(of: entry.hole) : "#\(index)"
-			if groups[key] == nil {
-				groupKeys.append(key)
-			}
-			groups[key, default: []].append(entry)
-		}
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
-		for key in groupKeys {
-			guard let group = groups[key] else { continue }
-			// Every place of a case is held by one seam's tree, whose graph answers them all.
-			guard let holdingCases = calledBuilders.holdingCases(ofSites: group.map(\.hole.site), in: callQuery),
-			      let query = holdingCases.first?.query,
-			      holdingCases.allSatisfy({ $0.query === query })
-			else {
-				findings += placeCaseJudgement(of: group, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
-				continue
-			}
+		for (group, holdingCases, query) in held.cases {
 			let caseIndices = holdingCases.map(\.caseIndex)
 			let isPassedUp = query !== callQuery
 			guard let emitting = group.first(where: { $0.fill.fillEmitsCode }) ?? group.first, let child = (emitting.fill.fillJudgementTree ?? emitting.fill).children.first else { continue }
@@ -2836,8 +2800,7 @@ extension DependencyTreeGenerator {
 			}
 			// The open scopes some route of the case closes a cycle at, whose subtrees those routes never build.
 			var closingAtSomeRoute = Set<SeamSignature.Places.StackEntry>()
-			for read in reads.reads {
-				guard case let .openScope(scope) = read else { continue }
+			for scope in reads.openScopes {
 				for entry in closedOnEntries(of: scope.property, builtAs: scope.builtType) where caseIndices.contains(where: { !query.depthsBelowOwner(ofProperty: entry.property, builtAs: entry.concreteType, at: $0).isEmpty }) {
 					closingAtSomeRoute.insert(entry)
 				}
@@ -2856,8 +2819,7 @@ extension DependencyTreeGenerator {
 				queriesByExclusion[excluded] = made
 				return made
 			}
-			for read in reads.reads {
-				guard case let .openScope(scope) = read else { continue }
+			for scope in reads.openScopes {
 				let scopeQuery = excludingQuery(closingEntriesAbove(scope.fillAncestors))
 				for caseIndex in caseIndices {
 					for entry in closedOnEntries(of: scope.property, builtAs: scope.builtType) where closingAtSomeRoute.contains(entry) {
@@ -2914,14 +2876,8 @@ extension DependencyTreeGenerator {
 			}
 			// A declaration the caller could build above the seam stays so only where the fill of each case its tree holds
 			// receives only what the caller would hold there (`resolvingBuildabilityAboveSeam(fillsOfCall:)`, by case).
-			func resolvingBuildability(_ declaration: SeamSignature.Hole.UncarriedDeclaration, _ answer: SeamSignature.Places.Answer) -> SeamSignature.Hole.UncarriedDeclaration {
-				let graphDeclaration: SeamSignature.Places.Declaration? = switch answer {
-				case let .uncarried(level, index), let .boundOutsideSendableFunction(level, index, _):
-					query.places.declaration(level: level, declaration: index)
-				case .field, .callersOwn:
-					nil
-				}
-				guard declaration.isBuildableAboveSeam, let buildability = graphDeclaration?.buildability, !buildability.placesInTree.isEmpty else { return declaration }
+			func resolvingBuildability(_ declaration: SeamSignature.Hole.UncarriedDeclaration, _ graphDeclaration: SeamSignature.Places.Declaration) -> SeamSignature.Hole.UncarriedDeclaration {
+				guard declaration.isBuildableAboveSeam, let buildability = graphDeclaration.buildability, !buildability.placesInTree.isEmpty else { return declaration }
 				var resolved = declaration
 				// The cases' fills, each judged at the case's first place the call holds.
 				let fulfillingScopes = buildability.placesInTree.map { caseIndex in site(ofCase: .init(query: query, caseIndex: caseIndex)).flatMap { call.fill(judgingPlaceAt: $0)?.children.first } }
@@ -2971,7 +2927,7 @@ extension DependencyTreeGenerator {
 	/// EXPERIMENT: `hole`, a case's emitting place, as the place on `variant`'s least route reads `label`: that label's field,
 	/// uncarried declaration and declaration hidden by a field are the variant's, its cycle re-entry is `reentry` (the
 	/// variant's, or one a cycle around a call that presents the place hands it), and the place is named by the route.
-	private static func judgedHole(_ hole: SeamSignature.Hole, ofLabel label: String, as variant: SeamSignature.Places.Query.LabelVariant, reentry: SeamSignature.Hole.CycleReentryDeclaration?, at caseIndex: Int, in query: SeamSignature.Places.Query, callerBindsArgument: [Property: Bool], resolvingBuildability: (SeamSignature.Hole.UncarriedDeclaration, SeamSignature.Places.Answer) -> SeamSignature.Hole.UncarriedDeclaration) -> SeamSignature.Hole {
+	private static func judgedHole(_ hole: SeamSignature.Hole, ofLabel label: String, as variant: SeamSignature.Places.Query.LabelVariant, reentry: SeamSignature.Hole.CycleReentryDeclaration?, at caseIndex: Int, in query: SeamSignature.Places.Query, callerBindsArgument: [Property: Bool], resolvingBuildability: (SeamSignature.Hole.UncarriedDeclaration, SeamSignature.Places.Declaration) -> SeamSignature.Hole.UncarriedDeclaration) -> SeamSignature.Hole {
 		var fields = hole.fields.filter { $0.property.label != label }
 		if case let .field(level, declaration) = variant.answer {
 			fields.append(query.places.declaration(level: level, declaration: declaration).field)
@@ -2986,8 +2942,8 @@ extension DependencyTreeGenerator {
 		// presented as that call's (`Places.Case.uncarriedReplacedOnPathsToCalls`).
 		let replacements = query.places.cases[caseIndex].uncarriedReplacedOnPathsToCalls.filter { $0.property.label == label }
 		let graphDeclarations = query.answers(ofLabel: label, at: caseIndex).compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) } + replacements
-		let variantDeclaration = query.uncarriedDeclaration(of: variant.answer, at: caseIndex).map { graphDeclaration in
-			graphDeclaration.isBoundFromCallersArgument ? replacements.first ?? graphDeclaration : resolvingBuildability(graphDeclaration, variant.answer)
+		let variantDeclaration = query.uncarriedDeclarationAndGraphDeclaration(of: variant.answer, at: caseIndex).map { uncarried, graphDeclaration in
+			uncarried.isBoundFromCallersArgument ? replacements.first ?? uncarried : resolvingBuildability(uncarried, graphDeclaration)
 		}.flatMap { declaration -> SeamSignature.Hole.UncarriedDeclaration? in
 			// The fill reads the caller's own where the caller binds the form the called mock binds from its argument
 			// (`Scope.fillUnderConstruction`).
@@ -3058,6 +3014,29 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// The query of the call's own graph, and the places of each case of the call, in the order the cases are first met, a
+	/// place with no enum place a case of its own, each with the cases holding it and the graph of the seam whose tree holds
+	/// them all, or `nil` where some case's places no one graph holds.
+	private static func heldCases(of entries: [CaseJudgementEntry], by calledBuilders: CalledBuilders) -> (callQuery: SeamSignature.Places.Query, cases: [(group: [CaseJudgementEntry], holdingCases: [SeamSignature.Places.Query.ResolvedCase], query: SeamSignature.Places.Query)])? {
+		let callQuery = calledBuilders.placesQuery
+		var groupKeys = [String]()
+		var groups = [String: [CaseJudgementEntry]]()
+		for (index, entry) in entries.enumerated() {
+			let key = entry.hole.enumPlace != nil ? ScopeGenerator.fillCaseKey(of: entry.hole) : "#\(index)"
+			if groups[key] == nil {
+				groupKeys.append(key)
+			}
+			groups[key, default: []].append(entry)
+		}
+		var heldCases = [(group: [CaseJudgementEntry], holdingCases: [SeamSignature.Places.Query.ResolvedCase], query: SeamSignature.Places.Query)]()
+		for group in groupKeys.compactMap({ groups[$0] }) {
+			// Every place of a case is held by one seam's tree, whose graph answers them all.
+			guard let holdingCases = calledBuilders.holdingCases(ofSites: group.map(\.hole.site), in: callQuery), let query = holdingCases.first?.query, holdingCases.allSatisfy({ $0.query === query }) else { return nil }
+			heldCases.append((group, holdingCases, query))
+		}
+		return (callQuery, heldCases)
+	}
+
 	/// EXPERIMENT: the places of each case of one call judged once per distinct answer, each answer by the place whose
 	/// path sorts first in source order, against the tree of the case's emitted fill.
 	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: ScopeGenerator, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
@@ -3094,8 +3073,6 @@ extension DependencyTreeGenerator {
 						receivesByLabel[receive.property.label, default: []].append(read)
 					case .closer:
 						closers.append(read)
-					case .openScope:
-						break
 					}
 				}
 				findings += findingsOfFill(of: entry.hole, fill: entry.fill, reads: reads.with(closers), call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
@@ -3332,32 +3309,36 @@ extension DependencyTreeGenerator {
 		enum Read {
 			case receive(Receive)
 			case closer(Closer)
-			case openScope(OpenScope)
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.
 		let reads: [Read]
+		/// The open scopes, in walk order, where the walk records them (`init(walking:recordsOpenScopes:)`): no judge of a
+		/// fill's reads asks for them, so they are no read.
+		let openScopes: [OpenScope]
 		/// The root of the tree, which `firstReader(of:)` walks again only where a finding names a reader.
 		private let root: ScopeGenerator
 
 		/// EXPERIMENT: the reads of this tree that `isKept` keeps, in walk order.
 		func keeping(_ isKept: (Read) -> Bool) -> FillTreeReads {
-			FillTreeReads(reads: reads.filter(isKept), root: root)
+			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, root: root)
 		}
 
 		/// EXPERIMENT: this tree with `reads`, some of its reads in walk order, as its reads.
 		func with(_ reads: [Read]) -> FillTreeReads {
-			FillTreeReads(reads: reads, root: root)
+			FillTreeReads(reads: reads, openScopes: openScopes, root: root)
 		}
 
-		private init(reads: [Read], root: ScopeGenerator) {
+		private init(reads: [Read], openScopes: [OpenScope], root: ScopeGenerator) {
 			self.reads = reads
+			self.openScopes = openScopes
 			self.root = root
 		}
 
 		init(walking root: ScopeGenerator, recordsOpenScopes: Bool = false) {
 			self.root = root
 			var reads = [Read]()
+			var openScopes = [OpenScope]()
 			typealias Frame = (generator: ScopeGenerator, parent: Instantiable, providedProperties: Set<Property>, fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor], judgesClosers: Bool)
 			var framesToVisit = [Frame]()
 			var work = 0
@@ -3413,18 +3394,19 @@ extension DependencyTreeGenerator {
 					}
 				} else {
 					if recordsOpenScopes, judgesClosers, let property = generator.property, let instantiable = generator.builtInstantiable {
-						reads.append(.openScope(.init(
+						openScopes.append(.init(
 							property: property,
 							builtType: instantiable.concreteInstantiable,
 							closingType: parent.concreteInstantiable,
 							declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
 							fillAncestors: fillAncestors,
-						)))
+						))
 					}
 					visit(generator, parent: parent, providedProperties: providedProperties, fillAncestors: fillAncestors, judgesClosers: judgesClosers)
 				}
 			}
 			self.reads = reads
+			self.openScopes = openScopes
 		}
 
 		/// The receive of `instance`, or of its optional form, in the tree declared first in source order, by the type
@@ -3777,8 +3759,6 @@ extension DependencyTreeGenerator {
 						declarationsBeneath: declarationsBeneath,
 					)))
 				}
-			case .openScope:
-				break
 			}
 		}
 		return findings

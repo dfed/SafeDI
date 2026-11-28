@@ -185,7 +185,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 		// `Inner`'s graph. Only the `Screen` case's route declares `id`, so a fill `App` generates for `gadget` reads it there
 		// and from `Outer`'s own scope on the other route, which the called cases' answers say.
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		_ = try await SeamPlaceLevels.$observer.withValue({ placeLevels in
+		_ = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
 			if let observation = placeLevels.placesObservation, observation.seamType.asSource == "Outer" {
 				continuation.yield(observation)
 			}

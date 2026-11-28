@@ -42,7 +42,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_holdEachPlacesScopeStructInItsLevelsNearestFirst_whenAnInnerDeclarationHidesAnOuterOne() async throws {
 		let (placeLevels, _) = try await placeLevels(of: [
@@ -72,7 +72,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap(\.pathStructMismatches) == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenOnlyOneBuildOfTheTypeTakesACycleParameter() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.tangledCycleFilesWithMarkReader)
@@ -86,7 +86,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenALoopMemberIsAlsoBuiltByValue() async throws {
 		let (placeLevels, _) = try await placeLevels(of: [
@@ -105,7 +105,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenTwoInstantiatorsCloseEachOthersCycle() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.tangledCycleFiles)
@@ -142,7 +142,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAPlaceBeforeASiblingThatClosesACycle_whenTheSiblingHoldsAPlaceOnAnotherPath() async throws {
 		let (_, output) = try await placeLevels(of: Self.tangledCycleFiles)
@@ -226,7 +226,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_handAPlaceTheSiblingThatClosesACycle_whenTheSiblingClosesItOnEveryBuild() async throws {
 		let (placeLevels, _) = try await placeLevels(of: [
@@ -256,7 +256,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenOneDeclarationOfTheTypeIsAlwaysInsideACycleItsPropertyCloses() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.typeBuiltInsideAndOutsideACycleFiles)
@@ -291,7 +291,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAPlaceBeforeASiblingThatClosesACycle_whenAnotherDeclarationOfItsTypeBuildsTheSiblingOutsideTheCycle() async throws {
 		let (_, output) = try await placeLevels(of: Self.typeBuiltInsideAndOutsideACycleFiles)
@@ -386,7 +386,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func collectingPlaceLevelDisagreements_reportsNone_whenAFillsTreeHoldsATangleOfCycles() async throws {
 		// `App` fills `Hub`'s `api` with `DefaultApi`, whose tree is built with `Hub`'s stack: in it, `T` and `C` close each
@@ -469,8 +469,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		}
 		continuation.finish()
 		var placeLevels = [SeamPlaceLevels]()
-		// A judgement of fills rides on the same observer with no places (test only, deleted before merge).
-		for await computedPlaceLevels in stream where !computedPlaceLevels.carriesComparisonOnly && !placeLevels.contains(computedPlaceLevels) {
+		for await computedPlaceLevels in stream where !placeLevels.contains(computedPlaceLevels) {
 			placeLevels.append(computedPlaceLevels)
 		}
 		return (placeLevels, output)

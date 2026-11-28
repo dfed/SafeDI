@@ -5362,7 +5362,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
 		let enclosingObserver = SeamPlaceLevels.observer
 		var writtenFiles = [URL]()
-		let output = try await SeamPlaceLevels.$observer.withValue({ placeLevels in
+		let output = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
 			if let observation = placeLevels.placesObservation {
 				continuation.yield(observation)
 			}
