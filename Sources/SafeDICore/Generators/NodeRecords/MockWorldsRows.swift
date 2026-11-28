@@ -270,12 +270,16 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.isMockWorld
 	}
 
-	var rootDeclaration: DeclarationID? {
+	var rootDeclaration: DeclarationID {
 		graph.rootDeclaration
 	}
 
-	var rootVariant: VariantID? {
+	var rootVariant: VariantID {
 		graph.rootVariant
+	}
+
+	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
+		graph.isBuiltByRootAlone(declaration)
 	}
 
 	var declarationCount: Int {
@@ -326,8 +330,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.firstRoute(to: declaration)
 	}
 
+	/// The shared graph has no root, so the root the records ask of (`TypeFactsGraph.noRoot`) builds nothing.
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.edges(from: declaration)
+		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
 	}
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
@@ -339,7 +344,7 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
-		graph.edgeFacts(from: declaration)
+		declaration == TypeFactsGraph.noRoot ? [] : graph.edgeFacts(from: declaration)
 	}
 
 	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding> {
@@ -502,11 +507,11 @@ extension MockWorldsRows {
 			var pending = [(shared: Int32, whole: Int32)]()
 			for call in world.frontierCalls {
 				let matching = wholeVariantsBySeed[world.topGraph.seed(of: Int(call.frontierVariant)).projection] ?? []
-				guard matching.count == 1 else {
+				guard matching.count == 1, let wholeVariant = matching.first else {
 					differences.append("\(name): the call of v\(call.sharedVariant) matches \(matching.count) variants of the world built whole")
 					continue
 				}
-				pending.append((call.sharedVariant, matching[0]))
+				pending.append((call.sharedVariant, wholeVariant))
 			}
 			while let (sharedVariant, wholeVariant) = pending.popLast() {
 				guard !isPaired[Int(sharedVariant)] else { continue }

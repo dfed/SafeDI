@@ -85,7 +85,7 @@ extension NodeRecords {
 		// (`mockNamesReadApart(in:)`).
 		// A rename of the root's level reads a fulfilling label the root names apart by its name apart, as the walk reads it
 		// (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`).
-		let fulfillingNameApart = world.edges(from: 0).contains(declaration) ? world.mockRootNames.nameApart(of: renamedProperty) : nil
+		let fulfillingNameApart = world.edges(from: world.rootDeclaration).contains(declaration) ? world.mockRootNames.nameApart(of: renamedProperty) : nil
 		let fulfillingProperty = (wrapperName ?? fulfillingNameApart).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.

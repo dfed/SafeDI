@@ -114,7 +114,7 @@ extension NodeRecords {
 	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
 	/// is built in a function the root's body declares once, before the local, so it is handed the local.
 	private static func capturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		!isWrapperSentToActor(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == 0 }
+		!isWrapperSentToActor(declaration, in: world) && world.isBuiltByRootAlone(declaration)
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
@@ -124,7 +124,7 @@ extension NodeRecords {
 	static func mockOverridesOfChildren(of parent: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> ValuePath {
 		if let slots, takesMockEnteredPlaces(parent, in: slots) {
 			mockEnteredConfiguration
-		} else if parent != 0, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) {
+		} else if parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) {
 			.read(mockOverridesLocal(
 				ofNodeLabeled: property.label,
 				typed: mockConfigurationType(of: world.scope(of: parent).instantiable),

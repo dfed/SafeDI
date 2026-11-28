@@ -117,30 +117,81 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2, 3, 4]
-		  nameApart(session: LazilyInstantiated<Session>): nil
-		  nameApart(tileBuilder: SendableInstantiator<Tile>): nil
-		  nameApart(leaf: Leaf): nil
-		  nameApart(ticker: Ticker): nil
 		1: v1 session: LazilyInstantiated<Session>, record, calls []
-		  nameApart(session: LazilyInstantiated<Session>): nil
-		  loopMembersBoundNowhere(): []
 		2: v2 tileBuilder: SendableInstantiator<Tile>, record, calls []
-		  nameApart(tileBuilder: SendableInstantiator<Tile>): nil
-		  loopMembersBoundNowhere(): []
 		3: v3 leaf: Leaf, record, calls []
-		  nameApart(leaf: Leaf): nil
-		  loopMembersBoundNowhere(): []
 		4: v4 ticker: Ticker, no row: reads only if available, calls []
 		rows per variant: [1, 1, 1, 1, 1]
 		worlds:
 		AlphaScreen: [0]
 		BetaScreen: [0]
 		""")
-		// The records of shared declaration 0’s children still read it as the root (`parent == 0` in `mockOverrideSlot` and
-		// its `Sendable` twin) until the commit that asks a world for its root lands; this known issue then fails, and goes.
-		withKnownIssue("Shared declaration 0 is read as a mock root until the root predicate lands") {
-			#expect(report.differences == [])
+		#expect(report.differences == [])
+	}
+
+	/// A record the worlds first call (a seed of the shared graph) has no parent there, and is never built by a root alone:
+	/// a root’s own children are not shared.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesEachRowAsWorldBuiltWholeMakesItsRecord_whenWorldsFirstCallWrappersAndDefaultValuedLeaf() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(session: LazilyInstantiated<Session>, tileBuilder: SendableInstantiator<Tile>, leaf: Leaf) {
+					        self.session = session
+					        self.tileBuilder = tileBuilder
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let session: LazilyInstantiated<Session>
+					    @Instantiated let tileBuilder: SendableInstantiator<Tile>
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Session: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Tile: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable {
+					    public init(level: Int = 1) {
+					        self.level = level
+					    }
+
+					    let level: Int
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
+		// A node built in a `@Sendable` function is a record only where exactly one body builds it
+		// (`NodeRecords.mockSendableRefusals(of:in:)`), which the shared graph does not say of a record the worlds call
+		// first: it has no row until that count is a member of the row's key.
+		#expect(report.printed == """
+		rows:
+		0: v0 session: LazilyInstantiated<Session>, record, calls []
+		1: v1 tileBuilder: SendableInstantiator<Tile>, no row: refused sendable, calls []
+		2: v2 leaf: Leaf, record, calls []
+		rows per variant: [1, 1, 1]
+		worlds:
+		AlphaScreen: [0, 1, 2]
+		BetaScreen: [0, 1, 2]
+		""")
+		#expect(report.differences == [])
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -209,23 +260,13 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2]
-		  nameApart(clock: Clock): nil
-		  nameApart(session: LazilyInstantiated<Session>): nil
 		1: v1 clock: Clock, record, calls []
-		  nameApart(clock: Clock): nil
-		  loopMembersBoundNowhere(): []
 		2: v2 session: LazilyInstantiated<Session>, record, calls []
-		  nameApart(session: LazilyInstantiated<Session>): nil
-		  loopMembersBoundNowhere(): []
 		rows per variant: [1, 1, 1]
 		worlds:
 		\(worldLines)
 		""")
-		// The records of shared declaration 0’s children still read it as the root (`parent == 0` in `mockOverrideSlot` and
-		// its `Sendable` twin) until the commit that asks a world for its root lands; this known issue then fails, and goes.
-		withKnownIssue("Shared declaration 0 is read as a mock root until the root predicate lands") {
-			#expect(report.differences == [])
-		}
+		#expect(report.differences == [])
 	}
 
 	@Test
@@ -290,8 +331,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 gauge: Gauge, record, calls []
+		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
 		1: v0 gauge: Gauge, record, calls []
+		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
 		rows per variant: [2]
 		worlds:

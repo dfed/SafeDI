@@ -139,6 +139,15 @@ protocol NodeRecordVariantFacts {
 	func read(_ read: ReadID) -> Read
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
 	func declaration(of variant: VariantID) -> DeclarationID
+	/// The variant the root's body is: `TypeFactsWorld.rootVariant(_:)` of the world's one root. The records read the root
+	/// here, never as a literal (`SourceRule.nodeRecordsRootLiteral`).
+	var rootVariant: VariantID { get }
+	/// The root's declaration, the declaration of `rootVariant`.
+	var rootDeclaration: DeclarationID { get }
+	/// Whether every body that builds `declaration` is the root's, which declares what a mock root binds for it. Never so
+	/// in a graph with no root: a declaration the mock worlds share is built beneath a root's child at the nearest
+	/// (`MockWorldsTable`), also one the worlds call first, which has no parent in that graph.
+	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
@@ -159,17 +168,27 @@ protocol NodeRecordVariantFacts {
 	associatedtype Names: MockRootNamesReading
 	/// What a mock root's lowering names that the records of its world read; empty for a production root's world.
 	var mockRootNames: Names { get }
-	/// The root's declaration, `nil` for a graph with no root: the mock worlds' shared graph, whose variants start from the
-	/// calls the worlds make into it (`MockWorldsSharedGraph`).
-	var rootDeclaration: DeclarationID? { get }
-	/// The root's variant, `nil` for a graph with no root, as `rootDeclaration` is.
-	var rootVariant: VariantID? { get }
 }
 
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
 protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {}
+
+extension NodeRecordSources {
+	var rootVariant: VariantID {
+		// The records lay out one root's world (`rootCount` is 1), whose root is the first.
+		rootVariant(0)
+	}
+
+	var rootDeclaration: DeclarationID {
+		declaration(of: rootVariant)
+	}
+
+	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
+	}
+}
 
 extension TypeFactsGraph: NodeRecordSources {
 	func scope(of declaration: DeclarationID) -> ConstructionScope {
@@ -192,12 +211,25 @@ extension TypeFactsGraph: NodeRecordSources {
 		key >= 0 ? propertyTable[Int(answerProperties[Int(key)])] : nil
 	}
 
-	var rootDeclaration: DeclarationID? {
-		hasRoot ? 0 : nil
+	/// A graph with no root (the mock worlds' shared graph, whose variants start from the calls the worlds make into it,
+	/// `MockWorldsSharedGraph`) answers a variant that is none of its own: it equals no variant, and nothing reads its
+	/// edges, since no body of such a graph is the root's.
+	var rootVariant: VariantID {
+		hasRoot ? rootVariant(0) : TypeFactsGraph.noRoot
 	}
 
-	var rootVariant: VariantID? {
-		hasRoot ? 0 : nil
+	/// The root's declaration; a declaration that is none of its own for a graph with no root, as `rootVariant` is.
+	var rootDeclaration: DeclarationID {
+		hasRoot ? declaration(of: rootVariant(0)) : TypeFactsGraph.noRoot
+	}
+
+	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
+		hasRoot && parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
+	}
+
+	/// What a graph with no root answers for its root: no declaration and no variant has it.
+	static var noRoot: Int32 {
+		-1
 	}
 }
 
@@ -342,7 +374,7 @@ struct NodeRecords: Sendable {
 			)
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
 			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
-			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? 0, in: world, slots: enteredSlots) : nil
+			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
 				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
 			} else {
@@ -391,8 +423,8 @@ struct NodeRecords: Sendable {
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
-		var stack = [PlaceFrame(variant: 0, edgeIndices: edgeIndices(of: 0))]
-		isOnPath[0] = true
+		var stack = [PlaceFrame(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootDeclaration))]
+		isOnPath[Int(world.rootVariant)] = true
 		while let top = stack.last {
 			if top.next < top.edgeIndices.count {
 				stack[stack.count - 1].next += 1
@@ -408,7 +440,7 @@ struct NodeRecords: Sendable {
 				// Only a frame of the declaration or of its twin can match, and the walk enters every frame but the root's in
 				// `twins`, so the path is searched only where `twins` holds one, or where the callee is the root's declaration:
 				// a search per call made the walk quadratic in the depth of a ring.
-				let mayCloseOnPlaceAbove = calleeDeclaration == 0 || twins.holdsPlaceOfItOrItsTwin(calleeDeclaration)
+				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItOrItsTwin(calleeDeclaration)
 				let closedOnTwin = enteredSlots == nil || isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
 					return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration && world.keys(of: frame.variant) == world.keys(of: callee)
@@ -535,7 +567,7 @@ struct NodeRecords: Sendable {
 			)
 		}
 		func body(of variant: VariantID) throws -> (children: [GeneratedCode], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
-			let indentation = variant == 0 ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
+			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
 			var escaping = Set<TypeDescription>()
 			var fromSendableFunction = Set<VariantID>()
@@ -614,7 +646,7 @@ struct NodeRecords: Sendable {
 			loopOverridesBindings[Int(variant)] = loopOverridesBinding
 			typesDeclaredEscaping[Int(variant)] = escaping
 		}
-		let rootBody = try body(of: 0).children
+		let rootBody = try body(of: world.rootVariant).children
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
@@ -629,7 +661,7 @@ struct NodeRecords: Sendable {
 		declarationByVariant = (0..<Int32(world.variantCount)).map(world.declaration(of:))
 	}
 
-	/// The record of `declaration`'s place in `variant`'s body. The root, variant 0, has none.
+	/// The record of `declaration`'s place in `variant`'s body. The root's variant has none.
 	func record(of _: DeclarationID, variant: VariantID) -> PlaceRecord? {
 		records[Int(variant)]
 	}
@@ -763,7 +795,7 @@ struct NodeRecords: Sendable {
 		}
 		guard !readsAnInstance else { throw .lazy }
 		// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
-		guard declaration == 0 else { return }
+		guard declaration == world.rootDeclaration else { return }
 		let readsAnAutoclosure = world.edges(from: declaration).contains { edge in
 			world.kind(of: edge) == .alias && world.property(of: edge).map { seamTree.autoclosureLabels.contains($0.label) } == true
 		}
@@ -1013,7 +1045,7 @@ extension NodeRecords {
 			}
 			// A member of a mock root's loop of builders that nothing outside its loop reads has its function declared and its
 			// wrapper bound nowhere, as the walk writes it (`ScopeGenerator.loopMembersReadOnlyInsideTheirLoop`).
-			if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == 0 }), world.mockRootNames.loopMembersBoundNowhere.contains(built.property) {
+			if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), world.mockRootNames.loopMembersBoundNowhere.contains(built.property) {
 				built.declaresOnlyItsFunction = true
 				record = .built(built)
 			}

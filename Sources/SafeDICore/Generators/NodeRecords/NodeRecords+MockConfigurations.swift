@@ -38,7 +38,7 @@ extension NodeRecords {
 		var configuredAncestorTypes = Set<String>()
 		var isBeneathRepeatedAncestor = false
 		var walkOrder = 0
-		var stack = [MockConfigurationFrame(variant: 0, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: 0, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
+		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {
 			let entries = bodyEntries[Int(top.variant)]
 			if top.next < entries.count {
@@ -50,7 +50,7 @@ extension NodeRecords {
 				// The type the node's declaration builds, as the walk enters it: a record's concrete type is the property's where
 				// a declaration names the type that fulfills it.
 				let concreteType = world.scope(of: childDeclaration).instantiable.concreteInstantiable.asSource
-				let ownConcreteType = top.variant == 0 ? nil : world.scope(of: declarationByVariant[Int(top.variant)]).instantiable.concreteInstantiable.asSource
+				let ownConcreteType = top.variant == world.rootVariant ? nil : world.scope(of: declarationByVariant[Int(top.variant)]).instantiable.concreteInstantiable.asSource
 				let repeatsAncestor = !configuredAncestorTypes.insert(concreteType).inserted
 				stack.append(MockConfigurationFrame(
 					variant: child,

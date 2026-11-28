@@ -48,7 +48,7 @@ extension NodeRecords {
 	static func mockConfigurationLeavesOut(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		let edgesLeftOut = world.mockRootNames.edgesConfigurationsLeaveOut
 		// Nearly every mock's module has no such edge, and spelling the types is most of the question's cost.
-		guard parent != 0, !edgesLeftOut.isEmpty else { return false }
+		guard parent != world.rootDeclaration, !edgesLeftOut.isEmpty else { return false }
 		return edgesLeftOut.contains(ScopeGenerator.CycleEdge(
 			parent: world.scope(of: parent).instantiable.concreteInstantiable.asSource,
 			child: world.scope(of: declaration).instantiable.concreteInstantiable.asSource,
@@ -174,7 +174,7 @@ extension NodeRecords {
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else {
-			let firstParent = world.parents(of: declaration).first?.parent ?? 0
+			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
 		}
 		return .place(PlacePlan(code: .empty, record: .built(built)))
