@@ -1216,12 +1216,7 @@ public actor DependencyTreeGenerator {
 				)
 			}
 			if let observer = UnpassableCycleLabelObservation.factsObserver, let todaysTree {
-				let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
-				observer(
-					typeDescription.asSource,
-					Set(world.unpassableCycleLabelValues().map(\.observedDescription)).sorted(),
-					Set(todaysTree.unpassableCycleLabelsInTree.map(\.observedDescription)).sorted(),
-				)
+				TypeFactsGraph(root: constructionScope, forMockGeneration: false).compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
 			}
 		}
 		return roots
