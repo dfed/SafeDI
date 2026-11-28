@@ -33,18 +33,34 @@ extension DependencyTreeGenerator {
 		// A root every tree's reader forces is built from its tree, so only a test that observes node records makes its
 		// world, to name what they refuse.
 		guard readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil else { return (nil, readersOfEveryTree) }
-		// A world that holds a cycle keeps its tree (below) wherever a label may be passed around a cycle in forms no one
-		// parameter can take, so a run no test observes builds neither the world nor its records for such a root: it would
-		// pay for both and then for the tree. A test builds them, and lays the root out from them only where the walk and
-		// the world agree that it holds no cycle, or from the per-type plan of its cycles, so a root the walk refuses that
-		// the records would lay out keeps its tree there, which the tests that lay roots out show.
-		let holdsCycle = TypeFactsGraph.holdsCycle(root: constructionScope)
-		guard !holdsCycle || NodeRecordsObservation.observer != nil || !mayHaveUnpassableCycleLabel() else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)]) }
+		// A world that holds a cycle keeps its tree (below) unless a cycle member is built two ways, whose per-type plan the
+		// records lay out, and wherever a label may be passed around a cycle in forms no one parameter can take, so a run no
+		// test observes builds neither the world nor its records for any other cycle root: it would pay for both and then
+		// for the tree. Both refusals write the tree's bytes, so a walk that counts a member built two ways where the plan
+		// finds none costs only time. A test builds the world, and lays the root out from it only where the walk and the
+		// world agree that it holds no cycle, or from the per-type plan of its cycles, so a root the walk refuses that the
+		// records would lay out keeps its tree there, which the tests that lay roots out show.
+		let cycleShape = TypeFactsGraph.cycleShape(root: constructionScope)
+		let holdsCycle = switch cycleShape {
+		case .none: false
+		case .everyMemberBuiltOneWay, .memberBuiltTwoWays: true
+		}
+		let skipsWorld = switch cycleShape {
+		case .none: false
+		case .everyMemberBuiltOneWay: true
+		case .memberBuiltTwoWays: mayHaveUnpassableCycleLabel()
+		}
+		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)]) }
 		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
 		let worldHoldsCycle = (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 		NodeRecordsObservation.cycleWalkObserver?(instantiable.concreteInstantiable.asSource, holdsCycle, worldHoldsCycle)
 		switch NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
+			let walkFindsMemberBuiltTwoWays = switch cycleShape {
+			case .none, .everyMemberBuiltOneWay: false
+			case .memberBuiltTwoWays: true
+			}
+			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
 			// A world that holds a cycle keeps its tree, or its plan by type, until node records write every production
 			// cycle root as today's tree does: its records are made and compared beside the tree where a test observes
 			// them (`plannedRootCode(of:declaredTypeNames:)`), and what forces the tree is named as the kind they refused

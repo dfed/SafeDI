@@ -84,8 +84,19 @@ enum NodeRecordsChecks {
 			}
 			enclosingCycleWalkObserver?(root, walkHoldsCycle, worldHoldsCycle)
 		}
+		// The same walk must find a cycle member built two ways wherever the records' per-type plan of cycles holds a
+		// variant: where it finds none, a run no test observes keeps a root on its tree that the plan lays out.
+		let enclosingCycleVariantsWalkObserver = NodeRecordsObservation.cycleVariantsWalkObserver
+		let cycleVariantsWalkObserver = TaskLocalFunction<@Sendable (String, Bool, Bool) -> Void> { root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant in
+			if planHoldsCycleVariant, !walkFindsMemberBuiltTwoWays {
+				Issue.record(Comment(rawValue: "The cycle walk of root \(root) finds no cycle member built two ways where the per-type plan of its cycles holds a variant"))
+			}
+			enclosingCycleVariantsWalkObserver?(root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant)
+		}
 		return try await NodeRecordsObservation.$cycleWalkObserver.withValue(cycleWalkObserver) {
-			try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+			try await NodeRecordsObservation.$cycleVariantsWalkObserver.withValue(cycleVariantsWalkObserver) {
+				try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+			}
 		}
 	}
 

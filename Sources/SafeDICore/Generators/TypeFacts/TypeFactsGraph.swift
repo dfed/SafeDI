@@ -126,11 +126,24 @@ enum TypeFactsConstruction: UInt8, Sendable {
 /// each path builds, to be compared with it; nothing generates from it yet. It holds its columns, and a record per node,
 /// for as long as its owner keeps it; nothing of it is stored between runs or handed to another module's run.
 struct TypeFactsGraph: Sendable {
-	/// Whether the world `root` builds holds a cycle, as the graph's `isOnCycle` answers it, found without building the
-	/// graph: the walk the graph's build makes over the same declarations and edges, a child the record instantiates and
-	/// a fill a call passes, keeping no fact. A leaf, an alias or a hole, has no edge, so no cycle holds one, and leaving
-	/// the leaves out changes no other declaration's component. It holds the walk's nodes until it returns.
-	static func holdsCycle(root: ConstructionScope) -> Bool {
+	/// What a world's cycles are, found before the world is built.
+	enum CycleShape: Sendable {
+		/// No declaration of the world is on a cycle.
+		case none
+		/// Some declaration is on a cycle, and every record a cycle holds is built by one declaration only.
+		case everyMemberBuiltOneWay
+		/// A record a cycle holds is built by two declarations: two properties, or one property in two forms (a wrapper
+		/// and not, erased and not, a fill and a child), each a node of its own.
+		case memberBuiltTwoWays
+	}
+
+	/// The shape of the cycles of the world `root` builds, as the graph's `isOnCycle` answers it, found without building
+	/// the graph: the walk the graph's build makes over the same declarations and edges, a child the record instantiates
+	/// and a fill a call passes, keeping no fact. A leaf, an alias or a hole, has no edge, so no cycle holds one, and
+	/// leaving the leaves out changes no other declaration's component. A record a cycle holds that any other declaration
+	/// builds, on a cycle or not, counts as built two ways, which can only over-count what the per-type plan of cycles
+	/// lays out (`NodeRecords.cycleVariants`). It holds the walk's nodes until it returns.
+	static func cycleShape(root: ConstructionScope) -> CycleShape {
 		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
 			var targets = [TypeFactsDeclaration]()
 			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
@@ -141,7 +154,16 @@ struct TypeFactsGraph: Sendable {
 			}
 			return targets
 		}
-		return graph.nodes.indices.contains(where: graph.isOnCycle)
+		var declarationCountByRecord = [ObjectIdentifier: Int]()
+		for node in graph.nodes {
+			declarationCountByRecord[ObjectIdentifier(node.scope.identity), default: 0] += 1
+		}
+		var holdsCycle = false
+		for index in graph.nodes.indices where graph.isOnCycle(index) {
+			guard declarationCountByRecord[ObjectIdentifier(graph.nodes[index].scope.identity), default: 0] < 2 else { return .memberBuiltTwoWays }
+			holdsCycle = true
+		}
+		return holdsCycle ? .everyMemberBuiltOneWay : .none
 	}
 
 	/// - Parameters:
