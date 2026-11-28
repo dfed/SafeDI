@@ -76,6 +76,18 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   E32-inline-mocks     E32-inline with `generateMock: true` on `Home` and on each of the thirty-two screens.
   C1500-mock-chain     a root with `generateMock: true` whose `Instantiator` builds feature 0, which builds feature
                        1, and so on for 1,500 features, each receiving `Service`: one tree 1,500 levels deep.
+  CH1500-chain         C1500-mock-chain's chain under the module's root, without a mock.
+  RG600-ring           a root above a ring of 600 screens, each receiving `Service` and holding an `Instantiator`
+                       of the next, the last one's of the first.
+  ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
+                       model and repository, and opening two or three screens of the next layer, drawn from a fixed
+                       seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
+  APP100x800x3         a module shaped as an app is: a root holding 60 values above a tree of 100 features, three
+                       to a feature, each holding three values, and 800 leaf screens with a child each, every one
+                       opened by three features drawn from a fixed seed.
+  APP300x3000x3        the same at 300 features, two to a feature, and 3,000 leaf screens.
+The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), the others at the
+limits above.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -203,6 +215,13 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                an `Instantiator` of the next screen and `Instantiator`s of ten leaves of its own and
                                of the ten of the screen before, so every leaf is reached twice, one screen apart.
                                Its larger graph is three times its smaller one, so its limits are that tripling's.
+  CH-chain-of-instantiators    one module: the module's root above a chain of features, the row's number its
+                               length, each receiving `service` and building the next through an `Instantiator`,
+                               C1500-mock-chain without the mock. It compares 1,000 features with 2,000.
+  RG-ring-of-instantiators     one module: the root instantiates `service` and holds an `Instantiator` of the first
+                               of a ring of screens, the row's number its length, each receiving `service` and
+                               holding an `Instantiator` of the next, the last one's of the first. It compares 1,000
+                               screens with 2,000.
   DC-chain-of-declarations-at-depth
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
@@ -484,11 +503,12 @@ def shape_s(count, seed, mocks):
     return [("App", [], source)]
 
 
-def shape_c(depth):
-    """One module: a mocked root above a chain of `depth` features, each building the next through an `Instantiator`."""
+def shape_c(depth, mock=True):
+    """One module: a root above a chain of `depth` features, each building the next through an `Instantiator`; the root
+    has a generated mock where `mock` is true, and is the module's root otherwise."""
     service = ("@Received", "service", "Service")
     source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
-    source += declaration("@Instantiable(generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "feature0", "Instantiator<Feature0>")])
+    source += declaration("@Instantiable(generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "feature0", "Instantiator<Feature0>")])
     for feature in range(depth):
         following = [("@Instantiated", f"feature{feature + 1}", f"Instantiator<Feature{feature + 1}>")] if feature + 1 < depth else []
         source += declaration("@Instantiable", f"Feature{feature}", [service] + following)
@@ -1023,6 +1043,71 @@ def shape_w(width):
     return [("App", [], source)]
 
 
+def shape_ordinary(screens, seed=7):
+    """One ordinary module, with no seam, cycle or mock: `screens` screens in layers of four, each forwarding `id`,
+    building its own view model, which builds its own repository, and opening two or three screens of the next layer,
+    drawn from a fixed seed, through `Instantiator`s, so most screens are shared. Every third screen builds `avatar`, a
+    constant with a child of its own, the one constant subtree several places build."""
+    draw = random.Random(seed)
+    source = "import SafeDI\n\n"
+    for service in ("Network", "Database", "ImageCache"):
+        source += declaration("@Instantiable", service, [])
+    source += declaration("@Instantiable", "ImageLoader", [("@Received", "imageCache", "ImageCache")])
+    source += declaration("@Instantiable", "Avatar", [("@Instantiated", "imageLoader", "ImageLoader")])
+    layers = [list(range(first, min(first + 4, screens))) for first in range(0, screens, 4)]
+    root = [("@Instantiated", "network", "Network"), ("@Instantiated", "database", "Database"), ("@Instantiated", "imageCache", "ImageCache")]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root + [builder(screen) for screen in layers[0]])
+    for index, layer in enumerate(layers):
+        for screen in layer:
+            source += declaration("@Instantiable", f"Repository{screen}", [("@Received", "database", "Database"), ("@Received", "network", "Network")])
+            source += declaration("@Instantiable", f"ViewModel{screen}", [("@Received", "id", "Int"), ("@Instantiated", "repository", f"Repository{screen}")])
+            properties = [("@Forwarded", "id", "Int"), ("@Instantiated", "viewModel", f"ViewModel{screen}")]
+            if screen % 3 == 0:
+                properties.append(("@Instantiated", "avatar", "Avatar"))
+            if index + 1 < len(layers):
+                following = layers[index + 1]
+                properties += [builder(child) for child in sorted(draw.sample(following, min(len(following), draw.choice((2, 3)))))]
+            source += declaration("@Instantiable", f"Screen{screen}", properties)
+    return [("App", [], source)]
+
+
+def shape_app(features, leaves, reach, fan, values, root_values, seed=1):
+    """One module shaped as an app is: a root holding `root_values` values and an `Instantiator` of feature 0 above a
+    tree of `features` features, each opening its children, `fan` to a feature, through `Instantiator`s and holding
+    `values` values of its own; and `leaves` leaf screens, each with a child of its own, every one opened by `reach`
+    features drawn from a fixed seed, so a leaf is reached on as many paths."""
+    draw = random.Random(seed)
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "V", [])
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"rv{index}", "V") for index in range(root_values)] + [("@Instantiated", "f0", "Instantiator<F0>")])
+    children = {feature: [] for feature in range(features)}
+    for feature in range(1, features):
+        children[(feature - 1) // fan].append(feature)
+    opened = {feature: [] for feature in range(features)}
+    for leaf in range(leaves):
+        for feature in draw.sample(range(features), reach):
+            opened[feature].append(leaf)
+    for feature in range(features):
+        properties = [("@Instantiated", f"v{feature}x{index}", "V") for index in range(values)]
+        properties += [("@Instantiated", f"f{child}", f"Instantiator<F{child}>") for child in children[feature]]
+        properties += [("@Instantiated", f"l{leaf}", f"Instantiator<L{leaf}>") for leaf in opened[feature]]
+        source += declaration("@Instantiable", f"F{feature}", properties)
+    for leaf in range(leaves):
+        source += declaration("@Instantiable", f"L{leaf}", [("@Instantiated", "m", f"M{leaf}")])
+        source += declaration("@Instantiable", f"M{leaf}", [])
+    return [("App", [], source)]
+
+
+def shape_ring(screens):
+    """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
+    one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
+    last one's of the first."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
+    for screen in range(screens):
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service"), builder((screen + 1) % screens)])
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
+
 def shape_ring_receiving_labels(screens, labels=400):
     """One module: a root that instantiates `labels` services and the first of `screens` screens on one cycle of
     `Instantiator`s. Screen i receives services 2i and 2i + 1, modulo `labels`, and holds an `Instantiator` of the next
@@ -1055,7 +1140,17 @@ SHAPES = {
     "S16": lambda: shape_s(16, seed=1, mocks=False),
     "E32-inline-mocks": lambda: shape_e(32, seam=False, variant="mocks"),
     "C1500-mock-chain": lambda: shape_c(1500),
+    "CH1500-chain": lambda: shape_c(1500, mock=False),
+    "RG600-ring": lambda: shape_ring(600),
+    "ORD400-ordinary": lambda: shape_ordinary(400),
+    "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
+    "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
 }
+
+# The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
+# An ordinary module and an app-shaped one are what most adopters generate, so a change that makes either slower or
+# larger by more than noise fails.
+SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
 # (`--module-info-views-refer-to-modules`) instead of copying their declarations.
@@ -1139,6 +1234,17 @@ GROWTH_ROWS = {
     # DC's graph is twice as large at the larger size, a chain 4,000 and 8,000 screens long, so its limits are that
     # doubling's with room. Its every measure grows with the chain. A tool that asked each declaration for the facts
     # producers owe it by walking up its parents took 1.21 s and 3.16 s (2.61), its walks n² parents.
+    # CH and RG: 1,000 features or screens against 2,000, so that a run takes long enough to measure. Five runs of
+    # each with the 2.4.3 release on a four-core Linux machine: CH took 0.260 s and 0.481 s (1.85), 58.4 MB and
+    # 78.6 MB (1.35), 107,663 and 219,478 bytes of `.safedi` and 207,492 and 423,492 bytes of code (2.04, as the
+    # names grow by a digit); its limits are a doubling's, as DC's are.
+    "CH-chain-of-instantiators": (lambda features: shape_c(features, mock=False), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RG took 0.592 s and 1.973 s (3.33; at 400 and 800 screens 2.36), 63.3 MB and 87.5 MB (1.38), and 2.04 times the
+    # `.safedi` and code. Its time grows with the square of the ring: the fulfillment check's walk of each scope's
+    # subtree (`cleanSubtreeKey` in `validatePropertiesAreFulfillable`) runs once per screen over every screen after
+    # it, 500,500 entries at 1,000 screens and 2,001,000 at 2,000. Its time limit is that reading plus 15%, which the
+    # change that walks the ring once deletes.
+    "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 3.8, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
@@ -1368,14 +1474,16 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
             for label in ("base", "head"):
                 samples[label].append(generate(tools[label], modules, sources, f"{directory}/{shape}/{label}-{run}", **refers))
         median = {label: tuple(statistics.median(sample[index] for sample in values) for index in range(3)) for label, values in samples.items()}
+        shape_limit = min(limit, SHAPE_LIMITS.get(shape, {}).get("time", limit))
+        shape_memory_limit = min(memory_limit, SHAPE_LIMITS.get(shape, {}).get("memory", memory_limit))
         ratio = median["head"][0] / median["base"][0]
-        over = ratio >= limit and median["head"][0] - median["base"][0] > NOISE_FLOOR_SECONDS
+        over = ratio >= shape_limit and median["head"][0] - median["base"][0] > NOISE_FLOOR_SECONDS
         if over:
-            failures.append(f"{shape}: `generate` took {ratio:.2f} times as long as the base tool ({median['head'][0]:.3f} s against {median['base'][0]:.3f} s, median wall of {runs}); the limit is {limit:g}")
+            failures.append(f"{shape}: `generate` took {ratio:.2f} times as long as the base tool ({median['head'][0]:.3f} s against {median['base'][0]:.3f} s, median wall of {runs}); the limit is {shape_limit:g}")
         memory_ratio = median["head"][2] / median["base"][2]
-        memory_over = not one_arena_only and memory_ratio >= memory_limit and median["head"][2] - median["base"][2] > MEMORY_NOISE_FLOOR_BYTES
+        memory_over = not one_arena_only and memory_ratio >= shape_memory_limit and median["head"][2] - median["base"][2] > MEMORY_NOISE_FLOOR_BYTES
         if memory_over:
-            failures.append(f"{shape}: `generate` needed {memory_ratio:.2f} times the base tool's peak memory ({megabytes(median['head'][2])} against {megabytes(median['base'][2])}, median of {runs}); the limit is {memory_limit:g}")
+            failures.append(f"{shape}: `generate` needed {memory_ratio:.2f} times the base tool's peak memory ({megabytes(median['head'][2])} against {megabytes(median['base'][2])}, median of {runs}); the limit is {shape_memory_limit:g}")
         one_arena = ""
         if one_arena_runs:
             peaks = {"base": [], "head": []}
