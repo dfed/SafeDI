@@ -73,26 +73,24 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		            self.Type = Type
 		            self.Protocol = Protocol
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		            self.init(Type: { __safeDI_builder() }, Protocol: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(gadgetSendableBuilder: @escaping @Sendable () -> any Gadget) {
-		        self.init(__safeDI_gadgetSendableBuilder: .init(__safeDI_noScope: gadgetSendableBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Gadget<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Host.__safeDI_GadgetSendableCarrier<__safeDI_Built> {
+		            .init(Type: { __safeDI_builder() }, Protocol: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_gadgetSendableBuilder: __safeDI_noScope_Host_SafeDISendableCarrierScope_Gadget(gadgetSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-		        @Sendable nonisolated func __safeDI_Type() -> any Gadget {
+		        @inline(never) @Sendable nonisolated func __safeDI_Type() -> any Gadget {
 		            __safeDI_gadgetSendableBuilder.Type()
 		        }
 		        let Type = SendableLazilyInstantiated<any Gadget>(__safeDI_Type)
-		        @Sendable nonisolated func __safeDI_Protocol() -> any Gadget {
+		        @inline(never) @Sendable nonisolated func __safeDI_Protocol() -> any Gadget {
 		            __safeDI_gadgetSendableBuilder.Protocol()
 		        }
 		        let Protocol = SendableLazilyInstantiated<any Gadget>(__safeDI_Protocol)
@@ -154,16 +152,14 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		        public init(Type: @escaping () -> __safeDI_Built) {
 		            self.Type = Type
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Type: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(apiBuilder: @escaping () -> any Api) {
-		        self.init(__safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> F.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(Type: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_apiBuilder: __safeDI_noScope_F_SafeDICarrierScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -216,11 +212,6 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		        public init(Type: @escaping (Name) -> __safeDI_ApiCarrier_Detail<__safeDI_Built>) {
 		            self.Type = Type
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Type: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -234,11 +225,6 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		            self.`init` = `init`
 		            self.`my leaf` = `my leaf`
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Self: { __safeDI_builder() }, init: { _ in __safeDI_builder() }, `my leaf`: { _, _ in __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -247,11 +233,6 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 
 		        public init(Protocol: @escaping () -> __safeDI_Built) {
 		            self.Protocol = Protocol
-		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Protocol: { __safeDI_builder() })
 		        }
 		    }
 
@@ -262,16 +243,23 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		        public init(Protocol: @escaping @Sendable () -> __safeDI_GizmoCarrier_Gadget<__safeDI_Built>) {
 		            self.Protocol = Protocol
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		            self.init(Protocol: { .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(apiBuilder: @escaping () -> any Api, gizmoSendableBuilder: @escaping @Sendable () -> any Gizmo) {
-		        self.init(__safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder), __safeDI_gizmoSendableBuilder: .init(__safeDI_noScope: gizmoSendableBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(Type: { _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Detail<__safeDI_Built> {
+		            .init(Self: { __safeDI_builder() }, init: { _ in __safeDI_builder() }, `my leaf`: { _, _ in __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableCarrierScope_Gizmo<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Home.__safeDI_GizmoSendableCarrier<__safeDI_Built> {
+		            .init(Protocol: { __safeDI_noScope_Home_SafeDICarrierScope_Gizmo_Gadget_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Gizmo_Gadget_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_GizmoCarrier_Gadget<__safeDI_Built> {
+		            .init(Protocol: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDICarrierScope_Api(apiBuilder), __safeDI_gizmoSendableBuilder: __safeDI_noScope_Home_SafeDISendableCarrierScope_Gizmo(gizmoSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -279,14 +267,14 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_gizmoSendableBuilder: __safeDI_GizmoSendableCarrier<any Gizmo>) {
 		        let `default` = Name()
 		        let __safeDI_apiBuilder_Type = __safeDI_apiBuilder.Type(`default`)
-		        func __safeDI_Type() -> Detail {
+		        @inline(never) func __safeDI_Type() -> Detail {
 		            let `Self`: any Api = __safeDI_apiBuilder_Type.`Self`()
 		            let `init`: any Api = __safeDI_apiBuilder_Type.`init`(`Self`)
 		            let `my leaf`: any Api = __safeDI_apiBuilder_Type.`my leaf`(`Self`, `init`)
 		            return Detail(Self: `Self`, init: `init`, `my leaf`: `my leaf`)
 		        }
 		        let Type = Instantiator<Detail>(__safeDI_Type)
-		        @Sendable nonisolated func __safeDI_Protocol() -> Gadget {
+		        @inline(never) @Sendable nonisolated func __safeDI_Protocol() -> Gadget {
 		            let __safeDI_gizmoSendableBuilder_Protocol = __safeDI_gizmoSendableBuilder.Protocol()
 		            let Protocol: any Gizmo = __safeDI_gizmoSendableBuilder_Protocol.Protocol()
 		            return Gadget(Protocol: Protocol)
@@ -374,11 +362,6 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		            self.Type = Type
 		            self.`default` = `default`
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Type: { __safeDI_builder() }, default: { _ in __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -407,17 +390,12 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		        public init(Protocol: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.Protocol = Protocol
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Protocol: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        func __safeDI_Protocol() -> Inner {
+		        @inline(never) func __safeDI_Protocol() -> Inner {
 		            _ = Inner.__safeDI_Inner_A528D5381761650B.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder.Protocol)
 		        }

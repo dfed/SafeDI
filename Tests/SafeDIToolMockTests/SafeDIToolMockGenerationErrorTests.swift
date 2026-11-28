@@ -291,6 +291,47 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_saysDeclaringReceivedPropertyClosesCycle_whenOptionalFormIsRequiredInTreeOfDeclarationStillBeingBuilt() async {
+		// A mock binds every property its tree receives from above it, so a required receive is unfulfillable there only
+		// where the declaration that would answer its non-optional form is still being built, as `parent: Parent` is where
+		// its tree builds Child.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"\(fixtures["Child.swift"]):4:5: error: @Received property `parent: Parent?` is not @Instantiated or @Forwarded in chain: Screen -> Parent -> Child. Declaring `@Instantiated let parent: Parent` would close a dependency cycle wherever it is declared, because the tree of `Parent` requires `parent`, which is still being built there. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required."
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(parent: Parent) { self.parent = parent }
+					    @Instantiated let parent: Parent
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Parent: Instantiable {
+					    public init(child: Child) { self.child = child }
+					    @Instantiated let child: Child
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Child: Instantiable {
+					    public init(parent: Parent?) { self.parent = parent }
+					    @Received let parent: Parent?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsError_whenReceivedPropertyIsHiddenByAliasReusingItsLabel() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in
@@ -1788,13 +1829,9 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Parent {
 			        func __safeDI_x() -> X {
 			            func __safeDI_b() -> B {
-			                #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 4)
-			                let y: X? = nil
-			                #sourceLocation()
+			                let y: X? = nil // Declared as B.y
 			                func __safeDI_c() -> C {
-			                    #sourceLocation(file: "\(output.fixtures["C.swift"])", line: 4)
-			                    let z: X? = y
-			                    #sourceLocation()
+			                    let z: X? = y // Declared as C.z
 			                    let d = if let safeDIBuilder = safeDIOverrides.x.b.c.d { safeDIBuilder(z) } else { D(z: z) }
 			                    return if let safeDIBuilder = safeDIOverrides.x.b.c.safeDIBuilder { safeDIBuilder(z, d) } else { C(z: z, d: d) }
 			                }
@@ -2009,13 +2046,9 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Parent {
 			        func __safeDI_x() -> X {
 			            func __safeDI_b() -> B {
-			                #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 4)
-			                let y: X? = nil
-			                #sourceLocation()
+			                let y: X? = nil // Declared as B.y
 			                func __safeDI_c() -> C {
-			                    #sourceLocation(file: "\(output.fixtures["C.swift"])", line: 4)
-			                    let z: X? = y
-			                    #sourceLocation()
+			                    let z: X? = y // Declared as C.z
 			                    let d = if let safeDIBuilder = safeDIOverrides.x.b.c.d { safeDIBuilder(z) } else { D(z: z) }
 			                    return if let safeDIBuilder = safeDIOverrides.x.b.c.safeDIBuilder { safeDIBuilder(z, d) } else { C(z: z, d: d) }
 			                }
@@ -3522,9 +3555,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        func __safeDI_aBuilder() -> A {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            func __safeDI_b() -> B {
-			                #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 7)
-			                let aBuilderAlias: Instantiator<A>? = aBuilder
-			                #sourceLocation()
+			                let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			                let c = if let safeDIBuilder = safeDIOverrides.aBuilder.b.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
 			                return if let safeDIBuilder = safeDIOverrides.aBuilder.b.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
 			            }
@@ -3708,9 +3739,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        func __safeDI_aBuilder() -> A {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            func __safeDI_b() -> B {
-			                #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 7)
-			                let aBuilderAlias: Instantiator<A>? = aBuilder
-			                #sourceLocation()
+			                let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			                let c = if let safeDIBuilder = safeDIOverrides.aBuilder.b.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
 			                return if let safeDIBuilder = safeDIOverrides.aBuilder.b.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
 			            }
@@ -3927,9 +3956,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Screen {
 			        func __safeDI_tracker() -> Tracker {
 			            func __safeDI_inner() -> Inner {
-			                #sourceLocation(file: "\(output.fixtures["Inner.swift"])", line: 7)
-			                let myTracker: Tracker? = nil
-			                #sourceLocation()
+			                let myTracker: Tracker? = nil // Declared as Inner.myTracker
 			                let leaf = if let safeDIBuilder = safeDIOverrides.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
 			                return if let safeDIBuilder = safeDIOverrides.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			            }
@@ -4131,9 +4158,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Screen {
 			        func __safeDI_tracker() -> Tracker {
 			            func __safeDI_inner() -> Inner {
-			                #sourceLocation(file: "\(output.fixtures["Inner.swift"])", line: 7)
-			                let myTracker: Tracker? = nil
-			                #sourceLocation()
+			                let myTracker: Tracker? = nil // Declared as Inner.myTracker
 			                let leaf = if let safeDIBuilder = safeDIOverrides.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
 			                return if let safeDIBuilder = safeDIOverrides.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			            }
@@ -4317,9 +4342,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Screen {
 			        func __safeDI_tracker() -> Tracker {
 			            func __safeDI_inner() -> Inner {
-			                #sourceLocation(file: "\(output.fixtures["Inner.swift"])", line: 7)
-			                let myTracker: Tracker? = nil
-			                #sourceLocation()
+			                let myTracker: Tracker? = nil // Declared as Inner.myTracker
 			                let leaf = if let safeDIBuilder = safeDIOverrides.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
 			                return if let safeDIBuilder = safeDIOverrides.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			            }
@@ -4585,9 +4608,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        func __safeDI_a() -> A {
 			            func __safeDI_tracker() -> Tracker {
 			                func __safeDI_inner() -> Inner {
-			                    #sourceLocation(file: "\(output.fixtures["Inner.swift"])", line: 7)
-			                    let myTracker: Tracker? = nil
-			                    #sourceLocation()
+			                    let myTracker: Tracker? = nil // Declared as Inner.myTracker
 			                    let leaf = if let safeDIBuilder = safeDIOverrides.a.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
 			                    return if let safeDIBuilder = safeDIOverrides.a.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			                }
@@ -4857,9 +4878,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        func __safeDI_a() -> A {
 			            func __safeDI_tracker() -> Tracker {
 			                func __safeDI_inner() -> Inner {
-			                    #sourceLocation(file: "\(output.fixtures["Inner.swift"])", line: 7)
-			                    let myTracker: Tracker? = nil
-			                    #sourceLocation()
+			                    let myTracker: Tracker? = nil // Declared as Inner.myTracker
 			                    let leaf = if let safeDIBuilder = safeDIOverrides.a.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
 			                    return if let safeDIBuilder = safeDIOverrides.a.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			                }

@@ -159,12 +159,12 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			extension Flow {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public init() {
-			        func __safeDI_aBuilder() -> A {
+			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return A(bBuilder: bBuilder)
 			        }
 			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            return B(aBuilder: aBuilder)
 			        }
@@ -199,31 +199,26 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let flow: Flow"])
 		let modules = Self.modules(feature: feature, app: [root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let fixtures = try #require(output.modules["Feature"]).fixtures
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Flow {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        func __safeDI_t4Builder() -> T4 {
+		        @inline(never) func __safeDI_t4Builder() -> T4 {
 		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		            #sourceLocation(file: "\(fixtures["T4.swift"])", line: 8)
-		            let t4BuilderAlias: Instantiator<T4> = t4Builder
-		            #sourceLocation()
+		            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 		            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 		        }
 		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		        func __safeDI_t3() -> T3 {
-		            func __safeDI_t4() -> T4 {
-		                #sourceLocation(file: "\(fixtures["T4.swift"])", line: 8)
-		                let t4BuilderAlias: Instantiator<T4> = t4Builder
-		                #sourceLocation()
+		        @inline(never) func __safeDI_t3() -> T3 {
+		            @inline(never) func __safeDI_t4() -> T4 {
+		                let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 		                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 		            }
 		            let t4: T4 = __safeDI_t4()
 		            return T3(t4: t4)
 		        }
 		        let t3: T3 = __safeDI_t3()
-		        func __safeDI_t2Builder() -> T2 {
+		        @inline(never) func __safeDI_t2Builder() -> T2 {
 		            T2(t3: t3)
 		        }
 		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
@@ -286,17 +281,13 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		    ) -> Flow {
 		        func __safeDI_t4Builder() -> T4 {
 		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		            #sourceLocation(file: "\(fixtures["T4.swift"])", line: 8)
-		            let t4BuilderAlias: Instantiator<T4> = t4Builder
-		            #sourceLocation()
+		            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 		            return if let safeDIBuilder = safeDIOverrides.t4Builder { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
 		        }
 		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 		        func __safeDI_t3() -> T3 {
 		            func __safeDI_t4() -> T4 {
-		                #sourceLocation(file: "\(fixtures["T4.swift"])", line: 8)
-		                let t4BuilderAlias: Instantiator<T4> = t4Builder
-		                #sourceLocation()
+		                let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 		                return if let safeDIBuilder = safeDIOverrides.t3.t4 { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
 		            }
 		            let t4: T4 = __safeDI_t4()
@@ -373,13 +364,13 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		extension Flow {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        func __safeDI_t4Builder() -> T4 {
+		        @inline(never) func __safeDI_t4Builder() -> T4 {
 		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 		            return T4(t4Builder: t4Builder, t2Builder: nil)
 		        }
 		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 		        let t3 = T3(t4Builder: t4Builder)
-		        func __safeDI_t2Builder() -> T2 {
+		        @inline(never) func __safeDI_t2Builder() -> T2 {
 		            T2(t3: t3)
 		        }
 		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
@@ -401,13 +392,13 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		extension Flow {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        func __safeDI_t4Builder() -> T4 {
+		        @inline(never) func __safeDI_t4Builder() -> T4 {
 		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 		            return T4(t4Builder: t4Builder, t2Builder: nil)
 		        }
 		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 		        let t3 = T3(t4Builder: t4Builder)
-		        func __safeDI_t2Builder() -> T2 {
+		        @inline(never) func __safeDI_t2Builder() -> T2 {
 		            T2(t3: t3)
 		        }
 		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
@@ -527,11 +518,11 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    public init(__safeDI_screenBuilder_received: @autoclosure @escaping () -> Thing) {
 			        let screenBuilder_received = LazilyInstantiated<Thing>(__safeDI_screenBuilder_received)
 			        let session = Session()
-			        func __safeDI_screenBuilder(session: Session) -> Screen {
+			        @inline(never) func __safeDI_screenBuilder(session: Session) -> Screen {
 			            let screenBuilder = Instantiator<Screen> {
 			                __safeDI_screenBuilder(session: session)
 			            }
-			            func __safeDI_stepBuilder() -> Step {
+			            @inline(never) func __safeDI_stepBuilder() -> Step {
 			                let session = Session()
 			                let screenBuilder = Instantiator<Screen> {
 			                    __safeDI_screenBuilder(session: session)
@@ -542,7 +533,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            let detail = Detail(screenBuilder: screenBuilder)
 			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
 			        }
-			        func __safeDI_screenBuilder_received_() -> Screen {
+			        @inline(never) func __safeDI_screenBuilder_received_() -> Screen {
 			            __safeDI_screenBuilder(session: session)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
@@ -607,11 +598,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -621,24 +607,19 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping (Instantiator<B>) -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
 			        let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder.aBuilder
-			        func __safeDI_aBuilder() -> A {
+			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(bBuilder)
 			            return A(bBuilder: bBuilder, widget: widget)
 			        }
 			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            return B(aBuilder: aBuilder)
 			        }
@@ -711,11 +692,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping (SendableInstantiator<B>) -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -725,24 +701,19 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(aBuilder: @escaping @Sendable () -> __safeDI_WidgetCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			            self.init(aBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder() -> A {
 			            let __safeDI_widgetSendableBuilder_aBuilder = __safeDI_widgetSendableBuilder.aBuilder()
 			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
 			            let widget: any Widget = __safeDI_widgetSendableBuilder_aBuilder.widget(bBuilder)
 			            return A(bBuilder: bBuilder, widget: widget)
 			        }
 			        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
 			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
 			            return B(aBuilder: aBuilder)
 			        }
@@ -819,11 +790,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(xBuilder: __safeDI_WidgetCarrier_X<__safeDI_Built>) {
 			            self.xBuilder = xBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(xBuilder: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -832,11 +798,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			        public init(p: __safeDI_WidgetCarrier_P<__safeDI_Built>) {
 			            self.p = p
-			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(p: .init(__safeDI_noScope: __safeDI_builder))
 			        }
 			    }
 
@@ -847,11 +808,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -861,29 +817,24 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping (Instantiator<B>, Instantiator<X>) -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
 			        let __safeDI_widgetBuilder_xBuilder = __safeDI_widgetBuilder.xBuilder
-			        func __safeDI_xBuilder() -> X {
+			        @inline(never) func __safeDI_xBuilder() -> X {
 			            let __safeDI_widgetBuilder_p = __safeDI_widgetBuilder_xBuilder.p
-			            func __safeDI_p() -> P {
+			            @inline(never) func __safeDI_p() -> P {
 			                let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder_p.aBuilder
-			                func __safeDI_aBuilder() -> A {
+			                @inline(never) func __safeDI_aBuilder() -> A {
 			                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			                    let xBuilder = Instantiator<X>(__safeDI_xBuilder)
 			                    let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(bBuilder, xBuilder)
 			                    return A(bBuilder: bBuilder, widget: widget, xBuilder: xBuilder)
 			                }
 			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                func __safeDI_bBuilder() -> B {
+			                @inline(never) func __safeDI_bBuilder() -> B {
 			                    let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			                    return B(aBuilder: aBuilder)
 			                }
@@ -975,11 +926,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            self.aBuilder = aBuilder
 			            self.bBuilder = bBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: .init(__safeDI_noScope: __safeDI_builder), bBuilder: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -988,11 +934,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			        public init(widget: @escaping (Instantiator<B>, Mark) -> __safeDI_Built) {
 			            self.widget = widget
-			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _, _ in __safeDI_builder() })
 			        }
 			    }
 
@@ -1003,11 +944,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping (Instantiator<A>, Mark) -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1017,7 +953,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder.aBuilder,
 			            __safeDI_widgetBuilder_bBuilder: __safeDI_widgetBuilder.bBuilder
 			        )
-			        func __safeDI_aBuilder() -> A {
+			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let __safeDI_widgetBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_aBuilder
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            let mark = Mark()
@@ -1025,7 +961,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            return A(mark: mark, bBuilder: bBuilder, widget: widget)
 			        }
 			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let __safeDI_widgetBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_bBuilder
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            let mark = Mark()
@@ -1126,11 +1062,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(bBuilder: __safeDI_WidgetCarrier_B<__safeDI_Built>) {
 			            self.bBuilder = bBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(bBuilder: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1140,24 +1071,19 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping (Instantiator<A>, Mark) -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
 			        let __safeDI_widgetBuilder_bBuilder = __safeDI_widgetBuilder.bBuilder
-			        func __safeDI_aBuilder() -> A {
+			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            let mark = Mark()
 			            return A(mark: mark, bBuilder: bBuilder)
 			        }
 			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            let mark = Mark()
 			            let widget: any Widget = __safeDI_widgetBuilder_bBuilder.widget(aBuilder, mark)
@@ -1212,11 +1138,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            self.bBuilder = bBuilder
 			            self.leaf = leaf
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: .init(__safeDI_noScope: __safeDI_builder), bBuilder: .init(__safeDI_noScope: __safeDI_builder), leaf: { _, _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1228,11 +1149,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            self.leaf = leaf
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(leaf: { _, _ in .init(__safeDI_noScope: __safeDI_builder) }, widget: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1241,11 +1157,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			        public init(leaf: @escaping (Instantiator<A>, Instantiator<C>) -> __safeDI_WidgetCarrier_Leaf<__safeDI_Built>) {
 			            self.leaf = leaf
-			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(leaf: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
 			        }
 			    }
 
@@ -1256,11 +1167,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping () -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1270,14 +1176,14 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder.aBuilder,
 			            __safeDI_widgetBuilder_bBuilder: __safeDI_widgetBuilder.bBuilder
 			        )
-			        func __safeDI_aBuilder() -> A {
+			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let __safeDI_widgetBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_aBuilder
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(id: $0)
 			            }
 			            let mark = Mark()
 			            let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder_aBuilder.leaf(cBuilder, mark)
-			            func __safeDI_leaf() -> Leaf {
+			            @inline(never) func __safeDI_leaf() -> Leaf {
 			                let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
 			                return Leaf(cBuilder: cBuilder, widget: widget)
 			            }
@@ -1286,14 +1192,14 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            return A(mark: mark, leaf: leaf, widget: widget)
 			        }
 			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
+			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let __safeDI_widgetBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_bBuilder
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(id: $0)
 			            }
 			            let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder_bBuilder.leaf(aBuilder, cBuilder)
-			            func __safeDI_leaf() -> Leaf {
+			            @inline(never) func __safeDI_leaf() -> Leaf {
 			                let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
 			                return Leaf(cBuilder: cBuilder, widget: widget)
 			            }
@@ -1301,7 +1207,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            return B(aBuilder: aBuilder, leaf: leaf)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        func __safeDI_cBuilder(id: Int) -> C {
+			        @inline(never) func __safeDI_cBuilder(id: Int) -> C {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return C(bBuilder: bBuilder, id: id)
 			        }
@@ -1309,7 +1215,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_cBuilder(id: $0)
 			        }
 			        let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder.leaf(aBuilder, bBuilder, cBuilder)
-			        func __safeDI_leaf() -> Leaf {
+			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
 			            return Leaf(cBuilder: cBuilder, widget: widget)
 			        }
@@ -1375,11 +1281,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            self.flow = flow
 			            self.a = a
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(flow: { _ in .init(__safeDI_noScope: __safeDI_builder) }, a: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1388,11 +1289,6 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			        public init(aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
-			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: .init(__safeDI_noScope: __safeDI_builder))
 			        }
 			    }
 
@@ -1403,27 +1299,22 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        public init(widget: @escaping (Instantiator<B>?, Mark) -> __safeDI_Built) {
 			            self.widget = widget
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(widget: { _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_bBuilder bBuilder: Instantiator<B>?, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
 			        let __safeDI_widgetBuilder_flow = __safeDI_widgetBuilder.flow(bBuilder)
-			        func __safeDI_flow() -> Flow {
+			        @inline(never) func __safeDI_flow() -> Flow {
 			            let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder_flow.aBuilder
-			            func __safeDI_aBuilder() -> A {
+			            @inline(never) func __safeDI_aBuilder() -> A {
 			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			                let mark = Mark()
 			                let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(bBuilder, mark)
 			                return A(mark: mark, bBuilder: bBuilder, widget: widget)
 			            }
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            func __safeDI_bBuilder() -> B {
+			            @inline(never) func __safeDI_bBuilder() -> B {
 			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			                return B(aBuilder: aBuilder)
 			            }
@@ -1432,7 +1323,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        let __safeDI_widgetBuilder_a = __safeDI_widgetBuilder.a(bBuilder, flow)
-			        func __safeDI_a() -> A {
+			        @inline(never) func __safeDI_a() -> A {
 			            let mark = Mark()
 			            let widget: any Widget = __safeDI_widgetBuilder_a.widget(bBuilder, mark)
 			            return A(mark: mark, bBuilder: bBuilder, widget: widget)

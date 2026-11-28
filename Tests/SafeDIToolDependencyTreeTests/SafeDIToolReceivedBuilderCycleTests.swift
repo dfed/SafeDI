@@ -133,6 +133,58 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_rebindsBuildersInTheOrderTheBodyFirstReceivesThem_whenTwoChildrenBuildOneTypeThatReceivesALaterMember() async throws {
+		// `A`'s body first receives `cBuilder`, in the `Shared` its first child builds, then `bBuilder`, in its second child,
+		// which builds `Shared` again: the function rebinds them in that order, which neither their labels nor the root's
+		// declaration order give.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let cBuilder: Instantiator<C>"),
+			Self.type("A", "@Instantiated let left: Left", "@Instantiated let right: Right"),
+			Self.type("Left", "@Instantiated let shared: Shared"),
+			Self.type("Right", "@Received let bBuilder: Instantiator<B>", "@Instantiated let shared: Shared"),
+			Self.type("Shared", "@Received let cBuilder: Instantiator<C>"),
+			Self.type("B", "@Received let aBuilder: Instantiator<A>"),
+			Self.type("C", "@Received let aBuilder: Instantiator<A>"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            func __safeDI_left() -> Left {
+			                let shared = Shared(cBuilder: cBuilder)
+			                return Left(shared: shared)
+			            }
+			            let left: Left = __safeDI_left()
+			            func __safeDI_right() -> Right {
+			                let shared = Shared(cBuilder: cBuilder)
+			                return Right(bBuilder: bBuilder, shared: shared)
+			            }
+			            let right: Right = __safeDI_right()
+			            return A(left: left, right: right)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_cBuilder() -> C {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return C(aBuilder: aBuilder)
+			        }
+			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, cBuilder: cBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_rebindsBuilderInsideItsOwnFunction_whenConstantInsideItsTreeReceivesIt() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let aBuilder: Instantiator<A>"),
@@ -566,9 +618,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screenBuilder() -> Screen {
 			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 7)
-			            let next: Instantiator<Screen> = screenBuilder
-			            #sourceLocation()
+			            let next: Instantiator<Screen> = screenBuilder // Declared as Screen.next
 			            return Screen(next: next)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
@@ -595,9 +645,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Screen(detailBuilder: detailBuilder)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			        #sourceLocation(file: "\(output.fixtures["Root.swift"])", line: 9)
-			        let detailBuilder: Instantiator<Screen> = screenBuilder
-			        #sourceLocation()
+			        let detailBuilder: Instantiator<Screen> = screenBuilder // Declared as Root.detailBuilder
 			        self.init(screenBuilder: screenBuilder, detailBuilder: detailBuilder)
 			    }
 			}
@@ -798,9 +846,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_screenBuilder() -> Screen {
 			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 7)
-			            let next: Instantiator<Screen>? = screenBuilder
-			            #sourceLocation()
+			            let next: Instantiator<Screen>? = screenBuilder // Declared as Screen.next
 			            return Screen(next: next)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
@@ -827,9 +873,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Screen(detailBuilder: detailBuilder)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			        #sourceLocation(file: "\(output.fixtures["Root.swift"])", line: 9)
-			        let detailBuilder: Instantiator<Screen> = screenBuilder
-			        #sourceLocation()
+			        let detailBuilder: Instantiator<Screen> = screenBuilder // Declared as Root.detailBuilder
 			        self.init(screenBuilder: screenBuilder, detailBuilder: detailBuilder)
 			    }
 			}
@@ -853,9 +897,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Screen(detailBuilder: detailBuilder)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			        #sourceLocation(file: "\(output.fixtures["Root.swift"])", line: 9)
-			        let detailBuilder: Instantiator<Screen>? = screenBuilder
-			        #sourceLocation()
+			        let detailBuilder: Instantiator<Screen>? = screenBuilder // Declared as Root.detailBuilder
 			        self.init(screenBuilder: screenBuilder, detailBuilder: detailBuilder)
 			    }
 			}
@@ -879,9 +921,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Screen(detailBuilder: detailBuilder)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			        #sourceLocation(file: "\(output.fixtures["Root.swift"])", line: 9)
-			        let detailBuilder: Instantiator<Screen>? = screenBuilder
-			        #sourceLocation()
+			        let detailBuilder: Instantiator<Screen>? = screenBuilder // Declared as Root.detailBuilder
 			        self.init(screenBuilder: screenBuilder, detailBuilder: detailBuilder)
 			    }
 			}
@@ -1063,17 +1103,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: Instantiator<T4> = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			        }
 			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 			        func __safeDI_t3() -> T3 {
 			            func __safeDI_t4() -> T4 {
-			                #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			                let t4BuilderAlias: Instantiator<T4> = t4Builder
-			                #sourceLocation()
+			                let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			            }
 			            let t4: T4 = __safeDI_t4()
@@ -1140,17 +1176,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: Instantiator<T4> = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			        }
 			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 			        func __safeDI_t3() -> T3 {
 			            func __safeDI_t4() -> T4 {
-			                #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			                let t4BuilderAlias: Instantiator<T4> = t4Builder
-			                #sourceLocation()
+			                let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			            }
 			            let t4: T4 = __safeDI_t4()
@@ -1188,17 +1220,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
 			        func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: Instantiator<T4> = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: t2Builder)
 			        }
 			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 			        func __safeDI_t3() -> T3 {
 			            func __safeDI_t4() -> T4 {
-			                #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			                let t4BuilderAlias: Instantiator<T4> = t4Builder
-			                #sourceLocation()
+			                let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: t2Builder)
 			            }
 			            let t4: T4 = __safeDI_t4()
@@ -1227,9 +1255,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_t3() -> T3 {
 			            func __safeDI_t4() -> T4 {
-			                #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			                let t4BuilderAlias: Instantiator<T4>? = nil
-			                #sourceLocation()
+			                let t4BuilderAlias: Instantiator<T4>? = nil // Declared as T4.t4BuilderAlias
 			                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			            }
 			            let t4: T4 = __safeDI_t4()
@@ -1242,9 +1268,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
 			        func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: Instantiator<T4>? = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: Instantiator<T4>? = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: t2Builder)
 			        }
 			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
@@ -1270,17 +1294,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        @Sendable nonisolated func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: SendableInstantiator<T4> = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: SendableInstantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			        }
 			        let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
 			        func __safeDI_t3() -> T3 {
 			            func __safeDI_t4() -> T4 {
-			                #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			                let t4BuilderAlias: SendableInstantiator<T4> = t4Builder
-			                #sourceLocation()
+			                let t4BuilderAlias: SendableInstantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			            }
 			            let t4: T4 = __safeDI_t4()
@@ -1313,17 +1333,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        @Sendable nonisolated func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: SendableInstantiator<T4> = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: SendableInstantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			        }
 			        let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
 			        func __safeDI_t3() -> T3 {
 			            func __safeDI_t4() -> T4 {
-			                #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			                let t4BuilderAlias: SendableInstantiator<T4> = t4Builder
-			                #sourceLocation()
+			                let t4BuilderAlias: SendableInstantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
 			                return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			            }
 			            let t4: T4 = __safeDI_t4()
@@ -1502,9 +1518,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 8)
-			            let t4BuilderAlias: Instantiator<T4>? = t4Builder
-			            #sourceLocation()
+			            let t4BuilderAlias: Instantiator<T4>? = t4Builder // Declared as T4.t4BuilderAlias
 			            return T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil)
 			        }
 			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
@@ -1706,9 +1720,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        func __safeDI_t4Builder() -> T4 {
 			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 			            let t7Builder = Instantiator<T7>(__safeDI_t7Builder)
-			            #sourceLocation(file: "\(output.fixtures["T4.swift"])", line: 9)
-			            let mine: Instantiator<T4>? = t4Builder
-			            #sourceLocation()
+			            let mine: Instantiator<T4>? = t4Builder // Declared as T4.mine
 			            return T4(mine: mine, t7Builder: t7Builder, t2Builder: nil)
 			        }
 			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
@@ -2397,9 +2409,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_bBuilder() -> B {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 9)
-			            let aBuilderAlias: Instantiator<A> = aBuilder
-			            #sourceLocation()
+			            let aBuilderAlias: Instantiator<A> = aBuilder // Declared as B.aBuilderAlias
 			            return B(aBuilder: aBuilder, aBuilderAlias: aBuilderAlias)
 			        }
 			        func __safeDI_aBuilder() -> A {
@@ -2428,9 +2438,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_bBuilder() -> B {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 9)
-			            let aBuilderAlias: Instantiator<A>? = aBuilder
-			            #sourceLocation()
+			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			            return B(aBuilder: aBuilder, aBuilderAlias: aBuilderAlias)
 			        }
 			        func __safeDI_aBuilder() -> A {
@@ -2464,9 +2472,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			                return A(bBuilder: bBuilder, aBuilder: aBuilder)
 			            }
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 9)
-			            let aBuilderAlias: Instantiator<A>? = aBuilder
-			            #sourceLocation()
+			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			            return B(aBuilder: aBuilder, aBuilderAlias: aBuilderAlias)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
@@ -2498,9 +2504,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			                return A(bBuilder: bBuilder, c: c)
 			            }
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 9)
-			            let aBuilderAlias: Instantiator<A> = aBuilder
-			            #sourceLocation()
+			            let aBuilderAlias: Instantiator<A> = aBuilder // Declared as B.aBuilderAlias
 			            return B(aBuilder: aBuilder, aBuilderAlias: aBuilderAlias)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
@@ -2540,9 +2544,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			                return X(aBuilder: aBuilder)
 			            }
 			            let xBuilder = Instantiator<X>(__safeDI_xBuilder)
-			            #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 11)
-			            let aBuilderAlias: Instantiator<A> = aBuilder
-			            #sourceLocation()
+			            let aBuilderAlias: Instantiator<A> = aBuilder // Declared as B.aBuilderAlias
 			            return B(aBuilder: aBuilder, xBuilder: xBuilder, aBuilderAlias: aBuilderAlias)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
@@ -2573,9 +2575,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            let aBuilder = Instantiator<A> {
 			                __safeDI_aBuilder(c: c)
 			            }
-			            #sourceLocation(file: "\(output.fixtures["B.swift"])", line: 11)
-			            let aBuilderAlias: Instantiator<A> = aBuilder
-			            #sourceLocation()
+			            let aBuilderAlias: Instantiator<A> = aBuilder // Declared as B.aBuilderAlias
 			            return B(c: c, aBuilder: aBuilder, aBuilderAlias: aBuilderAlias)
 			        }
 			        func __safeDI_c() -> C {

@@ -71,11 +71,32 @@ enum SourceRule: String, CaseIterable {
 	/// built with `-enable-testing`, passed. A task group's element is a struct of the same fields, which those builds
 	/// compile correctly.
 	case taskGroupTupleElement
+	/// A `@TaskLocal` whose value is a function, optional or not. Swift 6.3's release builds (Swift 6.3.3 on Linux, the
+	/// published binaries' toolchain, and Xcode 26.4's) crash in `swift_task_localValuePush` ("Bad pointer dereference at
+	/// 0xfffffffffffffff8") whenever `withValue` binds such a value, `nil` included, so 2.4.2's `query graph` crashed; the
+	/// tests, built in debug, passed. A task-local function is held in a `TaskLocalFunction`, a struct, which every build
+	/// binds.
+	case taskLocalFunction
 	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
 	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
 	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
 	/// the layout reads the fact.
 	case engineFeatureName
+	/// `String`, `Property` or `TypeDescription` named in a fold of the per-type facts (`OrderedGraph.swift`, `ReadsFromAbove.swift`, `SiblingOrder.swift`, `TypeFactsColumns.swift`, `TypeFactsVariants.swift`, `TypeFactsOutcomes.swift`): a fold
+	/// works on a world's 32-bit IDs and bit sets, and only building the graph, spelling code and wording a message
+	/// touch a model of the source so a fold keeps no reference-counted value in its loops. A reader fold that still reads
+	/// a declaration's `Property` is left out until the graph answers what it reads: `TypeFactsImports.swift`, which hands
+	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules;
+	/// `TypeFactsReceivedValueSupplies.swift`, which reads a receive's label and an alias's properties, until its three
+	/// bridge rules (the bindings before an edge, whether an edge is in a loop, the call a lazy cycle closes on) move to
+	/// the graph, the last move deleting the tree walk.
+	case typeFactsFoldModelName
+	/// A scan of a string's characters in a generator: `split`, `replacingOccurrences` or `components(separatedBy:)`
+	/// called on anything, or `contains` given a string literal. A generator's code runs per place or per node, and such
+	/// a scan reads every character of its text there, which grew `generate` with the square of the tree where the text
+	/// held a subtree's code. A text transform at every node goes over UTF-8 bytes (`GeneratedCodeText`); a site that
+	/// runs a bounded number of times, or over a few elements (an `[String]` of attributes), is waived with why.
+	case stringScan
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -98,8 +119,21 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .uncheckedConcurrency, .taskGroupTupleElement:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
+		case .taskLocalFunction:
+			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
 		case .engineFeatureName:
 			path.hasPrefix("Sources/SafeDICore/Generators/Emission/TypeKeyBody") || path == "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift"
+		case .typeFactsFoldModelName:
+			[
+				"Sources/SafeDICore/Generators/TypeFacts/OrderedGraph.swift",
+				"Sources/SafeDICore/Generators/TypeFacts/ReadsFromAbove.swift",
+				"Sources/SafeDICore/Generators/TypeFacts/SiblingOrder.swift",
+				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsColumns.swift",
+				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsOutcomes.swift",
+				"Sources/SafeDICore/Generators/TypeFacts/TypeFactsVariants.swift",
+			].contains(path)
+		case .stringScan:
+			path.hasPrefix("Sources/SafeDICore/Generators/")
 		}
 	}
 }
@@ -277,6 +311,14 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+		if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self),
+		   !Self.scansUTF8Bytes(memberAccess),
+		   Self.stringScanFunctionNames.contains(memberAccess.declName.baseName.text)
+		   || (memberAccess.declName.baseName.text == "contains" && node.arguments.contains { $0.expression.is(StringLiteralExprSyntax.self) })
+		{
+			let memberName = memberAccess.declName.baseName
+			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
+		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
 		   let elementType = node.arguments.first(where: { $0.label?.text == "of" })?.expression,
@@ -286,6 +328,15 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		}
 		return .visitChildren
 	}
+
+	/// Whether `memberAccess` is called on a string's UTF-8 view (`code.utf8.split(separator: UInt8(ascii: "\n"))`), which
+	/// is the remedy the rule recommends: it compares bytes, not characters.
+	private static func scansUTF8Bytes(_ memberAccess: MemberAccessExprSyntax) -> Bool {
+		memberAccess.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "utf8"
+	}
+
+	/// The members that scan every character of a string whatever their arguments.
+	private static let stringScanFunctionNames: Set<String> = ["split", "replacingOccurrences", "components"]
 
 	/// The functions that make a task group whose element type their `of:` argument names.
 	private static let taskGroupFunctionNames: Set<String> = ["withTaskGroup", "withThrowingTaskGroup"]
@@ -375,6 +426,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if let text, let word = Self.featureWords(in: text).first {
 			record(.engineFeatureName, at: token, "the type key and its records name no feature, and `\(text)` names `\(word)`: record the fact in general terms on the place, and read that")
 		}
+		if case let .identifier(text) = token.tokenKind, Self.modelNames.contains(text) {
+			record(.typeFactsFoldModelName, at: token, "a fold of the per-type facts works on IDs and bit sets, and names no `\(text)`: intern the value where the graph is built, and read its ID")
+		}
 		return .visitChildren
 	}
 
@@ -410,6 +464,44 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		return .visitChildren
 	}
 
+	override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
+		let isTaskLocal = node.attributes.contains { element in
+			element.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "TaskLocal"
+		}
+		if isTaskLocal {
+			for binding in node.bindings where Self.holdsFunction(binding) {
+				record(.taskLocalFunction, at: binding.pattern, "a task-local function crashes Swift 6.3’s release builds in `swift_task_localValuePush` when `withValue` binds it: hold it in a `TaskLocalFunction`")
+			}
+		}
+		return .visitChildren
+	}
+
+	/// Whether `binding`, a binding of a `@TaskLocal`, holds a function: its type, through any optional, parentheses and
+	/// attributes, is a function type, or, without a type, its value is a closure.
+	private static func holdsFunction(_ binding: PatternBindingSyntax) -> Bool {
+		guard var type = binding.typeAnnotation?.type else {
+			return binding.initializer?.value.is(ClosureExprSyntax.self) ?? false
+		}
+		while true {
+			if let optional = type.as(OptionalTypeSyntax.self) {
+				type = optional.wrappedType
+			} else if let implicitlyUnwrapped = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+				type = implicitlyUnwrapped.wrappedType
+			} else if let attributed = type.as(AttributedTypeSyntax.self) {
+				type = attributed.baseType
+			} else if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, element.firstName == nil {
+				type = element.type
+			} else if let identifier = type.as(IdentifierTypeSyntax.self), identifier.name.text == "Optional",
+			          let arguments = identifier.genericArgumentClause?.arguments, arguments.count == 1,
+			          let argument = arguments.first.flatMap({ TypeSyntax($0.argument) })
+			{
+				type = argument
+			} else {
+				return type.is(FunctionTypeSyntax.self)
+			}
+		}
+	}
+
 	override func visit(_ node: RegexLiteralExprSyntax) -> SyntaxVisitorContinueKind {
 		if node.regex.text.contains(Self.builderFunctionNamePrefix) {
 			record(.builderFunctionNamePrefix, at: node.regex, Self.builderFunctionNamePrefixMessage)
@@ -420,6 +512,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	// MARK: Private
 
 	private static let trappingFunctionNames: Set = ["fatalError", "precondition", "preconditionFailure", "assert", "assertionFailure"]
+
+	/// The model types a fold of the per-type facts must not name (`typeFactsFoldModelName`).
+	private static let modelNames: Set = ["String", "Property", "TypeDescription"]
 
 	/// The words that name a feature the type key must not know, each in the forms an identifier spells it.
 	private static let featureWords: Set = ["mock", "mocks", "mocked", "override", "overrides", "overridden", "configuration", "configurations", "seam", "seams", "hole", "holes", "fill", "fills", "filled"]

@@ -93,11 +93,6 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		        public init(panel: __safeDI_NamedGadget_AnyGadgetCarrier_Panel<__safeDI_Built>) {
 		            self.panel = panel
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<Name, __safeDI_Built>.Builder) {
-		            self.init(panel: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -107,18 +102,13 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		        public init(maker: @escaping (Value) -> ErasedInstantiator<Name, __safeDI_Built>.Builder) {
 		            self.maker = maker
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<Name, __safeDI_Built>.Builder) {
-		            self.init(maker: { _ in __safeDI_builder })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget>) {
 		        let __safeDI_namedGadget_AnyGadgetBuilder_panel = __safeDI_namedGadget_AnyGadgetBuilder.panel
-		        func __safeDI_panel() -> Panel {
+		        @inline(never) func __safeDI_panel() -> Panel {
 		            let scope = Value()
 		            let maker = ErasedInstantiator<Name, AnyGadget>(__safeDI_namedGadget_AnyGadgetBuilder_panel.maker(scope))
 		            return Panel(scope: scope, maker: maker)

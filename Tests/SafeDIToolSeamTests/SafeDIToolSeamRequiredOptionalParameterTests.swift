@@ -77,14 +77,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -122,14 +120,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -167,13 +163,11 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -203,9 +197,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: Secret?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -234,9 +226,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: Secret?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -265,9 +255,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: Secret?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_hostBuilder(token: Secret?) -> Host {
@@ -317,14 +305,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: LazilyInstantiated<Secret>?) {
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: LazilyInstantiated<Secret>? = token
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: LazilyInstantiated<Secret>? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(token: token, detail: detail)
 			        }
@@ -351,9 +337,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(token: token, detail: detail)
 			        }
 			        func __safeDI_detail(token: LazilyInstantiated<Secret>?) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: LazilyInstantiated<Secret>? = token
-			            #sourceLocation()
+			            let authToken: LazilyInstantiated<Secret>? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -403,14 +387,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: (any Auth)?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: (any Auth)? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (any Auth)? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -448,14 +430,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: (() -> Void)?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: (() -> Void)? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (() -> Void)? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -493,14 +473,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Feature.Secret?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Feature.Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Feature.Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -538,14 +516,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: SecretID?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: SecretID? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: SecretID? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -583,14 +559,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Box<Secret>?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Box<Secret>? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Box<Secret>? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -628,14 +602,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: (a: Int, b: String)?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: (a: Int, b: String)? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (a: Int, b: String)? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -665,9 +637,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: (any Auth)?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: (any Auth)? = token
-				            #sourceLocation()
+				            let authToken: (any Auth)? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -696,9 +666,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: (() -> Void)?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: (() -> Void)? = token
-				            #sourceLocation()
+				            let authToken: (() -> Void)? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -727,9 +695,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: Feature.Secret?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Feature.Secret? = token
-				            #sourceLocation()
+				            let authToken: Feature.Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -758,9 +724,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: SecretID?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: SecretID? = token
-				            #sourceLocation()
+				            let authToken: SecretID? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -789,9 +753,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: Box<Secret>?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Box<Secret>? = token
-				            #sourceLocation()
+				            let authToken: Box<Secret>? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -820,9 +782,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail(token: (a: Int, b: String)?) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: (a: Int, b: String)? = token
-				            #sourceLocation()
+				            let authToken: (a: Int, b: String)? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -857,14 +817,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(token: token.instance, detail: detail)
 			        }
@@ -900,7 +858,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: Secret?) {
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_C10331417AC12746.self
 			            return Inner(__safeDI_token: token)
 			        }
@@ -931,9 +889,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(token: token, detail: detail)
 			        }
 			        func __safeDI_detail(token: Secret?) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -980,14 +936,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: Secret?) {
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -1011,9 +965,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail(token: Secret?) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -1065,17 +1017,13 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			        let other = LazilyInstantiated<Secret?>(__safeDI_other)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
 			        let right = Right(token: token.instance)
-			        func __safeDI_detail(token: Secret?) -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
-			            #sourceLocation(file: "\(output.fixtures["Left.swift"])", line: 8)
-			            let token: Secret? = other.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_left() -> Left {
+			            let token: Secret? = other.instance // Declared as Left.token
 			            let detail: Detail = __safeDI_detail(token: token)
 			            return Left(token: token, detail: detail)
 			        }
@@ -1100,16 +1048,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Screen(right: right, left: left)
 			        }
 			        func __safeDI_left() -> Left {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Left.swift"])", line: 8)
-			            let token: Secret? = nil
-			            #sourceLocation()
+			            let token: Secret? = nil // Declared as Left.token
 			            let detail: Detail = __safeDI_detail(token: token)
 			            return Left(token: token, detail: detail)
 			        }
 			        func __safeDI_detail(token: Secret?) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -1159,13 +1103,11 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_sub() -> Sub {
-			            #sourceLocation(file: "\(output.fixtures["Sub.swift"])", line: 7)
-			            let authToken: AnyAuth? = (token.instance as Secret?).map { AnyAuth($0) }
-			            #sourceLocation()
+			        @inline(never) func __safeDI_sub() -> Sub {
+			            let authToken: AnyAuth? = (token.instance as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let sub: Sub = __safeDI_sub()
 			            return Left(sub: sub)
 			        }
@@ -1189,9 +1131,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(sub: sub)
 			        }
 			        func __safeDI_sub() -> Sub {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Sub.swift"])", line: 7)
-			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) }
-			            #sourceLocation()
+			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1233,13 +1173,11 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_sub() -> Sub {
-			            #sourceLocation(file: "\(output.fixtures["Sub.swift"])", line: 7)
-			            let authToken: AnyAuth? = (token.instance as Secret?).map { AnyAuth($0) }
-			            #sourceLocation()
+			        @inline(never) func __safeDI_sub() -> Sub {
+			            let authToken: AnyAuth? = (token.instance as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let sub: Sub = __safeDI_sub()
 			            return Left(sub: sub)
 			        }
@@ -1263,9 +1201,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(sub: sub)
 			        }
 			        func __safeDI_sub() -> Sub {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Sub.swift"])", line: 7)
-			            let authToken: AnyAuth? = AnyAuth(token)
-			            #sourceLocation()
+			            let authToken: AnyAuth? = AnyAuth(token) // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1312,13 +1248,11 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: Secret?) {
-			        func __safeDI_sub() -> Sub {
-			            #sourceLocation(file: "\(output.fixtures["Sub.swift"])", line: 7)
-			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) }
-			            #sourceLocation()
+			        @inline(never) func __safeDI_sub() -> Sub {
+			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let sub: Sub = __safeDI_sub()
 			            return Left(sub: sub)
 			        }
@@ -1345,9 +1279,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(sub: sub)
 			        }
 			        func __safeDI_sub(token: Secret?) -> Sub {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Sub.swift"])", line: 7)
-			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) }
-			            #sourceLocation()
+			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
@@ -1377,14 +1309,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(try #require(output.modules["Feature"]).fixtures.compilerPath(of: "Detail.swift"))", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -1404,14 +1334,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(try #require(output.modules["Feature"]).fixtures.compilerPath(of: "Detail.swift"))", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -1495,14 +1423,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(try #require(output.modules["Core"]).fixtures.compilerPath(of: "Detail.swift"))", line: 8)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(token: token.instance, detail: detail)
 				        }
@@ -1523,14 +1449,12 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(try #require(output.modules["Core"]).fixtures.compilerPath(of: "Detail.swift"))", line: 8)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(token: token.instance, detail: detail)
 				        }
@@ -1574,7 +1498,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner() -> Inner {
 				            _ = Inner.__safeDI_Inner_C10331417AC12746.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 				            return Inner(__safeDI_token: token)
 				        }
@@ -1620,7 +1544,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token token: Secret?) {
-				        func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner() -> Inner {
 				            _ = Inner.__safeDI_Inner_C10331417AC12746.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
 				            return Inner(__safeDI_token: token)
 				        }

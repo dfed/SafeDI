@@ -167,16 +167,14 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		        public init(api: @escaping (Int) -> __safeDI_Built) {
 		            self.api = api
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { _ in __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(id: Int, apiBuilder: @escaping () -> any Api) {
-		        self.init(__safeDI_id: id, __safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Detail_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Detail.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(api: { _ in __safeDI_builder() })
+		        }
+		        self.init(__safeDI_id: id, __safeDI_apiBuilder: __safeDI_noScope_Detail_SafeDICarrierScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -206,22 +204,23 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		            self.api = api
 		            self.detailBuilder = detailBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { _, _ in __safeDI_builder() }, detailBuilder: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(id: Int, apiBuilder: @escaping () -> any Api) {
-		        self.init(__safeDI_id: id, __safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_List_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> List.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(api: { _, _ in __safeDI_builder() }, detailBuilder: __safeDI_noScope_Detail_SafeDICarrierScope_Api(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Detail_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Detail.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(api: { _ in __safeDI_builder() })
+		        }
+		        self.init(__safeDI_id: id, __safeDI_apiBuilder: __safeDI_noScope_List_SafeDICarrierScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public init(__safeDI_id id: Int, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        func __safeDI_detailBuilder(id: Int) -> Detail {
+		        @inline(never) func __safeDI_detailBuilder(id: Int) -> Detail {
 		            _ = Detail.__safeDI_Detail_5BF800DF64AF87BC.self // If this line does not compile, compile the code SafeDI generates for module Inner into Inner: under Bazel, add Inner’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Detail(__safeDI_id: id, __safeDI_apiBuilder: __safeDI_apiBuilder.detailBuilder)
 		        }
@@ -295,22 +294,20 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		            self.api = api
 		            self.nextBuilder = nextBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { _, _ in __safeDI_builder() }, nextBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(id: Int, apiBuilder: @escaping () -> any Api) {
-		        self.init(__safeDI_id: id, __safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Node_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Node.__safeDI_ApiCarrier<__safeDI_Built> {
+		            .init(api: { _, _ in __safeDI_builder() }, nextBuilder: { __safeDI_noScope_Node_SafeDICarrierScope_Api(__safeDI_builder) })
+		        }
+		        self.init(__safeDI_id: id, __safeDI_apiBuilder: __safeDI_noScope_Node_SafeDICarrierScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_id id: Int, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        func __safeDI_nextBuilder(id: Int) -> Node {
+		        @inline(never) func __safeDI_nextBuilder(id: Int) -> Node {
 		            _ = Node.__safeDI_Node_E5AA19DA80BC605E.self
 		            return Node(__safeDI_id: id, __safeDI_apiBuilder: __safeDI_apiBuilder.nextBuilder())
 		        }

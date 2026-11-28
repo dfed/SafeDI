@@ -333,9 +333,62 @@ public final class Root: Instantiable { … }
 
 Each argument must be a string literal.
 
-In a module whose declarations default to the main actor (`-default-isolation MainActor`, which new Xcode 26 app targets use), give each type that conforms only to `Instantiable` `generatedAttributes: "@MainActor"`, because otherwise it is inferred `nonisolated` and its generated code cannot call its main-actor dependencies.
+In a module whose declarations default to the main actor, state each type’s isolation as [Modules that default to the main actor](#modules-that-default-to-the-main-actor) describes.
 
 When a type’s hand-written mock is in a separate [`mockOnly` declaration](#splitting-production-and-mock-declarations), put `mockAttributes` on the production declaration: the generated `mock()` takes its attributes from there.
+
+#### Modules that default to the main actor
+
+A module can default its declarations to the main actor: SwiftPM’s `.defaultIsolation(MainActor.self)`, the `-default-isolation MainActor` compiler flag, or Xcode’s Default Actor Isolation build setting, which new Xcode 26 app targets set. In such a module, write `@MainActor` on each `@Instantiable` type whose only conformance is `Instantiable`. `Instantiable` refines `SendableMetatype`, so Swift infers such a type to be `nonisolated` even there, and its generated `init()`, seam initializers and `mock()` could not call the main-actor initializers of the types its tree builds. `generatedAttributes: "@MainActor"` works too, and puts only the generated declarations on the main actor.
+
+A type already on the main actor needs nothing: one that conforms to a protocol its own module declares, which takes the module’s default, or to a main-actor protocol such as SwiftUI’s `View`, or that subclasses a main-actor class such as `UIViewController`.
+
+An actor’s generated `mock()` is not on the main actor. When its tree builds main-actor types, give the actor `mockAttributes: "@MainActor"`; its initializers stay the actor’s own.
+
+```swift
+public protocol Presenting {}
+
+@MainActor
+@Instantiable(isRoot: true, generateMock: true)
+public final class Root: Instantiable {
+    public init(presenter: Presenter, store: Store) {
+        self.presenter = presenter
+        self.store = store
+    }
+
+    @Instantiated private let presenter: Presenter
+    @Instantiated private let store: Store
+}
+
+/// On the main actor through `Presenting`, which this module declares.
+@Instantiable(generateMock: true)
+public final class Presenter: Instantiable, Presenting {
+    public init(title: String = "Home") {
+        self.title = title
+    }
+
+    private let title: String
+}
+
+@MainActor
+@Instantiable(generateMock: true)
+public final class Client: Instantiable {
+    public init(timeout: Int = 30) {
+        self.timeout = timeout
+    }
+
+    private let timeout: Int
+}
+
+@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+public actor Store: Instantiable {
+    public init(client: Client) {
+        self.client = client
+    }
+
+    @Instantiated private let client: Client
+}
+```
 
 ### @Instantiated
 
@@ -723,7 +776,7 @@ public struct ProfileView: Instantiable {
 }
 ```
 
-`ofType:` must name the renamed property’s type exactly, or, for a `LazilyInstantiated` property, its instance type. SafeDI does not check that the new type can hold the original; the Swift compiler checks the generated assignment and reports a mismatch.
+`ofType:` must name the renamed property’s type exactly, or, for a `LazilyInstantiated` property, its instance type. SafeDI does not check that the new type can hold the original; the Swift compiler checks the generated assignment and reports a mismatch there. The assignment ends in a comment that names the renamed property by its type and label, `let userVendor: UserVendor = userManager // Declared as LoggedInView.userVendor`, so the error’s excerpt shows which declaration to fix.
 
 To receive the renamed dependency inside a type-erasing wrapper, add `erasedToConcreteExistential: true`, which wraps it as [`@Instantiated` erasure](#making-protocols-instantiable) does: a property `userVendor: AnyUserVendor` is assigned `AnyUserVendor(userManager)`.
 
@@ -899,11 +952,6 @@ extension Service {
         public init(profile: @escaping (Analytics) -> __safeDI_UserServiceCarrier_Profile<__safeDI_Built>) {
             self.profile = profile
         }
-
-        @_alwaysEmitIntoClient
-        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-            self.init(profile: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-        }
     }
 
     /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -913,11 +961,6 @@ extension Service {
         public init(userService: @escaping () -> __safeDI_Built) {
             self.userService = userService
         }
-
-        @_alwaysEmitIntoClient
-        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-            self.init(userService: { __safeDI_builder() })
-        }
     }
 
     /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -925,7 +968,7 @@ extension Service {
     public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
         let analytics = Analytics()
         let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile(analytics)
-        func __safeDI_profile() -> Profile {
+        @inline(never) func __safeDI_profile() -> Profile {
             let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
             return Profile(userService: userService, analytics: analytics)
         }
@@ -1420,7 +1463,7 @@ To add the SafeDI framework as a dependency to a package utilizing [Swift Packag
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.3.5"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.3"),
 ]
 ```
 
@@ -1527,7 +1570,7 @@ Unlike the Xcode project plugin, the Swift package plugin finds the source files
 
 #### Bazel
 
-Add `bazel_dep(name = "safedi", version = "2.3.5")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
+Add `bazel_dep(name = "safedi", version = "2.4.3")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
 
 ```python
 load("@safedi//bazel:safedi.bzl", "safedi_swift_library")
@@ -1560,7 +1603,9 @@ The edit-loop gain needs a compile that recompiles only the files whose bytes ch
 
 See [`bazel/safedi.bzl`](../bazel/safedi.bzl).
 
-A module that no SafeDI module depends on, such as your app, sets `is_depended_upon = False` on its `safedi_swift_library` or `safedi_compile`. SafeDI then writes no `.safedi` for it, which saves the time the top module of a deep graph spends writing a copy of what its dependencies’ files carry. A module that lists it in `safedi_deps` fails analysis with an error that names the attribute, and `SafeDITool query needs` cannot read the module.
+An error SafeDI reports at another module’s declaration prints that declaration’s line, column and fix-it when the action can read the module’s file, at the path the module’s `.safedi` records or, for a relative path, under the directory the action’s own input files resolve under through symbolic links; otherwise it prints the file and message alone. A warning about another module’s declaration always prints the file and message alone, since Bazel prints a cached action’s warnings again after that file may have changed.
+
+A module that no SafeDI module depends on, such as your app, sets `is_depended_upon = False` on its `safedi_swift_library` or `safedi_compile`. SafeDI then writes no `.safedi` for it, which saves the time the top module of a deep graph spends writing a copy of what its dependencies’ files carry. A module that lists it in `safedi_deps` fails analysis with an error that names the attribute, and neither `SafeDITool query needs` nor `query graph` can read the module.
 
 For [Stardoc](https://github.com/bazelbuild/stardoc) and other `bzl_library` tooling, a `bzl_library` of your own that loads `safedi.bzl` can list `@safedi//bazel:safedi` in its `deps`.
 
@@ -1592,7 +1637,7 @@ Depend on SafeDI in `Tuist/Package.swift`, so that `tuist install` fetches the S
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.3.5"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.3"),
 ]
 ```
 
@@ -1660,10 +1705,12 @@ An Xcode script phase that runs `SafeDITool` can keep `ENABLE_USER_SCRIPT_SANDBO
 | `--build-setting-active-compilation-conditions`, `--build-setting-other-swift-flags` | Instead of the above, the target’s `SWIFT_ACTIVE_COMPILATION_CONDITIONS` and `OTHER_SWIFT_FLAGS` build settings. |
 | `--module-name` | The Swift module that compiles the files the input CSV and `--include` name, such as an Xcode target’s `PRODUCT_MODULE_NAME`. `--module-info-output` requires it. |
 | `--package-name` | That module’s package, exactly as the compiler’s `-package-name` names it, such as an Xcode target’s `SWIFT_PACKAGE_NAME`. Omit it when the compiler receives no `-package-name`. |
-| `--module-info-output` | Where to write this module’s `.safedi` file, for the modules that list it. |
+| `--module-info-output` | Where to write this module’s `.safedi` file, for the modules that list it. The file records each declaration’s file and its order there, never its line or column, so an edit that moves declarations to other lines, keeping their order in their file, changes neither the file nor the code generated above it. An error or warning that another module reports at a declaration of this one reads the declaration’s file again for its line, column and fix-it, and names the file without a line where that file cannot be read or has changed since this module’s run. |
 | `--dependent-module-info-file-path` | A file listing the `.safedi` file of each module this one [lists](#which-modules-to-list). |
 | `--transitive-module-info-file-path` | A file listing the `.safedi` file of every module this one depends on, directly or through other modules, as the Bazel rule passes. |
 | `--module-info-views-refer-to-modules` | A smaller `.safedi` file: it names the modules whose declarations a module that calls this one’s seams or public mocks needs, instead of copying them. Pass it only when every module that reads the file is also given the `.safedi` of every module beneath it through `--transitive-module-info-file-path`, as the Bazel rule does. |
+| `--module-info-positions-in-own-file` | Accepted for compatibility, and changes nothing: a `.safedi` file holds no line or column. |
+| `--warnings-may-be-replayed-from-cache` | Says that the build prints a cached run’s warnings again, as Bazel does, so a warning about another module’s declaration prints its file and message without a line, which a later edit of that file cannot make wrong. Errors, which no cache keeps, still print their lines. The Bazel rule passes it. |
 | `--unused-inputs-list-output` | Where to write the paths `--transitive-module-info-file-path` lists, and the module does not list, whose files the run did not open, one per line, for Bazel’s `unused_inputs_list`, as the Bazel rule passes. A module that declares no root or seam opens none of them but those its listed modules’ views refer to (`--module-info-views-refer-to-modules`), so with Bazel’s local action cache an edit to a module beneath reruns only the modules that list it or open it. |
 | `--compiler-receives-input-paths-unchanged` | Better error locations, when your build allows it; see below. |
 
@@ -1967,7 +2014,7 @@ Each of these errors says what to change.
 - **A hole’s implementation that reads a value of a seam’s tree, at a place an inner seam passes up.** Say a seam `Shared` instantiates `db` and calls the seam `ScreenA`, whose `api: any Api` only the app implements, and the app’s `LiveApi` receives `db`. Inline, `LiveApi` reads `Shared`’s `db`, but `Shared` passes `ScreenA`’s builder on from its own caller, which cannot hand it `Shared`’s values. Declare `@Received let db: Db` on `ScreenA`, so its builder is handed `db`, or implement `Api` in `Shared`’s module or a module it lists among its SafeDI dependencies. A mock that calls `Shared`’s public mock reports the same error for a fake that receives `db`, as [Calling a public mock from another module](#calling-a-public-mock-from-another-module) describes.
 - **A hole’s implementation that reads a value bound on the way to a seam built again.** When a seam’s tree builds the seam again, directly or through another seam of its module, the builders it took are handed on to that call. So the caller that fills a builder cannot hand its implementation a value the tree declares on that path.
 - **A hole’s implementation that builds the seam again and reads a value only the place it fills carries.** Say a seam’s `CartScreen` forwards `cart` and holds a place of a hole, and the implementation in another module receives `cart`, even only if available, and instantiates the seam again. Inline, the seam built again sits beneath that screen, so a place of it outside every screen reads the screen’s `cart`. A builder hands that place no `cart`, so it would read `nil` or another value. Receive the value on the seam, as `@Received(onlyIfAvailable: true) let cart: Cart?`, so the call passes it on, or implement the hole in the seam’s module. Where a `@Sendable` function builds the place, as a `SendableInstantiator` does, no value the seam receives reaches it, so implement the hole in the seam’s module. A type of the seam’s tree that receives the value is reported at the call.
-- **A hole’s implementation that reads a value declared on a cycle in the seam’s tree, between where a type is instantiated and where the cycle instantiates it again.** Inline, the type an `Instantiator` or lazy cycle builds again receives the value declared at its own level of the cycle, but a builder hands its implementation the same values at every level. A value declared above the cycle, or by the type built again, is the same in both, and is no error, so receive the value on the type built again.
+- **A hole’s implementation that reads a value declared on a cycle in the seam’s tree, between where a type is instantiated and where the cycle instantiates it again.** Inline, the type an `Instantiator` or lazy cycle builds again receives the value declared at its own level of the cycle, but a builder hands its implementation the same values at every level. The same holds for a value that a second cycle through one of the types between declares, which inline reaches the type built again through that cycle. It holds, too, where the cycle is in the tree of another type that generates its dependency tree, around the property that instantiates the type whose hole it is: there, receive the value on the type whose hole it is. A value declared above the cycle, or by the type built again, is the same in both, and is no error, so receive the value on the type built again.
 - **A hole’s implementation that receives an instantiator the seam’s tree instantiates.** Say a seam declares `@Instantiated let detailBuilder: ErasedInstantiator<(), any Detail>`, and the type that implements `Detail` in another module receives `detailBuilder` to open itself again. Inline, it gets an instantiator of its own, as [Dependency cycles](#dependency-cycles) describes, but that instantiator builds through a function inside the seam’s initializer, which the caller cannot refer to. The same holds for an instantiator that builds a type on the way to the hole, and for one the seam builds after the hole, such as the instantiator of a second hole whose implementation receives the first one back. Declare the instantiator on a type above the seam instead, and receive it in the seam’s tree, where everything its tree receives, its holes’ implementations included, comes from outside the seam too. Otherwise, where the instantiator is built after a property that leads to the hole, and no other module implements a hole of the instantiator’s tree, declare both on one type of the implementation’s module, and have the seam instantiate a protocol that type fulfills in their place.
 
 #### Trees a seam builds differently
@@ -2122,7 +2169,7 @@ This plugin will:
 ### Manual migration
 
 1. Update your `swift-tools-version` to 6.2 or later
-2. Update your SafeDI dependency to `from: "2.3.5"`
+2. Update your SafeDI dependency to `from: "2.4.3"`
 3. If you have `.safedi/configuration/include.csv` or `.safedi/configuration/additionalImportedModules.csv`, add a `#SafeDIConfiguration` in your root module with the equivalent values and delete the CSV files
 4. If you don’t have CSV configuration files and do not need other SafeDI configuration options, no `#SafeDIConfiguration()` declaration is required
 

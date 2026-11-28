@@ -193,6 +193,7 @@ extension ScopeGenerator {
 	) throws -> [[Int]: FillPlaceBindings.HoleBuilder] {
 		guard !buildersByFamily.isEmpty, !foreignPublicMocks.isEmpty else { return [:] }
 		var holeBuilderByPath = [[Int]: FillPlaceBindings.HoleBuilder]()
+		var declaringModulesSight = ScopeGenerator.DeclaringModulesSight()
 		// Each scope with its path, whether a `@Sendable` builder function encloses it, the public mock built inline nearest
 		// above it, and the type its declaration instantiates, which a `fulfilledByType:` names.
 		var generatorsToVisit = orderedChildren.map { (generator: $0.generator, path: [$0.index], isInsideSendableFunction: false, publicMockBuiltInline: SeamResolution.ForeignPublicMock?.none, instantiatedType: TypeDescription?.none) }
@@ -201,7 +202,7 @@ extension ScopeGenerator {
 			guard case let .property(instantiable, property, _, _, false, _) = generator.scopeData, generator.publicMockCall == nil else { continue }
 			let instantiatedType = declaredInstantiatedType ?? property.typeDescription.asInstantiatedType
 			let requiresSendable = isInsideSendableFunction || generator.buildsInSendableFunction
-			if let publicMockBuiltInline, try publicMockBuiltInline.visibleDeclarations().instantiables[instantiatedType] == nil {
+			if let publicMockBuiltInline, try !declaringModulesSight.sees(instantiatedType, declaredBesides: publicMockBuiltInline) {
 				let family = MockRootParameters.SeamMockBuilder.Family(
 					holeType: SeamSignature.HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically),
 					isSendable: requiresSendable || property.propertyType.isSendable,
@@ -300,6 +301,7 @@ extension MockLowering.Walk {
 				}
 				arguments.append(labeled(".init(\(ReservedName.noScopeArgumentLabel): \(dependency.property.label))", as: argument))
 			} else if let builderStruct = structValuesByLabel[argument.innerLabel] {
+				// safedi-source-rule: allow stringScan — not cold, and bounded: it runs once for each builder struct that a call of another module’s public mock passes, as often as the mock bodies write such a call, and each run reads only that one struct’s text (its fills), never the generated file. Removed by the roadmap’s row 5 (mock bodies: one writer).
 				let fillsStruct = builderStruct.replacingOccurrences(of: "\n\(ScopeGenerator.standardIndent)", with: "\n\(innerIndent)")
 				arguments.append(labeled(holeBuilders[argument.innerLabel]?.structValue(fillsStruct: fillsStruct) ?? fillsStruct, as: argument))
 				if overrideBuilders != nil {
@@ -468,8 +470,8 @@ extension MockLowering.Walk {
 		var bodyLines = [String]()
 		// The members a `@Sendable` family's places inside the fills read, which the call's builder function calls at its top.
 		bodyLines.append(contentsOf: generator.memberCallsInsideBuilderFunction.map { $0.line(bindingNamesPassedByName: enclosingBindingNamesPassedByName, lazilyInstantiatedBindingNames: [:]) })
-		for line in fillCode.split(separator: "\n", omittingEmptySubsequences: false) where !fillCode.isEmpty {
-			bodyLines.append(String(line))
+		if !fillCode.isEmpty {
+			bodyLines.append(contentsOf: GeneratedCodeText.lines(of: fillCode))
 		}
 		bodyLines.append(publicMockCall.guardLine(for: instantiable.concreteInstantiable))
 		// Each receive of the call's leaf the mock names apart is bound again under its label (`emitReceiverBindings`), a
@@ -666,7 +668,7 @@ extension MockLowering {
 			let wrapperLines = MockLowering.wrapperBindingLines(of: typeDescription, named: bindingName, handing: functionName, forwardedProperties: forwardedProperties, cycleParameterArguments: cycleParameterArguments, indent: indent)
 			let construction = String(MockLowering.joinedLines(wrapperLines).dropFirst(bindingPrefix.count))
 			let value = builder.inlinePlaceValue(construction: construction, overrideExpression: overrideRead, wrappingBuilderIn: unwrappedType.spelledForConstruction)
-			return "\(bindingPrefix)\(value)".split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+			return GeneratedCodeText.lines(of: "\(bindingPrefix)\(value)")
 		}
 	}
 }

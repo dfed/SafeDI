@@ -82,8 +82,17 @@ on:
         required: false
         type: boolean
         default: false
+      clean:
+        description: Build from nothing, restoring no build directory and no earlier run's build. For a result a restored build could have made, red or green, since a re-run restores the same build.
+        required: false
+        type: boolean
+        default: false
       base:
         description: The commit or branch the coverage reports list changes since (the tests' report of every whole-suite `release` run, and with `pins` the corpora's), or empty for the merge base with main.
+        required: false
+        default: ''
+      switches:
+        description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.
         required: false
         default: ''
   # Only to warm the two modes' build caches, which a dispatched run on any
@@ -175,7 +184,7 @@ jobs:
       # dependencies again too (12 minutes, run 43761135608). This job saves
       # no build, so one branch's build never becomes another's.
       - name: Restore Release Build Directory
-        if: ${{ inputs.mode == 'release' }}
+        if: ${{ inputs.mode == 'release' && !inputs.clean }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -288,7 +297,7 @@ jobs:
             core.info('No earlier Verify run built an ancestor of this commit that is not on main.')
       - name: Download the Earlier Run's Build
         id: download-earlier-build
-        if: ${{ inputs.mode == 'release' && steps.earlier-build.outputs.run != '' }}
+        if: ${{ inputs.mode == 'release' && !inputs.clean && steps.earlier-build.outputs.run != '' }}
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/download-artifact@v8
@@ -324,7 +333,7 @@ jobs:
           test "${#arguments}" -eq 16
           echo "hash=$arguments" >> "$GITHUB_OUTPUT"
       - name: Restore Debug Build Directory
-        if: ${{ inputs.mode == 'fast' }}
+        if: ${{ inputs.mode == 'fast' && !inputs.clean }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -448,6 +457,12 @@ jobs:
         uses: ./.github/actions/restore-shared-compile-checks
         with:
           identity: ${{ steps.compile-check-identity.outputs.identity }}
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        if: ${{ steps.split.outputs.split == 'false' }}
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       - name: Test
         id: tests
         if: ${{ steps.split.outputs.split == 'false' }}
@@ -521,7 +536,8 @@ jobs:
     if: ${{ needs.verify.outputs.split == 'true' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 30
+    # Above the test step's limit by more than the job's other steps take.
+    timeout-minutes: 55
     permissions:
       contents: read
       # To read the passed compile checks other runs uploaded.
@@ -576,10 +592,19 @@ jobs:
       # seam smoke seeds 3.4, the other smoke tests 1.9 and the other three
       # groups 1.2 to 1.3 (run 43766692766). The seam tests have since taken
       # 6.5 (run 44097575826), and on the 2.3.0 stack the fuzzer smoke tests
-      # took 10.1 (run 44595917463), so the limit is twice that, rounded up.
+      # took 10.1 (run 44595917463), so the limit was twice that, rounded
+      # up. Over eight later runs the slowest group took 9.6 to 18.2 minutes
+      # (runs 45850201388 and 45815169776, the seam smoke seeds both times),
+      # and the old limit of 21 cut off the seam tests of run 45801718822,
+      # which take 1.4 to 9.6 in the others; the limit is twice 21.
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       - name: Test
         id: tests
-        timeout-minutes: 21
+        timeout-minutes: 42
         shell: bash
         env:
           SELECTION: ${{ matrix.selection }}
@@ -662,10 +687,11 @@ jobs:
 
   # With `pins`, graph-fuzzer.yml's `coverage` jobs, in this run and from the
   # bundle "Verify on Linux" built: the corpora's shards beside the test
-  # jobs, then the pins check and the coverage report. A separate dispatch of
+  # jobs, then the pins check; the coverage report is this workflow's own job
+  # below, since it reads the test jobs' profiles. A separate dispatch of
   # that workflow builds the same commit again, 23 to 26 minutes after a
   # change to SafeDICore, with these arguments and from this cache. They are
-  # 13 jobs (the unit suite, ten shards, the pins check and the report)
+  # 32 jobs (31 shards and the pins check)
   # beside the seven test jobs, so when each starts depends on free runners:
   # the one such run took 46.9 minutes from a cold build (43774444496), 25.5
   # of them the build and about 10 the shards waiting for runners while
@@ -687,6 +713,111 @@ jobs:
       coverage: true
       base: ${{ inputs.base }}
       bundle: verify-test-bundle
+      switches: ${{ inputs.switches }}
+
+  # graph-fuzzer.yml's "Report Changed Lines No Fuzzer Graph Executed on
+  # Linux", which that workflow leaves to this one when called: the report
+  # splits the lines no corpus graph executed into those a unit test reaches
+  # and those nothing reaches, and here the seven groups' profiles say what
+  # the unit tests reach, where a dispatched graph-fuzzer.yml runs the suite
+  # once more for it. The groups run with compile checks and that suite
+  # without, which changes no count of a line under Sources. A group that
+  # failed still wrote its profile, and the report then says the suite
+  # failed; with no profile at all the report makes no split. Advisory, as
+  # there: it fails only when it cannot report. Keep its steps and
+  # EXPECTED_SHARDS in step with that job's.
+  fuzz-coverage:
+    name: Report Changed Lines No Fuzzer Graph Executed on Linux
+    needs: [verify, verify-tests, fuzz]
+    if: ${{ !cancelled() && inputs.pins && needs.verify.result == 'success' && needs.verify.outputs.split == 'true' }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    # That job's limit.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          # Every branch's history, so any base is present.
+          fetch-depth: 0
+      - name: Download Test Bundle
+        uses: ./.github/actions/download-artifact
+        with:
+          name: verify-test-bundle
+      - name: Download the Groups' Profiles
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: verify-profile-*
+          path: verify-profiles
+      - name: Download Shard Reports
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: graph-fuzzer-report-*
+          path: reports
+      # Retried for the reason "Install curl for Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      # One profile and one outcome for the suite, where the report's script
+      # looks for them: `success` only when every group of "Verify Tests on
+      # Linux"'s matrix reported success.
+      - name: Join the Groups' Profiles
+        env:
+          # The groups of "Verify Tests on Linux"'s matrix.
+          EXPECTED_GROUPS: mocks seams dependency-trees tool fuzzer-seam-smoke fuzzer-smoke others
+        run: |
+          mkdir -p unit-suite verify-profiles
+          outcome=success
+          profiles=()
+          for group in $EXPECTED_GROUPS; do
+            folder="verify-profiles/verify-profile-$group"
+            if [ -f "$folder/$group.profdata" ]; then
+              profiles+=("$folder/$group.profdata")
+            fi
+            if [ "$(cat "$folder/outcome.txt" 2>/dev/null)" != success ]; then
+              echo "Group $group did not report success."
+              outcome=failure
+            fi
+          done
+          echo "$outcome" > unit-suite/outcome.txt
+          if [ ${#profiles[@]} -gt 0 ]; then
+            llvm-profdata merge -sparse "${profiles[@]}" -o unit-suite/default.profdata
+          else
+            echo "No group of tests wrote a coverage profile."
+          fi
+      - name: Report
+        env:
+          BASE: ${{ inputs.base }}
+          # graph-fuzzer.yml's coverage-fuzz matrix, `<corpus>-<starting-seed>` per shard.
+          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tar -xzf verify-test-bundle.tar.gz
+          if [ -z "$BASE" ]; then
+            base=$(git merge-base origin/main HEAD)
+          elif ! base=$(git rev-parse --verify --quiet "$BASE^{commit}" || git rev-parse --verify --quiet "origin/$BASE^{commit}"); then
+            echo "::error::The base '$BASE' names no commit of this repository."
+            exit 1
+          fi
+          .github/scripts/report-graph-fuzzer-coverage.sh \
+            .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest reports unit-suite/default.profdata \
+            "$base" "$RUNNER_TEMP/fuzzer-coverage" "$EXPECTED_SHARDS"
+      - name: Upload Coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzzer-coverage
+          path: ${{ runner.temp }}/fuzzer-coverage/
+          if-no-files-found: ignore
+          retention-days: 3
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
 
   # The changed lines under Sources/ and Plugins/ that none of the seven
   # groups' tests executed, in the run's summary, so that a change's coverage
@@ -845,9 +976,9 @@ jobs:
             # The outputs each group used, which are what its cache would have
             # kept, and the list of those its processes printed, which is all
             # the upload below shares. Two groups that used one output hold
-            # the same file, named by the program's key.
-            mkdir -p .compile-check-cache/value-outputs
-            find group-compile-checks -path '*/value-outputs/*' -type f -exec cp -t .compile-check-cache/value-outputs/ {} +
+            # the same file, named by the program's key, which the script
+            # keeps once.
+            .github/scripts/join-value-outputs.sh group-compile-checks .compile-check-cache
             find group-compile-checks -name "value-outputs-written-in-run-$GITHUB_RUN_ID.txt" -exec cat {} + | LC_ALL=C sort -u > ".compile-check-cache/value-outputs-written-in-run-$GITHUB_RUN_ID.txt"
             echo "Value comparison outputs of $groups groups: $(find .compile-check-cache/value-outputs -type f | wc -l) used, $(wc -l < ".compile-check-cache/value-outputs-written-in-run-$GITHUB_RUN_ID.txt") of them printed in this run."
           else

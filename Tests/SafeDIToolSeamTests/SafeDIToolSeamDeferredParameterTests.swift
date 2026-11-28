@@ -89,7 +89,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user: @autoclosure @escaping () -> User) {
 		        let user = LazilyInstantiated<User>(__safeDI_user)
-		        func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user.instance)
 		        }
 		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -135,7 +135,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user: @autoclosure @escaping () -> User?) {
 		        let user = LazilyInstantiated<User?>(__safeDI_user)
-		        func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user.instance)
 		        }
 		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -179,7 +179,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user user: Instantiator<User>) {
-		        func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user)
 		        }
 		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -209,7 +209,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 		        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-		        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user.instance)
 		        }
 		        let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
@@ -284,13 +284,13 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user __safeDI_user_: @autoclosure @escaping () -> User) {
 		        let user = LazilyInstantiated<User>(__safeDI_user_)
-		        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
 		            let user = User()
 		            let detail = Detail(user: user)
 		            return Panel(user: user, detail: detail)
 		        }
 		        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
-		        func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(user: user.instance)
 		        }
 		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -329,7 +329,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_default: @autoclosure @escaping () -> User) {
 		        let `default` = LazilyInstantiated<User>(__safeDI_default)
-		        func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(default: `default`.instance)
 		        }
 		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -380,10 +380,8 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
-		        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-		        let token: any Auth = __safeDI_token_()
-		        #sourceLocation()
-		        func __safeDI_detailBuilder() -> Detail {
+		        let token: any Auth = __safeDI_token_() // Declared as Screen.token
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(token: token)
 		        }
 		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -565,7 +563,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
 			        let user = LazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_detailBuilder() -> Detail {
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -599,7 +597,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
 			        let user = LazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_08AA1A656B91D4BA.self
 			            return Inner(__safeDI_user: user.instance)
 			        }
@@ -631,7 +629,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
 			        let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
@@ -665,7 +663,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_8EFCFC03F02E0CB8.self
 			            return Inner(__safeDI_user: user.instance)
 			        }
@@ -697,7 +695,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping () -> User) {
 			        let user = LazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_detailBuilder() -> Detail {
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(user: user.instance)
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -731,7 +729,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        @Sendable nonisolated func __safeDI_inner() -> Inner {
+			        @inline(never) @Sendable nonisolated func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_08AA1A656B91D4BA.self
 			            return Inner(__safeDI_user: user.instance)
 			        }
@@ -863,17 +861,12 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			        public init(panel: @escaping @Sendable () -> __safeDI_Built) {
 			            self.panel = panel
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			            self.init(panel: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<any Panel>) {
-			        @Sendable nonisolated func __safeDI_panel() -> any Panel {
+			        @inline(never) @Sendable nonisolated func __safeDI_panel() -> any Panel {
 			            __safeDI_panelSendableBuilder.panel()
 			        }
 			        let panel = SendableLazilyInstantiated<any Panel>(__safeDI_panel)
@@ -895,15 +888,15 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_095B34410D934AEC.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner_panel() -> any Panel {
-			                @Sendable nonisolated func __safeDI_panel() -> DefaultPanel {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner_panel() -> any Panel {
+			                @inline(never) @Sendable nonisolated func __safeDI_panel() -> DefaultPanel {
 			                    DefaultPanel(user: user.instance)
 			                }
 			                return __safeDI_panel()
 			            }
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
 			                .init(panel: { __safeDI_panelSendableBuilder_Inner_panel() })
 			            }
 			            return Inner(__safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Inner())
@@ -941,15 +934,15 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_095B34410D934AEC.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner_panel() -> any Panel {
-			                @Sendable nonisolated func __safeDI_panel() -> DefaultPanel {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner_panel() -> any Panel {
+			                @inline(never) @Sendable nonisolated func __safeDI_panel() -> DefaultPanel {
 			                    DefaultPanel(user: user.instance)
 			                }
 			                return __safeDI_panel()
 			            }
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
 			                .init(panel: { __safeDI_panelSendableBuilder_Inner_panel() })
 			            }
 			            return Inner(__safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Inner())
@@ -992,11 +985,6 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			        public init(panel: @escaping () -> __safeDI_Built) {
 			            self.panel = panel
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(panel: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1006,17 +994,12 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			        public init(detailBuilder: @escaping @Sendable () -> __safeDI_PanelCarrier_Detail<__safeDI_Built>) {
 			            self.detailBuilder = detailBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			            self.init(detailBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<any Panel>) {
-			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 			            let __safeDI_panelSendableBuilder_detailBuilder = __safeDI_panelSendableBuilder.detailBuilder()
 			            let panel: any Panel = __safeDI_panelSendableBuilder_detailBuilder.panel()
 			            return Detail(panel: panel)
@@ -1040,12 +1023,12 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_01DBE6A5364B7290.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
 			                .init(detailBuilder: { __safeDI_panelBuilder_Inner_Detail_Scope() })
 			            }
-			            @Sendable nonisolated func __safeDI_panelBuilder_Inner_Detail_Scope() -> Inner.__safeDI_PanelCarrier_Detail<any Panel> {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelBuilder_Inner_Detail_Scope() -> Inner.__safeDI_PanelCarrier_Detail<any Panel> {
 			                .init(panel: {
 			                    let panel: any Panel = DefaultPanel(user: user.instance)
 			                    return panel
@@ -1086,12 +1069,12 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user: @autoclosure @escaping @Sendable () -> User) {
 			        let user = SendableLazilyInstantiated<User>(__safeDI_user)
-			        func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_01DBE6A5364B7290.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<any Panel> {
 			                .init(detailBuilder: { __safeDI_panelBuilder_Inner_Detail_Scope() })
 			            }
-			            @Sendable nonisolated func __safeDI_panelBuilder_Inner_Detail_Scope() -> Inner.__safeDI_PanelCarrier_Detail<any Panel> {
+			            @inline(never) @Sendable nonisolated func __safeDI_panelBuilder_Inner_Detail_Scope() -> Inner.__safeDI_PanelCarrier_Detail<any Panel> {
 			                .init(panel: {
 			                    let panel: any Panel = DefaultPanel(user: user.instance)
 			                    return panel
@@ -1180,11 +1163,6 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			        public init(profileBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_UserServiceCarrier_Profile<__safeDI_Built>) {
 			            self.profileBuilder = profileBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(profileBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1194,16 +1172,17 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			        public init(userService: @escaping () -> __safeDI_Built) {
 			            self.userService = userService
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(userService: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 			    public init(token: Token, userServiceBuilder: @escaping () -> any UserService) {
-			        self.init(__safeDI_token: token, __safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+			        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+			            .init(profileBuilder: { _ in __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope(__safeDI_builder) })
+			        }
+			        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+			            .init(userService: { __safeDI_builder() })
+			        }
+			        self.init(__safeDI_token: token, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1211,7 +1190,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    public init(__safeDI_token: @autoclosure @escaping () -> Token, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 			        let token = LazilyInstantiated<Token>(__safeDI_token)
 			        let __safeDI_userServiceBuilder_profileBuilder = __safeDI_userServiceBuilder.profileBuilder(token)
-			        func __safeDI_profileBuilder() -> Profile {
+			        @inline(never) func __safeDI_profileBuilder() -> Profile {
 			            let userService: any UserService = __safeDI_userServiceBuilder_profileBuilder.userService()
 			            return Profile(token: token.instance, userService: userService)
 			        }
@@ -1295,8 +1274,8 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Token) {
 			        let token = LazilyInstantiated<Token>(__safeDI_token)
-			        func __safeDI_t0Builder() -> T0 {
-			            func __safeDI_t3Builder() -> T3 {
+			        @inline(never) func __safeDI_t0Builder() -> T0 {
+			            @inline(never) func __safeDI_t3Builder() -> T3 {
 			                _ = T3.__safeDI_T3_F2F345803C710CE2.self
 			                return T3(__safeDI_token: token.instance)
 			            }
@@ -1369,11 +1348,11 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    package convenience init(__safeDI_theme: @autoclosure @escaping () -> Theme?, __safeDI_title: @autoclosure @escaping () -> Title) {
 			        let theme = LazilyInstantiated<Theme?>(__safeDI_theme)
 			        let title = LazilyInstantiated<Title>(__safeDI_title)
-			        func __safeDI_badgeBuilder() -> Badge {
+			        @inline(never) func __safeDI_badgeBuilder() -> Badge {
 			            Badge(theme: theme.instance)
 			        }
 			        let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder)
-			        func __safeDI_headerBuilder() -> Header {
+			        @inline(never) func __safeDI_headerBuilder() -> Header {
 			            Header(title: title.instance)
 			        }
 			        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
@@ -1464,7 +1443,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 		    public init(__safeDI_user user: User, __safeDI_database: @autoclosure @escaping \(sendableAttribute)() -> Database, __safeDI_logger: @autoclosure @escaping \(sendableAttribute)() -> Logger?) {
 		        let database = \(sendablePrefix)LazilyInstantiated<Database>(__safeDI_database)
 		        let logger = \(sendablePrefix)LazilyInstantiated<Logger?>(__safeDI_logger)
-		        \(sendableFunctionAttribute)func __safeDI_cacheBuilder() -> Cache {
+		        @inline(never) \(sendableFunctionAttribute)func __safeDI_cacheBuilder() -> Cache {
 		            Cache(database: database.instance, logger: logger.instance)
 		        }
 		        let cacheBuilder = \(sendablePrefix)Instantiator<Cache>(__safeDI_cacheBuilder)
@@ -1571,10 +1550,8 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token)
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let auth: any Auth = token.instance
-			        #sourceLocation()
-			        func __safeDI_detailBuilder() -> Detail {
+			        let auth: any Auth = token.instance // Declared as Screen.auth
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(auth: auth)
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -1620,10 +1597,8 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let token: AnyAuth = AnyAuth(__safeDI_token_())
-			        #sourceLocation()
-			        func __safeDI_detailBuilder() -> Detail {
+			        let token: AnyAuth = AnyAuth(__safeDI_token_()) // Declared as Screen.token
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -1680,10 +1655,8 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let token: (any Auth)? = __safeDI_token_()
-			        #sourceLocation()
-			        func __safeDI_detailBuilder() -> Detail {
+			        let token: (any Auth)? = __safeDI_token_() // Declared as Screen.token
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
@@ -1732,10 +1705,8 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let token: \(aliasType) = \(binding)
-			        #sourceLocation()
-			        func __safeDI_detailBuilder() -> Detail {
+			        let token: \(aliasType) = \(binding) // Declared as Screen.token
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
 			            Detail(token: token)
 			        }
 			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)

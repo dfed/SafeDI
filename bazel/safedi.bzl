@@ -191,6 +191,7 @@ def _safedi_compile_impl(ctx):
     # no module reads it, and writing it is a large part of a top
     # module's run.
     module_info = ctx.actions.declare_file(ctx.label.name + ".safedi") if ctx.attr.is_depended_upon else None
+
     combined = ctx.actions.declare_file(ctx.label.name + ".swift")
 
     # The files `--split-combined-output-mocks` spreads the mocks over,
@@ -229,8 +230,8 @@ def _safedi_compile_impl(ctx):
         "--combined-output",
         combined.path,
         # rules_swift hands swiftc the same execution-root-relative paths
-        # this rule writes to the CSV, so the generated `#sourceLocation`
-        # directives can name them and stay free of machine-specific paths.
+        # this rule writes to the CSV, so `generate` prints the paths of its
+        # own diagnostics as the CSV spells them, as swiftc prints its own.
         "--compiler-receives-input-paths-unchanged",
         # Every action is given the `.safedi` of every module beneath it
         # (`module_infos_beneath`), so a view can name the modules it
@@ -239,6 +240,12 @@ def _safedi_compile_impl(ctx):
         "--module-info-views-refer-to-modules",
         "--unused-inputs-list-output",
         unused_inputs.path,
+        # A cached action prints its warnings again without running, and a
+        # `.safedi` holds no line or column, so a line moved beneath this
+        # module reruns nothing here: a warning about another module's
+        # declaration prints its file and message, never a line that may
+        # have moved. An error fails the action, which Bazel never caches.
+        "--warnings-may-be-replayed-from-cache",
     ]
     if module_info:
         arguments += ["--module-info-output", module_info.path]

@@ -159,11 +159,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -173,11 +168,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag, TagReader, Instantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -185,9 +175,9 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        func __safeDI_aBuilder(tag: Tag) -> A {
+			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
 			            let reader = TagReader(tag: tag)
-			            func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = Instantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -259,11 +249,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping (LazilyInstantiated<Tag?>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -273,11 +258,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag?, TagReader, Instantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -285,9 +265,9 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
 			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        func __safeDI_aBuilder(tag: Tag?) -> A {
+			        @inline(never) func __safeDI_aBuilder(tag: Tag?) -> A {
 			            let reader = TagReader(tag: tag)
-			            func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = Instantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -358,11 +338,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		        public init(a: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 		            self.a = a
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(a: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -372,11 +347,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		        public init(api: @escaping (Tag, TagReader, Instantiator<B>) -> __safeDI_Built) {
 		            self.api = api
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { _, _, _ in __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -384,9 +354,9 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(tag)
-		        func __safeDI_a(tag: Tag) -> A {
+		        @inline(never) func __safeDI_a(tag: Tag) -> A {
 		            let reader = TagReader(tag: tag)
-		            func __safeDI_bBuilder(tag: Tag) -> B {
+		            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 		                let a = LazilyInstantiated<A> {
 		                    __safeDI_a(tag: tag)
 		                }
@@ -460,11 +430,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag, TagReader, SendableInstantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -474,21 +439,16 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping @Sendable () -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			            self.init(aBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping @Sendable () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @Sendable nonisolated func __safeDI_aBuilder(tag: Tag) -> A {
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: Tag) -> A {
 			            let __safeDI_apiSendableBuilder_aBuilder = __safeDI_apiSendableBuilder.aBuilder()
 			            let reader = TagReader(tag: tag)
-			            @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = SendableInstantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -560,11 +520,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -574,11 +529,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag, TagReader, Instantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -586,9 +536,9 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        func __safeDI_aBuilder(tag: Tag) -> A {
+			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
 			            let reader = TagReader(tag: tag)
-			            func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = Instantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -661,11 +611,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag, TagReader, SendableInstantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -675,21 +620,16 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping @Sendable () -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			            self.init(aBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping @Sendable () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @Sendable nonisolated func __safeDI_aBuilder(tag: Tag) -> A {
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: Tag) -> A {
 			            let __safeDI_apiSendableBuilder_aBuilder = __safeDI_apiSendableBuilder.aBuilder()
 			            let reader = TagReader(tag: tag)
-			            @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = SendableInstantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -780,11 +720,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -794,11 +729,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag, TagReader, Instantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -806,9 +736,9 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        func __safeDI_aBuilder(tag: Tag) -> A {
+			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
 			            let reader = TagReader(tag: tag)
-			            func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = Instantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -1016,11 +946,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(aBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 			            self.aBuilder = aBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(aBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1030,11 +955,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        public init(api: @escaping (Tag, TagReader, Instantiator<B>) -> __safeDI_Built) {
 			            self.api = api
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(api: { _, _, _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1042,9 +962,9 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    package init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        func __safeDI_aBuilder(tag: Tag) -> A {
+			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
 			            let reader = TagReader(tag: tag)
-			            func __safeDI_bBuilder(tag: Tag) -> B {
+			            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 			                let aBuilder = Instantiator<A> {
 			                    __safeDI_aBuilder(tag: tag)
 			                }
@@ -1181,11 +1101,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		        public init(aBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 		            self.aBuilder = aBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(aBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1195,11 +1110,6 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		        public init(inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(inner: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1207,14 +1117,14 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 		        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-		        func __safeDI_aBuilder(tag: Tag) -> A {
+		        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
 		            let reader = TagReader(tag: tag)
-		            func __safeDI_inner() -> Inner {
+		            @inline(never) func __safeDI_inner() -> Inner {
 		                _ = Inner.__safeDI_Inner_5483833909C8FF8D.self\(innerCallComment)
 		                return Inner(__safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder_aBuilder.inner)
 		            }
 		            let inner: Inner = __safeDI_inner()
-		            func __safeDI_bBuilder(tag: Tag) -> B {
+		            @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
 		                let aBuilder = Instantiator<A> {
 		                    __safeDI_aBuilder(tag: tag)
 		                }

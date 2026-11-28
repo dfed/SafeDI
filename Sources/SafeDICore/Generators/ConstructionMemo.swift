@@ -617,6 +617,15 @@ struct ConstructionLog {
 		forEachRead(where: \.isCycleRead) { body($0.read.read, $0.answer) }
 	}
 
+	/// Calls `body` with each read of this log, in the order the reads were added, each read and depth once, with the first
+	/// answer it was added with and the depth that answered it: what a test observes of a place (`TypeFactsObservation`).
+	func forEachRead(_ body: (_ read: Read, _ answer: Answer, _ depth: Int) -> Void) {
+		_ = forEachRead(where: { _ in true }) { recorded in
+			body(recorded.read.read, recorded.answer, recorded.read.depth)
+			return true
+		}
+	}
+
 	/// Calls `body` with each read of this log whose kind `isIncluded` admits, in the order the reads were added, each read
 	/// (and depth) once, with the first answer it was added with, until `body` returns `false`.
 	/// - Returns: Whether `body` returned `true` for every read.
@@ -873,8 +882,9 @@ extension [String] {
 public enum ConstructionMemoOracle {
 	/// Called each time `Scope.createScopeGenerator` creates a tree, with two more builds of it, neither of which starts
 	/// its code: one with the construction memo, shared across the trees created with one memo, and one without it. The
-	/// two must hold the same data on every path.
-	@TaskLocal public static var observer: (@Sendable (_ treeBuiltWithMemo: any Sendable, _ treeBuiltWithoutMemo: any Sendable) -> Void)?
+	/// two must hold the same data on every path. The build without the memo walks every place, which `typeFacts` holds
+	/// beside the tree's graph of per-type facts, for the test to compare.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ treeBuiltWithMemo: any Sendable, _ treeBuiltWithoutMemo: any Sendable, _ typeFacts: TypeFactsReport) -> Void>?
 
 	/// Whether `DependencyTreeGenerator` creates its mock roots in reverse type order, so that a memo shared between them
 	/// carries other trees' generators to each; what it generates must not change.
@@ -882,12 +892,12 @@ public enum ConstructionMemoOracle {
 
 	/// Called with the concrete type of each place `Scope.createScopeGenerator` keys and looks up in a construction memo,
 	/// when set: by the tests, never by the tool. The oracle's own builds are not reported.
-	@TaskLocal public static var keyedPlaceObserver: (@Sendable (_ concreteType: String) -> Void)?
+	@TaskLocal public static var keyedPlaceObserver: TaskLocalFunction<@Sendable (_ concreteType: String) -> Void>?
 
 	/// Called with the concrete type of each place `Scope.createScopeGenerator` reuses from a construction memo within a
 	/// pass, and whether the pass is a tree's first, when set: by the tests, never by the tool. The oracle's own builds are
 	/// not reported.
-	@TaskLocal public static var reusedPlaceObserver: (@Sendable (_ concreteType: String, _ isFirstPass: Bool) -> Void)?
+	@TaskLocal public static var reusedPlaceObserver: TaskLocalFunction<@Sendable (_ concreteType: String, _ isFirstPass: Bool) -> Void>?
 }
 
 /// What a place's log keeps of the reads its subtree made: the elements each place adds to what the logs and the memo
@@ -896,7 +906,7 @@ public enum ConstructionMemoOracle {
 /// grow with the places. Handed to `observer`, which the tests set, never the tool.
 public enum ConstructionLogStorage {
 	/// Called with the elements each place's kept log adds, when set: by the tests, never by the tool.
-	@TaskLocal public static var observer: (@Sendable (Int) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (Int) -> Void>?
 
 	/// Hands `observer`, when set, the elements a place's kept log adds.
 	static func record(_ elementCount: Int) {

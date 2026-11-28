@@ -72,14 +72,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -113,14 +111,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -154,14 +150,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -188,9 +182,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -214,9 +206,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -240,9 +230,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -287,14 +275,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_authToken authToken: Label?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -319,9 +305,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -366,9 +350,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let authToken: Secret? = token.instance
-			        #sourceLocation()
+			        let authToken: Secret? = token.instance // Declared as Screen.authToken
 			        let reader = Reader(authToken: authToken)
 			        self.init(authToken: authToken, reader: reader)
 			    }
@@ -386,9 +368,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Screen.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Screen.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Screen(authToken: authToken, reader: reader)
 			        }
@@ -428,14 +408,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_leftBuilder(authToken: Secret) -> Left {
+			        @inline(never) func __safeDI_leftBuilder(authToken: Secret) -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(authToken: authToken, detail: detail)
 			        }
@@ -461,9 +439,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(authToken: authToken, detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -512,14 +488,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_authToken authToken: LazilyInstantiated<Secret>, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -547,9 +521,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -593,14 +565,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_authToken authToken: Label, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -625,9 +595,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -657,9 +625,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -681,14 +647,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_token() -> Secret {
+			        @inline(never) func __safeDI_token() -> Secret {
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
@@ -712,9 +676,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Secret(detailBuilder: detailBuilder)
 			        }
 			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -757,14 +719,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_a() -> A {
+			        @inline(never) func __safeDI_a() -> A {
 			            let detail: Detail = __safeDI_detail()
 			            return A(detail: detail)
 			        }
@@ -790,9 +750,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return A(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -822,9 +780,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -846,26 +802,22 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_token() -> Secret {
+			        @inline(never) func __safeDI_token() -> Secret {
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
 			        let token: Secret = __safeDI_token()
-			        func __safeDI_detailBuilder_() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detailBuilder_() -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_authToken() -> Secret {
+			        @inline(never) func __safeDI_authToken() -> Secret {
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
@@ -889,9 +841,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Secret(detailBuilder: detailBuilder)
 			        }
 			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -903,9 +853,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Secret(detailBuilder: detailBuilder)
 			        }
 			        func __safeDI_detailBuilder_(token: Secret) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -951,20 +899,16 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader: Reader = __safeDI_reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_reader(authToken: Secret?) -> Reader {
-			            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 7)
-			            let bearer: Secret? = authToken
-			            #sourceLocation()
+			        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+			            let bearer: Secret? = authToken // Declared as Reader.bearer
 			            return Reader(bearer: bearer)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -989,16 +933,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader: Reader = __safeDI_reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
 			        func __safeDI_reader(authToken: Secret?) -> Reader {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Reader.swift"])", line: 7)
-			            let bearer: Secret? = authToken
-			            #sourceLocation()
+			            let bearer: Secret? = authToken // Declared as Reader.bearer
 			            return Reader(bearer: bearer)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1042,13 +982,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Secret()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -1083,13 +1021,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Secret()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -1118,9 +1054,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(authToken: authToken, detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1144,9 +1078,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(authToken: authToken, detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1190,20 +1122,16 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_left() -> Left {
-			            #sourceLocation(file: "\(output.fixtures["Left.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			        @inline(never) func __safeDI_left() -> Left {
+			            let authToken: Secret? = nil // Declared as Left.authToken
 			            let detail: Detail = __safeDI_detail()
 			            return Left(authToken: authToken, detail: detail)
 			        }
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
-			        func __safeDI_other() -> Secret {
+			        @inline(never) func __safeDI_other() -> Secret {
 			            let left: Left = __safeDI_left()
 			            return Secret(left: left)
 			        }
@@ -1227,16 +1155,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Secret(left: left)
 			        }
 			        func __safeDI_left() -> Left {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Left.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Left.authToken
 			            let detail: Detail = __safeDI_detail()
 			            return Left(authToken: authToken, detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1275,19 +1199,17 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        func __safeDI_token() -> Secret {
+			        @inline(never) func __safeDI_token() -> Secret {
 			            let leftBuilder = Instantiator<Left>(__safeDI_leftBuilder)
 			            return Secret(leftBuilder: leftBuilder)
 			        }
-			        func __safeDI_leftBuilder() -> Left {
+			        @inline(never) func __safeDI_leftBuilder() -> Left {
 			            let authToken: Secret = __safeDI_token()
 			            let detail: Detail = __safeDI_detail()
 			            return Left(authToken: authToken, detail: detail)
 			        }
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
 			        let token: Secret = __safeDI_token()
@@ -1315,9 +1237,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(authToken: authToken, detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1359,13 +1279,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let authToken: (any Auth)? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: (any Auth)? = token.instance // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let authToken: Auth = Secret()
 			            let detail: Detail = __safeDI_detail()
 			            return Left(authToken: authToken, detail: detail)
@@ -1391,9 +1309,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(authToken: authToken, detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let authToken: (any Auth)? = nil
-			            #sourceLocation()
+			            let authToken: (any Auth)? = nil // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -1438,13 +1354,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -1478,13 +1392,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -1518,13 +1430,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -1550,9 +1460,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1575,9 +1483,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1600,9 +1506,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1646,13 +1550,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_leftBuilder(authToken: Secret) -> Left {
+				        @inline(never) func __safeDI_leftBuilder(authToken: Secret) -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
 				        }
@@ -1688,13 +1590,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_leftBuilder(authToken: Secret) -> Left {
+				        @inline(never) func __safeDI_leftBuilder(authToken: Secret) -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
 				        }
@@ -1730,13 +1630,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_leftBuilder(authToken: Secret) -> Left {
+				        @inline(never) func __safeDI_leftBuilder(authToken: Secret) -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
 				        }
@@ -1764,9 +1662,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(authToken: authToken, detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1791,9 +1687,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(authToken: authToken, detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1818,9 +1712,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(authToken: authToken, detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -1869,14 +1761,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-				        func __safeDI_detail(token: Secret) -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let token = Secret()
 				            let detail: Detail = __safeDI_detail(token: token)
 				            return Left(token: token, detail: detail)
@@ -1912,14 +1802,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-				        func __safeDI_detail(token: Secret) -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let token = Secret()
 				            let detail: Detail = __safeDI_detail(token: token)
 				            return Left(token: token, detail: detail)
@@ -1955,14 +1843,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-				        func __safeDI_detail(token: Secret) -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let token = Secret()
 				            let detail: Detail = __safeDI_detail(token: token)
 				            return Left(token: token, detail: detail)
@@ -1991,9 +1877,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(token: token, detail: detail)
 				        }
 				        func __safeDI_detail(token: Secret) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -2019,9 +1903,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(token: token, detail: detail)
 				        }
 				        func __safeDI_detail(token: Secret) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -2047,9 +1929,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(token: token, detail: detail)
 				        }
 				        func __safeDI_detail(token: Secret) -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
@@ -2097,19 +1977,17 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let mid: Mid = __safeDI_mid()
 			            return Detail(authToken: authToken, mid: mid)
 			        }
-			        func __safeDI_mid() -> Mid {
+			        @inline(never) func __safeDI_mid() -> Mid {
 			            let authToken = Secret()
 			            let reader = Reader(authToken: authToken)
 			            return Mid(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -2133,9 +2011,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let mid: Mid = __safeDI_mid()
 			            return Detail(authToken: authToken, mid: mid)
 			        }
@@ -2183,14 +2059,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: Secret) {
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -2213,9 +2087,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail(token: Secret) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -2257,14 +2129,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        func __safeDI_detail(token: Secret) -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_leftBuilder(token: Secret) -> Left {
+			        @inline(never) func __safeDI_leftBuilder(token: Secret) -> Left {
 			            let detail: Detail = __safeDI_detail(token: token)
 			            return Left(token: token, detail: detail)
 			        }
@@ -2289,9 +2159,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(token: token, detail: detail)
 			        }
 			        func __safeDI_detail(token: Secret) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -2337,14 +2205,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -2368,9 +2234,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret = token
-			            #sourceLocation()
+			            let authToken: Secret = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -2413,9 +2277,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token)
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let authToken: Secret = token.instance
-			        #sourceLocation()
+			        let authToken: Secret = token.instance // Declared as Screen.authToken
 			        let reader = Reader(authToken: authToken)
 			        self.init(authToken: authToken, reader: reader)
 			    }
@@ -2432,9 +2294,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        let token = Secret()
 			        func __safeDI_screen() -> Screen {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Screen.swift"])", line: 8)
-			            let authToken: Secret = token
-			            #sourceLocation()
+			            let authToken: Secret = token // Declared as Screen.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Screen(authToken: authToken, reader: reader)
 			        }
@@ -2475,14 +2335,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -2506,9 +2364,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret = token
-			            #sourceLocation()
+			            let authToken: Secret = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -2538,9 +2394,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(token: nil)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -2562,14 +2416,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(token: nil)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_token() -> Secret {
+			        @inline(never) func __safeDI_token() -> Secret {
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
@@ -2592,9 +2444,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Secret(detailBuilder: detailBuilder)
 			        }
 			        func __safeDI_detailBuilder() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(token: nil)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -2638,9 +2488,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-				        let authToken: Secret? = token.instance
-				        #sourceLocation()
+				        let authToken: Secret? = token.instance // Declared as Screen.authToken
 				        let reader = Reader(token: token.instance)
 				        self.init(authToken: authToken, reader: reader)
 				    }
@@ -2671,9 +2519,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-				        let authToken: Secret? = token.instance
-				        #sourceLocation()
+				        let authToken: Secret? = token.instance // Declared as Screen.authToken
 				        let reader = Reader(token: token.instance)
 				        self.init(authToken: authToken, reader: reader)
 				    }
@@ -2704,9 +2550,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-				        let authToken: Secret? = token.instance
-				        #sourceLocation()
+				        let authToken: Secret? = token.instance // Declared as Screen.authToken
 				        let reader = Reader(token: token.instance)
 				        self.init(authToken: authToken, reader: reader)
 				    }
@@ -2725,9 +2569,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_screen() -> Screen {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Screen.swift"])", line: 8)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Screen.authToken
 				            let reader = Reader(token: nil)
 				            return Screen(authToken: authToken, reader: reader)
 				        }
@@ -2743,9 +2585,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        let token = Secret()
 				        func __safeDI_screen() -> Screen {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Screen.swift"])", line: 8)
-				            let authToken: Secret? = token
-				            #sourceLocation()
+				            let authToken: Secret? = token // Declared as Screen.authToken
 				            let reader = Reader(token: token)
 				            return Screen(authToken: authToken, reader: reader)
 				        }
@@ -2761,9 +2601,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    public convenience init() {
 				        let authToken = Secret()
 				        func __safeDI_screen() -> Screen {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Screen.swift"])", line: 8)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Screen.authToken
 				            let reader = Reader(token: nil)
 				            return Screen(authToken: authToken, reader: reader)
 				        }
@@ -2812,13 +2650,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -2845,9 +2681,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail(token: Secret?) -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let authToken: Secret? = token
-			            #sourceLocation()
+			            let authToken: Secret? = token // Declared as Detail.authToken
 			            return Detail(authToken: authToken)
 			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
@@ -2893,9 +2727,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let authToken: Secret? = token.instance
-			        #sourceLocation()
+			        let authToken: Secret? = token.instance // Declared as Screen.authToken
 			        let detail = Detail()
 			        self.init(authToken: authToken, detail: detail)
 			    }
@@ -2912,9 +2744,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        let authToken = Secret()
 			        func __safeDI_screen() -> Screen {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Screen.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Screen.authToken
 			            let detail = Detail()
 			            return Screen(authToken: authToken, detail: detail)
 			        }
@@ -2954,19 +2784,17 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
 			        let left: Left = __safeDI_left()
-			        func __safeDI_right() -> Right {
+			        @inline(never) func __safeDI_right() -> Right {
 			            let detail: Detail = __safeDI_detail()
 			            return Right(detail: detail)
 			        }
@@ -2990,9 +2818,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            return Left(detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -3041,13 +2867,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (any Auth)?) {
 				        let token = LazilyInstantiated<(any Auth)?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (any Auth)? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (any Auth)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3080,13 +2904,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (() -> Void)?) {
 				        let token = LazilyInstantiated<(() -> Void)?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (() -> Void)? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (() -> Void)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3119,13 +2941,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Feature.Secret?) {
 				        let token = LazilyInstantiated<Feature.Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Feature.Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Feature.Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3158,13 +2978,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> SecretID?) {
 				        let token = LazilyInstantiated<SecretID?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: SecretID? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: SecretID? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3197,13 +3015,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3236,13 +3052,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (@Sendable () -> Void)?) {
 				        let token = LazilyInstantiated<(@Sendable () -> Void)?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (@Sendable () -> Void)? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (@Sendable () -> Void)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3275,13 +3089,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (() -> Void)?) {
 				        let token = LazilyInstantiated<(() -> Void)?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (() -> Void)? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (() -> Void)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3314,13 +3126,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> (a: Int, b: String)?) {
 				        let token = LazilyInstantiated<(a: Int, b: String)?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (a: Int, b: String)? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: (a: Int, b: String)? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3353,13 +3163,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Box<Secret>?) {
 				        let token = LazilyInstantiated<Box<Secret>?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Box<Secret>? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Box<Secret>? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3386,9 +3194,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (any Auth)? = nil
-				            #sourceLocation()
+				            let authToken: (any Auth)? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3410,9 +3216,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (() -> Void)? = nil
-				            #sourceLocation()
+				            let authToken: (() -> Void)? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3434,9 +3238,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Feature.Secret? = nil
-				            #sourceLocation()
+				            let authToken: Feature.Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3458,9 +3260,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: SecretID? = nil
-				            #sourceLocation()
+				            let authToken: SecretID? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3482,9 +3282,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Secret? = nil
-				            #sourceLocation()
+				            let authToken: Secret? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3506,9 +3304,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (@Sendable () -> Void)? = nil
-				            #sourceLocation()
+				            let authToken: (@Sendable () -> Void)? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3530,9 +3326,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (() -> Void)? = nil
-				            #sourceLocation()
+				            let authToken: (() -> Void)? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3554,9 +3348,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: (a: Int, b: String)? = nil
-				            #sourceLocation()
+				            let authToken: (a: Int, b: String)? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3578,9 +3370,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            return Left(detail: detail)
 				        }
 				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-				            let authToken: Box<Secret>? = nil
-				            #sourceLocation()
+				            let authToken: Box<Secret>? = nil // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -3605,7 +3395,6 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 		// The seam's module binds `Detail`'s alias from the pass-through `token`, and `Reader` reads the binding, whatever
 		// the caller's module holds.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.twoModules(Self.fixture(rootHolds: holder.declarations)), integration: integration, filesToDelete: &filesToDelete)
-		let detailPath = try #require(output.modules["Feature"]).fixtures.compilerPath(of: "Detail.swift")
 		#expect(try #require(output.modules["Feature"]).generatedFiles == [
 			integration == .moduleInfo ? "Feature.swift" : "Screen+SafeDI.swift": generatedFileHeader + """
 			extension Screen {
@@ -3613,14 +3402,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(detailPath)", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -3642,7 +3429,6 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 		// `Detail` and `Reader` are declared in `Core`, which `Feature` depends on: the seam's module binds the alias as
 		// it does when it declares them.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.threeModules(Self.fixture(rootHolds: Holder.authToken.declarations)), integration: integration, filesToDelete: &filesToDelete)
-		let detailPath = try #require(output.modules["Core"]).fixtures.compilerPath(of: "Detail.swift")
 		#expect(try #require(output.modules["Feature"]).generatedFiles == [
 			integration == .moduleInfo ? "Feature.swift" : "Screen+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Core)
@@ -3654,14 +3440,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(detailPath)", line: 8)
-			            let authToken: Secret? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -3685,7 +3469,6 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			integration: integration,
 			filesToDelete: &filesToDelete,
 		)
-		let detailPath = try #require(output.modules["Feature"]).fixtures.compilerPath(of: "Detail.swift")
 		let expectedFeatureFiles: [String: [String: String]] = [
 			"moduleInfo-authToken": [
 				"Feature.swift": generatedFileHeader + """
@@ -3694,13 +3477,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3721,13 +3502,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3748,13 +3527,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3775,13 +3552,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3802,13 +3577,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3829,13 +3602,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -3976,7 +3747,6 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			integration: integration,
 			filesToDelete: &filesToDelete,
 		)
-		let detailPath = try #require(output.modules["Feature"]).fixtures.compilerPath(of: "Detail.swift")
 		let expectedFeatureFiles: [String: [String: String]] = [
 			"moduleInfo-authToken": [
 				"Feature.swift": generatedFileHeader + """
@@ -3985,13 +3755,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Label()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -4013,13 +3781,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Label()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -4041,13 +3807,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Label()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -4069,13 +3833,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Label()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -4097,13 +3859,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Label()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -4125,13 +3885,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let authToken = Label()
 				            let detail: Detail = __safeDI_detail()
 				            return Left(authToken: authToken, detail: detail)
@@ -4273,7 +4031,6 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			integration: integration,
 			filesToDelete: &filesToDelete,
 		)
-		let detailPath = try #require(output.modules["Core"]).fixtures.compilerPath(of: "Detail.swift")
 		let expectedFeatureFiles: [String: [String: String]] = [
 			"moduleInfo": [
 				"Feature.swift": generatedFileHeader + """
@@ -4286,13 +4043,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -4317,13 +4072,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-				        func __safeDI_detail() -> Detail {
-				            #sourceLocation(file: "\(detailPath)", line: 7)
-				            let authToken: Secret? = token.instance
-				            #sourceLocation()
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
 				            return Detail(authToken: authToken)
 				        }
-				        func __safeDI_left() -> Left {
+				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }

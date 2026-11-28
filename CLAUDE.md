@@ -38,7 +38,7 @@ Formatting changes from `./CLI/lint.sh` go in a commit of their own, after the c
 
 ### CI
 
-The rules for CI itself are in `.claude/rules/ci.md`, which loads when you read a workflow or a file under `.github/`: which runner a job uses, macOS steps, managing runs, timeouts, containers, `verify.yml`, the coverage gate, stand-ins for required checks. Read it before proposing a CI change from another file. `gh workflow run verify.yml --ref <branch> -f filter=<swift test filter>` runs the Linux test job's build for one branch.
+The rules for CI itself are in `.claude/rules/ci.md`, which loads when you read a workflow or a file under `.github/`: which runner a job uses, macOS steps, managing runs, timeouts, containers, `verify.yml`, the coverage gate, stand-ins for required checks. Read it before proposing a CI change from another file. `gh workflow run verify.yml --ref <branch> -f filter=<swift test filter>` runs the Linux test job's build for one branch. `-f switches='SAFEDI_NAME'` sets an environment switch the tests read (`.github/scripts/apply-test-switches.sh`).
 
 ## Architecture
 
@@ -68,6 +68,7 @@ Validation is split between the macro and the plugin based on available context:
 
 - **Reject nonsense shapes.** A shape only a confused user would write gets an error, never generator support. "Reject" covers nothing else: every valid combination of existing features, at every position and across a module boundary, is in scope, and a shape an adopter asked for is required. A discouraged shape (one label declared again along one root-to-leaf branch; siblings may share a label) is rejected only where SafeDI would generate code that does not compile or that misleads.
 - **The macro prevents; the plugin trusts.** A shape decidable from one declaration gets a macro diagnostic (the rename check under "Plugin validation" stays in the plugin by ruling), and the tool never re-checks what the macro rejects. Where it relies on a macro check to keep from trapping, it reports a plain error instead, as "Never a trap on what the macro rejects" in `.claude/rules/validation-boundaries.md` describes. A project upgrades SafeDI in every module at once, so no check or compatibility code serves a module an older SafeDI compiled.
+- **Isolation is what the user spells.** SafeDI never infers isolation and adds no setting for it: a generated declaration takes `mockAttributes` or `generatedInitializerAttributes` as written, and a declaration in a type's own extension takes the type's isolation however the type gets it. A design that meets an isolation problem starts from that spelling, and what it does not cover is under "Isolation comes from the spelling" in `.claude/rules/generator-design.md`.
 
 The rest of this section (macro validation, plugin warnings, plugin validation, deprecations, and "Never a trap on what the macro rejects") is in `.claude/rules/validation-boundaries.md`.
 
@@ -82,6 +83,25 @@ Everything SafeDI produces must be identical on every run over the same inputs: 
 - A test of choice-making code needs enough candidates that a wrong order fails on nearly every run: twenty or more, or a permutation of six. A fixture with one candidate cannot catch this class of bug.
 - The generator's own hazards (the fulfilling-instantiable map, a loop over a `Set<Scope>`, choosing a diagnostic by source location) are under "Determinism in the generator" in `.claude/rules/generator-design.md`.
 - **What may follow names.** Generated code and signatures, which graphs are accepted, and which diagnostic is reported never depend on names or order. The order of suggestions inside one message, and a label sort of equivalent parameters (flat `mock()` parameters, overrides, a seam's pass-throughs), may. Fix an order-dependent choice in the change that notices it.
+
+## Growth
+
+`generate`'s work never grows with the number of paths through a graph, and nothing is exponential. Per world (a root, a seam, a mock root), `generate`'s time and peak memory are at most linear in the declarations and edges the world reads, times the number of labels a type reads from above, plus the size of what it writes, with sorting allowed. A type is generated once per world, except as listed under debt. Adopters' graphs are large and every build pays for `generate`, so work that grows with a product of two dimensions of a project, with a power of one, or by a factor with each layer is a defect, a quadratic step as much as an exponential one.
+
+- **A difference a parameter can carry is never a variant.** Where two places build a type alike but for a value, the type is generated once and takes the value; a second copy of its code or its facts is growth with places. The `@Sendable` form of a type is a second copy at most, a constant factor and not growth.
+- **A change that adds iteration proves its growth.** A new loop, walk, memo key or collection in the generator names what it grows with, and its pull request adds the proof: a growth row in `Scripts/generate-time-check.py` whose larger graph multiplies that dimension, or a counted step (`GenerationWork`) with a test that fails when its work grows faster than the dimension does.
+- **Anything else is listed debt or needs the maintainer's approval.** Debt is listed here or as a growth row whose limit is above its larger graph's own multiple, with what removes it. No change raises such a limit or adds a row with one; the change that removes the growth lowers or deletes it.
+- **Listed debt:**
+  - A tree emits a node for each path to a type, so an inline tree's code, and the time and memory to write it, grow with the paths; building each type once from node records and per-type facts removes it.
+  - A type read in more than one form (as a value and through `LazilyInstantiated` or `SendableLazilyInstantiated`, under a rename or an only-if-available read) is written once per combination of the forms its labels are bound in, which can double with each such label. Production code and mocks both write it so, as released versions’ production code already does; the graph fuzzer draws such graphs, and the lifelike benchmark graphs have none.
+  - Each mock root writes its own tree, so a module's mock code grows with its mock roots times their types.
+  - A mock root's tree build grows faster than its types.
+  - The layout engine computes a partition twice.
+  - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.
+  - The walk that reports a rejected graph visits paths.
+  - Debug builds compare the tree with the records at every place while the tree exists.
+- **One exception:** the DOT graph draws every path, by design.
+- "`generate` time grows with the code it generates" in `.claude/rules/generator-design.md` says how a step counts its work.
 
 ## Code Style
 
@@ -110,6 +130,7 @@ Everything SafeDI produces must be identical on every run over the same inputs: 
 - **Full `==` output comparison.** Never use `.contains()` for mock output. Compare the complete expected string.
 - **Verify updated test expectations compile.** When updating expected output in generator tests, review the new expected code to confirm it would compile as valid Swift. Check that variable references resolve to the correct scope, types match (no optional where non-optional expected), and all referenced variables have bindings. Do not blindly update expected output to match actual — the actual output may itself be buggy.
 - **Code generation tests should only test paths where the macro would not emit an error**, except tests of the plain errors "Never a trap on what the macro rejects" describes. Test inputs must be valid under `@Instantiable` macro validation — every `mockOnly: true` type needs a `mock()` method (or `customMockName` method), mock method names on the same type must not collide (and a `mockOnly` mock paired with a generated mock must use `customMockName`, or generation errors), and production types need `init` or `instantiate()`.
+- **Invented names only.** A fixture, comment, test name or document never carries the type, module or app names of a real project that uses SafeDI, nor its counts: invent a neutral name and say "a real adopter's shape". History already published stays as it is; fix only what is on the default branch.
 - **Test titles must be observably verified.** When a test title says "prefers X over Y", the assertion must verify X is used — not just that the test doesn't crash. Add a parent type with `generateMock: true` that instantiates the type under test, and assert the full mock output shows X's method name.
 - **If code can't be covered by a test with real parsed input, remove the code.** Dead branches and defensive fallbacks for structurally unreachable paths should not exist.
 - **"Structurally unreachable" claims need a failing test.** Before removing defensive branches on the grounds that they can't be reached, write a test that tries to reach them with valid input. If the test can't be written, cite the specific rejection (file:line) and the input shape it rejects — a structural argument alone is not evidence. Structural arguments are easy to get wrong: e.g., `erasedToConcreteExistential: true` does NOT imply a constant property type, so "erased + cycle is rejected as constant" was wrong and cost a round trip when the branches had to be restored.
@@ -119,7 +140,8 @@ Everything SafeDI produces must be identical on every run over the same inputs: 
 ## Pull requests
 
 - The title and description become the squash commit: write them for a newcomer reading `git log` a year later. Say what changes in SafeDI's user-facing terms and why, the tests in a sentence, and the leftovers; no local paths, scratch files, decision identifiers, review rounds or history. Update the description with every push. A fix found in passing gets its own pull request.
-- Each "Found and not fixed" item states its plan: a named pull request, a named later release and why, or left and why. A leftover earns a pull request only if it generates code that does not compile, or a wrong value, in a shape a real adopter writes.
+- Each "Found and not fixed" item states its plan: a named pull request, a near-term follow-up release and why (never a version number), or left and why. A leftover earns a pull request only if it generates code that does not compile, or a wrong value, in a shape a real adopter writes.
+- A "Found and not fixed" item whose fix is an open pull request links it, and that pull request links back.
 - Work planned as several pull requests starts only after the whole plan is reviewed for soundness (rework, design coherence, scope, dependencies, risk), never on a plan assembled piece by piece.
 
 ## Where the rest lives
@@ -137,7 +159,7 @@ If your session started outside the worktree you are editing, scoped rules and n
 | "Serialization": `.safedi` files, the scan cache, `BinaryCoding` | `.claude/rules/serialization.md` |
 | a workflow, a CI job, runners, timeouts, `verify.yml`, the coverage gate | `.claude/rules/ci.md` |
 | CI's cache of passed compile checks, its identity, the sharing workflow | `.claude/rules/passed-compile-checks.md` |
-| "File path spelling": any path comparison, `#sourceLocation`, `// Declared at` | `.claude/rules/file-paths.md` |
+| "File path spelling": any path comparison, the paths a diagnostic prints, finding another module’s file again | `.claude/rules/file-paths.md` |
 | "Validation boundaries": a diagnostic, a macro check, a plugin check | `.claude/rules/validation-boundaries.md` |
 | reserved names, nested-type qualification, identifier spelling, `any` | `.claude/rules/reserved-names-and-spelling.md` |
 | "Cycle mechanisms": cycle closing, builder function names, sibling order, deep walks | `.claude/rules/cycle-generation.md` |
@@ -156,7 +178,7 @@ If your session started outside the worktree you are editing, scoped rules and n
 | a new test file, a fixture's file name, a temporary or expected path in a test | `.claude/rules/test-infrastructure.md` |
 | `Documentation/`, `README.md` | `.claude/rules/documentation.md` |
 | a breaking-change judgment, release notes, `publish.yml`, packaging | `.claude/rules/releases-and-packaging.md` |
-| "Graph fuzzer" | `.claude/rules/fuzzer-overview.md`, then `fuzzer-known-issues.md`, `fuzzer-seam-draws.md`, `fuzzer-seam-oracles.md`, `fuzzer-builder-surface.md`, `fuzzer-gating-checks.md`, `fuzzer-corpora.md`, `fuzzer-seam-dependencies.md`, `fuzzer-value-oracles.md`, `fuzzer-remedy-oracle.md`, `fuzzer-calling-mocks.md`, `fuzzer-calling-mock-draw.md`, `fuzzer-calling-mock-limits.md`, `fuzzer-query-oracle.md`, `fuzzer-public-mock-corpus.md`, `fuzzer-release-acceptance.md`, `fuzzer-base-comparison.md` |
+| "Graph fuzzer" | `.claude/rules/fuzzer-overview.md`, then `fuzzer-known-issues.md`, `fuzzer-seam-draws.md`, `fuzzer-seam-oracles.md`, `fuzzer-builder-surface.md`, `fuzzer-gating-checks.md`, `fuzzer-corpora.md`, `fuzzer-seam-dependencies.md`, `fuzzer-value-oracles.md`, `fuzzer-remedy-oracle.md`, `fuzzer-calling-mocks.md`, `fuzzer-calling-mock-draw.md`, `fuzzer-calling-mock-limits.md`, `fuzzer-query-oracle.md`, `fuzzer-public-mock-corpus.md`, `fuzzer-release-acceptance.md`, `fuzzer-base-comparison.md`, `fuzzer-nested-cycle-hole.md` |
 | Bazel rules | `bazel/CLAUDE.md` |
 | the macro target's sources (what it compiles of SafeDICore) | `Sources/SafeDIMacros/CLAUDE.md` |
 | the Tuist plugin | `TuistPlugins/CLAUDE.md` |

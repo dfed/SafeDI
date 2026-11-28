@@ -187,7 +187,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_user user: User?) {
-			        func __safeDI_left() -> Left {
+			        @inline(never) func __safeDI_left() -> Left {
 			            let user = User()
 			            let reader = Reader(user: user)
 			            return Left(user: user, reader: reader)
@@ -352,10 +352,8 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let token: (any Auth)? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let token: (any Auth)? = token.instance // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        let detail: Detail = __safeDI_detail()
@@ -375,9 +373,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    public init() {
 			        let token = Secret()
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let token: (any Auth)? = token
-			            #sourceLocation()
+			            let token: (any Auth)? = token // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -418,10 +414,8 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let token: (any Auth)? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let token: (any Auth)? = token.instance // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        let detail: Detail = __safeDI_detail()
@@ -440,9 +434,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let token: (any Auth)? = nil
-			            #sourceLocation()
+			            let token: (any Auth)? = nil // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -482,10 +474,8 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token_)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let token: (any Auth)? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let token: (any Auth)? = token.instance // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        let detail: Detail = __safeDI_detail()
@@ -506,9 +496,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    public init() {
 			        let token = Secret()
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let token: (any Auth)? = token
-			            #sourceLocation()
+			            let token: (any Auth)? = token // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -549,10 +537,8 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(output.fixtures["Detail.swift"])", line: 7)
-			            let auth: (any Auth)? = token.instance
-			            #sourceLocation()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let auth: (any Auth)? = token.instance // Declared as Detail.auth
 			            return Detail(auth: auth)
 			        }
 			        let detail: Detail = __safeDI_detail()
@@ -572,9 +558,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    public init() {
 			        let token = Secret()
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 7)
-			            let auth: (any Auth)? = token
-			            #sourceLocation()
+			            let auth: (any Auth)? = token // Declared as Detail.auth
 			            return Detail(auth: auth)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -615,9 +599,7 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			            return Left(token: token, detail: detail)
 			        }
 			        func __safeDI_detail() -> Detail {
-			            #sourceLocation(file: "\(inlineOutput.fixtures["Detail.swift"])", line: 8)
-			            let authToken: Secret? = nil
-			            #sourceLocation()
+			            let authToken: Secret? = nil // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }

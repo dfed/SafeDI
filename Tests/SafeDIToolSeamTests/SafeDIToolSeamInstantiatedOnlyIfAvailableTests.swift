@@ -67,11 +67,6 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(detail: __safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built>) {
 			            self.detail = detail
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(detail: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -81,18 +76,13 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(analytics: @escaping () -> __safeDI_Built) {
 			            self.analytics = analytics
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(analytics: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
 			        let __safeDI_analyticsOptionalBuilder_detail = __safeDI_analyticsOptionalBuilder.detail
-			        func __safeDI_detail() -> Detail {
+			        @inline(never) func __safeDI_detail() -> Detail {
 			            let analytics: Analytics? = __safeDI_analyticsOptionalBuilder_detail.analytics()
 			            let footer = Footer(analytics: analytics)
 			            return Detail(analytics: analytics, footer: footer)
@@ -163,7 +153,15 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_CFA799E24BD6A85E.self\(Self.callComment(integration, seam: "Screen", module: "Feature"))
-			            return Screen(__safeDI_analyticsOptionalBuilder: .init(__safeDI_noScope: { nil }))
+			            return Screen(__safeDI_analyticsOptionalBuilder: {
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
+			                    .init(detail: __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope(__safeDI_builder))
+			                }
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
+			                    .init(analytics: { __safeDI_builder() })
+			                }
+			                return __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional({ nil })
+			            }())
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -225,11 +223,6 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(analytics: @escaping () -> __safeDI_Built) {
 			            self.analytics = analytics
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(analytics: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -259,7 +252,12 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_5069BC58D77A6CC3.self\(Self.callComment(integration, seam: "Screen", module: "Feature"))
-			            return Screen(__safeDI_analyticsOptionalBuilder: .init(__safeDI_noScope: { nil }))
+			            return Screen(__safeDI_analyticsOptionalBuilder: {
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
+			                    .init(analytics: { __safeDI_builder() })
+			                }
+			                return __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional({ nil })
+			            }())
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -307,17 +305,12 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(screenBuilder: Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built>) {
 			            self.screenBuilder = screenBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(screenBuilder: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
-			        func __safeDI_screenBuilder() -> Screen {
+			        @inline(never) func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_CFA799E24BD6A85E.self\(Self.callComment(integration, seam: "Screen", module: "Feature"))
 			            return Screen(__safeDI_analyticsOptionalBuilder: __safeDI_analyticsOptionalBuilder.screenBuilder)
 			        }
@@ -382,7 +375,18 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    public init() {
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_669BF07F20D367DE.self\(Self.callComment(integration, seam: "Shell", module: "Mid"))
-			            return Shell(__safeDI_analyticsOptionalBuilder: .init(__safeDI_noScope: { nil }))
+			            return Shell(__safeDI_analyticsOptionalBuilder: {
+			                @Sendable nonisolated func __safeDI_noScope_Shell_SafeDICarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Shell.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
+			                    .init(screenBuilder: __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional(__safeDI_builder))
+			                }
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
+			                    .init(detail: __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope(__safeDI_builder))
+			                }
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
+			                    .init(analytics: { __safeDI_builder() })
+			                }
+			                return __safeDI_noScope_Shell_SafeDICarrierScope_AnalyticsOptional({ nil })
+			            }())
 			        }
 			        let shell: Shell = __safeDI_shell()
 			        self.init(shell: shell)
@@ -474,11 +478,6 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(analyticsOptional: @escaping (Analytics?) -> __safeDI_Built) {
 			            self.analyticsOptional = analyticsOptional
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(analyticsOptional: { _ in __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -487,11 +486,6 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			        public init(analytics: @escaping () -> __safeDI_Built) {
 			            self.analytics = analytics
-			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(analytics: { __safeDI_builder() })
 			        }
 			    }
 
@@ -535,7 +529,15 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_CFA799E24BD6A85E.self
-			            return Screen(__safeDI_analyticsOptionalBuilder: .init(__safeDI_noScope: { nil }))
+			            return Screen(__safeDI_analyticsOptionalBuilder: {
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
+			                    .init(detail: __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope(__safeDI_builder))
+			                }
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
+			                    .init(analytics: { __safeDI_builder() })
+			                }
+			                return __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional({ nil })
+			            }())
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -550,11 +552,6 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(detail: __safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built>) {
 			            self.detail = detail
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(detail: .init(__safeDI_noScope: __safeDI_builder))
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -564,18 +561,13 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(analytics: @escaping () -> __safeDI_Built) {
 			            self.analytics = analytics
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(analytics: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
 			        let __safeDI_analyticsOptionalBuilder_detail = __safeDI_analyticsOptionalBuilder.detail
-			        func __safeDI_detail() -> Detail {
+			        @inline(never) func __safeDI_detail() -> Detail {
 			            let analytics: Analytics? = __safeDI_analyticsOptionalBuilder_detail.analytics()
 			            let footer = Footer(analytics: analytics)
 			            return Detail(analytics: analytics, footer: footer)
@@ -623,7 +615,7 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 		extension Screen {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        func __safeDI_detail() -> Detail {
+		        @inline(never) func __safeDI_detail() -> Detail {
 		            let analytics: Analytics? = nil
 		            let footer = Footer(analytics: analytics)
 		            return Detail(analytics: analytics, footer: footer)
@@ -667,11 +659,6 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(analytics: @escaping () -> __safeDI_Built) {
 			            self.analytics = analytics
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			            self.init(analytics: { __safeDI_builder() })
-			        }
 			    }
 
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -681,17 +668,12 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        public init(detailBuilder: @escaping @Sendable () -> __safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built>) {
 			            self.detailBuilder = detailBuilder
 			        }
-
-			        @_alwaysEmitIntoClient
-			        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			            self.init(detailBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-			        }
 			    }
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalSendableBuilder: __safeDI_AnalyticsOptionalSendableCarrier<Analytics?>) {
-			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 			            let __safeDI_analyticsOptionalSendableBuilder_detailBuilder = __safeDI_analyticsOptionalSendableBuilder.detailBuilder()
 			            let analytics: Analytics? = __safeDI_analyticsOptionalSendableBuilder_detailBuilder.analytics()
 			            let footer = Footer(analytics: analytics)
@@ -721,7 +703,15 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_D65A6032F5C64155.self\(Self.callComment(.moduleInfo, seam: "Screen", module: "Feature"))
-			            return Screen(__safeDI_analyticsOptionalSendableBuilder: .init(__safeDI_noScope: { nil }))
+			            return Screen(__safeDI_analyticsOptionalSendableBuilder: {
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDISendableCarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalSendableCarrier<__safeDI_Built> {
+			                    .init(detailBuilder: { __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope(__safeDI_builder) })
+			                }
+			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
+			                    .init(analytics: { __safeDI_builder() })
+			                }
+			                return __safeDI_noScope_Screen_SafeDISendableCarrierScope_AnalyticsOptional({ nil })
+			            }())
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)

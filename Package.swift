@@ -94,7 +94,6 @@ let package = Package(
 				"SafeDICore/Generators",
 				"SafeDICore/Utilities",
 				"SafeDICore/Extensions/ImportDeclSyntaxExtensions.swift",
-				"SafeDICore/Models/AliasDeclarationReferences.swift",
 				"SafeDICore/Models/ConstructionScope.swift",
 				"SafeDICore/Models/CycleParameter.swift",
 				"SafeDICore/Models/ImportStatement.swift",
@@ -168,8 +167,8 @@ let package = Package(
 		),
 		.binaryTarget(
 			name: "SafeDIToolBinary",
-			url: "https://github.com/dfed/SafeDI/releases/download/2.3.5/SafeDITool.artifactbundle.zip",
-			checksum: "601847f7fc859a2380bd7e3e5b24b6bb2d5e40bb3fd14bdbe8082976e54893d7",
+			url: "https://github.com/dfed/SafeDI/releases/download/2.4.3/SafeDITool.artifactbundle.zip",
+			checksum: "21e314b6218a0907c80c4fdfac5f82f68c3fa25731feb9850c1d76dc70d35941",
 		),
 		// The tool's commands live in a library, and the executable only runs them, so that
 		// what tests the commands depends on a library, which every build system builds

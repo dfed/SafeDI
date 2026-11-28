@@ -69,11 +69,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(profileBuilder: __safeDI_UserServiceCarrier_Profile<__safeDI_Built>) {
 		            self.profileBuilder = profileBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(profileBuilder: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -83,23 +78,24 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(profileBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+		            .init(userService: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let __safeDI_userServiceBuilder_profileBuilder = __safeDI_userServiceBuilder.profileBuilder
-		        func __safeDI_profileBuilder() -> Profile {
+		        @inline(never) func __safeDI_profileBuilder() -> Profile {
 		            let userService: any UserService = __safeDI_userServiceBuilder_profileBuilder.userService()
 		            return Profile(userService: userService)
 		        }
@@ -193,11 +189,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		            self.profile = profile
 		            self.settings = settings
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(profile: .init(__safeDI_noScope: __safeDI_builder), settings: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -206,11 +197,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
-		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
 		        }
 		    }
 
@@ -221,29 +207,33 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(service: @escaping () -> __safeDI_Built) {
 		            self.service = service
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(service: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(profile: __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope(__safeDI_builder), settings: { _ in __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+		            .init(userService: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Settings<__safeDI_Built> {
+		            .init(service: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile
-		        func __safeDI_profile() -> Profile {
+		        @inline(never) func __safeDI_profile() -> Profile {
 		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
 		            return Profile(userService: userService)
 		        }
 		        let profile: Profile = __safeDI_profile()
 		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings(profile)
-		        func __safeDI_settings() -> Settings {
+		        @inline(never) func __safeDI_settings() -> Settings {
 		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
 		            return Settings(service: service)
 		        }
@@ -372,11 +362,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -407,17 +392,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(inner: Inner.__safeDI_UserServiceCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(inner: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner() -> Inner {
 		            _ = Inner.__safeDI_Inner_77377260EC17D5BB.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder.inner)
 		        }
@@ -525,11 +505,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(profile: __safeDI_DefaultUserService_AnyUserServiceCarrier_Profile<__safeDI_Built>) {
 		            self.profile = profile
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(profile: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -539,18 +514,13 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_defaultUserService_AnyUserServiceBuilder: __safeDI_DefaultUserService_AnyUserServiceCarrier<AnyUserService>) {
 		        let __safeDI_defaultUserService_AnyUserServiceBuilder_profile = __safeDI_defaultUserService_AnyUserServiceBuilder.profile
-		        func __safeDI_profile() -> Profile {
+		        @inline(never) func __safeDI_profile() -> Profile {
 		            let userService: AnyUserService = __safeDI_defaultUserService_AnyUserServiceBuilder_profile.userService()
 		            return Profile(userService: userService)
 		        }
@@ -626,11 +596,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		            self.settings = settings
 		            self.account = account
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(settings: .init(__safeDI_noScope: __safeDI_builder), account: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -639,11 +604,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 
 		        public init(service: @escaping () -> __safeDI_Built) {
 		            self.service = service
-		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(service: { __safeDI_builder() })
 		        }
 		    }
 
@@ -654,29 +614,33 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(service: @escaping () -> __safeDI_Built) {
 		            self.service = service
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(service: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(settings: __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope(__safeDI_builder), account: { _ in __safeDI_noScope_Service_SafeDICarrierScope_UserService_Account_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Settings<__safeDI_Built> {
+		            .init(service: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Account_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Account<__safeDI_Built> {
+		            .init(service: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings
-		        func __safeDI_settings() -> Settings {
+		        @inline(never) func __safeDI_settings() -> Settings {
 		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
 		            return Settings(service: service)
 		        }
 		        let settings: Settings = __safeDI_settings()
 		        let __safeDI_userServiceBuilder_account = __safeDI_userServiceBuilder.account(settings)
-		        func __safeDI_account() -> Account {
+		        @inline(never) func __safeDI_account() -> Account {
 		            let service: any UserService = __safeDI_userServiceBuilder_account.service()
 		            return Account(service: service)
 		        }
@@ -791,11 +755,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(settings: @escaping (LazilyInstantiated<Clock>, Reader) -> __safeDI_UserServiceCarrier_Settings<__safeDI_Built>) {
 		            self.settings = settings
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(settings: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -805,16 +764,17 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(service: @escaping () -> __safeDI_Built) {
 		            self.service = service
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(service: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(service: Clock, userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_service: service, __safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(settings: { _, _ in __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Settings<__safeDI_Built> {
+		            .init(service: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_service: service, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -823,7 +783,7 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        let service = LazilyInstantiated<Clock>(__safeDI_service_)
 		        let reader = Reader(service: service.instance)
 		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings(service, reader)
-		        func __safeDI_settings() -> Settings {
+		        @inline(never) func __safeDI_settings() -> Settings {
 		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
 		            return Settings(service: service)
 		        }
@@ -910,11 +870,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(profile: @escaping (Instantiator<Analytics>) -> __safeDI_UserServiceCarrier_Profile<__safeDI_Built>) {
 		            self.profile = profile
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(profile: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -924,27 +879,28 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(profile: { _ in __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+		            .init(userService: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder __safeDI_userServiceBuilder_: __safeDI_UserServiceCarrier<any UserService>) {
-		        func __safeDI_userServiceBuilder() -> Analytics {
+		        @inline(never) func __safeDI_userServiceBuilder() -> Analytics {
 		            Analytics()
 		        }
 		        let userServiceBuilder = Instantiator<Analytics>(__safeDI_userServiceBuilder)
 		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder_.profile(userServiceBuilder)
-		        func __safeDI_profile() -> Profile {
+		        @inline(never) func __safeDI_profile() -> Profile {
 		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
 		            return Profile(userService: userService)
 		        }
@@ -1047,11 +1003,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(badge: __safeDI_UserServiceCarrier_Badge<__safeDI_Built>) {
 		            self.badge = badge
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(badge: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1061,26 +1012,27 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping (Instantiator<Analytics>) -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { _ in __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(badge: __safeDI_noScope_Service_SafeDICarrierScope_UserService_Badge_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Badge_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Badge<__safeDI_Built> {
+		            .init(userService: { _ in __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder __safeDI_userServiceBuilder_: __safeDI_UserServiceCarrier<any UserService>) {
 		        let __safeDI_userServiceBuilder_badge = __safeDI_userServiceBuilder_.badge
-		        func __safeDI_userServiceBuilder() -> Analytics {
+		        @inline(never) func __safeDI_userServiceBuilder() -> Analytics {
 		            Analytics()
 		        }
-		        func __safeDI_badge() -> Badge {
+		        @inline(never) func __safeDI_badge() -> Badge {
 		            let userServiceBuilder = Instantiator<Analytics>(__safeDI_userServiceBuilder)
 		            let userService: any UserService = __safeDI_userServiceBuilder_badge.userService(userServiceBuilder)
 		            return Badge(userService: userService, userServiceBuilder: userServiceBuilder)
@@ -1220,11 +1172,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(analytics: @escaping () -> __safeDI_Built) {
 		            self.analytics = analytics
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(analytics: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1273,22 +1220,20 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(userService: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        func __safeDI_userService() -> any UserService {
+		        @inline(never) func __safeDI_userService() -> any UserService {
 		            __safeDI_userServiceBuilder.userService()
 		        }
 		        let userService = LazilyInstantiated<any UserService>(__safeDI_userService)
@@ -1331,11 +1276,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1345,22 +1285,23 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(profileBuilder: @escaping @Sendable () -> __safeDI_UserServiceCarrier_SendableProfile<__safeDI_Built>) {
 		            self.profileBuilder = profileBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		            self.init(profileBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceSendableBuilder: @escaping @Sendable () -> any UserService) {
-		        self.init(__safeDI_userServiceSendableBuilder: .init(__safeDI_noScope: userServiceSendableBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDISendableCarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Service.__safeDI_UserServiceSendableCarrier<__safeDI_Built> {
+		            .init(profileBuilder: { __safeDI_noScope_Service_SafeDICarrierScope_UserService_SendableProfile_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_SendableProfile_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_SendableProfile<__safeDI_Built> {
+		            .init(userService: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceSendableBuilder: __safeDI_noScope_Service_SafeDISendableCarrierScope_UserService(userServiceSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceSendableBuilder: __safeDI_UserServiceSendableCarrier<any UserService>) {
-		        @Sendable nonisolated func __safeDI_profileBuilder() -> SendableProfile {
+		        @inline(never) @Sendable nonisolated func __safeDI_profileBuilder() -> SendableProfile {
 		            let __safeDI_userServiceSendableBuilder_profileBuilder = __safeDI_userServiceSendableBuilder.profileBuilder()
 		            let userService: any UserService = __safeDI_userServiceSendableBuilder_profileBuilder.userService()
 		            return SendableProfile(userService: userService)
@@ -1438,16 +1379,14 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userServiceBuilder: @escaping () -> ErasedInstantiator<(), __safeDI_Built>.Builder) {
 		            self.userServiceBuilder = userServiceBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userServiceBuilder: { { _ in __safeDI_builder() } })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(defaultUserService_UserServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_defaultUserService_UserServiceBuilder: .init(__safeDI_noScope: defaultUserService_UserServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_DefaultUserService_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_DefaultUserService_UserServiceCarrier<__safeDI_Built> {
+		            .init(userServiceBuilder: { { _ in __safeDI_builder() } })
+		        }
+		        self.init(__safeDI_defaultUserService_UserServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_DefaultUserService_UserService(defaultUserService_UserServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1515,11 +1454,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(settings: @escaping (LazilyInstantiated<Clock>, LazilyInstantiated<Clock>, Reader) -> __safeDI_UserServiceCarrier_Settings<__safeDI_Built>) {
 		            self.settings = settings
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(settings: { _, _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1529,16 +1463,17 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(service: @escaping () -> __safeDI_Built) {
 		            self.service = service
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(service: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(alarm: Clock, zone: Clock, userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_alarm: alarm, __safeDI_zone: zone, __safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(settings: { _, _, _ in __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Settings_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Settings<__safeDI_Built> {
+		            .init(service: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_alarm: alarm, __safeDI_zone: zone, __safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1548,7 +1483,7 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        let zone = LazilyInstantiated<Clock>(__safeDI_zone)
 		        let reader = Reader(alarm: alarm.instance, zone: zone.instance)
 		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings(alarm, zone, reader)
-		        func __safeDI_settings() -> Settings {
+		        @inline(never) func __safeDI_settings() -> Settings {
 		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
 		            return Settings(service: service)
 		        }
@@ -1631,16 +1566,14 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userServiceBuilder: @escaping () -> ErasedInstantiator<String, __safeDI_Built>.Builder) {
 		            self.userServiceBuilder = userServiceBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) {
-		            self.init(userServiceBuilder: { __safeDI_builder })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(defaultUserService_UserServiceBuilder: @escaping ErasedInstantiator<String, any UserService>.Builder) {
-		        self.init(__safeDI_defaultUserService_UserServiceBuilder: .init(__safeDI_noScope: defaultUserService_UserServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_DefaultUserService_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) -> Service.__safeDI_DefaultUserService_UserServiceCarrier<__safeDI_Built> {
+		            .init(userServiceBuilder: { __safeDI_builder })
+		        }
+		        self.init(__safeDI_defaultUserService_UserServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_DefaultUserService_UserService(defaultUserService_UserServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1720,11 +1653,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1794,17 +1722,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(panel: Panel.__safeDI_UserServiceCarrier<__safeDI_Built>) {
 		            self.panel = panel
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(panel: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        func __safeDI_panel() -> Panel {
+		        @inline(never) func __safeDI_panel() -> Panel {
 		            _ = Panel.__safeDI_Panel_7286E80DE81EE22D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder.panel)
 		        }
@@ -1881,11 +1804,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(profile: __safeDI_UserServiceCarrier_Profile<__safeDI_Built>) {
 		            self.profile = profile
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(profile: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1895,23 +1813,24 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(userServiceBuilder: @escaping () -> any UserService) {
-		        self.init(__safeDI_userServiceBuilder: .init(__safeDI_noScope: userServiceBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		            .init(profile: __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope(__safeDI_builder))
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService_Profile_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+		            .init(userService: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile
-		        func __safeDI_profile() -> Profile {
+		        @inline(never) func __safeDI_profile() -> Profile {
 		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
 		            return Profile(userService: userService)
 		        }
@@ -1992,11 +1911,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		            self.profile = profile
 		            self.panel = panel
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(profile: { _ in .init(__safeDI_noScope: __safeDI_builder) }, panel: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -2006,23 +1920,18 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(userService: @escaping () -> __safeDI_Built) {
 		            self.userService = userService
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(userService: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        func __safeDI_panel() -> Panel {
+		        @inline(never) func __safeDI_panel() -> Panel {
 		            _ = Panel.__safeDI_Panel_7286E80DE81EE22D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder.panel)
 		        }
 		        let panel: Panel = __safeDI_panel()
 		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile(panel)
-		        func __safeDI_profile() -> Profile {
+		        @inline(never) func __safeDI_profile() -> Profile {
 		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
 		            return Profile(userService: userService)
 		        }
@@ -2326,11 +2235,6 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -2342,22 +2246,17 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		            self.dBuilder = dBuilder
 		            self.gadgetBuilder = gadgetBuilder
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		            self.init(dBuilder: { .init(__safeDI_noScope: __safeDI_builder) }, gadgetBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @Sendable nonisolated func __safeDI_dBuilder() -> D {
+		        @inline(never) @Sendable nonisolated func __safeDI_dBuilder() -> D {
 		            _ = D.__safeDI_D_D740AF79FDC059A7.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return D(__safeDI_apiBuilder: __safeDI_apiSendableBuilder.dBuilder())
 		        }
 		        let dBuilder = SendableInstantiator<D>(__safeDI_dBuilder)
-		        @Sendable nonisolated func __safeDI_gadgetBuilder() -> Gadget {
+		        @inline(never) @Sendable nonisolated func __safeDI_gadgetBuilder() -> Gadget {
 		            let __safeDI_apiSendableBuilder_gadgetBuilder = __safeDI_apiSendableBuilder.gadgetBuilder()
 		            let api: any Api = __safeDI_apiSendableBuilder_gadgetBuilder.api()
 		            return Gadget(api: api)

@@ -1383,7 +1383,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			"""], dependencies: ["Core"]),
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesToDelete)
-		let holderPath = try #require(output.modules["Core"]).fixtures.compilerPath(of: "Holder.swift")
 		let coreImports = """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1432,9 +1431,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Holder {
 		        func __safeDI_child() -> Child {
-		            #sourceLocation(file: "\(holderPath)", line: 24)
-		            let ax: X? = x
-		            #sourceLocation()
+		            let ax: X? = x // Declared as Child.ax
 		            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
 		            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
 		        }
@@ -1600,9 +1597,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Holder {
 				        func __safeDI_child() -> Child {
-				            #sourceLocation(file: "\(holderPath)", line: 24)
-				            let ax: X? = x
-				            #sourceLocation()
+				            let ax: X? = x // Declared as Child.ax
 				            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
 				            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
 				        }
@@ -2654,9 +2649,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        }
 			        let config: Config = if let config { config } else { __safeDI_config() }
 			        func __safeDI_child() -> Child {
-			            #sourceLocation(file: "\(output.fixtures.compilerPath(of: "Child.swift"))", line: 9)
-			            let renamed: Config = config
-			            #sourceLocation()
+			            let renamed: Config = config // Declared as Child.renamed
 			            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(config, renamed) } else { Child(config: config, renamed: renamed) }
 			        }
 			        let child: Child = __safeDI_child()
@@ -5222,6 +5215,71 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 					""",
 					"struct Token {}",
 					"struct Thing {}",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNotingEachReceiverOnce_whenTreeReachesReceiverOnTwoPaths() async {
+		// M2.9b: `Left` and `Right` each build `Leaf`, so the mock's tree reaches `Leaf`'s receive on two paths. A diagnostic
+		// names each declaration once, as a seam's does, and the mock's list of receivers never follows the number of paths.
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Service.swift"]):1:29: error: SafeDI cannot generate the public mock of `Service`: its `public` tier, which `generateMock: .public` requires, cannot take `token: Token`, which the initializer of `Leaf` receives, and cannot pass `nil` for it, since it is required. `Token` is declared `internal`. Declare `Token` `public`; receive it with `onlyIfAvailable: true` and an optional type; or use `generateMock: .internal`.
+			\(fixtures["Token.swift"]):1:1: note: `Token` is declared `internal` here.
+			\(fixtures["Token.swift"]):1:1-1:1: fixit: public\(" ")
+			\(fixtures["Leaf.swift"]):7:5: note: `Leaf` receives `token: Token` here.
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: .public)
+					public struct Service: Instantiable {
+					    init(left: Left, right: Right) {
+					        self.left = left
+					        self.right = right
+					    }
+
+					    @Instantiated let left: Left
+					    @Instantiated let right: Right
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Left: Instantiable {
+					    init(leaf: Leaf) {
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Right: Instantiable {
+					    init(leaf: Leaf) {
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable {
+					    init(token: Token) {
+					        self.token = token
+					    }
+
+					    @Received let token: Token
+					}
+					""",
+					"struct Token {}",
 				],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
@@ -15373,11 +15431,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        public init(service: @escaping (__safeDI_Values2) -> __safeDI_Built) {
 				            self.service = service
 				        }
-
-				        @_alwaysEmitIntoClient
-				        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-				            self.init(service: { _ in __safeDI_builder() })
-				        }
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -15506,11 +15559,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 				        public init(service: @escaping (__safeDI_Values2) -> __safeDI_Built) {
 				            self.service = service
-				        }
-
-				        @_alwaysEmitIntoClient
-				        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-				            self.init(service: { _ in __safeDI_builder() })
 				        }
 				    }
 
@@ -15655,11 +15703,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        public init(service: @escaping (__safeDI_Values2) -> __safeDI_Built) {
 				            self.service = service
 				        }
-
-				        @_alwaysEmitIntoClient
-				        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-				            self.init(service: { _ in __safeDI_builder() })
-				        }
 				    }
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -15788,11 +15831,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 				        public init(service: @escaping (__safeDI_Values2) -> __safeDI_Built) {
 				            self.service = service
-				        }
-
-				        @_alwaysEmitIntoClient
-				        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-				            self.init(service: { _ in __safeDI_builder() })
 				        }
 				    }
 

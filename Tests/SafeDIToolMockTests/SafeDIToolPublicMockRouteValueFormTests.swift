@@ -1009,11 +1009,6 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        public init(a: @escaping (LazilyInstantiated<Log>, Z) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 		            self.a = a
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(a: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1023,11 +1018,6 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1036,7 +1026,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
 		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(log, z)
-		        func __safeDI_a() -> A {
+		        @inline(never) func __safeDI_a() -> A {
 		            let api: any Api = __safeDI_apiBuilder_a.api()
 		            return A(api: api)
 		        }
@@ -1341,11 +1331,6 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        public init(a: @escaping (LazilyInstantiated<Log>, Z) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 		            self.a = a
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(a: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1355,11 +1340,6 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1368,7 +1348,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
 		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(log, z)
-		        func __safeDI_a() -> A {
+		        @inline(never) func __safeDI_a() -> A {
 		            let api: any Api = __safeDI_apiBuilder_a.api()
 		            return A(api: api)
 		        }
@@ -1671,11 +1651,6 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        public init(a: @escaping (LazilyInstantiated<Log>, Z) -> __safeDI_ApiCarrier_A<__safeDI_Built>) {
 		            self.a = a
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(a: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -1685,11 +1660,6 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
 		        }
-
-		        @_alwaysEmitIntoClient
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
-		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -1698,7 +1668,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
 		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(log, z)
-		        func __safeDI_a() -> A {
+		        @inline(never) func __safeDI_a() -> A {
 		            let api: any Api = __safeDI_apiBuilder_a.api()
 		            return A(api: api)
 		        }
