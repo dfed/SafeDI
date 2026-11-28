@@ -137,7 +137,7 @@ enum SeamTierOmissionsFromPlaces {
 					      provider.isBoundBeforeNextProperty
 					else { continue }
 					guard !provider.isCycleParameter else { return .fallback(.providerIsCycleParameter) }
-					let (declaringType, location) = Self.declaringTypeAndLocation(of: provider, seam: seam, signature: signature)
+					let (declaringType, location) = Self.declaringTypeAndLocation(of: provider, seam: seam)
 					guard location.map({ isReadableFile($0.filePath) }) ?? false else { return .fallback(.providerInUnreadableFile) }
 					omissions.append(ScopeGenerator.SeamTierOmission(
 						seam: leaf,
@@ -168,7 +168,7 @@ enum SeamTierOmissionsFromPlaces {
 
 	/// The type that declares `declaration` and where, as the walk names a provider: a parameter of the seam is declared by
 	/// the seam where it is one of the seam's own dependencies, and by no type where it passes through.
-	private static func declaringTypeAndLocation(of declaration: SeamSignature.Places.Declaration, seam: Instantiable, signature: SeamSignature) -> (TypeDescription?, Dependency.DeclarationLocation?) {
+	private static func declaringTypeAndLocation(of declaration: SeamSignature.Places.Declaration, seam: Instantiable) -> (TypeDescription?, Dependency.DeclarationLocation?) {
 		guard declaration.isSeamParameter else { return (declaration.field.declaringType, declaration.field.declarationLocation) }
 		let ownDependency = seam.dependencies.first { $0.property == declaration.field.property }
 		return (ownDependency.map { _ in seam.concreteInstantiable }, ownDependency?.declarationLocation ?? seam.declarationLocation)
