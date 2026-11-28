@@ -43,6 +43,7 @@ struct MockWorldsSharing: Sendable {
 	init(worlds: [World]) {
 		let table = MockWorldsTable(worlds: worlds.map { (mockedType: $0.mockedType, root: $0.root) })
 		let shared = MockWorldsSharedGraph(table: table)
+		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		self.worlds = worlds
 		self.shared = shared
 		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names })
@@ -59,6 +60,8 @@ struct MockWorldsSharing: Sendable {
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
 	let rows: MockWorldsRows
+	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
+	let rootTableDeclarations: [Int32]
 
 	/// The complete names of the root of `mockedType`'s world, `nil` for a root that keeps its generator tree.
 	func names(ofMockedType mockedType: TypeDescription) -> UnbuiltMockRootNames? {

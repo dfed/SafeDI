@@ -958,11 +958,14 @@ enum SplitPositionsRun {
 		// generated, and the test sees the whole run's reports alone.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
+		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let splitRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				let output: Generate.Output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-						try await Generate.parse(splitArguments).generate()
+						try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+							try await Generate.parse(splitArguments).generate()
+						}
 					}
 				}
 				return .success(output)

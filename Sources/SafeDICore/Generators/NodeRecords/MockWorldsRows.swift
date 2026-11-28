@@ -77,6 +77,12 @@ struct MockWorldsRows: Sendable {
 		let callees: [Int32]
 		/// Each question the record's making asked of the world's names, with the answer it read, in the order it asked.
 		let namesLog: [(question: MockRootNamesQuestion, answer: String)]
+		/// Whether the module's configurations leave out the edge from the variant's node to each callee
+		/// (`MockRootNames.edgesConfigurationsLeaveOut`), in the order of `callees`, where the node is overridden by its
+		/// configuration, whose fields and walk read it (`NodeRecords.mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`);
+		/// `nil` where it is not. Asked of the world's names as the record is made, so it is an answer of the row's log
+		/// and two worlds that answer it otherwise take two rows.
+		let calleesLeftOut: [Bool]?
 	}
 
 	/// `NoRowReason` as an error, so a row's content is a `Result`.
@@ -131,8 +137,13 @@ struct MockWorldsRows: Sendable {
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log))
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
 						let content = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels)
+						let calleesLeftOut: [Bool]? = if case .success = content {
+							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
+						} else {
+							nil
+						}
 						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries))
+						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant[Int(top.variant)] = id
 					}
@@ -159,7 +170,7 @@ struct MockWorldsRows: Sendable {
 		let renumbered = rows.indices.map { Int32(newID[$0] ?? Int32($0)) }
 		var ordered = rows
 		for (index, row) in rows.enumerated() {
-			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog)
+			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut)
 		}
 		self.rows = ordered
 		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
@@ -228,6 +239,18 @@ struct MockWorldsRows: Sendable {
 			return .failure(NoRowError(reason: .refused(refusal)))
 		} catch {
 			return .failure(NoRowError(reason: .refused(.recordsThrew)))
+		}
+	}
+
+	/// Whether the module's configurations leave out the edge from `variant`'s node to each of `callees`, asked of the
+	/// world's names where the node is overridden by its configuration (`Row.calleesLeftOut`); `nil` where it is not.
+	private static func calleesLeftOut(of variant: VariantID, callees: [VariantID], in world: MockWorldsRowWorld) -> [Bool]? {
+		let declaration = world.declaration(of: variant)
+		guard NodeRecords.isOverriddenByConfiguration(declaration, in: world) else { return nil }
+		let edgesLeftOut = world.mockRootNames.edgesConfigurationsLeaveOut
+		let parentConcreteType = world.scope(of: declaration).instantiable.concreteInstantiable.asSource
+		return callees.map { callee in
+			edgesLeftOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: world.scope(of: world.declaration(of: callee)).instantiable.concreteInstantiable.asSource))
 		}
 	}
 
@@ -545,8 +568,9 @@ extension MockWorldsRows {
 	}
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
-	/// holds, as text where its type compares by no `==`.
-	private static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
+	/// holds, as text where its type compares by no `==`. A clean world's records are compared by it too
+	/// (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`).
+	static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
 		switch (row, whole) {
 		case let (.built(rowBuilt), .built(wholeBuilt)):
 			let rowResolved = rowBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides)
@@ -603,12 +627,14 @@ extension MockWorldsRows {
 	}
 }
 
-/// A mock root's world built whole, as its lowering builds it, and the records made of it, `nil` where node records
-/// refuse it (`MockWorldsRowsObservation`).
+/// A mock root's world built whole, as its lowering builds it, the records made of it, `nil` where node records refuse
+/// it, and what its root's body is declared inside, which a clean world's records read alike (`MockWorldsRowsObservation`,
+/// `MockWorldSharingObservation`).
 struct MockWorldBuiltWhole: Sendable {
 	let mockedType: String
 	let world: TypeFactsGraph
 	let records: NodeRecords?
+	let outerDeclarations: [Property]
 }
 
 /// What a test observes of the rows of a module's mock worlds' shared graph (`MockWorldsRows`), where it sets `observer`:
