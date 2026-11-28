@@ -28,16 +28,18 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		mayHaveUnpassableCycleLabel: () -> Bool,
 	) -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
 		// A root every tree's reader forces is built from its tree, so only a test that observes node records makes its
 		// world, to name what they refuse.
 		guard readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil else { return (nil, readersOfEveryTree) }
-		// A world that holds a cycle keeps its tree (below), so a run no test observes builds neither the world nor its
-		// records for it: it would pay for both and then for the tree. A test builds them, and lays the root out from them
-		// only where the walk and the world agree that it holds no cycle, so a root the walk refuses that the records would
-		// lay out keeps its tree there, which the tests that lay roots out show.
+		// A world that holds a cycle keeps its tree (below) wherever a label may be passed around a cycle in forms no one
+		// parameter can take, so a run no test observes builds neither the world nor its records for such a root: it would
+		// pay for both and then for the tree. A test builds them, and lays the root out from them only where the walk and
+		// the world agree that it holds no cycle, or from the per-type plan of its cycles, so a root the walk refuses that
+		// the records would lay out keeps its tree there, which the tests that lay roots out show.
 		let holdsCycle = TypeFactsGraph.holdsCycle(root: constructionScope)
-		guard !holdsCycle || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)]) }
+		guard !holdsCycle || NodeRecordsObservation.observer != nil || !mayHaveUnpassableCycleLabel() else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)]) }
 		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
 		let worldHoldsCycle = (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 		NodeRecordsObservation.cycleWalkObserver?(instantiable.concreteInstantiable.asSource, holdsCycle, worldHoldsCycle)
@@ -46,8 +48,12 @@ extension DependencyTreeGenerator {
 			// A world that holds a cycle keeps its tree, or its plan by type, until node records write every production
 			// cycle root as today's tree does: its records are made and compared beside the tree where a test observes
 			// them (`plannedRootCode(of:declaredTypeNames:)`), and what forces the tree is named as the kind they refused
-			// before they made any cycle's records.
-			guard !holdsCycle, !worldHoldsCycle else { return nil }
+			// before they made any cycle's records. A world whose cycle members are built two ways is laid out from the
+			// per-type plan of its cycles (`NodeRecords.cycleVariants`), whose code a test compares with the tree's byte for
+			// byte, since its tree grows with every path to each member, but only where no reader forces its tree anyway,
+			// and no label may be passed around a cycle in forms no one parameter can take, which only the tree reports
+			// (`unpassableCycleLabelsInTree`).
+			guard !holdsCycle && !worldHoldsCycle || !nodeRecords.cycleVariants.isEmpty && readersOfEveryTree.isEmpty && !mayHaveUnpassableCycleLabel() else { return nil }
 			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
 		}) {
 		case let .success(layout):
@@ -107,7 +113,7 @@ extension DependencyTreeGenerator {
 			// A seam's own tree is compared and never laid out here: its initializers are written around its body. A root its
 			// records cannot lay out keeps its tree's code.
 			let laidOutCode: GeneratedCode? = if NodeRecordsObservation.laysOutRoots, rootInfo.ownSeamRoot == nil,
-			                                     case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody) })
+			                                     case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
 			{
 				code
 			} else {
@@ -120,7 +126,13 @@ extension DependencyTreeGenerator {
 			let planned: PlannedTree = try await GenerationWork.$observer.withValue(observerOfTreeWork, operation: { () async throws -> PlannedTree in
 				try await Self.treeCode(of: scopeGenerator, besideRecordsBody: nodeRecords.rootBody)
 			})
-			let (treeCode, comparisons) = planned
+			let (treeCode, placeComparisons) = planned
+			// A root laid out from the per-type plan of its cycles holds call places where the tree builds or closes on a place,
+			// so its records are compared with the tree by the code alone, byte for byte.
+			let comparisons = nodeRecords.cycleVariants.isEmpty ? placeComparisons : [(
+				differences: laidOutCode.map { $0.spelled() == treeCode.spelled() } == false ? ["root: the code laid out from node records differs from the tree’s"] : [],
+				treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +),
+			)]
 			// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 			// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
 			// texts are equal. A seam's own tree is never laid out here, so the difference fails there.
@@ -129,7 +141,7 @@ extension DependencyTreeGenerator {
 				comparison.differences.contains { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }
 			}
 			let comparedCode: GeneratedCode? = if laidOutCode == nil, holdsDifferenceOfOptionalParameter, rootInfo.ownSeamRoot == nil,
-			                                      case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody) })
+			                                      case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
 			{
 				code
 			} else {
@@ -176,15 +188,20 @@ extension DependencyTreeGenerator {
 		let planned: PlannedTree = try await GenerationWork.$observer.withValue(nil, operation: { () async throws -> PlannedTree in
 			try await Self.treeCode(of: tree, besideRecordsBody: layout.rootBody)
 		})
-		let (treeCode, comparisons) = planned
-		let captures = await tree.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable)
+		let (treeCode, placeComparisons) = planned
+		// The texts' difference below is the only one a root laid out from the per-type plan of its cycles is compared by.
+		let comparisons = layout.isLaidOutFromCyclePlan ? placeComparisons.map { (differences: [String](), treePlaceCount: $0.treePlaceCount) } : placeComparisons
+		// The checks of the tree are no run's work either; typed for the same reason.
+		let (captures, unpassableLabels) = await GenerationWork.$observer.withValue(nil, operation: { () async -> ([ScopeGenerator.NonSendableWrapperCapture], Bool) in
+			await (tree.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable), tree.unpassableCycleLabelsInTree.isEmpty)
+		})
 		let texts = NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: layout.code.spelled())
 		// The texts' difference comes first, and what no text shows after it, which a test that accepts an approved
 		// difference of the texts still reports (`NodeRecordsReport.differencesNoTextShows`).
 		let factsTheRecordsMiss: [(holds: Bool, difference: String)] = [
 			(texts.tree == texts.nodeRecords, "root: the code laid out from node records differs from the tree’s"),
 			(captures.isEmpty, "root: the tree’s @Sendable builder functions capture a wrapper, which node records cannot see"),
-			(tree.unpassableCycleLabelsInTree.isEmpty, "root: the tree holds a label no cycle parameter can pass, which node records cannot see"),
+			(unpassableLabels, "root: the tree holds a label no cycle parameter can pass, which node records cannot see"),
 		]
 		var report = NodeRecordsReport(
 			root: instantiable.concreteInstantiable.asSource,
@@ -224,8 +241,13 @@ extension DependencyTreeGenerator {
 	/// The extension that declares `instantiable`'s generated initializer, its body laid out from `body`, node records'
 	/// root body; empty for a root with nothing to build, for which the tree generates nothing too; `nil` where the engine
 	/// cannot lay out every statement of the body.
-	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode]) throws -> GeneratedCode? {
+	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode], cycleVariants: [CycleVariantRecord] = []) throws -> GeneratedCode? {
 		guard let rootInitializer = try ScopeGenerator.rootInitializer(of: instantiable) else { return .empty }
+		// A root whose cycle members are called by index is laid out from the per-type plan of its cycles.
+		guard cycleVariants.isEmpty else {
+			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants) else { return nil }
+			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
+		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
 		// every loop of builders is laid out, as a mock's are, where the tree keeps the path key's body for one written once.
 		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),

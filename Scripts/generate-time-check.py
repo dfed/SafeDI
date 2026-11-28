@@ -1028,6 +1028,27 @@ def shape_feature_labels_over_shared_tree(labels, features=60, shared=1000):
     return [("App", [], source)]
 
 
+def shape_screens_opening_screen_above(layers, width=2):
+    """One module: a root over `layers` layers of `width` screens, each screen instantiating every screen of the next
+    layer, and each screen below the first holding an `Instantiator` of the first screen of the layer above, as a screen
+    that can open its parent's flow again. The last layer's screens each instantiate a leaf that holds a
+    `SendableInstantiator` and an `Instantiator` of a value, so the module names a builder that is `Sendable` and a
+    wrapper that is not, and every tree is walked for what its `@Sendable` functions capture. The links up make the
+    root's tree build a screen's subtree again beneath the screens below it, sharing their generators, so a walk that
+    enters a shared generator once for each path to it grows by a factor of five with each layer."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable", "Value", [], conformances="Instantiable, Sendable")
+    source += declaration("@Instantiable", "Leaf", [("@Instantiated", "valueBuilder", "SendableInstantiator<Value>"), ("@Instantiated", "otherValueBuilder", "Instantiator<Value>")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "leaf", "Leaf")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            source += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    return [("App", [], source)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -1135,6 +1156,9 @@ GROWTH_ROWS = {
     # where a builder call closes depends on the set of members above it.
     # The roadmap's row 4 (seams: one stored graph per seam, a passed-up place a reference) removes these limits.
     "TA-all-to-all-tangle": (lambda members: shape_all_to_all_tangle(members), 4, {"time": 27.0, "memory": 4.7, "size": 47.0, "code": 83.0}),
+    # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
+    # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
+    "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
     "O-only-if-available-at-every-screen": (lambda layers: shape_census(layers, "only-if-available"), 6, {}),
     "R-received-instantiator-at-every-screen": (lambda layers: shape_census(layers, "received-instantiator"), 6, {}),
     "N-rename-at-every-screen": (lambda layers: shape_census(layers, "rename"), 8, {}),
