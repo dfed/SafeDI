@@ -569,6 +569,23 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesCaseOfPlaceReachedAgainThroughLoopOfBuilders_whenPlacesComeFromFacts() async throws {
+		// `Hub`'s `T` and `C` each build the other, so the walk keeps `Hub`'s place in two cases, one reached again through
+		// the loop, whose fill reads `C`'s `mark`, where the facts hold one. With the places from facts
+		// (`NodeRecordsObservation.assemblesPlacesFromFacts`) both cases are carried with the walk's levels, so the place
+		// `Shell` passes up from each names a case of `Hub`'s graph: the graph answers what the walk does
+		// (`SeamPlaceLevelChecks`), and the code is the walk's.
+		let modules = Self.fixtures["tangle"] ?? []
+		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+
+		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachLevelsStructInOneFunction_whenOuterSeamPassesUpSwitchedSeamWhoseLevelsLoop() async throws {
 		// `Hub`'s `T` and `C` each build the other. `Shell` passes `Hub`'s place up and takes a struct whose member returns
 		// `Hub`'s: `Root` builds each level's struct in one function, and a member that opens a level again calls that level's
