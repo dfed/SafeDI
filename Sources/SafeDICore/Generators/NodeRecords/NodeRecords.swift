@@ -402,8 +402,9 @@ struct NodeRecords: Sendable {
 			guard (0..<Int32(declarationCount)).allSatisfy({ world.madeAgain(from: $0).isEmpty }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			// A read only if available is answered at each call by what is built above that call, where the plan's one
 			// function per variant answers every call alike: present above one call and still being built above another,
-			// it would hand one answer to both.
-			guard (0..<Int32(declarationCount)).allSatisfy({ !world.scope(of: $0).instantiable.dependencies.contains(where: Self.readsOnlyIfAvailable) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			// it would hand one answer to both. A run no test observes skips such a world before building it
+			// (`TypeFactsWalk.readsValueOnlyIfAvailable`).
+			guard (0..<Int32(declarationCount)).allSatisfy({ !TypeFactsWalk.readsValueOnlyIfAvailable(world.scope(of: $0)) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) {
 				cycleVariantIndex[Int(variant)] = cycleVariants.count
 				cycleVariants.append(variant)
@@ -648,15 +649,6 @@ struct NodeRecords: Sendable {
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`), or none where the root's body holds each place as today's tree builds it.
 	let cycleVariants: [CycleVariantRecord]
-
-	/// Whether `dependency` reads a value only if one is available above it.
-	private static func readsOnlyIfAvailable(_ dependency: Dependency) -> Bool {
-		switch dependency.source {
-		case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
-		case .instantiated: dependency.isInstantiatedOnlyIfAvailable
-		case .forwarded: false
-		}
-	}
 
 	/// The index among `cycleVariantIndex`'s variants of the variant `entry` builds or closes on, or `nil` where it builds
 	/// a place of its own.
