@@ -82,6 +82,9 @@ has not adopted seams writes its graph. They are also held to the tighter memory
                        thousand leaves, drawn from a fixed seed, so most leaves are reached from several features;
                        each leaf instantiates a model of its own. 2.4.4's first gate head took 4.4 times 2.4.3's
                        time here, from work per function that grew with the declarations walked.
+  CH400-chain          the module's root above a chain of 400 features built the same way, without a mock.
+  RG200-ring           a root above a ring of 200 screens, each receiving `Service` and holding an `Instantiator`
+                       of the next, the last one's of the first.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -1142,6 +1145,8 @@ SHAPES = {
     "E32-inline-mocks": lambda: shape_e(32, seam=False, variant="mocks"),
     "C1500-mock-chain": lambda: shape_c(1500),
     "A300-app": lambda: shape_app(300, 3000),
+    "CH400-chain": lambda: shape_c(400, mock=False),
+    "RG200-ring": lambda: shape_ring(200),
 }
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
