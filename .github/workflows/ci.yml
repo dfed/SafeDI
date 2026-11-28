@@ -2501,8 +2501,8 @@ jobs:
   # request rather than a publish: Swift 6.3.3 crashed compiling SafeDICore
   # with -Osize while publishing 2.3.0-alpha-1, on x86_64 and arm64 alike,
   # though the same commit had passed the test job's release build under
-  # Swift 6.2. It therefore runs in publish's container, swift:6.3, not the
-  # test job's swift:6.2; keep it in step with publish.yml, flags included:
+  # Swift 6.2. It therefore runs in publish's container, swift:6.4-noble, not
+  # the test job's swift:6.2, with publish's `--build-system native`; keep it in step with publish.yml, flags included:
   # publish built for size then, and now builds for speed, with the -O that
   # `-c release` passes. It caches nothing,
   # so every module is compiled from scratch, as publish compiles it.
@@ -2516,7 +2516,7 @@ jobs:
   # SafeDIToolTestSupport ("no such module 'Testing'"). Warnings in
   # dependencies (swift-syntax, swift-argument-parser, under .build) are
   # ignored, which is why it reads the log instead of passing
-  # -warnings-as-errors. It sees only what Swift 6.3 reports on Linux: code
+  # -warnings-as-errors. It sees only what Swift 6.4 reports on Linux: code
   # under `#if canImport(Darwin)` and other Apple-only branches is not compiled
   # here.
   linux-release-build:
@@ -2526,7 +2526,7 @@ jobs:
     needs: [changes, passed-on-this-tree, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && !(github.event_name == 'push' && needs.passed-on-this-tree.outputs.linux-release-build == 'true') && needs.changes.outputs.source != 'false' }}
     runs-on: ubuntu-latest
-    container: swift:6.3
+    container: swift:6.4-noble
     permissions:
       contents: read
     steps:
@@ -2537,14 +2537,14 @@ jobs:
         run: |
           set -eo pipefail
           log="$RUNNER_TEMP/swift-build.log"
-          swift build -c release --product SafeDITool --static-swift-stdlib 2>&1 | tee "$log"
+          swift build --build-system native -c release --product SafeDITool --static-swift-stdlib 2>&1 | tee "$log"
           targets=$(swift package describe | awk '/^ *Name: /{name=$2} /^ *Path: (Sources|Plugins)\//{print name}' | sort -u)
           if [ -z "$targets" ]; then
             echo "::error::swift package describe listed no target under Sources or Plugins."
             exit 1
           fi
           for target in $targets; do
-            swift build -c release --target "$target" --static-swift-stdlib 2>&1 | tee -a "$log"
+            swift build --build-system native -c release --target "$target" --static-swift-stdlib 2>&1 | tee -a "$log"
           done
           if grep -F ': warning: ' "$log" | grep -F -e "$PWD/Sources/" -e "$PWD/Plugins/" > "$RUNNER_TEMP/source-warnings.log"; then
             echo "::error::SafeDI's own sources produced a compiler warning:"
