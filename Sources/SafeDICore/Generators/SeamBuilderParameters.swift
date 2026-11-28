@@ -586,6 +586,7 @@ extension DependencyTreeGenerator {
 			guard var observedPlaceLevels else { return }
 			observedPlaceLevels.routeSteps = builders.routeStepObservations
 			observedPlaceLevels.isPublicMock = isPublicMock
+			observedPlaceLevels.caseNamesComparisons = builders.caseNamesComparisons
 			SeamPlaceLevels.observer?(observedPlaceLevels)
 		}
 	}

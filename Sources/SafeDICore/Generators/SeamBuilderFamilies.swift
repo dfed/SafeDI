@@ -84,6 +84,12 @@ extension DependencyTreeGenerator {
 		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
 		var places = SeamSignature.Places(levels: [], cases: [])
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
+		/// The names of each case of the places `shapedBuilders` was handed, by its index in `Places.cases`: `nil` for a case a
+		/// call passes up, and empty where the places have no cases, as in a run no test observes.
+		var caseNames = [SeamSignature.Places.CaseNames?]()
+		/// Each own place of a case named from its case beside the same place named from its own site, while the tests observe
+		/// the seam's places.
+		var caseNamesComparisons = [SeamCaseNamesComparison]()
 	}
 
 	/// What the scope types a seam or a public mock declares for its builders are named by, and how its builders spell them.
@@ -286,6 +292,17 @@ extension DependencyTreeGenerator {
 		)
 		// Each hole type's built type, found in one pass over the places: found per hole type, every place was read once per type.
 		let builtTypeByHoleType = flatHoles.builtTypeByHoleType
+		// Each own case of the places by the owner of its places, read once from the case's owner level: what names the case,
+		// from the enum case that holds its places (`SeamSignature.Places.CaseNames`). A case's family decides whether the case
+		// is the `@Sendable` enum's, which holds only places held in a `Sendable` wrapper.
+		let places = holesAndPlaces.places
+		var caseIndicesByOwner = [ScopeEnumsByType.PlaceOwner: [Int]]()
+		for (caseIndex, placesCase) in places.cases.enumerated() where placesCase.passedUp == nil {
+			let ownerKey = places.levels[placesCase.ownerLevel].key
+			guard let type = ownerKey.builtType, let property = ownerKey.nextProperty else { continue }
+			caseIndicesByOwner[ScopeEnumsByType.PlaceOwner(type: type, property: property, isSendableEnum: placesCase.isBuiltInSendableFunction && placesCase.siteOpensSendableFunction), default: []].append(caseIndex)
+		}
+		var placeCaseByCase = [(holeType: SeamSignature.HoleType, property: Property, placeCase: ScopeEnumsByType.PlaceCase)?](repeating: nil, count: places.cases.count)
 		for holeType in orderedHoleTypes {
 			let stem = stemByHoleType[holeType, default: ""]
 			// A hole type whose routes lead through a fill keeps its builder structs until carriers for places inside fills exist.
@@ -328,6 +345,12 @@ extension DependencyTreeGenerator {
 				for (site, enumPlace) in byType.enumPlaceBySite {
 					holesBySite[site]?.enumPlace = enumPlace
 					holesBySite[site]?.scopeTypeName = enumPlace.enumTypeName
+				}
+				// Each owner is one hole type's, so each case is written once, whatever order the owners are visited in.
+				for (owner, placeCase) in byType.placeCaseByOwner {
+					for caseIndex in caseIndicesByOwner[owner, default: []] {
+						placeCaseByCase[caseIndex] = (holeType, owner.property, placeCase)
+					}
 				}
 			}
 			for isSendable in [false, true] {
@@ -409,31 +432,89 @@ extension DependencyTreeGenerator {
 				))
 			}
 		}
-		// Every place carries the names of the builder of its family, a fill's among them: a place in a `@Sendable` enum is
-		// built by the `@Sendable` builder, which its fill is handed to, so the fill is `@Sendable`.
-		let sitesInOrder = sortKeyBySite.map { (site: $0.key, sortKey: $0.value) }.sorted { $0.sortKey < $1.sortKey }.map(\.site)
-		for site in sitesInOrder {
-			guard let hole = holesBySite[site], hole.innerSeamType == nil else { continue }
-			let isSendable = hole.enumPlace?.isBuiltBySendableBuilder ?? false
-			let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.builderLabel = label(of: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.narrowerTierBuilderLabels = narrowerTierLabels(of: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.internalName = internalNameByFamily[key] ?? ScopeGenerator.functionName(toBuildPropertyNamed: label(of: hole.holeType, isSendable: isSendable))
-			if isSendable {
-				holesBySite[site]?.isSendable = true
-			}
-		}
 		// The functions that build the wrapper places come after the builders. Two places in separate scopes of the tree may
 		// share a function name, since neither function is in scope where the other is declared; none may equal a builder,
 		// which is in scope throughout the body.
 		let namesOfBuilders = names.taken.subtracting(namesDeclaredBeforeTheBuilders)
-		for site in sitesInOrder {
-			guard let hole = holesBySite[site], hole.innerSeamType == nil, !hole.property.propertyType.isConstant else { continue }
-			var name = ScopeGenerator.functionName(toBuildPropertyNamed: hole.property.label)
+		func wrapperFunctionName(ofPlaceBuilding property: Property) -> String? {
+			guard !property.propertyType.isConstant else { return nil }
+			var name = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			while namesOfBuilders.contains(name) {
 				name = "\(name)_".spelledAsJoinedIdentifier
 			}
-			holesBySite[site]?.wrapperFunctionName = name
+			return name
+		}
+		// Every place carries the names of the builder of its family, a fill's among them: a place in a `@Sendable` enum is
+		// built by the `@Sendable` builder, which its fill is handed to, so the fill is `@Sendable`. Each own case is named
+		// once, from its hole type, property and family; each place of a case takes its case's names, and only a place of no
+		// case is named from its own site.
+		let caseNames = placeCaseByCase.enumerated().map { caseIndex, placeCaseOfCase -> SeamSignature.Places.CaseNames? in
+			guard let (holeType, property, placeCase) = placeCaseOfCase else { return nil }
+			let isSendable = places.cases[caseIndex].isBuiltInSendableFunction
+			let builderLabel = label(of: holeType, isSendable: isSendable)
+			return SeamSignature.Places.CaseNames(
+				builderLabel: builderLabel,
+				narrowerTierBuilderLabels: narrowerTierLabels(of: holeType, isSendable: isSendable),
+				internalName: internalNameByFamily[SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: isSendable)] ?? ScopeGenerator.functionName(toBuildPropertyNamed: builderLabel),
+				wrapperFunctionName: wrapperFunctionName(ofPlaceBuilding: property),
+				nestedByTypeIn: placeCase.enumTypeName,
+				rootEnumTypeName: placeCase.rootEnumTypeName,
+				caseName: placeCase.enumCase.name,
+				valuesTypeName: placeCase.enumCase.values?.typeName,
+				memberValuesTypeName: placeCase.enumCase.memberValuesTypeName,
+				isBuiltBySendableBuilder: isSendable,
+				values: placeCase.enumCase.values?.fields ?? [],
+			)
+		}
+		/// `hole` named from its own site, by the enum place its route found: a place of no case.
+		func namedBySite(_ hole: SeamSignature.Hole) -> SeamSignature.Hole {
+			var hole = hole
+			let isSendable = hole.enumPlace?.isBuiltBySendableBuilder ?? false
+			let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: hole.holeType, isSendable: isSendable)
+			hole.builderLabel = label(of: hole.holeType, isSendable: isSendable)
+			hole.narrowerTierBuilderLabels = narrowerTierLabels(of: hole.holeType, isSendable: isSendable)
+			hole.internalName = internalNameByFamily[key] ?? ScopeGenerator.functionName(toBuildPropertyNamed: label(of: hole.holeType, isSendable: isSendable))
+			if isSendable {
+				hole.isSendable = true
+			}
+			if let name = wrapperFunctionName(ofPlaceBuilding: hole.property) {
+				hole.wrapperFunctionName = name
+			}
+			return hole
+		}
+		/// `hole` named from its case's `names`, keeping its own route, the one part of its enum place that is per edge.
+		func namedByCase(_ hole: SeamSignature.Hole, _ names: SeamSignature.Places.CaseNames) -> SeamSignature.Hole {
+			var hole = hole
+			hole.builderLabel = names.builderLabel
+			hole.narrowerTierBuilderLabels = names.narrowerTierBuilderLabels
+			hole.internalName = names.internalName
+			if names.isSendable {
+				hole.isSendable = true
+			}
+			if let name = names.wrapperFunctionName {
+				hole.wrapperFunctionName = name
+			}
+			if let route = hole.enumPlace?.route {
+				hole.enumPlace = names.enumPlace(route: route)
+				hole.scopeTypeName = names.nestedByTypeIn
+			}
+			return hole
+		}
+		// The tests compare each place named from its case with the same place named from its own site.
+		let comparesCaseNames = SeamPlaceLevels.observer != nil
+		var caseNamesComparisons = [SeamCaseNamesComparison]()
+		let sitesInOrder = sortKeyBySite.map { (site: $0.key, sortKey: $0.value) }.sorted { $0.sortKey < $1.sortKey }.map(\.site)
+		for site in sitesInOrder {
+			guard let hole = holesBySite[site], hole.innerSeamType == nil else { continue }
+			if let caseIndex = holesAndPlaces.caseIndexBySite[site], let names = caseNames[caseIndex] {
+				let named = namedByCase(hole, names)
+				holesBySite[site] = named
+				if comparesCaseNames {
+					caseNamesComparisons.append(SeamCaseNamesComparison(sitePath: hole.sitePath, namedByCase: named, namedBySite: namedBySite(hole)))
+				}
+			} else {
+				holesBySite[site] = namedBySite(hole)
+			}
 		}
 		// The names the seam's tree binds the structs its member calls return under, after every other name it binds for its
 		// builders, and apart from the functions that build the wrapper places.
@@ -558,7 +639,7 @@ extension DependencyTreeGenerator {
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations)
+		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations, caseNames: caseNames, caseNamesComparisons: caseNamesComparisons)
 	}
 
 	/// A call whose fill leads to a place, the builder filled, and the type of the scope value it hands: what one inner scope's
