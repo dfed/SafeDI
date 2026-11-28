@@ -745,21 +745,20 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreeBuildsClosedOnFunctionAlongTwoRoutes() async {
-		// The seam `Root` builds `A` beneath both `X` and `Y`, and `A`'s builder function takes `theme`, which `Mid` declares
-		// between `A` and the scope that closes the cycle on it; `A` calls `Service`'s `public` tier, which omits `theme`. The
-		// seam's place graph holds one level of `A` for both routes, whose functions could take different parameters, so the
-		// walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`): both
-		// routes drop `Mid`'s `theme`, which is reported once.
+	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreeBuildsTypeTakingCycleParameterAlongTwoRoutes() async {
+		// The seam `Root` builds `T` and `C`, each of which builds the other: `T` is built in line beneath `Root` and beneath
+		// `Root`'s `C`, and beneath `Root`'s `T` the `C` that builds `T` again closes the cycle on it, passing its `theme` to
+		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The seam's place graph holds one
+		// level of `T` for both routes, whose functions could take different parameters, so the walk of its tree judges it
+		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`): `C`'s `theme` is dropped on
+		// both, and reported once.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			Self.tierOmissionError(provider: "Mid", fixtures)
+			Self.tierOmissionError(provider: "C", fixtures)
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
-				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let y: Y"]),
-				seamFixtureType(named: "X", declarations: ["@Instantiated let a: A"]),
-				seamFixtureType(named: "Y", declarations: ["@Instantiated let a: A"]),
-				seamFixtureType(named: "A", declarations: ["@Instantiated let service: Service", "@Instantiated let midBuilder: Instantiator<Mid>"]),
-				seamFixtureType(named: "Mid", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let tBuilder: Instantiator<T>", "@Instantiated let cBuilder: Instantiator<C>"]),
+				seamFixtureType(named: "T", declarations: ["@Instantiated let service: Service", "@Instantiated let cBuilder: Instantiator<C>"]),
+				seamFixtureType(named: "C", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let tBuilder: Instantiator<T>"]),
 			]), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
