@@ -2512,7 +2512,7 @@ jobs:
   # sources produce a compiler warning. After the product it builds, one at a
   # time, every target whose path `swift package describe` lists under Sources
   # or Plugins (SafeDIMacros through SafeDI, which depends on it, and the
-  # plugins in a native build, as the step says), and fails on any warning
+  # plugins with verbose output, as the step says), and fails on any warning
   # located under Sources or Plugins of this checkout. A whole-package
   # build would not do: with these flags it fails compiling
   # SafeDIToolTestSupport ("no such module 'Testing'"). Warnings in
@@ -2556,9 +2556,9 @@ jobs:
               # since it plans a macro once for the host and once for the destination), and builds a macro only as a
               # dependency: building SafeDI, which depends on it, compiles SafeDIMacros and reports its warnings.
               macro) ;;
-              # Swift 6.4's Swift Build compiles no plugin for `--target`, so a plugin's warnings show only in a native build.
+              # Swift 6.4's Swift Build compiles a plugin but prints its diagnostics only in verbose output.
               plugin)
-                swift build --build-system native -c release --target "$target" --static-swift-stdlib 2>&1 | tee -a "$log" ;;
+                swift build -c release --target "$target" --static-swift-stdlib -v 2>&1 | tee -a "$log" ;;
               *)
                 echo "::error::swift package describe gave $target the type '$type', which this step does not build."
                 exit 1 ;;

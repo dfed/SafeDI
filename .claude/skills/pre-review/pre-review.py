@@ -982,8 +982,8 @@ def coverage_details(status_code, lines, report):
 def release_build(runner, worktree, linux):
     """CI's release build of the tool and of each source target, in a build folder of its own so that the coverage
     build beside it keeps its products. Gives the exit status, the seconds and every line printed."""
-    # The toolchain's default build system, as CI's release build uses, except for the targets that Swift Build, the
-    # default from Swift 6.4, cannot build alone (see the loop below).
+    # The toolchain's default build system, as CI's release build uses (Swift Build from Swift 6.4, whose handling of
+    # macros and plugins the loop below works around).
     build = runner + ["swift", "build", "-c", "release", "--scratch-path", ".build/pre-push-release"] + (["--static-swift-stdlib"] if linux else [])
     status_code, seconds, lines = timed(build + ["--product", "SafeDITool"], worktree)
     if status_code != 0:
@@ -999,8 +999,8 @@ def release_build(runner, worktree, linux):
             # on SafeDIMacros, compiles it and reports its warnings.
             continue
         if kind == "plugin":
-            # Swift 6.4's Swift Build compiles no plugin for `--target`, so a plugin's warnings show only in a native build.
-            command = build[:len(runner) + 2] + ["--build-system", "native"] + build[len(runner) + 2:] + ["--target", target]
+            # Swift 6.4's Swift Build compiles a plugin but prints its diagnostics only in verbose output.
+            command = build + ["--target", target, "-v"]
         elif kind in ("library", "executable"):
             command = build + ["--target", target]
         else:
