@@ -1504,9 +1504,9 @@ AWAITING_CELLS = {
     # one function serving a call with a configuration and one without (lead, 11-28 08:00Z); the cell is on
     # claude/mock-kinds-integration-facts-wip at 8db8a9616
     '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
-    # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z): the
-    # cell (one such function read from two parents) is not named yet
-    '30': [],
+    # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z); the
+    # cell is on claude/mock-kinds-integration-facts-wip at e8b8f7cc0 (one function read from two parents)
+    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents'],
     # the second is entry 25's extension's cell (lead, 11-28 10:58Z), the alias pair
     '18': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle',
