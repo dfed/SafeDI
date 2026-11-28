@@ -904,7 +904,7 @@ def shape_leaves_reached_twice(depth, leaves=10, values=60):
     return [("App", [], source)]
 
 
-def shape_app(features, leaves, fan=3, values=3, leaves_per_feature=20, seed=3):
+def shape_large_app(features, leaves, fan=3, values=3, leaves_per_feature=20, seed=3):
     """One module: a root that instantiates sixty values and holds an `Instantiator` of feature 0, `features` features
     in a tree of `fan` children each, each instantiating `values` values and holding `Instantiator`s of its children
     and of `leaves_per_feature` of `leaves` leaves drawn from `seed`, and each leaf instantiating a model of its own."""
@@ -1207,7 +1207,7 @@ SHAPES = {
     "S16": lambda: shape_s(16, seed=1, mocks=False),
     "E32-inline-mocks": lambda: shape_e(32, seam=False, variant="mocks"),
     "C1500-mock-chain": lambda: shape_c(1500),
-    "A300-app": lambda: shape_app(300, 3000),
+    "A300-app": lambda: shape_large_app(300, 3000),
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
     "ORD400-ordinary": lambda: shape_ordinary(400),
