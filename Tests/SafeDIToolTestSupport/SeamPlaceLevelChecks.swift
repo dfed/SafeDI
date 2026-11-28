@@ -51,7 +51,9 @@ struct PlaceGraphComparedOnEveryPassTrait: TestTrait, TestScoping {
 
 extension Trait where Self == PlaceGraphComparedOnEveryPassTrait {
 	/// The trait of the tests that compare the place graph on every settling pass (`PlaceGraphComparedOnEveryPassTrait`).
-	static var comparingPlaceGraphOnEveryPass: Self { Self() }
+	static var comparingPlaceGraphOnEveryPass: Self {
+		Self()
+	}
 }
 
 /// When a test helper's tool run compares each seam's place graph with its per-site walk (`placesOracleMismatches`).
