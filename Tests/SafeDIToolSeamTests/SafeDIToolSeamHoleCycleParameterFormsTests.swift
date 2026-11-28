@@ -141,7 +141,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: (factsLabels: [String], todaysTreeLabels: [String]).self)
 		let modules = Self.modules(readerReceive: "@Received public let tag: Tag", liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?")
 		var filesToDelete = filesToDelete
-		let threw = await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, factsLabels, todaysTreeLabels in
+		let threw = await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, factsLabels, todaysTreeLabels, _, _ in
 			if root == "Hub inline in App" {
 				continuation.yield((factsLabels, todaysTreeLabels))
 			}
