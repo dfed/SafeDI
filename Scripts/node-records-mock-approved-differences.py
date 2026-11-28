@@ -315,7 +315,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 sub=[drop_fresh_fields(x,expr) for x in sub]
         if base_indent>8000: raise RecursionError('functions nest without end')
         inside=dict(entered)
-        inside[('current',)]=(name,('slot',how[1]) if how and how[0]=='entering' else name if not how else None)
+        # a function placed under no slot (entered as the nearest of its type, or handed its places on) that
+        # calls itself with its places unchanged calls itself where it is, as one placed under a slot does
+        inside[('current',)]=(name,('slot',how[1]) if how and how[0]=='entering' else name if not how else ('self',name))
+        if how and how[0] in ('enteringNearest','passing'):
+            inside[('self',name)]=newname
+            inside[('kept',('self',name))]=kept_labels
         if not how: inside[name]=newname
         elif how[0]=='entering':
             inside[('slot',how[1])]=newname

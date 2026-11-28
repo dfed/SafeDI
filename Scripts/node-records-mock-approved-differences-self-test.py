@@ -242,6 +242,15 @@ CASES = [
      bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
     ('30-bound', 'the moved function reads another name mock()’s body binds',
      once('            let user: Draft? = user_Draft\n            return LiveApi(user: user)', '            let user: Draft? = user\n            return LiveApi(user: user)')),
+    ('20-self-nearest', 'the function’s call of itself enters a place with a new configuration',
+     once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }',
+          '{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(Screen.SafeDIMockConfiguration())) }')),
+    ('20-self-nearest', 'the function hands its own places to another function',
+     once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }',
+          '{ __safeDI_other(__safeDI_entered: __safeDI_entered) }')),
+    ('20-self-nearest', 'the root’s call enters the place with another configuration',
+     once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
+          '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
 ]
 
 
