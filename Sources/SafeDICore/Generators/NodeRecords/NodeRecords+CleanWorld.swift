@@ -59,19 +59,29 @@ struct FrontierRowRecords: Sendable {
 			// before its nodes.
 			let children = row.callees.compactMap { callee in
 				expanded[callee].map { child -> GeneratedCode in
-					let place: GeneratedCode = switch child {
-					case let .built(childBuilt):
-						.place(PlacePlan(code: .empty, record: .built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))))
-					case let .alias(aliasRecord):
+					// No row holds a closer: the table shares no declaration on or reaching a cycle.
+					let place: GeneratedCode = if case let .alias(aliasRecord) = child {
 						NodeRecords.isBoundBeforeMockNodes(world.declaration(of: rows.rows[Int(callee)].sharedVariant), in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
-					case .closer:
-						.place(PlacePlan(code: .empty, record: child))
+					} else {
+						.place(PlacePlan(code: .empty, record: {
+							if case let .built(childBuilt) = child {
+								.built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))
+							} else {
+								child
+							}
+						}()))
 					}
 					return .indented(place, by: ScopeGenerator.standardIndent)
 				}
 			}
 			built.children = children
-			built.row = rowID
+			// Whether `mock()` binds a rename before its nodes is a fact of the world's names, which the row's identity does
+			// not hold yet, so a row that calls one is spelled by each world that takes it.
+			let callsRename = row.callees.contains { callee in
+				guard case .alias = expanded[callee] else { return false }
+				return true
+			}
+			built.row = callsRename ? nil : rowID
 			expanded[rowID] = .built(built)
 		}
 		expandedRecords = expanded

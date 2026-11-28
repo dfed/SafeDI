@@ -62,6 +62,27 @@ enum TypeKeyBody {
 		return statements
 	}
 
+	/// `statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)` for a body some of
+	/// whose places are built from rows (`BuiltPlaceRecord.row`): the function of a row in `rowsSpelledElsewhere` is written
+	/// as a reference, which `NameSlots.replacingRowReferences(in:references:texts:)` replaces with the text another layout
+	/// spelled, and the text of every other row's function is returned beside the statements. `nil` where the root keeps
+	/// `rootBody`.
+	static func statementsSpellingRows(
+		ofRootBody rootBody: [GeneratedCode],
+		outerDeclarations: [Property],
+		namesInScope: Set<String>,
+		rootPassedArgumentNames: Set<String>,
+		rowsSpelledElsewhere: Set<Int32>,
+	) -> (statements: [GeneratedCode], references: [RowReference], rowTexts: [RowTextKey: PrelaidFunctionText])? {
+		var layout = TypeKeyLayout()
+		layout.declareOuter(outerDeclarations)
+		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
+		layout.rootPassedArgumentNames = rootPassedArgumentNames
+		layout.rowsSpelledElsewhere = rowsSpelledElsewhere
+		guard case let .success(statements) = layOut(rootBody, in: &layout, laysOutEveryLoop: true) else { return nil }
+		return (statements, layout.rowReferences, layout.rowTexts)
+	}
+
 	/// The statements of a root's body laid out from the per-type plan of its cycles, or `nil` where the root keeps the path
 	/// key's body: `rootBody`'s places, and the body of each variant a call place calls, each built once. A call place of a
 	/// cyclic member is a closing record whose target is its variant's index (`ClosingPlaceRecord.targetVariant`), whether or not the
@@ -359,6 +380,13 @@ struct TypeKeyLayout {
 	var slotNames = [String]()
 	/// What each slot names, by slot (`SlotRole`).
 	var slotRoles = [SlotRole]()
+	/// The rows whose functions another layout spells: a class whose representative is one is spelled as a reference
+	/// (`RowReference`), its text put in its place once every layout is done (`NameSlots.replacingRowReferences`).
+	var rowsSpelledElsewhere = Set<Int32>()
+	/// The references to rows spelled elsewhere, by the index each reference's marker holds.
+	var rowReferences = [RowReference]()
+	/// The text of each row's function this layout spells, its names as slots numbered within it.
+	var rowTexts = [RowTextKey: PrelaidFunctionText]()
 	/// The slot of each class's function name, and -1 for a class with no representative.
 	var functionNameSlots = [Int]()
 	/// The slot of each local in `boundArgumentNames`.

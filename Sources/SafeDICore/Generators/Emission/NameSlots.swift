@@ -62,10 +62,71 @@ enum NameSlots {
 		return String(decoding: output, as: UTF8.self)
 	}
 
+	/// The marker of the function a layout does not spell, which `replacingRowReferences(in:references:texts:)` replaces
+	/// with the text another layout spelled: reference `index` of the layout's references.
+	static func rowReference(_ index: Int) -> String {
+		"\u{E002}\(mark)\(index)\u{E003}"
+	}
+
+	/// `text` with each row reference replaced by the text `texts` holds for it, each slot taking the name the reference
+	/// gives its role, and each line after the first indented as the reference's line is; `nil` where `texts` holds no text
+	/// of a reference's key, or the text holds a role the reference names nothing for.
+	static func replacingRowReferences(in text: String, references: [RowReference], texts: [RowTextKey: PrelaidFunctionText]) -> String? {
+		let bytes = Array(text.utf8)
+		var output = [UInt8]()
+		output.reserveCapacity(bytes.count)
+		var position = 0
+		var lineStart = 0
+		while position < bytes.count {
+			guard bytes[position] == referenceOpening[0], bytes[position...].starts(with: referenceOpening) else {
+				if bytes[position] == UInt8(ascii: "\n") {
+					lineStart = output.count + 1
+				}
+				output.append(bytes[position])
+				position += 1
+				continue
+			}
+			position += referenceOpening.count
+			var index = 0
+			while bytes[position] != referenceClosing[0] {
+				index = index * 10 + Int(bytes[position] - UInt8(ascii: "0"))
+				position += 1
+			}
+			position += referenceClosing.count
+			let reference = references[index]
+			guard let prelaid = texts[reference.key] else { return nil }
+			var names = [String]()
+			for role in prelaid.roles {
+				let name: String? = switch role {
+				case .ownName:
+					reference.ownName
+				case let .calleeName(statement):
+					reference.calleeNames.indices.contains(statement) ? reference.calleeNames[statement] : nil
+				case let .boundLocal(statement, parameter):
+					reference.boundLocals[statement]?[parameter]
+				}
+				guard let name else { return nil }
+				names.append(name)
+			}
+			let indentation = output[lineStart...].prefix { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") }
+			let replaced = Array(replacingSlots(in: prelaid.text, with: names).utf8)
+			for byte in replaced {
+				output.append(byte)
+				if byte == UInt8(ascii: "\n") {
+					lineStart = output.count
+					output.append(contentsOf: indentation)
+				}
+			}
+		}
+		return String(decoding: output, as: UTF8.self)
+	}
+
 	/// The run's mark, which every slot holds after its opening character.
 	private static let mark = String(UInt64.random(in: 0...UInt64.max), radix: 36) + "."
 	private static let opening = Array("\u{E000}\(mark)".utf8)
 	private static let closing = Array("\u{E001}".utf8)
+	private static let referenceOpening = Array("\u{E002}\(mark)".utf8)
+	private static let referenceClosing = Array("\u{E003}".utf8)
 }
 
 /// What a slot of a layout names: a class's function, or the local a call binds a passed argument to before it calls.
@@ -87,4 +148,29 @@ enum FunctionSlotRole: Hashable, Sendable {
 struct PrelaidFunctionText: Sendable {
 	let text: String
 	let roles: [FunctionSlotRole]
+
+	/// The text as a layout writes it into an indented body, which leaves out every empty line: its lines that are not
+	/// empty, each but the last followed by a line feed.
+	var withoutEmptyLines: PrelaidFunctionText {
+		PrelaidFunctionText(text: text.split(separator: "\n", omittingEmptySubsequences: true).joined(separator: "\n"), roles: roles)
+	}
+}
+
+/// What a row's function text is laid out from: the row, whether the function is `@Sendable`, and what its text depends on
+/// beyond them (the labels it takes and their types, then each statement's callee's).
+struct RowTextKey: Hashable, Sendable {
+	let row: Int32
+	let isSendable: Bool
+	let parameters: [String]
+}
+
+/// A function a layout does not spell, since another layout spells its row's text: the text's key, and this layout's
+/// name for each role a slot of the text can name.
+struct RowReference: Sendable {
+	let key: RowTextKey
+	let ownName: String?
+	/// The name of the function each statement of the function's body calls, by statement, `nil` for one that calls none.
+	let calleeNames: [String?]
+	/// The local each statement binds a passed argument to, by statement and the parameter's name.
+	let boundLocals: [Int: [String: String]]
 }
