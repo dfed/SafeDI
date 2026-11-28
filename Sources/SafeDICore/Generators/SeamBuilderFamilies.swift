@@ -625,6 +625,13 @@ extension DependencyTreeGenerator {
 		var namesByCallPath = [[Property]: Set<String>]()
 		var namesBeneathCallPath = [[Property]: Set<String>]()
 		var nameByNode = [InnerScopeNode: String]()
+		/// A node's name before it is named apart: the call's label and the builder filled, then, for one of several calls of
+		/// that builder that hand scopes of different types, the root builder's label.
+		func baseName(of node: InnerScopeNode) -> String {
+			let isOneOfSeveral = (enumTypesByCall[node.call]?.count ?? 0) > 1
+			let rootBuilderSuffix = isOneOfSeveral ? "_\(rootBuilderLabelByNode[node, default: ""].spelledWithoutBackticks)" : ""
+			return ScopeGenerator.functionName(toBuildPropertyNamed: "\(node.callLabel)_\(builderLabelByNode[node, default: ""])\(rootBuilderSuffix)".spelledAsIdentifier)
+		}
 		for node in orderedNodes {
 			let callPaths = callPathsByNode[node, default: []]
 			// The names are released before this node's is inserted, which would copy the sets they share otherwise.
@@ -637,9 +644,7 @@ extension DependencyTreeGenerator {
 					sets += namesBeneathCallPath[callPath].map { [$0] } ?? []
 				}
 				let taken = GenerationWork.taking(NamesConsultedInTurn(sets), by: .namingInnerScopes)
-				let isOneOfSeveral = (enumTypesByCall[node.call]?.count ?? 0) > 1
-				let rootBuilderSuffix = isOneOfSeveral ? "_\(rootBuilderLabelByNode[node, default: ""].spelledWithoutBackticks)" : ""
-				var name = ScopeGenerator.functionName(toBuildPropertyNamed: "\(node.callLabel)_\(builderLabelByNode[node, default: ""])\(rootBuilderSuffix)".spelledAsIdentifier)
+				var name = baseName(of: node)
 				while taken.contains(name) {
 					name = "\(name)_".spelledAsJoinedIdentifier
 				}
@@ -651,6 +656,28 @@ extension DependencyTreeGenerator {
 				for length in 1..<callPath.count {
 					namesBeneathCallPath[Array(callPath.prefix(length)), default: []].insert(name)
 				}
+			}
+		}
+		// A test checks each name against the namer a walk of the seam's keys asks, along each of the call's paths: from the
+		// names bound above it, and those its call binds for the nodes named before it.
+		if let observer = MemberBindingNameObservation.observer {
+			var namer = SeamMemberBindingNamer(reservedNames: reservedNames)
+			var namesBeforeByCallPath = [[Property]: Set<String>]()
+			for node in orderedNodes {
+				let callPaths = callPathsByNode[node, default: []]
+				let base = baseName(of: node)
+				let namersNames = callPaths.map { callPath in
+					var scope = NameScopeID.root
+					for length in 1..<callPath.count {
+						scope = namer.scope(beneath: scope, claiming: namesByCallPath[Array(callPath.prefix(length)), default: []])
+					}
+					return namer.name(base: base, in: scope, besides: namesBeforeByCallPath[callPath, default: []])
+				}
+				let todaysName = nameByNode[node, default: ""]
+				for callPath in callPaths {
+					namesBeforeByCallPath[callPath, default: []].insert(todaysName)
+				}
+				observer(todaysName, namersNames)
 			}
 		}
 		return nodeByKey.compactMapValues { nameByNode[$0] }

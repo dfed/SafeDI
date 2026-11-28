@@ -106,9 +106,15 @@ struct SeamMemberBindingNamer {
 
 	/// The name of a member binding of the builder `stem` for the case `caseName` at an edge of `scope`.
 	func name(stem: String, caseName: String, in scope: NameScopeID) -> String {
+		name(base: ScopeGenerator.functionName(toBuildPropertyNamed: "\(stem)_\(caseName)"), in: scope)
+	}
+
+	/// `base`, with `_` appended while a reserved name, a name bound above an edge of `scope`, or one of `siblings`, the
+	/// names bound at the edge before it, has it.
+	func name(base: String, in scope: NameScopeID, besides siblings: Set<String> = []) -> String {
 		let claims = claimsByScope[Int(scope.raw)]
-		var name = ScopeGenerator.functionName(toBuildPropertyNamed: "\(stem)_\(caseName)")
-		while reservedNames.contains(name) || claims.contains(name) {
+		var name = base
+		while reservedNames.contains(name) || claims.contains(name) || siblings.contains(name) {
 			name = "\(name)_".spelledAsJoinedIdentifier
 		}
 		return name
@@ -122,9 +128,10 @@ struct SeamMemberBindingNamer {
 	private var scopeByClaims: [Set<String>: NameScopeID] = [[]: .root]
 }
 
-/// Lets a test check each member binding name of a seam's tree against the name `SeamMemberBindingNamer` gives it on each
-/// of its paths, from the names bound above it alone. Test only.
+/// Lets a test check each member binding name and each inner scope name of a seam's tree against the name
+/// `SeamMemberBindingNamer` gives it on each of its paths, from the names bound above it, and for an inner scope the names
+/// bound at its own call before it. Test only.
 public enum MemberBindingNameObservation {
-	/// Called for each member binding with today's name and the namer's name on each of the binding's paths.
+	/// Called for each member binding and each inner scope with today's name and the namer's name on each of its paths.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ todaysName: String, _ namersNames: [String]) -> Void>?
 }
