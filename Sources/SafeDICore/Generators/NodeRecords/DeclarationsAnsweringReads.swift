@@ -95,7 +95,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		}
 		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// The root's own body reads what it is handed.
-		lazilyInstantiatedInstancePropertiesByVariant[0] = rootLazilyInstantiatedInstanceProperties
+		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
 		var sendableFunctionCapturesWrapper = false
 		let receiveTypes = mockRoot == nil ? [] : Self.receiveTypesReadFromAbove(in: world)
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot?.wrapperParameters ?? [], by: \.property.label)

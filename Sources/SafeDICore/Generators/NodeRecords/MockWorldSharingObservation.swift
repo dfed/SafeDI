@@ -29,7 +29,7 @@
 /// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
 public enum MockWorldSharingObservation {
 	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldSharingReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldSharingReport) -> Void>?
 }
 
 /// The rows a module's mock worlds share, what each world built and took, and every way sharing changed a world's records

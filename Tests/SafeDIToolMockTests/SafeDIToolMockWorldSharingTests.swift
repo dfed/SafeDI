@@ -1312,7 +1312,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldSharingObservation.$observer.withValue({ continuation.yield($0) }) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await body(&filesMade)
 				}
 			}

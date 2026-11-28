@@ -600,7 +600,7 @@ struct NodeRecords: Sendable {
 			}
 			return applied
 		}
-		var placesToResolve: [(variant: VariantID, parametersInScope: [String: TypeFactsParameter])] = [(0, [:])]
+		var placesToResolve: [(variant: VariantID, parametersInScope: [String: TypeFactsParameter])] = [(world.rootVariant, [:])]
 		while let (variant, parametersInScope) = placesToResolve.popLast() {
 			// Only the labels the variant's own function takes are read at its call (`cycleArguments`), so a parameter of an
 			// enclosing function the variant does not take never sets two places of it apart.

@@ -127,7 +127,7 @@ extension NodeRecords {
 	/// its override is read into (`capturesOverridesLocal(_:in:)`) and takes no places `slots` enter: its own function,
 	/// declared in the root's body and called inside the `@Sendable` one, captures that local too, and is handed nothing.
 	static func readsOverridesCapturedBySendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> Bool {
-		guard let parent = world.parents(of: declaration).first?.parent, parent != 0, !(slots.map { takesMockEnteredPlaces(parent, in: $0) } ?? false) else { return false }
+		guard let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, !(slots.map { takesMockEnteredPlaces(parent, in: $0) } ?? false) else { return false }
 		return isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world)
 	}
 

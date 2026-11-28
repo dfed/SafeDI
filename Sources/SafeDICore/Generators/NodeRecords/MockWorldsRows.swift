@@ -648,11 +648,11 @@ struct MockWorldBuiltWhole: Sendable {
 /// test lays mock roots out from them (`NodeRecordsObservation.laysOutMockRoots`).
 public enum MockWorldsRowsObservation {
 	/// Handed the rows' report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldsRowsReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldsRowsReport) -> Void>?
 
 	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
 	/// where `observer` is set: set by the generator around the module's lowering.
-	@TaskLocal static var recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)?
+	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
 }
 
 /// The rows of a module's mock worlds' shared graph (`MockWorldsRowsObservation`).

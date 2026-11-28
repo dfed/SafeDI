@@ -992,7 +992,7 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsTableReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await MockWorldsTableObservation.$observer.withValue({ continuation.yield($0) }) {
+		_ = try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await body(&filesMade)
 		}
 		continuation.finish()
