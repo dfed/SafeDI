@@ -853,6 +853,7 @@ struct TypeFactsGraph: Sendable {
 		self.nodeProperties = nodeProperties
 		self.builtTypes = builtTypes
 		self.edgeFacts = edgeFacts
+		orderWalkTargets = Self.orderWalkTargets(of: graph)
 		self.bindings = bindings
 		self.bindingOffsets = bindingOffsets
 		self.twins = twins
@@ -1458,6 +1459,13 @@ struct TypeFactsGraph: Sendable {
 	let builtTypes: [Int32]
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
 	let edgeFacts: [TypeFactsEdge]
+	/// For each node, the node the walk that orders a function's parameters (`parameterOrder(of:)`) visits in its place:
+	/// the node itself, or, for a node that reaches no cycle, receives nothing from above (`ownParameterOrderLabels(of:)`
+	/// is empty) and has one child, that child's target. The nodes passed over add no label, reach the target by their one
+	/// edge, which is no call, and are never the target of a call (a call targets a node on a cycle), so the walk meets
+	/// the labels it met before in the same order, and a chain of screens leading to one receive is crossed in one step
+	/// rather than once for each declaration whose order is asked. Built once with the graph, one entry per node.
+	let orderWalkTargets: [Int32]
 	/// Every node's bindings, each node's in a run starting at its offset; the last offset is the count.
 	let bindings: [TypeFactsWorldBinding]
 	let bindingOffsets: [Int32]
@@ -1533,6 +1541,77 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The facts of the node's edges, parallel to `graph.edges(from:)`.
+	/// The labels the node's own type receives from above, in declaration order, as the walk that orders a function's
+	/// parameters meets them: each `@Received` label, and the label each alias is fulfilled by unless its type declares
+	/// that label, which the alias then reads. A leaf receives nothing.
+	static func ownParameterOrderLabels(of node: TypeFactsDeclaration) -> [String] {
+		guard node.key.leaf == .none else { return [] }
+		var declaredLabels = Set<String>()
+		for dependency in node.scope.instantiable.dependencies {
+			switch dependency.source {
+			case .instantiated, .forwarded:
+				declaredLabels.insert(dependency.property.label)
+			case .received, .aliased:
+				break
+			}
+		}
+		var labels = [String]()
+		for dependency in node.scope.instantiable.dependencies {
+			switch dependency.source {
+			case .received:
+				labels.append(dependency.property.label)
+			case let .aliased(fulfillingProperty, _, _):
+				// An alias of a property its own type declares reads that declaration: it receives nothing.
+				if !declaredLabels.contains(fulfillingProperty.label) {
+					labels.append(fulfillingProperty.label)
+				}
+			case .instantiated, .forwarded:
+				break
+			}
+		}
+		return labels
+	}
+
+	/// `orderWalkTargets`, found with one pass over the nodes in post order on an explicit stack, and a second that
+	/// follows each chain of passed-over nodes once.
+	private static func orderWalkTargets(of graph: OrderedGraph<TypeFactsDeclaration>) -> [Int32] {
+		let count = graph.nodes.count
+		// Whether each node reaches no node on a cycle, itself included, computed once its children are.
+		var reachesNoCycle = [Bool](repeating: false, count: count)
+		var state = [UInt8](repeating: 0, count: count)
+		for start in 0..<count where state[start] == 0 {
+			var stack = [(node: start, isFinished: false)]
+			while let (node, isFinished) = stack.popLast() {
+				if isFinished {
+					reachesNoCycle[node] = !graph.isOnCycle(node) && graph.edges(from: node).allSatisfy { reachesNoCycle[Int($0)] }
+					state[node] = 2
+					continue
+				}
+				guard state[node] == 0 else { continue }
+				state[node] = 1
+				stack.append((node, true))
+				for target in graph.edges(from: node) where state[Int(target)] == 0 {
+					stack.append((Int(target), false))
+				}
+			}
+		}
+		var targets = [Int32](repeating: -1, count: count)
+		for start in 0..<count where targets[start] < 0 {
+			var chain = [Int]()
+			var node = start
+			while targets[node] < 0, reachesNoCycle[node], graph.edges(from: node).count == 1, ownParameterOrderLabels(of: graph.nodes[node]).isEmpty {
+				chain.append(node)
+				node = Int(graph.edges(from: node)[graph.edges(from: node).startIndex])
+			}
+			let target = targets[node] < 0 ? Int32(node) : targets[node]
+			targets[node] = target
+			for passed in chain {
+				targets[passed] = target
+			}
+		}
+		return targets
+	}
+
 	func edgeFacts(from index: Int) -> ArraySlice<TypeFactsEdge> {
 		edgeFacts[graph.edgeIndices(from: index)]
 	}

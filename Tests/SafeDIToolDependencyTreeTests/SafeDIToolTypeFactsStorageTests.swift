@@ -215,9 +215,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			workByLength.append(work)
 		}
-		// Not yet linear: each declaration's walk goes down the chain to the receive, and the plan asks the order of each
-		// declaration once for each call place. The order column, built bottom-up once per graph, makes this linear.
-		#expect(workByLength == [451, 9_555])
+		// Linear: two visits per feature, since a walk orders only the labels its caller takes and crosses the chain of
+		// features, which receive nothing, in one step to the one that receives.
+		#expect(workByLength == [30, 78])
 	}
 
 	private var filesToDelete: [URL]
