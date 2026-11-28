@@ -115,15 +115,14 @@ struct GraphFuzzerCarrierReaderTests {
 	        public init(carrierApi: @escaping () -> __safeDI_Built) {
 	            self.carrierApi = carrierApi
 	        }
-
-	        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	            self.init(carrierApi: { __safeDI_builder() })
-	        }
 	    }
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public convenience init(s208_CarrierApiBuilder: @escaping () -> any S208_CarrierApi) {
-	        self.init(__safeDI_s208_CarrierApiBuilder: .init(__safeDI_noScope: s208_CarrierApiBuilder))
+	        @Sendable nonisolated func __safeDI_noScope_S208_CarrierBanner_SafeDICarrierScope_S208_CarrierApi<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> S208_CarrierBanner.__safeDI_S208_CarrierApiCarrier<__safeDI_Built> {
+	            .init(carrierApi: { __safeDI_builder() })
+	        }
+	        self.init(__safeDI_s208_CarrierApiBuilder: __safeDI_noScope_S208_CarrierBanner_SafeDICarrierScope_S208_CarrierApi(s208_CarrierApiBuilder))
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -206,10 +205,6 @@ struct GraphFuzzerCarrierReaderTests {
 	        public init(widget: @escaping (String) -> __safeDI_Built) {
 	            self.widget = widget
 	        }
-
-	        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	            self.init(widget: { _ in __safeDI_builder() })
-	        }
 	    }
 
 	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -219,10 +214,6 @@ struct GraphFuzzerCarrierReaderTests {
 	        public init(shell_Sendable: __safeDI_WidgetSendableCarrier_Shell<__safeDI_Built>) {
 	            self.shell_Sendable = shell_Sendable
 	        }
-
-	        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-	            self.init(shell_Sendable: .init(__safeDI_noScope: __safeDI_builder))
-	        }
 	    }
 
 	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -231,10 +222,6 @@ struct GraphFuzzerCarrierReaderTests {
 
 	        public init(panelBuilder: @escaping @Sendable () -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>) {
 	            self.panelBuilder = panelBuilder
-	        }
-
-	        public convenience init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-	            self.init(panelBuilder: { .init(__safeDI_noScope: __safeDI_builder) })
 	        }
 	    }
 
