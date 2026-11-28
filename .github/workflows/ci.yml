@@ -146,6 +146,13 @@ jobs:
   # middle. The label and the base are read as they are now, not as the event carried them, so label first, then
   # push.
   #
+  # A pull request labelled `clean-build` builds from nothing: every restore of a build SwiftPM or xcodebuild made is
+  # skipped ("Restore Build Directory" in each job that has one, the DocC build's, and the Package example's
+  # scratch directories and DerivedData); Bazel's cache, which is keyed by content, stays.
+  # It is for a run whose result a restored build could have made, red or green: a re-run restores the same
+  # build, so only a build from nothing tells the two apart. Read as it is now too, so label first, then re-run.
+  # The test build takes 10 to 17 minutes on Linux from nothing, and about 24 on macOS.
+  #
   # Any doubt runs everything: a pull request from a fork, or one whose pull requests cannot be listed, gets an
   # empty output. On a push to main and on the schedule the job is skipped, its output is empty, and every job
   # runs. A full run pays for it with the seconds a Linux runner takes to start and answer; the macOS build jobs
@@ -159,6 +166,7 @@ jobs:
       pull-requests: read
     outputs:
       stacked-under: ${{ steps.find.outputs.stacked-under }}
+      clean-build: ${{ steps.find.outputs.clean-build }}
     steps:
       # Twice the longest it should take, and then some: the two kinds of call "Find Builds a Pull Request Passed
       # on This Tree" makes took 1 second. Not yet measured on a runner; set it from the first runs.
@@ -177,6 +185,10 @@ jobs:
             let above
             try {
               const { data: live } = await github.rest.pulls.get({ ...context.repo, pull_number: pullRequest.number })
+              if (live.labels.some(label => label.name === 'clean-build')) {
+                core.info('Labelled clean-build: no job restores a build directory.')
+                core.setOutput('clean-build', 'true')
+              }
               if (live.labels.some(label => label.name === 'run-all-checks')) {
                 core.info('Labelled run-all-checks: every job runs.')
                 return
@@ -580,7 +592,7 @@ jobs:
       # Xcode 26" gives at its own cache key.
       - name: Cache Build Directory
         id: docc-cache
-        if: ${{ needs.stack-position.outputs.stacked-under == '' }}
+        if: ${{ needs.stack-position.outputs.stacked-under == '' && needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -897,6 +909,7 @@ jobs:
       # image or Package.resolved before.
       - name: Restore the Native Builds' Scratch Directories
         id: native-scratch
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -909,6 +922,7 @@ jobs:
       # stamped checkout and a tar round trip (run 44203313851).
       - name: Restore the xcodebuild Builds' DerivedData
         id: xcodebuild-derived-data
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -1269,8 +1283,7 @@ jobs:
       # subdirectory of the workspace, as a user may. No target outputs a
       # `.safedi` file at the top level, so Bazel writes one to bazel-bin
       # from the disk cache only when `--remote_download_regex` asks for
-      # it, with the positions file beside it that `query` and `dump`
-      # read lines from. Kept out of the retry wrapper: the build above
+      # it. Kept out of the retry wrapper: the build above
       # fetched everything this runs.
       - name: Run SafeDITool through bazel run with a relative path
         timeout-minutes: 5
@@ -1278,8 +1291,8 @@ jobs:
         if: ${{ !cancelled() && steps.bazel-4.outcome == 'success' }}
         working-directory: Examples/ExampleBazelIntegration/Subproject
         run: |
-          bazelisk build --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" '--remote_download_regex=.*\.safedi(positions)?$' //Subproject:Subproject
-          test -f ../bazel-bin/Subproject/Subproject_safedi.safedipositions
+          bazelisk build --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" '--remote_download_regex=.*\.safedi$' //Subproject:Subproject
+          test -f ../bazel-bin/Subproject/Subproject_safedi.safedi
           bazelisk run --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" @safedi//:SafeDITool -- dump ../bazel-bin/Subproject/Subproject_safedi.safedi > /dev/null
           bazelisk run --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" @safedi//:SafeDITool -- query needs TitleFormatter --module-info ../bazel-bin/Subproject/Subproject_safedi.safedi > /dev/null
       # Optimized builds define `NDEBUG` and no `DEBUG`, so the rule must report the
@@ -1497,6 +1510,7 @@ jobs:
       # every run until it lands.
       - name: Restore Build Directory
         id: build-cache
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -1825,6 +1839,7 @@ jobs:
       # too: two pull requests each held a 546 MB copy of this build.
       - name: Restore Build Directory
         id: build-cache
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -2541,7 +2556,10 @@ jobs:
       # The only place a miscompile of the tool shows before a publish: 2.3.1's
       # release binaries, built as this job builds, made `query` return no
       # modules or crash, while every test passed, because no job ran a
-      # command of a binary built this way. A crash or wrong output ends the
+      # command of a binary built this way. 2.4.2's crashed on `query graph`
+      # over any root, which the script's chain, declaring none, did not
+      # reach; it now runs `query graph`, `query needs`, `generate` and `dump`
+      # over a root too. A crash or wrong output ends the
       # step at once; the limit is for a hang. Not yet measured on a runner
       # (under a minute on a 4-core Linux machine); set it from the first runs.
       - name: Run generate and query with the Release SafeDITool
@@ -2618,6 +2636,7 @@ jobs:
       # build from nothing makes.
       - name: Restore Build Directory
         id: build-cache
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -3013,7 +3032,10 @@ jobs:
       # corpus runs in four and the public mock corpus in two, because their graphs cost the most and a shard's
       # time is what a run waits for after its build: in run 43751741235 the base shards fuzzed for 5.3 to 7.7
       # minutes, the seam corpus's two shards of 500 seeds for 14.0 and 9.9, and the public mock corpus's one of
-      # 1000 for 16.5; split as below, the ten shards fuzzed for 4.4 to 10.1 minutes (runs 43762600658, 43774447047). Each
+      # 1000 for 16.5; split in ten, the shards fuzzed for 4.4 to 10.1 minutes (runs 43762600658, 43774447047). The
+      # seam corpus then ran in sixteen shards of 125 seeds, which fuzzed for 7.8 to 17.2 minutes here (run
+      # 46123672473) and for 20.6 to 48.0, the step's limit, on branches whose graphs cost more (Verify run
+      # 46144486212); it now runs in twenty-five of 80, which is not measured yet. Each
       # report's `cpu` line says what each phase of a shard cost, which the combine job adds up per corpus.
       # No required check is a shard's: "Check Graph Fuzzer Corpus on Linux" is, so a change to this matrix needs no
       # stand-in for a Markdown-only change. A change to it changes graph-fuzzer-coverage's EXPECTED_SHARDS too.
@@ -3038,67 +3060,103 @@ jobs:
           - corpus: generateDependencyTree
             features: generateDependencyTree
             starting-seed: 0
-            iterations: 125
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 125
-            iterations: 125
+            starting-seed: 80
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 250
-            iterations: 125
+            starting-seed: 160
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 375
-            iterations: 125
+            starting-seed: 240
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 500
-            iterations: 125
+            starting-seed: 320
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 625
-            iterations: 125
+            starting-seed: 400
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 750
-            iterations: 125
+            starting-seed: 480
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 875
-            iterations: 125
+            starting-seed: 560
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1000
-            iterations: 125
+            starting-seed: 640
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1125
-            iterations: 125
+            starting-seed: 720
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1250
-            iterations: 125
+            starting-seed: 800
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1375
-            iterations: 125
+            starting-seed: 880
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1500
-            iterations: 125
+            starting-seed: 960
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1625
-            iterations: 125
+            starting-seed: 1040
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1750
-            iterations: 125
+            starting-seed: 1120
+            iterations: 80
           - corpus: generateDependencyTree
             features: generateDependencyTree
-            starting-seed: 1875
-            iterations: 125
+            starting-seed: 1200
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1280
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1360
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1440
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1520
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1600
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1680
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1760
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1840
+            iterations: 80
+          - corpus: generateDependencyTree
+            features: generateDependencyTree
+            starting-seed: 1920
+            iterations: 80
           - corpus: generateMockPublic
             features: generateMockPublic
             starting-seed: 0
@@ -3454,7 +3512,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           # graph-fuzzer's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-125 generateDependencyTree-250 generateDependencyTree-375 generateDependencyTree-500 generateDependencyTree-625 generateDependencyTree-750 generateDependencyTree-875 generateDependencyTree-1000 generateDependencyTree-1125 generateDependencyTree-1250 generateDependencyTree-1375 generateDependencyTree-1500 generateDependencyTree-1625 generateDependencyTree-1750 generateDependencyTree-1875 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf graph-fuzzer-test-bundle.tar.gz
@@ -3549,6 +3607,7 @@ jobs:
       # build made before the sources were stamped from being restored.
       - name: Restore Build Directory
         id: build-cache
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
         uses: actions/cache/restore@v6
         with:
           path: .build
@@ -3864,6 +3923,13 @@ jobs:
       - name: Check the Edit Script Against Its Fixtures
         if: ${{ !cancelled() }}
         run: python3 -I .claude/skills/apply-edit/apply-edit.py --self-test "$RUNNER_TEMP/apply-edit-self-test"
+      # .claude/skills/review-expectation-diffs/review-expectation-diffs.py
+      # accepts the generated outputs an approved-differences file explains,
+      # so its fixtures prove a moved function is accepted and a changed type
+      # or body is reported.
+      - name: Check the Expectation Diff Classifier Against Its Fixtures
+        if: ${{ !cancelled() }}
+        run: python3 -I .claude/skills/review-expectation-diffs/review-expectation-diffs.py --self-test "$RUNNER_TEMP/review-expectation-diffs-self-test"
       # .claude/skills/regenerate-expectations/regenerate-expectations.py rewrites test expectations from
       # what the test helpers record, so its fixtures prove it rewrites only
       # literals that equalled a recorded output and refuses records made over
