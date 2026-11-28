@@ -60,6 +60,7 @@ extension MockWorldsSharing {
 				}
 				reportedWorlds.append(MockWorldSharingReport.World(mockedType: world.mockedType.asSource, builtWholeReason: nil, ownRecordCount: ownRecordCount, sharedRecordCount: frontierVariants.count, recordCountBuiltWhole: recordCountBuiltWhole))
 				differences += Self.differences(ofClean: records, in: topGraph, frontierVariants: frontierVariants, from: comparedWith, wholeRecords: wholeRecords)
+				differences += Self.layoutDifferences(ofClean: records, from: comparedWith, wholeRecords: wholeRecords)
 				cleanWorldsBuiltWhole.append(comparedWith)
 				cleanWorlds.append((records, topGraph))
 			case let .builtWhole(reason):
@@ -200,6 +201,16 @@ extension MockWorldsSharing {
 		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, outerDeclarations: builtWhole.outerDeclarations) }
 		guard case let .success(records) = made else { return .builtWhole(.cleanRecordsRefused) }
 		return .clean(records, topGraph: cleanWorld, builtWhole: builtWhole, wholeRecords: wholeRecords)
+	}
+
+	/// A line where the clean world's records lay out otherwise than the records of the world built whole
+	/// (`TypeKeyBody.statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)`, as the
+	/// mock root's lowering lays them out), starting with the mocked type; none where both lay out alike.
+	private static func layoutDifferences(ofClean records: NodeRecords, from builtWhole: MockWorldBuiltWhole, wholeRecords: NodeRecords) -> [String] {
+		func text(_ body: [GeneratedCode]) -> String? {
+			TypeKeyBody.statements(ofRootBody: body, outerDeclarations: builtWhole.outerDeclarations, namesInScope: Set(builtWhole.outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map { GeneratedCode.lines($0).spelled() }
+		}
+		return text(records.rootBody) == text(wholeRecords.rootBody) ? [] : ["\(builtWhole.mockedType): the clean world lays out otherwise than the world built whole"]
 	}
 
 	/// Every way the records of a clean world's top graph, its frontier's rows' records included, differ from the
