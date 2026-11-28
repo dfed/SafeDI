@@ -1573,6 +1573,15 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// `HoleScreen`, which `HoleSeam` builds through an `Instantiator` that forwards `holeScreenTag`, holds a place of the
 	/// hole, and `HoleImpl` reads `holeScreenTag`, which only the screen's place carries.
 	case holeScreenPlace
+	/// A chain of levels beneath `HoleSeam` that each build the next under `holeChainChild`, above `HoleChainLeaf`'s place of
+	/// `HoleChainService`, whose fill reads every level's value: one binding per level of one stem and case, named apart
+	/// along the path.
+	case holeRepeatedLabelChain
+	/// The chain at three levels, two of them beneath the seam.
+	case holeRepeatedLabelChainOfThreeLevels
+	/// The seam also builds the chain's first level under `holeChainSibling`, whose bindings are named apart from the
+	/// first path's in the seam's scope.
+	case holeRepeatedLabelChainBesideSibling
 	/// `HoleImpl` builds `HoleSeam` again and reads `holeScreenTag` only if available, which the seam opened again does not
 	/// carry at its place outside the screen: inline that place reads the screen's tag, so the tool rejects it
 	/// (`fieldOfReenteringPlace`).
@@ -2239,6 +2248,12 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
 	var isSharedFillBodyShape: Bool {
 		[.holeFillBodySharedByCallsAtTwoDepths, .holeFillBodySharedByPlacesAtTwoLevels, .holeFillBodySharedReadsValueLevelBindsAgain].contains(self)
+	}
+
+	/// Whether `addingHoleShapes` draws this case of a chain of levels that bind one label each above a place of a hole,
+	/// whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten each.
+	var isRepeatedLabelChainShape: Bool {
+		rawValue.hasPrefix("holeRepeatedLabelChain")
 	}
 
 	static func < (lhs: GraphFuzzerSeamDrawFeature, rhs: GraphFuzzerSeamDrawFeature) -> Bool {
@@ -6228,6 +6243,11 @@ enum GraphFuzzerGenerator {
 			let valueOutsideSendableFunctionPlaceWrapper = holeRolls.valueOutsideSendableFunction.element(of: ["SendableInstantiator", "SendableLazilyInstantiated"])
 			let valueOutsideSendableFunctionStationWrapper = holeRolls.valueOutsideSendableFunction.element(of: instantiators)
 			let valueOutsideSendableFunctionReadRoll = holeRolls.valueOutsideSendableFunction.integer(in: 0...2)
+			// A chain of levels that build the next under one label, on a generator of its own, made whatever the base draw:
+			// whether it is drawn, its number of levels, and whether the seam builds its first level under a second label too.
+			let drawsRepeatedLabelChain = holeRolls.repeatedLabelChain.percentChance(30)
+			let repeatedLabelChainLevels = holeRolls.repeatedLabelChain.integer(in: 2...3)
+			let repeatedLabelChainHasSibling = holeRolls.repeatedLabelChain.percentChance(50)
 			// The fillers and the root that reaches the seam are in another package than the seam's, unless the seam's module
 			// has no package, which this draw keeps apart from a caller in another package, as every other graph's draws were.
 			let fillsFromOtherPackage = drawsCrossPackage && !modulesOmittingPackageName.contains(.seamModule)
@@ -6710,6 +6730,52 @@ enum GraphFuzzerGenerator {
 				seamModuleDeclarations.append(gadgetOwner)
 				callerDeclarations.append(gadgetImpl)
 				seam.properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeGadgetOwner", type: gadgetOwner.name))
+			}
+			// A chain of levels beneath the seam, each binding a value of its own and building the next level through an
+			// `Instantiator` under one label, `holeChainChild`, down to `HoleChainLeaf`, which holds a place of a hole type of its
+			// own, `HoleChainService`. `HoleChainImpl` fills it, reading every level's value, so the seam's tree binds the struct
+			// each level's member call returns under one stem and case once per level, which it names apart along the path
+			// (`SeamScopeEnumsByType.memberBindingNames(of:reservedNames:)`). Half the time the seam also builds the first level
+			// under `holeChainSibling`, a second path whose bindings are named apart from the first's in the seam's scope. Only
+			// where the graph's types may hold an `Instantiator`.
+			if drawsRepeatedLabelChain, sendability != .sendable {
+				let chainServiceName = name("HoleChainService")
+				var leaf = instantiable("HoleChainLeaf", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeChainService", type: "any \(chainServiceName)")])
+				leaf.additionalDeclarations.append("public protocol \(chainServiceName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var chainImpl = instantiable("HoleChainImpl", module: fillerModule)
+				chainImpl.fillsHole = true
+				chainImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(chainServiceName).self]"]
+				chainImpl.additionalConformances.append(chainServiceName)
+				var chainDeclarations = [leaf]
+				var below = leaf.name
+				for level in stride(from: repeatedLabelChainLevels - 1, through: 1, by: -1) {
+					let value = instantiable("HoleChainValue\(level)", module: .seamModule)
+					var levelType = instantiable("HoleChainLevel\(level)", module: .seamModule, properties: [
+						PropertyDeclaration(attribute: "@Instantiated", label: "holeChainValue\(level)", type: value.name),
+						PropertyDeclaration(attribute: "@Instantiated", label: "holeChainChild", type: "Instantiator<\(below)>"),
+					])
+					if level == 1 {
+						// A second place beneath the lowest level, under `holeChainChild_`, whose member call reads the struct the
+						// level above returned after the call for the lowest level's own `holeChainChild` is bound: a name the path
+						// does not keep apart would shadow that struct there, and its binding's name, `_` appended once, is the one
+						// the path's gives that call, which only the names its scope binds already keep apart.
+						levelType.properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeChainChild_", type: "Instantiator<\(leaf.name)>"))
+					}
+					chainDeclarations += [value, levelType]
+					below = levelType.name
+				}
+				let firstValue = instantiable("HoleChainValue0", module: .seamModule)
+				chainDeclarations.append(firstValue)
+				for level in 0..<repeatedLabelChainLevels {
+					chainImpl.properties.append(PropertyDeclaration(attribute: "@Received", label: "holeChainValue\(level)", type: name("HoleChainValue\(level)")))
+				}
+				seamModuleDeclarations += chainDeclarations
+				callerDeclarations.append(chainImpl)
+				seam.properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeChainValue0", type: firstValue.name))
+				seam.properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeChainChild", type: "Instantiator<\(below)>"))
+				if repeatedLabelChainHasSibling {
+					seam.properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeChainSibling", type: "Instantiator<\(below)>"))
+				}
 			}
 			// A value bound outside a `@Sendable` function that a fill inside it reads, which the owner of `HoleService`'s place
 			// never is (it instantiates `holeAnalytics` inside such a function): the seam builds `HoleStation` through an
@@ -7501,6 +7567,7 @@ enum GraphFuzzerGenerator {
 				keptSendableFill = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C654B657074)
 				paneCalls = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6550616E65)
 				sharedFillBody = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6546426479)
+				repeatedLabelChain = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6552704C62)
 			}
 
 			var crossPackage: GraphFuzzerRandomNumberGenerator
@@ -7558,6 +7625,9 @@ enum GraphFuzzerGenerator {
 			/// A value bound outside a `@Sendable` function that a fill inside it reads
 			/// (`holeFillReadsForwardedValueOutsideSendableFunction`, `holeFillReadsDeclaredValueOutsideSendableFunction`).
 			var valueOutsideSendableFunction: GraphFuzzerRandomNumberGenerator
+			/// A chain of levels beneath the seam that each build the next under one label, `holeChainChild`, above a place
+			/// of a hole whose fill reads a value each level binds (`holeRepeatedLabelChain`).
+			var repeatedLabelChain: GraphFuzzerRandomNumberGenerator
 			/// A second place of the lazy route's hole type whose fill takes `holeRouteToken` by value where the first's takes
 			/// the wrapper (`holeLazyRouteSecondFormPlace`).
 			var lazyRouteSecondForm: GraphFuzzerRandomNumberGenerator
@@ -13922,6 +13992,15 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 			}
 			if nestLabels.contains("holeNestScreenBuilder"), properties(of: "HoleNestImpl").contains(where: { $0.label == "holeNestId" }) {
 				features.insert(.holePlaceInsidePlainFillFulfillerReadsInnerLevel)
+			}
+		}
+		if declares("HoleChainLeaf") {
+			features.insert(.holeRepeatedLabelChain)
+			if declares("HoleChainLevel2") {
+				features.insert(.holeRepeatedLabelChainOfThreeLevels)
+			}
+			if seamProperties.contains(where: { $0.label == "holeChainSibling" }) {
+				features.insert(.holeRepeatedLabelChainBesideSibling)
 			}
 		}
 		if declares("HoleScreen") {
