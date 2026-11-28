@@ -6769,33 +6769,37 @@ struct SafeDIToolGraphFuzzerTests {
 		var graphCountByModuleCount = [Int](repeating: 0, count: GraphFuzzerPartition.moduleNames.count + 1)
 		// The graphs whose two integrations combine declarations in different orders: see `GraphFuzzerPartition.moduleNames`.
 		var deltaDependsOnGammaCount = 0
-		for seed in 0..<UInt64(corpus.seedCount) {
-			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features)
-			generatedCorpusHash.combine(fixture.description)
-			if isPartitioned {
-				let partition = GraphFuzzerPartition.partition(of: fixture)
-				partitionedCorpusHash.combine(partition.description)
-				graphCountByModuleCount[partition.modules.count] += 1
-				if partition.modules.last?.name == "Delta", partition.modules.last?.dependencies.contains("Gamma") == true {
-					deltaDependsOnGammaCount += 1
+		// A run of listed seeds draws and checks only those seeds, so that a named seed runs while a change has moved the
+		// corpus's hashes: the run of the whole corpus, or of any range of it, reports the hashes that moved.
+		if configuration.drawsWholeCorpus {
+			for seed in 0..<UInt64(corpus.seedCount) {
+				let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features)
+				generatedCorpusHash.combine(fixture.description)
+				if isPartitioned {
+					let partition = GraphFuzzerPartition.partition(of: fixture)
+					partitionedCorpusHash.combine(partition.description)
+					graphCountByModuleCount[partition.modules.count] += 1
+					if partition.modules.last?.name == "Delta", partition.modules.last?.dependencies.contains("Gamma") == true {
+						deltaDependsOnGammaCount += 1
+					}
+				}
+				let reservedLabels = fixture.swiftFileContent.flatMap(GraphFuzzerSourceLine.lines(of:)).compactMap { line -> String? in
+					guard case let .property(_, label, _) = line, label.hasPrefix("__safeDI_") else { return nil }
+					return label
+				}
+				if !reservedLabels.isEmpty {
+					reportProblem("Seed \(seed)'s graph uses \(reservedLabels), which begin with `__safeDI_`, the prefix of generated builder functions.")
 				}
 			}
-			let reservedLabels = fixture.swiftFileContent.flatMap(GraphFuzzerSourceLine.lines(of:)).compactMap { line -> String? in
-				guard case let .property(_, label, _) = line, label.hasPrefix("__safeDI_") else { return nil }
-				return label
+			if generatedCorpusHash.value != corpus.fixtureHash {
+				reportProblem("The generator's graphs for seeds 0..<\(corpus.seedCount) of the \(corpus.name) corpus changed (fixture hash \(Self.hexadecimal(generatedCorpusHash.value)), pinned \(Self.hexadecimal(corpus.fixtureHash))). Re-derive the known issues, smoke seeds, and pinned values.")
 			}
-			if !reservedLabels.isEmpty {
-				reportProblem("Seed \(seed)'s graph uses \(reservedLabels), which begin with `__safeDI_`, the prefix of generated builder functions.")
+			if isPartitioned {
+				if partitionedCorpusHash.value != Self.corpusPartitionHash {
+					reportProblem("The partition of the graphs for seeds 0..<\(corpus.seedCount) across modules changed (partition hash \(Self.hexadecimal(partitionedCorpusHash.value)), pinned \(Self.hexadecimal(Self.corpusPartitionHash))). Re-derive the known issues and the pinned partition hashes.")
+				}
+				report.append("partitions " + graphCountByModuleCount.indices.dropFirst().map { "\($0):\(graphCountByModuleCount[$0])" }.joined(separator: " ") + " delta-depends-on-gamma:\(deltaDependsOnGammaCount)")
 			}
-		}
-		if generatedCorpusHash.value != corpus.fixtureHash {
-			reportProblem("The generator's graphs for seeds 0..<\(corpus.seedCount) of the \(corpus.name) corpus changed (fixture hash \(Self.hexadecimal(generatedCorpusHash.value)), pinned \(Self.hexadecimal(corpus.fixtureHash))). Re-derive the known issues, smoke seeds, and pinned values.")
-		}
-		if isPartitioned {
-			if partitionedCorpusHash.value != Self.corpusPartitionHash {
-				reportProblem("The partition of the graphs for seeds 0..<\(corpus.seedCount) across modules changed (partition hash \(Self.hexadecimal(partitionedCorpusHash.value)), pinned \(Self.hexadecimal(Self.corpusPartitionHash))). Re-derive the known issues and the pinned partition hashes.")
-			}
-			report.append("partitions " + graphCountByModuleCount.indices.dropFirst().map { "\($0):\(graphCountByModuleCount[$0])" }.joined(separator: " ") + " delta-depends-on-gamma:\(deltaDependsOnGammaCount)")
 		}
 
 		var graphCount = 0
@@ -10269,7 +10273,8 @@ struct GraphFuzzerLongRunConfiguration {
 	/// `SAFEDI_GRAPH_FUZZER_SEEDS` is a comma-separated list of distinct seeds, such as `98,311,383`, which one process
 	/// then runs in place of a process per seed. It replaces the count, the starting seed and the shard, so a list
 	/// set beside any of them, an empty list, and a list that repeats a seed or holds anything but seeds also become
-	/// zero. A listed run checks no corpus pin, whatever it lists (`coversCorpus(ofSeedCount:)`), and writes a `seeds`
+	/// zero. A listed run checks no corpus pin and no corpus hash, whatever it lists (`coversCorpus(ofSeedCount:)`,
+	/// `drawsWholeCorpus`), and writes a `seeds`
 	/// line where a range writes its `shard` line.
 	static func configuration(inEnvironment environment: [String: String]) -> GraphFuzzerLongRunConfiguration? {
 		let seedList = environment["SAFEDI_GRAPH_FUZZER_SEEDS"]
@@ -10319,6 +10324,13 @@ struct GraphFuzzerLongRunConfiguration {
 		} else {
 			startingSeed &+ UInt64(offset)
 		}
+	}
+
+	/// Whether the run first draws every graph of its corpus and checks the corpus's fixture and partition hashes, as a
+	/// run of a range of seeds does. A run of listed seeds does not: it runs its seeds whatever the hash pins say, so a
+	/// seed can be run while a change has moved them.
+	var drawsWholeCorpus: Bool {
+		listedSeeds == nil
 	}
 
 	/// Whether the run is of the whole corpus of `seedCount` seeds, whose pins it then checks: consecutive seeds from
