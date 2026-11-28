@@ -119,16 +119,19 @@ extension NodeRecords {
 	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function
 	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
 	/// is built in a function the root's body declares once, before the local, so it is handed the local.
-	private static func capturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func capturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		!isWrapperSentToActor(declaration, in: world) && world.isBuiltByRootAlone(declaration)
 	}
 
 	/// Whether a node of a mock root's world is a child of a node built in a `@Sendable` function that captures the local
 	/// its override is read into (`capturesOverridesLocal(_:in:)`) and takes no places `slots` enter: its own function,
 	/// declared in the root's body and called inside the `@Sendable` one, captures that local too, and is handed nothing.
+	/// The node's first parent is the world's to answer (`NodeRecordSources.firstParentCapturesOverridesLocal(_:)`): a row
+	/// of the mock worlds' shared graph answers it for the world it is made for.
 	static func readsOverridesCapturedBySendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> Bool {
-		guard let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, !(slots.map { takesMockEnteredPlaces(parent, in: $0) } ?? false) else { return false }
-		return isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world)
+		// Only a world with a cycle has slots, and the mock worlds share nothing a cycle reaches.
+		guard !(slots.map { slots in world.parents(of: declaration).first.map { takesMockEnteredPlaces($0.parent, in: slots) } ?? false } ?? false) else { return false }
+		return world.firstParentCapturesOverridesLocal(declaration)
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function

@@ -23,10 +23,10 @@
 /// so its own names are empty: a variant's row is made with the names of the first world that reaches it, and each
 /// answer its making read is logged (`MockRootNamesLog`); a later world that answers every logged question alike takes
 /// the row, and one that answers one otherwise makes another row of the same variant with its own names. What a record's
-/// making asks of its declaration's parents (whether an actor is sent it, whether one body builds it) differs by world,
-/// since a shared declaration's parents do and the shared graph gives the declaration a world calls first none: the
-/// world answers each from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an
-/// entry of the same log. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
+/// making asks of its declaration's parents (whether an actor is sent it, whether one body builds it, whether its first
+/// parent is a `@Sendable` function's node whose overrides local it captures) differs by world, since a shared
+/// declaration's parents do and the shared graph gives the declaration a world calls first none: the world answers each
+/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
 /// the log, and the rows it calls.
 ///
 /// A row holds its record with the overrides its placing body hands its children unresolved
@@ -302,6 +302,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.hasExactlyOneParent(declaration), $0.hasExactlyOneParent(declaration)) } ?? graph.hasExactlyOneParent(declaration)
+	}
+
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), $0.firstParentCapturesOverridesLocal(declaration)) } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
 	private func logged(_ question: MockWorldParentsQuestion, _ answer: Bool) -> Bool {

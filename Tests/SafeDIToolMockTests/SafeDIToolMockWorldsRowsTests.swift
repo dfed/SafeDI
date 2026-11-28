@@ -117,15 +117,18 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2, 3, 4]
+		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		1: v1 session: LazilyInstantiated<Session>, record, calls []
 		  isSentToActor(d1): false
+		  firstParentCapturesOverridesLocal(d1): false
 		  sendableConfigurationTypeNames(): []
 		2: v2 tileBuilder: SendableInstantiator<Tile>, record, calls []
 		  hasExactlyOneParent(d2): true
 		  sendableConfigurationTypeNames(): []
 		3: v3 leaf: Leaf, record, calls []
+		  firstParentCapturesOverridesLocal(d3): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		4: v4 ticker: Ticker, no row: reads only if available, calls []
@@ -193,11 +196,13 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		rows:
 		0: v0 session: LazilyInstantiated<Session>, record, calls []
 		  isSentToActor(d0): false
+		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
 		1: v1 tileBuilder: SendableInstantiator<Tile>, record, calls []
 		  hasExactlyOneParent(d1): true
 		  sendableConfigurationTypeNames(): []
 		2: v2 leaf: Leaf, record, calls []
+		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		rows per variant: [1, 1, 1]
@@ -274,12 +279,14 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 store: SessionStore, record, calls [1, 2]
+		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		1: v1 clock: Clock, record, calls []
 		  sendableConfigurationTypeNames(): []
 		2: v2 session: LazilyInstantiated<Session>, record, calls []
 		  isSentToActor(d2): false
+		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [1, 1, 1]
 		worlds:
@@ -434,6 +441,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  sendableConfigurationTypeNames(): []
 		1: v0 leafBuilder: \(wrapperType), record, calls []
 		  isSentToActor(d0): false
+		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [2]
 		worlds:
@@ -595,6 +603,79 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		worlds:
 		AlphaScreen: [0]
 		BetaScreen: [2]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// A child of a node built in a `@Sendable` function captures the local that function reads its overrides into where
+	/// the root alone builds that node (`NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)`), which asks
+	/// the child’s first parent in the world: the shared graph gives the wrapper the worlds call first no parent, so each
+	/// world answers the question, and the row logs the answer.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesRowOfSharedWrapperAsWorldBuiltWhole_whenOneRootBuildsItInsideSendableFunctionOfRootsOwnChild() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(tileBuilder: SendableInstantiator<Tile>) {
+					        self.tileBuilder = tileBuilder
+					    }
+
+					    @Instantiated let tileBuilder: SendableInstantiator<Tile>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>) {
+					        self.leafBuilder = leafBuilder
+					    }
+
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Tile: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>) {
+					        self.leafBuilder = leafBuilder
+					    }
+
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
+					}
+					""",
+				] + Self.leafAndItsErasure,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 leafBuilder: Instantiator<Leaf>, record, calls []
+		  isSentToActor(d0): false
+		  firstParentCapturesOverridesLocal(d0): true
+		  sendableConfigurationTypeNames(): [Tile]
+		1: v1 leafBuilder: Instantiator<Leaf>, record, calls []
+		  isSentToActor(d0): false
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): [Tile]
+		rows per variant: [1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [1]
 		""")
 		#expect(report.differences == [])
 	}

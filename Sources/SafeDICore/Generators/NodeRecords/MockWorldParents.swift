@@ -19,9 +19,10 @@
 // SOFTWARE.
 
 /// What a record's making asks of its declaration's parents (`NodeRecordSources.isSentToActor(_:)`,
-/// `hasExactlyOneParent(_:)`), answered for one world of the mock worlds' shared graph: the parents the world reaches a
-/// shared declaration through (`MockWorldsSharedGraph.World.parentsByDeclaration`), its own top declarations and the
-/// shared graph's, which differ by world, where the shared graph gives the declaration a world calls first no parent.
+/// `hasExactlyOneParent(_:)`, `firstParentCapturesOverridesLocal(_:)`), answered for one world of the mock worlds'
+/// shared graph: the parents the world reaches a shared declaration through
+/// (`MockWorldsSharedGraph.World.parentsByDeclaration`), its own top declarations and the shared graph's, which differ
+/// by world, where the shared graph gives the declaration a world calls first no parent.
 /// A row logs each answer (`MockWorldQuestion.parents`), so a later world shares the row only where it answers alike.
 ///
 /// Made once per world by the rows (`MockWorldsRows`) and read by each row made for that world, on the task that makes
@@ -59,6 +60,27 @@ struct MockWorldParents: Sendable {
 		parents(of: declaration).count == 1
 	}
 
+	/// Whether the first parent the world reaches `declaration` through is a node other than the root, built in a
+	/// `@Sendable` function of its own, that captures the local its override is read into
+	/// (`NodeRecords.capturesOverridesLocal(_:in:)`): a node the root alone builds. The parents are in the order the
+	/// world built whole lists them (`TypeFactsGraph.parents(of:)`, each parent in the walk's order of nodes, each its
+	/// edges in order), since both walk one graph's edges from one root (`MockWorldsSharedGraph.World.parentsByDeclaration`),
+	/// so the first is the world built whole's. A shared parent is built beneath a root's child at the nearest
+	/// (`MockWorldsTable`), never by the root alone. A parent the world keeps top is asked of the top graph, which lacks
+	/// a shared parent of it (a child of the root a shared declaration builds too); such a node built in a `@Sendable`
+	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:)`), so its answer is
+	/// never read.
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
+		switch parents(of: declaration).first {
+		case let .top(tableID):
+			// The root builds no shared declaration, and its kind is built in no `@Sendable` function.
+			guard let parent = topDeclarationByTableID[tableID] else { return false }
+			return NodeRecords.isBuiltInSendableFunction(parent, in: topGraph) && NodeRecords.capturesOverridesLocal(parent, in: topGraph)
+		case .shared, nil:
+			return false
+		}
+	}
+
 	/// The parents the world reaches `declaration`, a declaration of the shared graph, through; none for one the world
 	/// does not reach, which no record the world takes asks of.
 	private func parents(of declaration: DeclarationID) -> [MockWorldsSharedGraph.Parent] {
@@ -75,19 +97,21 @@ struct MockWorldParents: Sendable {
 enum MockWorldParentsQuestion: Hashable, Sendable {
 	case isSentToActor(DeclarationID)
 	case hasExactlyOneParent(DeclarationID)
+	case firstParentCapturesOverridesLocal(DeclarationID)
 
 	/// The question's name, as a report spells it.
 	var name: String {
 		switch self {
 		case .isSentToActor: "isSentToActor"
 		case .hasExactlyOneParent: "hasExactlyOneParent"
+		case .firstParentCapturesOverridesLocal: "firstParentCapturesOverridesLocal"
 		}
 	}
 
 	/// The question's argument, as a report spells it: the declaration's position in the shared graph.
 	var argument: String {
 		switch self {
-		case let .isSentToActor(declaration), let .hasExactlyOneParent(declaration):
+		case let .isSentToActor(declaration), let .hasExactlyOneParent(declaration), let .firstParentCapturesOverridesLocal(declaration):
 			"d\(declaration)"
 		}
 	}
@@ -99,6 +123,8 @@ enum MockWorldParentsQuestion: Hashable, Sendable {
 			"\(parents.isSentToActor(declaration))"
 		case let .hasExactlyOneParent(declaration):
 			"\(parents.hasExactlyOneParent(declaration))"
+		case let .firstParentCapturesOverridesLocal(declaration):
+			"\(parents.firstParentCapturesOverridesLocal(declaration))"
 		}
 	}
 }
