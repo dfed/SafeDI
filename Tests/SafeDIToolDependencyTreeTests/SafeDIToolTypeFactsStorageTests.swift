@@ -177,6 +177,49 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(visitsByLength == [[9], [33]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
+		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
+		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
+		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
+		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
+		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
+		// grew with the square of the chain.
+		var workByLength = [Int]()
+		for length in [8, 32] {
+			var types = [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let feature0: Feature0", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
+				seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
+			]
+			for feature in 0..<length {
+				let declarations = feature + 1 < length ? ["@Instantiated let feature\(feature + 1): Feature\(feature + 1)"] : ["@Received let service: Service"]
+				types.append(seamFixtureType(named: "Feature\(feature)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .orderingCycleParameters {
+				work += counted.elementCount
+			}
+			workByLength.append(work)
+		}
+		// Not yet linear: each declaration's walk goes down the chain to the receive, and the plan asks the order of each
+		// declaration once for each call place. The order column, built bottom-up once per graph, makes this linear.
+		#expect(workByLength == [451, 9_555])
+	}
+
 	private var filesToDelete: [URL]
 
 	/// A root whose tree holds what a real adopter's does: a value shared by its screens, a cycle of screens that open
@@ -228,7 +271,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup and the spellings, which text alone reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
-		let spellings: Set = ["graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations"]
+		let spellings: Set = ["graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations"]
 		var columnCount = 0
 		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {

@@ -875,6 +875,7 @@ struct TypeFactsGraph: Sendable {
 		)
 		readTable = readInterner.values
 		labelTexts = labels.values
+		labelIDsByText = GenerationWork.Shared(labels)
 		fillKeyTexts = fillKeys.values
 		var readColumn = [Int32]()
 		var readOffsets = [Int32]()
@@ -1471,6 +1472,9 @@ struct TypeFactsGraph: Sendable {
 	let readTable: [Read]
 	/// Each label ID's text, which only text reads.
 	let labelTexts: [String]
+	/// Each label's ID by its text, built once with the graph, so a lookup by a declaration's label costs no pass over
+	/// the module's labels. It lives as long as the graph.
+	let labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>>
 	/// The keys of the calls' fills and dispatchers (`ScopeGenerator.fillKey(of:)`, `ScopeGenerator.FillDispatcher.key(of:returnsBuilderStruct:)`),
 	/// by their IDs, which only text reads.
 	let fillKeyTexts: [String]

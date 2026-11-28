@@ -680,12 +680,12 @@ extension TypeFactsGraph: TypeFactsWorld {
 				order.append(label)
 			}
 		}
-		var labelIDs = [String: WorldLabelID]()
-		for (index, text) in labelTexts.enumerated() where labelIDs[text] == nil {
-			labelIDs[text] = WorldLabelID(index)
-		}
+		let labelIDs = GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters)
 		let walking = walking.union([declaration])
 		var visited = Set<Int>()
+		defer {
+			GenerationWork.record(visited.count, by: .orderingCycleParameters)
+		}
 		// Each node with whether a call reaches it. The node visited next is the last on the stack, so the first child goes
 		// last: a call that closes a cycle is met where the walk reaches it among its siblings, after the earlier siblings'
 		// subtrees, as the plan meets a closing scope.
@@ -717,11 +717,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 				for dependency in scope.instantiable.dependencies {
 					switch dependency.source {
 					case .received:
-						labelIDs[dependency.property.label].map(meet)
+						labelIDs.existingID(of: dependency.property.label).map(meet)
 					case let .aliased(fulfillingProperty, _, _):
 						// An alias of a property its own type declares reads that declaration: it receives nothing.
 						if !declaredLabels.contains(fulfillingProperty.label) {
-							labelIDs[fulfillingProperty.label].map(meet)
+							labelIDs.existingID(of: fulfillingProperty.label).map(meet)
 						}
 					case .instantiated, .forwarded:
 						break
