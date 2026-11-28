@@ -59,7 +59,8 @@ extension Trait where Self == PlaceGraphComparedOnEveryPassTrait {
 /// When a test helper's tool run compares each seam's place graph with its per-site walk (`placesOracleMismatches`).
 enum PlaceGraphComparison: Sendable {
 	/// Never: the graph fuzzer's runs, whose oracle compares it on the graph's first run
-	/// (`collectingPlaceLevelDisagreements`).
+	/// (`collectingPlaceLevelDisagreements`), and the largest shape of a test of growth, whose smaller shapes compare
+	/// the same graph.
 	case none
 	/// After the run, for the last computation of each seam's places and each public mock's
 	/// (`LastSettlingPassPlaces`), or on every pass in a test that turns `SeamPlaceTreeRoutes.areComparedOnEveryPass` on.
