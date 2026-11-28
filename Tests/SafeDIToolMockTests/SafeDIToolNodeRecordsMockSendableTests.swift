@@ -540,6 +540,127 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"leaf\""), "\(comparison.featureDescription)")
 	}
 
+	/// The value cell of approved difference 30's extended form: `Middle`'s functions, which the walk nests in the
+	/// `@Sendable` function that builds the lazy wrapper and lets capture `leafBuilder`, are declared once at `mock()`'s
+	/// level, marked `@Sendable nonisolated` (approved differences 24 and 25), and take `leafBuilder` as a parameter, which
+	/// the wrapper hands them in a closure.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenFunctionThatSendableParentDeclaresTakesItsCapturesAsParameters() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(middle: SendableLazilyInstantiated<Middle>) {
+			        self.middle = middle
+			    }
+
+			    @Instantiated let middle: SendableLazilyInstantiated<Middle>
+			}
+
+			// A lazy wrapper of the `Sendable` form needs a `Sendable` value; the fixture vouches for one that holds builders.
+			@Instantiable
+			public final class Middle: Instantiable, @unchecked Sendable {
+			    public init(leafBuilder: Instantiator<Leaf>, readerBuilder: Instantiator<Reader>) {
+			        self.leafBuilder = leafBuilder
+			        self.readerBuilder = readerBuilder
+			    }
+
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			}
+
+			@Instantiable
+			public struct Reader: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>?) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) let leafBuilder: Instantiator<Leaf>?
+			}
+
+			@Instantiable
+			public struct Leaf: Instantiable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// `Reader`'s function, which the walk nests in `Middle`'s and lets capture `leafBuilder`, is declared beside it at
+		// `mock()`'s level, `@Sendable nonisolated` since a `@Sendable` function calls it, and takes `leafBuilder` as a
+		// parameter, which the wrapper's closure hands it (approved difference 30, extended).
+		#expect(output.generatedFiles?["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middle: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middle: middle
+		            )
+		        }
+
+		        var middle: Middle.SafeDIMockConfiguration { __safeDI_storage.middle }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                middle: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middle = middle
+		            }
+
+		            let middle: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_middle__overrides = safeDIOverrides.middle
+		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+		            if let safeDIBuilder = __safeDI_middle__overrides.leafBuilder { safeDIBuilder() } else { Leaf() }
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(leafBuilder: Instantiator<Leaf>?) -> Reader {
+		            if let safeDIBuilder = __safeDI_middle__overrides.readerBuilder { safeDIBuilder(leafBuilder) } else { Reader(leafBuilder: leafBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_middle() -> Middle {
+		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(leafBuilder: leafBuilder)
+		            }
+		            return if let safeDIBuilder = __safeDI_middle__overrides.safeDIBuilder { safeDIBuilder(leafBuilder, readerBuilder) } else { Middle(leafBuilder: leafBuilder, readerBuilder: readerBuilder) }
+		        }
+		        let middle = SendableLazilyInstantiated<Middle>(__safeDI_middle)
+		        return Root(middle: middle)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().middle.instance.readerBuilder.instantiate().leafBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "overridden leaf", expression: #"Root.mock(safeDIOverrides: .init(middle: .init(leafBuilder: { var leaf = Leaf(); leaf.marker = "leaf"; return leaf }))).middle.instance.readerBuilder.instantiate().leafBuilder?.instantiate()"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"leaf\""), "\(comparison.featureDescription)")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsEachFieldOfSendableConfiguration_whenNodeOfSendableFormTakesDefaultValuedParameter() async throws {
