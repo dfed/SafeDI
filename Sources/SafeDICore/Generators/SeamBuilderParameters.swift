@@ -255,8 +255,9 @@ extension DependencyTreeGenerator {
 		var walkedRouteByHole = [SeamSignature.Places.Route]()
 		// Outside the tests' observation, the place graph is the one the seam's facts assemble, with each own site's case in it
 		// and each case presented as its sites are, while every own site has an assembled case. A seam that passes a place up,
-		// or whose graph left a case out, holds no graph yet.
-		var presentsAssembledPlaces = !draftsPlaceLevels && assembledPlaces?.unassembled.isEmpty == true
+		// whose graph left a case out, or whose graph holds one level for routes on which a type's builder function can take
+		// different cycle parameters (`SeamAssembledPlaces.holdsCycleParameterReachedAlongSeveralRoutes`), holds no graph yet.
+		var presentsAssembledPlaces = !draftsPlaceLevels && assembledPlaces?.unassembled.isEmpty == true && assembledPlaces?.holdsCycleParameterReachedAlongSeveralRoutes == false
 		var presentationByCase = [Int: SeamAssembledPlaces.CasePresentation]()
 		var assembledCaseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (index, content) in siteContents.enumerated() {
