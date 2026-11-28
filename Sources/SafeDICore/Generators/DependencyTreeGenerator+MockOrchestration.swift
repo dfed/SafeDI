@@ -97,9 +97,10 @@ extension DependencyTreeGenerator {
 		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var mockRoots = [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)]()
 		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
-		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). Only where no
-		// other module's public mock is called: the module's checks of those calls read every root's tree.
-		let leavesTreesUnbuilt = NodeRecordsObservation.laysOutMockRoots && MockRootTreeSkipObservation.leavesTreesUnbuilt && seams.foreignPublicMocks.isEmpty
+		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
+		// world reaches another module's public mock keeps its tree, which the module's checks of those calls read.
+		let leavesTreesUnbuilt = NodeRecordsObservation.laysOutMockRoots && MockRootTreeSkipObservation.leavesTreesUnbuilt
+		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
 		var unbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot)]()
 		// The imports each mock root's file takes for the types its tree builds, folded over its world as soon as the mock
 		// root is accepted, so no world's table is kept until the roots are lowered.
@@ -165,6 +166,7 @@ extension DependencyTreeGenerator {
 						promoted,
 						worldFindsSendableCapture: Self.worldFindsSendableCapture(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
 						flatParameterMockDefaults: flatParameterMockDefaults,
+						foreignPublicMockTypes: foreignPublicMockTypes,
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot
@@ -216,7 +218,10 @@ extension DependencyTreeGenerator {
 		}
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
-		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous.
+		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
+		// unbuilt is in none of these walks: its world reaches no other module's public mock
+		// (`UnbuiltMockRoot.leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:foreignPublicMockTypes:)`),
+		// so its tree would hold no call and add no type to `reachedTypes` that the intersection keeps.
 		if !seams.foreignPublicMocks.isEmpty {
 			var reachedTypes = Set<TypeDescription>()
 			for (_, mockRoot) in mockRoots {
