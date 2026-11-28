@@ -180,9 +180,13 @@ struct DeclarationsAnsweringReads: Sendable {
 						lazilyInstantiatedInstancePropertiesByVariant[Int(callee)].insert(property)
 					}
 					guard opensSendableFunction else { continue }
+					// A member of a loop of builders answers a read of a label it makes again at the top of its builder function
+					// with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(from:)`).
 					let readsNonSendableWrapper = if let scope {
 						scope.sortedDeclaredPropertyForms.contains { declared in
-							declared.property.label == label && !declared.property.propertyType.isConstant && !declared.property.propertyType.isSendable
+							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
+						} || world.madeAgain(from: answeringDeclaration).contains { member in
+							world.property(of: member).map { $0.label == label && Self.isNonSendableWrapper($0) } ?? false
 						}
 					} else {
 						rootNonSendableWrapperLabels.contains(label)
@@ -244,6 +248,12 @@ struct DeclarationsAnsweringReads: Sendable {
 		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
 			return false
 		}
+	}
+
+	/// Whether `property` is a wrapper that is neither a value nor `Sendable`: an `Instantiator`, an `ErasedInstantiator` or
+	/// a `LazilyInstantiated`.
+	private static func isNonSendableWrapper(_ property: Property) -> Bool {
+		!property.propertyType.isConstant && !property.propertyType.isSendable
 	}
 
 	/// Whether a read of `channel` is handed the nearest declaration of its label, in the form that declaration has: a

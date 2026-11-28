@@ -47,6 +47,11 @@ public enum NodeRecordsObservation {
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?
 
+	/// Handed each production root of a module without seams and what forces its tree (`TreeForcer`), as the run decides
+	/// it, before any check of the trees, which can throw: a build that fails writes no `--tree-forcers-output`. Only a
+	/// test sets it.
+	@TaskLocal public static var treeForcersObserver: TaskLocalFunction<@Sendable (_ root: String, _ treeForcers: [TreeForcer]) -> Void>?
+
 	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
 	/// plan is observed: set by the generator around one root's plan.
 	@TaskLocal static var rootBodyObserver: TaskLocalFunction<@Sendable (_ rootBody: [GeneratedCode]) -> Void>?
