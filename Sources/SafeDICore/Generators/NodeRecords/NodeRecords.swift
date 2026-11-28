@@ -607,7 +607,11 @@ struct NodeRecords: Sendable {
 						reachesCycleVariant[Int(callee)]
 					}
 				}
-				let isSendable = if case let .built(built)? = records[Int(variant)] { built.isSendable || built.property.propertyType.isSendable } else { false }
+				let isSendable = if case let .built(built)? = records[Int(variant)] {
+					built.isSendable || built.property.propertyType.isSendable
+				} else {
+					false
+				}
 				guard !reachesCycleVariant[Int(variant)] || !isSendable && !Self.buildsInSendableFunction(world.declaration(of: variant), in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			}
 		}
