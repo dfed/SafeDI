@@ -111,6 +111,11 @@ struct ConstructionScope: Sendable {
 		record.createdBinding(of: property)
 	}
 
+	/// `ScopeRecord.forwardedPropertiesMismatch(ofPropertyAt:)`.
+	func forwardedPropertiesMismatch(ofPropertyAt index: Int) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		record.forwardedPropertiesMismatch(ofPropertyAt: index)
+	}
+
 	/// `Scope.PropertyToGenerate`, with the scope built read from the table.
 	enum PropertyToGenerate: Sendable {
 		case instantiated(Property, ConstructionScope, erasedToConcreteExistential: Bool, id: PropertyID)

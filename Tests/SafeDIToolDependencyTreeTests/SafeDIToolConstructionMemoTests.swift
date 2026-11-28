@@ -153,6 +153,42 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_checksForwardedPropertiesOncePerEdge_whenLatticeDoublesItsPathsAtEachLayer() async throws {
+		// Each layer holds `A` and `B`, and each of them builds both of the next layer's, so the paths to the last layer
+		// double at each layer while the edges grow by four. The check of an erased instantiator's first generic argument runs
+		// when each scope's record is made, once per edge, where at each place the tree builds a child it ran once per path.
+		var checksByLayerCount = [Int]()
+		for layerCount in [4, 8] {
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let a0: A0", "@Instantiated let b0: B0"])]
+			for layer in 0..<layerCount {
+				let declarations = layer + 1 < layerCount ? ["@Instantiated let a\(layer + 1): A\(layer + 1)", "@Instantiated let b\(layer + 1): B\(layer + 1)"] : []
+				types.append(seamFixtureType(named: "A\(layer)", isFinalClass: true, declarations: declarations))
+				types.append(seamFixtureType(named: "B\(layer)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var checks = 0
+			for await work in stream where work.step == .checkingForwardedPropertiesOfAnEdge {
+				checks += work.elementCount
+			}
+			checksByLayerCount.append(checks)
+		}
+		// The map's records hold 2 + 4(n - 1) edges for n layers, and the root's record, frozen again for its tree, its 2:
+		// 16 at 4 layers and 32 at 8, where the paths to the last layer grow from 16 to 256.
+		#expect(checksByLayerCount == [16, 32])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsSendableOnClosedOnFunctionInBothRoots_whenOneRootDeclaresLazilyInstantiatedAndOtherConstantAndCycleClosesInsideSendableInstantiator() async throws {
 		// `First` declares `a: LazilyInstantiated<A>` and `Second` declares `a: A`; in both, `C`, built in a `@Sendable`
 		// function, closes the cycle on `a`'s builder function, which must therefore be `@Sendable` in both.

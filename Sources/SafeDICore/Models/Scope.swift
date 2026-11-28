@@ -762,7 +762,7 @@ extension ScopeRecord {
 			if let propertyToGenerate = scopeGeneratorsUnderConstruction[index].nextPropertyToGenerate() {
 				switch propertyToGenerate {
 				case let .instantiated(property, scope, erasedToConcreteExistential, propertyID):
-					try scopeGeneratorsUnderConstruction[index].validateForwardedProperties(ofChildBuilding: scope, as: property)
+					try scopeGeneratorsUnderConstruction[index].validateForwardedPropertiesOfChildGeneratedNext()
 					// Every place counts, built or reused: a tree that grows with its paths reuses most of them.
 					scopeGeneratorCount += 1
 					if let limit = scopeGeneratorLimit, scopeGeneratorCount > limit.places {
@@ -2142,17 +2142,13 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 		)
 	}
 
-	/// Throws when `property`, a dependency of this scope's type that `scope` builds, is an erased instantiator whose first
-	/// generic argument is not the `@Forwarded` properties of `scope`'s type (see `validateForwardedProperties(of:…)`). Run for
-	/// every child, whether its generator is created or reused.
-	func validateForwardedProperties(ofChildBuilding scope: ConstructionScope, as property: Property) throws {
-		try validateForwardedProperties(
-			of: property,
-			declaredAt: self.scope.instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
-			on: self.scope.instantiable.concreteInstantiable,
-			seeingThroughModulesNamed: [],
-			building: scope.instantiable,
-		)
+	/// Throws when the property `nextPropertyToGenerate()` last returned, a dependency of this scope's type, is an erased
+	/// instantiator whose first generic argument is not the `@Forwarded` properties of the type it builds, unless the tree
+	/// skips the check (`validatesForwardedProperties`). Run for every child, whether its generator is created or reused;
+	/// the record decided the answer once for the edge (`ScopeRecord.forwardedPropertiesMismatch(ofPropertyAt:)`).
+	func validateForwardedPropertiesOfChildGeneratedNext() throws {
+		guard validatesForwardedProperties, let error = scope.forwardedPropertiesMismatch(ofPropertyAt: nextPropertyIndex - 1) else { return }
+		throw error
 	}
 
 	/// The key under which the generator of the child of this scope that builds `property` with `scope` is stored and looked

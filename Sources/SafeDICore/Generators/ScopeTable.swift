@@ -98,6 +98,16 @@ final class ScopeRecord: Sendable {
 	let declaredLazilyInstantiatedInstanceProperties: Set<Property>
 	/// See `Scope.createdBindings`.
 	private let createdBindings: [Property: Property]
+	/// The error of each of `propertiesToGenerate` that is an erased instantiator whose first generic argument is not the
+	/// `@Forwarded` properties of the type it builds, by its position there: decided once per edge when the record is
+	/// made, where a check at each place a tree builds the child ran once per path (`ScopeGenerator.validatesForwardedProperties`).
+	private let forwardedPropertiesMismatchByIndex: [Int: ErasedInstantiatorForwardedPropertiesMismatchError]
+
+	/// The error of the property at `index` of `propertiesToGenerate`, an erased instantiator whose first generic argument
+	/// is not the `@Forwarded` properties of the type it builds, or `nil` where it matches or is no erased instantiator.
+	func forwardedPropertiesMismatch(ofPropertyAt index: Int) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		forwardedPropertiesMismatchByIndex.isEmpty ? nil : forwardedPropertiesMismatchByIndex[index]
+	}
 
 	/// See `Scope.calledBuilders`.
 	var calledBuilders: CalledBuilders? {
@@ -118,7 +128,7 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], forwardedPropertiesMismatchByIndex: [Int: ErasedInstantiatorForwardedPropertiesMismatchError], holeArguments: [HoleArgument]) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
@@ -128,6 +138,7 @@ final class ScopeRecord: Sendable {
 		seamCall = scope.seamCall
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
+		self.forwardedPropertiesMismatchByIndex = forwardedPropertiesMismatchByIndex
 		self.holeArguments = holeArguments
 		fillReceivedProperties = scope.fillReceivedProperties
 		fillLabelsReadOnlyIfAvailable = scope.fillLabelsReadOnlyIfAvailable
@@ -211,9 +222,13 @@ struct ScopeTable: Sendable {
 ///    own entries, so this adds none; the rule makes the order total either way.
 struct FrozenScopeMap {
 	/// Freezes the map whose entries are `entries`, in whatever order they arrive.
-	/// - Parameter internerSpace: The generator's ID space, in which the records' values are interned.
-	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace) {
+	/// - Parameters:
+	///   - internerSpace: The generator's ID space, in which the records' values are interned.
+	///   - declaredTypeNames: The names the modules SafeDI read declare types by at file scope, which the check of an erased
+	///     instantiator's first generic argument reads when a record is made.
+	init(freezing entries: some Sequence<(key: TypeDescription, scope: Scope)>, interningIn internerSpace: ConstructionInternerSpace, declaredTypeNames: DeclaredTypeNames) {
 		self.internerSpace = internerSpace
+		self.declaredTypeNames = declaredTypeNames
 		table = ScopeTable(interner: internerSpace.snapshot())
 		var entries = Array(entries)
 		if let entryOrder = ScopeTableObservation.entryOrder {
@@ -265,11 +280,12 @@ struct FrozenScopeMap {
 		fileprivate let table: ScopeTable
 		fileprivate let scopeCount: Int
 		fileprivate let builder: ConstructionInterner.Builder
+		fileprivate let declaredTypeNames: DeclaredTypeNames
 	}
 
 	/// This map as a `Base`.
 	var base: Base {
-		Base(table: table, scopeCount: baseScopeCount, builder: internerSpace.copyOfBuilder())
+		Base(table: table, scopeCount: baseScopeCount, builder: internerSpace.copyOfBuilder(), declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The map `base` was taken of, in an ID space of its own whose IDs start as the base's did.
@@ -277,6 +293,7 @@ struct FrozenScopeMap {
 		internerSpace = ConstructionInternerSpace(copying: base.builder)
 		table = base.table
 		baseScopeCount = base.scopeCount
+		declaredTypeNames = base.declaredTypeNames
 	}
 
 	/// The ID space this map interns in.
@@ -288,6 +305,8 @@ struct FrozenScopeMap {
 	private(set) var table: ScopeTable
 	/// The generator's ID space, in which every freeze of this map and of the tables made from it interns its records' values.
 	private let internerSpace: ConstructionInternerSpace
+	/// What the check of an erased instantiator's first generic argument reads when a record is made.
+	private let declaredTypeNames: DeclaredTypeNames
 
 	/// The table of one signature pass, from this base, frozen once from a seam world in which every seam of the declaration
 	/// map is built and not called: each record of a type that is no seam depends on the declarations alone, so it is the
@@ -454,10 +473,23 @@ struct FrozenScopeMap {
 	/// The record of `scope`, giving a position to each scope it refers to: with `holeArguments` where they are given.
 	private mutating func record(freezing scope: Scope, holeArguments givenHoleArguments: [ScopeRecord.HoleArgument]? = nil) -> ScopeRecord {
 		var propertiesToGenerate = [ScopeRecord.PropertyToGenerate]()
+		var forwardedPropertiesMismatchByIndex = [Int: ErasedInstantiatorForwardedPropertiesMismatchError]()
 		propertiesToGenerate.reserveCapacity(scope.propertiesToGenerate.count)
 		for propertyToGenerate in scope.propertiesToGenerate {
 			switch propertyToGenerate {
 			case let .instantiated(property, childScope, erasedToConcreteExistential):
+				// Once per edge of the map: every place a tree builds this child at reads the answer.
+				GenerationWork.record(1, by: .checkingForwardedPropertiesOfAnEdge)
+				if let error = ErasedInstantiatorForwardedPropertiesMismatchError(
+					property: property,
+					declarationLocation: scope.instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
+					parent: scope.instantiable.concreteInstantiable,
+					builtInstantiable: childScope.instantiable,
+					declaringModuleNames: [],
+					declaredTypeNames: declaredTypeNames,
+				) {
+					forwardedPropertiesMismatchByIndex[propertiesToGenerate.count] = error
+				}
 				propertiesToGenerate.append(.instantiated(property, id(of: childScope), erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
 			case let .hole(property, erasedToConcreteExistential, _):
 				propertiesToGenerate.append(.hole(property, erasedToConcreteExistential: erasedToConcreteExistential))
@@ -473,7 +505,7 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
+		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, forwardedPropertiesMismatchByIndex: forwardedPropertiesMismatchByIndex, holeArguments: holeArguments)
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or

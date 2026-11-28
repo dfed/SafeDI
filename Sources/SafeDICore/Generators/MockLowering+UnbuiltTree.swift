@@ -80,7 +80,7 @@ struct UnbuiltMockRoot: Sendable {
 		// The tree's build reports an erased instantiator whose first generic argument is not the forwarded properties of the
 		// type it builds, so a root whose world holds one keeps its tree to report it. The world's places are the tree's,
 		// each checked as the tree checks a child it builds, through no other module's names
-		// (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree checks through
+		// (`ScopeRecord.forwardedPropertiesMismatch(ofPropertyAt:)`); a hole's fill, which the tree checks through
 		// its hole's modules, is no place of a mock root's world.
 		let holdsErasedInstantiatorForwardingOtherProperties = (0..<Int32(world.declarationCount)).contains { declaration in
 			switch world.kind(of: declaration) {

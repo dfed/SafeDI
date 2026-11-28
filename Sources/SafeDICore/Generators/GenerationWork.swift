@@ -156,6 +156,10 @@ public struct GenerationWork: Sendable {
 		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
+		/// Checking an erased instantiator's first generic argument against the `@Forwarded` properties of the type it builds
+		/// (`ErasedInstantiatorForwardedPropertiesMismatchError`): once for each instantiated property of each scope, when its
+		/// record is made. Checked at each place a tree builds the child, the check ran once per path.
+		case checkingForwardedPropertiesOfAnEdge
 	}
 
 	/// The step that did the work.
