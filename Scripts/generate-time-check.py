@@ -207,6 +207,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
                                twice its smaller one, so its limits are that doubling's.
+  LC-chain-inside-lazy-cycle-function
+                               one module: a root that instantiates `Cycle`, which instantiates the first of a chain of
+                               features, 3,200 for each of the row's number, each instantiating the next, and holds an
+                               `Instantiator` of `Reopener`, which instantiates `Cycle` again, so the chain is inside
+                               the function a lazy cycle closes on. Its larger graph is twice its smaller one, so its
+                               limits are that doubling's.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -883,6 +889,20 @@ def shape_chain_of_declarations(depth):
     return [("App", [], source)]
 
 
+def shape_chain_inside_lazy_cycle(depth):
+    """One module: a root that instantiates `Cycle`, which instantiates the first of a chain of `depth` features, each
+    instantiating the next, and holds an `Instantiator` of `Reopener`, which instantiates `Cycle` again, so every feature
+    is built inside the builder function the lazy cycle closes on."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "cycle", "Cycle")])
+    source += declaration("@Instantiable", "Cycle", [("@Instantiated", "feature0", "Feature0"), ("@Instantiated", "reopenerBuilder", "Instantiator<Reopener>")])
+    source += declaration("@Instantiable", "Reopener", [("@Instantiated", "cycle", "Cycle")])
+    for feature in range(depth):
+        properties = [("@Instantiated", f"feature{feature + 1}", f"Feature{feature + 1}")] if feature + 1 < depth else []
+        source += declaration("@Instantiable", f"Feature{feature}", properties)
+    return [("App", [], source)]
+
+
 def shape_leaves_reached_from_two_screens(width):
     """One module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and `Third` each instantiate
     every one of `width` leaves, `Even` those at even positions and `Odd` the others, and each leaf instantiates a model
@@ -1140,6 +1160,13 @@ GROWTH_ROWS = {
     # doubling's with room. Its every measure grows with the chain. A tool that asked each declaration for the facts
     # producers owe it by walking up its parents took 1.21 s and 3.16 s (2.61), its walks n² parents.
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # LC's graph is twice as large at the larger size, a chain 6,400 and 12,800 features long inside a lazy cycle's
+    # function, so its limits are that doubling's with room. A tool that rebuilt a map of every label in the module to
+    # order each cycle function's parameters took 8.3 s and 31.6 s (3.81), where 2.4.2's took 1.93 s and 5.77 s (2.99)
+    # and 2.4.3's 2.21 s and 7.19 s (3.25). Listed debt, "generate on a chain inside a lazy cycle's function, 2.5 to 3x
+    # per doubling, also in 2.4.2": the time limit is 3.2 until the growth every release has here is found and removed,
+    # after 2.4.4, by the change that deletes this time limit.
+    "LC-chain-inside-lazy-cycle-function": (lambda layers: shape_chain_inside_lazy_cycle(3200 * layers), 2, {"time": 3.2, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
