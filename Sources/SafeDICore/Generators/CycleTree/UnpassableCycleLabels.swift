@@ -46,7 +46,8 @@ extension TypeFactsGraph {
 	/// Hands `observer` what the facts of this world find of the functions lazy cycles close on beside what `tree`, the
 	/// tree of `root`, holds. Test only.
 	func compareCycleFunctionParameters(of root: String, with tree: ScopeGenerator, observer: (_ root: String, _ factsLabels: [String], _ todaysTreeLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void) {
-		let solved = cycleFunctionParameters()
+		// The comparison is a test's, so the work it does is no step of generation a test counts (`GenerationWork`).
+		let solved = GenerationWork.$observer.withValue(nil) { cycleFunctionParameters() }
 		let lines = cycleFunctionParameterLines(of: solved, comparedWith: tree)
 		observer(
 			root,
