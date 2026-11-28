@@ -42,6 +42,17 @@ def last_two_swapped(first, second):
     return edit
 
 
+def bound_again_in(function, line):
+    """a line written first in the body of each function of one name"""
+    import re
+    def edit(text):
+        pattern = re.compile(r'^( +)(func ' + re.escape(function) + r'\(.*\{)$', re.M)
+        if not pattern.search(text):
+            raise SystemExit('the fixture no longer holds: ' + function)
+        return pattern.sub(lambda found: found.group(1) + found.group(2) + '\n' + found.group(1) + '    ' + line, text)
+    return edit
+
+
 CASES = [
     ('16', 'a member hands another member its own configuration under the wrong label',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,',
@@ -227,6 +238,10 @@ CASES = [
      once('let thing: Instantiator<Thing>? = thing_Instantiator__Thing', 'let thing: Instantiator<Thing>? = thing_Thing'), 'walk'),
     ('25', 'the walk’s reader of the pinned place hands a value',
      once('{ safeDIBuilder(nil) } else { Lower(thing: nil) }', '{ safeDIBuilder(nil) } else { Lower(thing: thing) }'), 'walk'),
+    ('30-bound', 'a function between mock()’s binding and the walk’s nested place binds the name again, in both texts',
+     bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
+    ('30-bound', 'the moved function reads another name mock()’s body binds',
+     once('            let user: Draft? = user_Draft\n            return LiveApi(user: user)', '            let user: Draft? = user\n            return LiveApi(user: user)')),
 ]
 
 

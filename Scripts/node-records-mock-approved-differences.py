@@ -469,14 +469,23 @@ def unhoist(text,walk=None):
                     rest.append(body[k]);k+=1
                 else:
                     rest.append(body[k]);k+=1
-            # entry 30: such a function is moved only where it captures nothing but mock()'s own parameters, so
-            # no name mock()'s body binds may be one its text holds (a name its own text binds aside)
-            bound_by_mock=set(b.group(1) for b in (re.match(r'        let `?(\w+)`?(?::| =)',x) for x in body) if b)
+            # entry 30: such a function is moved only where it captures nothing but mock()'s own parameters or,
+            # as extended 17:25Z, a name mock()'s own body binds, where the function is declared after that
+            # binding and nothing between the binding and the walk's nested place binds the name again, so that
+            # both read one binding. That nothing between binds it is checked as more than asked: the mock's
+            # whole body binds the name once (no second let or var, no parameter, no closure parameter).
+            bound_by_mock={}
+            for position,x in enumerate(body):
+                b=re.match(r'        let `?(\w+)`?(?::| =)',x)
+                if b: bound_by_mock.setdefault(b.group(1),position)
             for nothing_name,(k,e) in list(nothing_handed.items()):
                 text_of=body[k+1:e]
                 own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
-                if any(re.search(r'(?<![\w.`])'+re.escape(n)+r'(?![\w`:])',x) for n in bound_by_mock-own for x in text_of):
-                    del nothing_handed[nothing_name]
+                for n,position in bound_by_mock.items():
+                    if n in own or not any(re.search(r'(?<![\w.`])'+re.escape(n)+r'(?![\w`:])',x) for x in text_of): continue
+                    binds=re.compile(r'\b(?:let|var) `?'+re.escape(n)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(n)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(n)+r'`?: ')
+                    if position>k or sum(1 for x in body if binds.search(x))!=1:
+                        del nothing_handed[nothing_name]; break
             if nothing_handed:
                 kept=[];k=0
                 while k<len(rest):
@@ -1486,9 +1495,9 @@ AWAITING_CELLS = {
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionOnNoCycleEntersCycleAtSendableFunction',
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeOnCycleIsBuiltBeneathPlainFunctionAndBeneathSendableFunction',
     ],
-    # the one-function pin form (lead, 11-28 10:58Z): counts when the two buildsTheWalksValues cells of the
-    # pins have run compiled; they are not named yet
-    '25': [],
+    # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
+    # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],
