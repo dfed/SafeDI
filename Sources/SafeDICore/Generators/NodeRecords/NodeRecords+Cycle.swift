@@ -297,7 +297,7 @@ extension NodeRecords {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
-			isNamed[0] = true
+			isNamed[Int(world.rootVariant)] = true
 			let isMockWorld = world.isMockWorld
 			func closedOn(_ entry: BodyEntry) -> Set<VariantID> {
 				switch entry {
@@ -310,7 +310,7 @@ extension NodeRecords {
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
 			// names apart is built in a function named after that name (`mockConstructionRecord`).
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: 0).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {
@@ -353,7 +353,7 @@ extension NodeRecords {
 			}
 			// Whether a mock's variant took a name apart that only some of the bodies that hold its place give it.
 			var isNamedApartByOnlySomeBodies = false
-			var bodies: [VariantID] = [0]
+			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
 				let enclosing = enclosingFunctionNames[Int(variant)]
 				let body = entries[Int(variant)]

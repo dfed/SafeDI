@@ -162,8 +162,8 @@ extension MockLowering {
 	/// an edge to a property the root already lists: the walk builds it once, under the first
 	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level.
 	static func rootLevelNodes(ofWorld world: some NodeRecordSources) -> [LevelNode] {
-		let edges = world.edges(from: 0)
-		let edgeFacts = world.edgeFacts(from: 0)
+		let edges = world.edges(from: world.rootDeclaration)
+		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
 		let edgeIndices = edges.indices.sorted { (edgeFacts[$0].buildPosition, $0) < (edgeFacts[$1].buildPosition, $1) }
 		var listedProperties = Set<Property>()
 		return edgeIndices.map { edgeIndex -> LevelNode in

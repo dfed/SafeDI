@@ -99,17 +99,17 @@ struct DeclarationsAnsweringReads: Sendable {
 		var sendableFunctionCapturesWrapper = false
 		let receiveTypes = mockRoot == nil ? [] : Self.receiveTypesReadFromAbove(in: world)
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot?.wrapperParameters ?? [], by: \.property.label)
-		let root = world.declaration(of: 0)
+		let root = world.rootDeclaration
 		// The declarations each declaration that answers a read makes, by label, built once each.
 		var declarationsByDeclaration = [DeclarationID: [String: [Declaration]]]()
 		// For each variant reached, the declaration that answers each of its reads, -1 where none does. No node is above
 		// the root, so what the root is handed answers what its tree reads.
 		var answeringDeclarations = [[DeclarationID]?](repeating: nil, count: world.variantCount)
-		answeringDeclarations[0] = [DeclarationID](repeating: -1, count: world.reads(of: world.declaration(of: 0)).count)
+		answeringDeclarations[Int(world.rootVariant)] = [DeclarationID](repeating: -1, count: world.reads(of: root).count)
 		// Each variant's caller, the first call a walk from the root meets, -1 for the root.
 		var callerByVariant = [VariantID](repeating: -1, count: world.variantCount)
 		// A stack, since a tree can be as deep as the module has types.
-		var stack: [VariantID] = [0]
+		var stack: [VariantID] = [world.rootVariant]
 		while let caller = stack.popLast() {
 			let callerAnsweringDeclarations = answeringDeclarations[Int(caller)] ?? []
 			let edgeFacts = world.edgeFacts(from: world.declaration(of: caller))

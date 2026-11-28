@@ -133,6 +133,18 @@ struct TypeFactsGraph: Sendable {
 	///   - mockRootNames: What a mock root's lowering names that the node records of its world read; empty for a
 	///     production root's world, and read by no fact of the graph.
 	init(root: ConstructionScope, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames()) {
+		self.init(roots: [TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)], forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: nil)
+	}
+
+	/// A world's graph from its root where `seeds` is `nil`; otherwise the mock worlds' shared graph over `roots`, the
+	/// declarations the mock worlds' top graphs call into, whose variants start from `seeds`, those calls by value
+	/// (`MockWorldsSharedGraph`). The shared graph has no root: it pins nothing (the table shares no declaration a pin can
+	/// reach) and holds no place.
+	///
+	/// A declaration `frontierRows` gives rows of is a frontier of a mock world's top graph: a leaf of it, whose rows are
+	/// those of its subtree in the shared graph, by value, which no declaration of its own hides again, since they already
+	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
+	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -147,37 +159,27 @@ struct TypeFactsGraph: Sendable {
 		var fillKeys = TypeFactsInterner<String>()
 		// The walk asks for a node's edges once, in node order, so this counts the nodes.
 		var nodeIndex: Int32 = -1
-		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
+		let graph = OrderedGraph(roots: roots) { declaration in
 			nodeIndex += 1
-			guard declaration.key.leaf == .none else { return [] }
-			var targets = [TypeFactsDeclaration]()
-			for (index, propertyToGenerate) in declaration.scope.propertiesToGenerate.enumerated() {
-				switch propertyToGenerate {
-				case let .instantiated(property, child, erasedToConcreteExistential, propertyID):
-					targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-				case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _):
-					targets.append(TypeFactsDeclaration(leafOf: declaration.scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable))
-				case let .hole(property, erasedToConcreteExistential):
-					targets.append(TypeFactsDeclaration(leafOf: declaration.scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false))
-				}
-				edgeEntries.append(Int32(index))
-				edgeIsFill.append(false)
-			}
+			guard frontierRows(declaration) == nil else { return [] }
+			let edges = declaration.edges
 			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
-			for case let (index, .fill(hole, child, fillContext)) in declaration.scope.holeArguments.enumerated() {
-				fillEdges.append((Int32(edgeEntries.count), hole))
-				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true))
-				edgeEntries.append(Int32(index))
-				edgeIsFill.append(true)
+			for edge in edges {
+				if let filledHole = edge.filledHole {
+					fillEdges.append((Int32(edgeEntries.count), filledHole))
+				}
+				edgeEntries.append(edge.entry)
+				edgeIsFill.append(edge.filledHole != nil)
 			}
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
 				sendabilityCalls.append(Self.sendabilityCall(of: declaration.scope, at: nodeIndex, fillEdges: fillEdges, keys: &fillKeys))
 			}
-			return targets
+			return edges.map(\.target)
 		}
 		let nodes = graph.nodes
+		let frontiers = nodes.map(frontierRows)
 		var properties = TypeFactsInterner<Property>()
 		var types = TypeFactsInterner<TypeDescription>()
 		var labels = TypeFactsInterner<String>()
@@ -203,8 +205,18 @@ struct TypeFactsGraph: Sendable {
 		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
 		var declared = [[Int32]]()
 		var ownEscapingTypes = [[Int32]]()
+		var frontierTypesBeneath = [[Int32]](repeating: [], count: nodes.count)
 		ownRequired.reserveCapacity(nodes.count)
-		for node in nodes {
+		for (index, node) in nodes.enumerated() {
+			if let frontier = frontiers[index] {
+				ownRequired.append(frontier.required.map { properties.id(of: $0) })
+				ownOnlyIfAvailable.append(frontier.onlyIfAvailable.map { properties.id(of: $0) })
+				ownOnlyIfAvailableUnwrapped.append(frontier.onlyIfAvailableUnwrappedIncludingRequired.map { properties.id(of: $0) })
+				declared.append([])
+				ownEscapingTypes.append(frontier.typesDeclaredEscaping.map { types.id(of: $0) })
+				frontierTypesBeneath[index] = frontier.typesBeneath.map { types.id(of: $0) }
+				continue
+			}
 			var required = [Int32]()
 			var onlyIfAvailable = [Int32]()
 			var onlyIfAvailableUnwrapped = [Int32]()
@@ -270,7 +282,10 @@ struct TypeFactsGraph: Sendable {
 			ownEscapingTypes.append(escaping)
 		}
 		// A seam call whose tree requires a pass-through through an alias received only if available requires it too.
-		var ownRequiredThroughAlias = nodes.map { node -> [Int32] in
+		var ownRequiredThroughAlias = nodes.enumerated().map { index, node -> [Int32] in
+			if let frontier = frontiers[index] {
+				return frontier.requiredAliasFulfilling.map { properties.id(of: $0) }
+			}
 			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
 			return seamCall.requiredThroughAliasProperties.sorted().map { properties.id(of: $0) }
 		}
@@ -462,7 +477,9 @@ struct TypeFactsGraph: Sendable {
 		let typesBeneath = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, columnCount: types.values.count) { node, insert in
-				if nodes[node].key.leaf == .none {
+				if frontiers[node] != nil {
+					frontierTypesBeneath[node].forEach(insert)
+				} else if nodes[node].key.leaf == .none {
 					insert(builtTypes[node])
 				}
 			},
@@ -486,8 +503,12 @@ struct TypeFactsGraph: Sendable {
 			followsEdge: followsEdge,
 		).rows
 		// A hole is a place only in a seam's own tree or a public mock's: in any other world it is a property passed `nil`.
-		let rootInstantiable = nodes[0].scope.instantiable
-		let holesArePlaces = rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
+		// The shared graph holds no place, and may hold no node.
+		let holesArePlaces = if seeds == nil, let rootInstantiable = nodes.first?.scope.instantiable {
+			rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
+		} else {
+			false
+		}
 		// Whether a hole is beneath each node along every edge, fills included: a body whose subtree reads a case, its own or
 		// through a fill it hands a seam it calls, reads it from the carrier of the function that encloses it.
 		let casesBeneath = holesArePlaces && !forMockGeneration ? ReadsFromAbove(
@@ -755,7 +776,15 @@ struct TypeFactsGraph: Sendable {
 			))
 		}
 
-		// The bindings and fills intern properties no node holds, whose facts an answer's provided forms read.
+		// The bindings and fills intern properties no node holds, whose facts an answer's provided forms read, and so does
+		// a seed's answer, the declaration of a top graph's that answers a read.
+		for seed in seeds ?? [] {
+			for entry in seed.keys {
+				if case let .answer(answer) = entry.key, let property = answer.property {
+					_ = properties.id(of: property)
+				}
+			}
+		}
 		let propertyFacts = Self.propertyFacts(of: &properties, labels: &labels, extending: propertyFactsOfNodes)
 
 		// The reads each node makes itself, and those it hides: each read of a label it binds.
@@ -763,7 +792,11 @@ struct TypeFactsGraph: Sendable {
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		let ownReadsByNode = nodes.map { node in
+		let ownReadsByNode = zip(nodes, frontiers).map { node, frontier in
+			if let frontier {
+				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: labels.id(of: $0.label), kindPosition: $0.kindPosition)) })
+				return frontier.reads.map { read in readInterner.id(of: read.label.map { Read(read.channel, label: labels.id(of: $0)) } ?? Read(read.channel)) }
+			}
 			var ownForms = [OnlyIfAvailableForm]()
 			let reads = Self.ownReads(of: node, forMockGeneration: forMockGeneration, labels: &labels, formsReadOnlyIfAvailable: &ownForms).map { readInterner.id(of: $0) }
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
@@ -777,7 +810,7 @@ struct TypeFactsGraph: Sendable {
 			readsByLabel[Int(read.label)].append(Int32(id))
 		}
 		let hidden = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
-			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
+			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
 				readsByLabel[Int(binding.label)].forEach(insert)
 			}
 		}
@@ -837,6 +870,7 @@ struct TypeFactsGraph: Sendable {
 
 		self.graph = graph
 		self.forMockGeneration = forMockGeneration
+		hasRoot = seeds == nil
 		self.mockRootNames = mockRootNames
 		self.holesArePlaces = holesArePlaces
 		self.constructions = constructions
@@ -877,7 +911,7 @@ struct TypeFactsGraph: Sendable {
 				ownFormsByNode[index].forEach(insert)
 			},
 			hidden: BitRows(rowCount: nodes.count, columnCount: formInterner.values.count) { index, insert in
-				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
+				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
 					formsByLabel[Int(binding.label)].forEach(insert)
 				}
 			},
@@ -908,6 +942,19 @@ struct TypeFactsGraph: Sendable {
 		self.readOffsets = readOffsets
 		self.labelColumn = labelColumn
 		self.labelOffsets = labelOffsets
+		frontierRowsByNode = seeds == nil ? [] : Self.frontierRows(
+			of: graph,
+			properties: properties.values,
+			types: types.values,
+			labels: labels.values,
+			reads: (table: readInterner.values, rows: reads.rows),
+			forms: (table: formInterner.values, rows: formsReadFromAbove.rows),
+			receives: receives,
+			onlyIfAvailable: onlyIfAvailableRows,
+			onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
+			typesBeneath: typesBeneath,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+		)
 		let edgeOpens = edgeFacts.map(\.opens)
 		let answers = Self.answers(
 			of: graph,
@@ -933,16 +980,23 @@ struct TypeFactsGraph: Sendable {
 				edgeOpens: edgeOpens,
 			),
 			madeAgain: madeAgain.map { ($0, madeAgainByNode, loopParentByMember) },
+			seeds: seeds,
 		)
 		answerIsBeingBuilt = answers.isBeingBuilt
 		answerIsMadeAgain = answers.isMadeAgain
 		answerTexts = answers.texts
 		answerKeys = answers.keys
 		answerProperties = answers.properties
+		answerKindPositions = answers.kindPositions
+		answerIsInReadForm = answers.isInReadForm
 		variants = answers.variants
 		let oneFunctionGroups = Self.twinGroups(of: answers.variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readColumn: readColumn, readOffsets: readOffsets)
 		self.oneFunctionGroups = oneFunctionGroups
-		variantBuildsInSendableFunction = Self.sendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
+		var initiallyMarked = [Int]()
+		for (seed, variant) in zip(seeds ?? [], answers.variants.seedVariants) where seed.buildsInSendableFunction {
+			initiallyMarked.append(Int(variant))
+		}
+		variantBuildsInSendableFunction = Self.sendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
 		let isBeingBuilt = answers.isBeingBuilt
 		let variantsOfAnswers = answers.variants
 		let readsByID = readInterner.values
@@ -957,6 +1011,8 @@ struct TypeFactsGraph: Sendable {
 			// layout gives the callee none: false costs only a parameter, where true could capture a function's local.
 			buildsInCallersBody: { _, _ in false },
 			edgeOffset: { graph.edgeOffset(of: $0) },
+			hasRoot: seeds == nil,
+			seedOutcomes: Self.seedOutcomes(of: seeds ?? [], variants: answers.variants, readTable: readInterner.values, labels: labels.values, readColumn: readColumn, readOffsets: readOffsets),
 		))
 		self.cycleIDs = cycleIDs
 	}
@@ -985,6 +1041,16 @@ struct TypeFactsGraph: Sendable {
 
 	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares.
 	let answerProperties: [Int32]
+
+	/// Each answer ID's declared kind, by its position among `Property.PropertyType.allCases`, which is not `Sendable`,
+	/// and whether a wrapper answering a read only if available is in the form the callee's subtree reads: what a seed of
+	/// the shared graph carries of a key by value (`MockWorldsSharedGraph`).
+	let answerKindPositions: [Int]
+	let answerIsInReadForm: [Bool]
+
+	/// Each node's rows by value where the graph is the mock worlds' shared graph, which a mock world's top graph copies
+	/// into a frontier of it (`FrontierRows`); empty for any other graph.
+	let frontierRowsByNode: [FrontierRows]
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	let variants: TypeFactsVariants
@@ -1108,6 +1174,12 @@ struct TypeFactsGraph: Sendable {
 			self.kind = Self.position(of: kind)
 		}
 
+		/// A form by the kind's position, as a frontier's rows carry it (`FrontierRows.FormRead`).
+		init(label: Int32, kindPosition: Int) {
+			self.label = label
+			kind = kindPosition
+		}
+
 		let label: Int32
 		/// The kind's position among `Property.PropertyType.allCases`, which is not `Sendable`.
 		let kind: Int
@@ -1147,7 +1219,8 @@ struct TypeFactsGraph: Sendable {
 		forms: (table: [OnlyIfAvailableForm], readFromAbove: ReadsFromAbove),
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		madeAgain: (edges: MadeAgainEdges, targetsByNode: [[LoopTarget]], parentByMember: [Int32])?,
-	) -> (variants: TypeFactsVariants, isBeingBuilt: [Bool], isMadeAgain: [Bool], texts: [String], keys: [Int32], properties: [Int32]) {
+		seeds: [Seed]?,
+	) -> (variants: TypeFactsVariants, isBeingBuilt: [Bool], isMadeAgain: [Bool], texts: [String], keys: [Int32], properties: [Int32], kindPositions: [Int], isInReadForm: [Bool]) {
 		var answerIDByText = [String: Int32]()
 		var texts = [String]()
 		var isBeingBuilt = [Bool]()
@@ -1315,7 +1388,9 @@ struct TypeFactsGraph: Sendable {
 			}
 			rankOffsets[node + 1] = Int32(slotByRank.count)
 		}
-		let rootSlotCount = slotByRank[0..<Int(rankOffsets[1])].count { $0 >= 0 }
+		// The shared graph has no root: its seeds' reads are answered by the calls into it, and the table shares nothing
+		// whose `nil` keys apart (`MockWorldsTable`).
+		let rootSlotCount = seeds == nil ? slotByRank[0..<Int(rankOffsets[1])].count { $0 >= 0 } : 0
 		/// The slot of `read` among `node`'s optional reads from above, nil where it reads no such read.
 		func optionalSlot(of read: Int32, in node: Int) -> Int? {
 			guard isOptionalRead[Int(read)], let rank = reads.rows.rank(of: read, inRow: node) else { return nil }
@@ -1396,42 +1471,81 @@ struct TypeFactsGraph: Sendable {
 				optionalSendableLazilyInstantiatedParameterKey
 			}
 		}
+		func key(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
+			switch readTable[Int(readID)].channel {
+			case .optional, .optionalValue:
+				// Rule 1, where a value or wrapper still being built is passed `nil`, as a read nothing answers is: whichever
+				// twin the path entered, and wherever else the label is bound (rule 3, case 2).
+				// An answer already in the form every receive of the label declares passes through the one optional
+				// parameter `nil` passes through: only a wrapper answering a read of its value keys apart. The form is the
+				// read's, never a place's, so which places a type has, and their order, decide nothing.
+				if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
+				   !isInReadForm[Int(answer)]
+				{
+					optionalParameterKey(of: kinds[Int(answer)])
+				} else if answer >= 0, isInReadForm[Int(answer)] {
+					optionalParameterKey(of: nil)
+				} else {
+					nilKey(of: readID, at: target)
+				}
+			case .alias:
+				// An alias's text follows only the form of the declaration it is bound to: the value itself, or a lazy
+				// wrapper's instance.
+				answer < 0 ? answer : optionalParameterKey(of: kinds[Int(answer)])
+			case .value, .madeAgain, .mock, .carrier, .fill, .family, .override:
+				answer < 0 ? answer : keys[Int(answer)]
+			}
+		}
+		if let seeds {
+			// A seed's keys, by value, interned as the graph's own: each read of the seed's declaration from above takes the
+			// key its call hands it, a read it hands none takes none.
+			let variants = TypeFactsVariants(
+				graph: graph,
+				reads: reads,
+				seeds: seeds.compactMap { seed in
+					guard let node = graph.index(of: seed.declaration) else { return nil }
+					var offeredByRead = [Seed.Read: (key: Seed.Key, outcome: Seed.Outcome)]()
+					for (entry, outcome) in zip(seed.keys, seed.outcomes) {
+						offeredByRead[entry.read] = (entry.key, outcome)
+					}
+					var keys = [Int32]()
+					var offered = [UInt8]()
+					reads.rows.forEachColumn(inRow: node) { readID, _ in
+						let read = readTable[Int(readID)]
+						// A seed carries a key and an outcome for every read of its declaration from above, since its frontier's
+						// reads are this graph's; a read it carried none for would take none, and no class.
+						let seedRead = Seed.Read(channel: read.channel, label: read.label >= 0 ? labels.values[Int(read.label)] : nil)
+						offered.append((offeredByRead[seedRead]?.outcome.offeredClass ?? .unclassed).rawValue)
+						switch offeredByRead[seedRead]?.key ?? .parameter(-1) {
+						case let .parameter(key):
+							keys.append(key)
+						case let .answer(seedAnswer):
+							keys.append(answer(text: seedAnswer.text, beingBuilt: seedAnswer.isBeingBuilt, madeAgain: seedAnswer.isMadeAgain, keyText: seedAnswer.text, kind: seedAnswer.kind, property: seedAnswer.property.flatMap(properties.existingID(of:)) ?? -1, inReadForm: seedAnswer.isInReadForm))
+						}
+					}
+					return TypeFactsVariants.Seed(node: Int32(node), family: seed.family, keys: keys, offered: offered)
+				},
+				binding: { edge, readID in binding(at: edge, of: readID) },
+				family: family,
+				key: key,
+				offeredClass: { readID, isBound in
+					readTable[Int(readID)].channel.carriesValue ? (isBound ? .parameter : .nothing) : .unclassed
+				},
+			)
+			return (variants, isBeingBuilt, isMadeAgain, texts, keys, answerProperties, kinds.map(OnlyIfAvailableForm.position(of:)), isInReadForm)
+		}
 		let variants = TypeFactsVariants(
 			graph: graph,
 			reads: reads,
 			rootAnswer: { _ in nil },
 			binding: { edge, readID in binding(at: edge, of: readID) },
 			family: family,
-			key: { readID, answer, target in
-				switch readTable[Int(readID)].channel {
-				case .optional, .optionalValue:
-					// Rule 1, where a value or wrapper still being built is passed `nil`, as a read nothing answers is: whichever
-					// twin the path entered, and wherever else the label is bound (rule 3, case 2).
-					// An answer already in the form every receive of the label declares passes through the one optional
-					// parameter `nil` passes through: only a wrapper answering a read of its value keys apart. The form is the
-					// read's, never a place's, so which places a type has, and their order, decide nothing.
-					if answer >= 0, !(isBeingBuilt[Int(answer)] && isTwin(kinds[Int(answer)])),
-					   !isInReadForm[Int(answer)]
-					{
-						optionalParameterKey(of: kinds[Int(answer)])
-					} else if answer >= 0, isInReadForm[Int(answer)] {
-						optionalParameterKey(of: nil)
-					} else {
-						nilKey(of: readID, at: target)
-					}
-				case .alias:
-					// An alias's text follows only the form of the declaration it is bound to: the value itself, or a lazy
-					// wrapper's instance.
-					answer < 0 ? answer : optionalParameterKey(of: kinds[Int(answer)])
-				case .value, .madeAgain, .mock, .carrier, .fill, .family, .override:
-					answer < 0 ? answer : keys[Int(answer)]
-				}
-			},
+			key: key,
 			madeAgain: madeAgain.map { madeAgain in
 				(madeAgain.edges, { node, readID in madeAgainAnswer(at: node, for: readTable[Int(readID)]) })
 			},
 		)
-		return (variants, isBeingBuilt, isMadeAgain, texts, keys, answerProperties)
+		return (variants, isBeingBuilt, isMadeAgain, texts, keys, answerProperties, kinds.map(OnlyIfAvailableForm.position(of:)), isInReadForm)
 	}
 
 	/// The declarations in the order a walk of the root's edges, depth first, first reaches each. A node keeps its scope
@@ -1440,6 +1554,9 @@ struct TypeFactsGraph: Sendable {
 
 	/// Whether the world is a mock root's.
 	let forMockGeneration: Bool
+	/// Whether the graph has a root, declaration 0 with variant 0: every world's graph but the mock worlds' shared graph,
+	/// whose variants start from seeds (`MockWorldsSharedGraph`).
+	let hasRoot: Bool
 	/// Whether the world's holes are places: a seam's own tree, or a public mock's.
 	let holesArePlaces: Bool
 
@@ -1869,8 +1986,11 @@ struct TypeFactsGraph: Sendable {
 	/// since a loop's members are all plain or all `Sendable` (a mixed loop is rejected), and a twin group's `Sendable`
 	/// twin requires its type to be `Sendable`, which a plain loop member, holding a plain builder, is not. Check 34 holds
 	/// every made-again call to it.
-	static func sendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], oneFunctionGroups: [[Int]]) -> [Bool] {
+	static func sendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], oneFunctionGroups: [[Int]], initiallyMarked: [Int] = []) -> [Bool] {
 		var marks = [Bool](repeating: false, count: variants.count)
+		for variant in initiallyMarked {
+			marks[variant] = true
+		}
 		var groupOfVariant = [Int](repeating: -1, count: variants.count)
 		for (group, members) in oneFunctionGroups.enumerated() {
 			for member in members {
