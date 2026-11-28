@@ -50,9 +50,6 @@ struct UnbuiltMockRoot: Sendable {
 		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
 		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
-		/// The mocked type receives a value only if available, which the root passes `nil` where nothing binds it: owed by the
-		/// root's facts (the fold lane's `TypeFactsMockRootRecord`).
-		case onlyIfAvailableReceive
 		/// A lazy wrapper at the root's level, whose instance the mocked type may be passed: owed by the root's facts (the fold
 		/// lane's `TypeFactsMockRootRecord`).
 		case lazyWrapperAtRoot
@@ -97,12 +94,6 @@ struct UnbuiltMockRoot: Sendable {
 			}
 		}
 		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
-		guard !instantiable.dependencies.contains(where: { dependency in
-			switch dependency.source {
-			case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
-			case .instantiated, .forwarded: false
-			}
-		}) else { return .keepsTree(.onlyIfAvailableReceive) }
 		let rootEdges = world.edgeFacts(from: 0)
 		guard !rootEdges.contains(where: { world.property(of: $0.child)?.propertyType.isLazilyInstantiated ?? false }) else { return .keepsTree(.lazyWrapperAtRoot) }
 		// The construction reads each dependency it receives or instantiates, in either form (`loopMembersReadOnlyInsideTheirLoop()`).
@@ -137,6 +128,27 @@ extension UnbuiltMockRoot {
 }
 
 extension MockLowering {
+	/// The mocked type's receives only if available its construction is passed `nil`, as the walk of its tree reads them
+	/// off its root's generator (`Scope`'s `unavailableOptionalProperties`): each a required receive of its label pins
+	/// wherever the type is built, which production passes `nil` though the root binds a form of it (nothing is above the
+	/// mocked type to pin it from above), and each that neither the type's own created properties nor the root's level bind
+	/// a form of: the parameters of `mock()`, the bindings of its overrides, and the level's nodes.
+	static func rootUnavailableProperties(of instantiable: Instantiable, signature: RootSignature, nodeProperties: Set<Property>, receivesPassedNil: MockReceivesPassedNil) -> Set<Property> {
+		let declaredProperties = nodeProperties
+			.union(signature.properties)
+			.union(signature.onlyIfAvailableOverrides.map(\.receivedProperty))
+			.union(instantiable.dependencies.filter { !$0.source.isReceived }.map(\.property))
+		let boundForms = Set(declaredProperties.flatMap { CycleParameter.forms(providedBy: $0) })
+		let concreteType = instantiable.concreteInstantiable
+		return Set(instantiable.dependencies.compactMap { dependency -> Property? in
+			guard dependency.source == .received(onlyIfAvailable: true),
+			      receivesPassedNil.pinnedWhereverBuilt[dependency.property.label]?[concreteType]?.contains(dependency.property) == true
+			      || !boundForms.contains(dependency.property)
+			else { return nil }
+			return dependency.property
+		})
+	}
+
 	/// What the mocked type's construction is passed by a name other than its label, and the lines that bind its own
 	/// receives again under their labels before the nodes, which the walk of its tree
 	/// (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`) and a root left unbuilt both write.
@@ -204,6 +216,7 @@ extension ScopeGenerator {
 			}
 		})
 		let rootArguments = MockLowering.rootArguments(of: instantiable, signature: signature, namesApart: levelBindings.namesApart, propertyNodeBindingNames: levelBindings.propertyNodeBindingNames, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
+		let unavailableProperties = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil)
 		// `mock()` binds what it takes before its nodes as the walk does, with no builder a call passes up: each override of
 		// what its tree receives only if available that something fulfills, then the wrappers it makes of the instances it
 		// takes and the mocked type's own receives bound again under their labels.
@@ -251,7 +264,7 @@ extension ScopeGenerator {
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
 		// No node at the root's level is a lazy wrapper, so the mocked type is passed no wrapper's instance it reads by value.
 		return MockLowering.Result(
-			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: rootArguments.renames, unavailableProperties: [], instancesReadByValue: [], context: context),
+			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: rootArguments.renames, unavailableProperties: unavailableProperties, instancesReadByValue: [], context: context),
 			configurations: layout.surface.configurations,
 		)
 	}

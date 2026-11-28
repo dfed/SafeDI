@@ -597,8 +597,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenMockedTypeReceivesValueOnlyIfAvailable() async throws {
-		try await expectTreeKept(of: "Screen", outcome: "onlyIfAvailableReceive", in: [
+	mutating func mock_leavesRootUnbuilt_whenMockedTypeReceivesValueOnlyIfAvailable() async throws {
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
@@ -694,9 +694,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// Expects the run over `fixture` to leave `root`'s tree unbuilt, every other root's report aside, and to generate the
+	/// same mocks as a run that leaves no tree unbuilt.
+	private mutating func expectTreeLeftUnbuilt(of root: String, in fixture: [String]) async throws {
+		try await expectReport(of: root, outcome: MockRootTreeSkipReport.leftUnbuilt, in: fixture)
+	}
+
 	/// Expects the run over `fixture` to keep `root`'s tree with `outcome`, every other root's report aside, and to generate
 	/// the same mocks as a run that leaves no tree unbuilt.
 	private mutating func expectTreeKept(of root: String, outcome: String, in fixture: [String]) async throws {
+		try await expectReport(of: root, outcome: outcome, in: fixture)
+	}
+
+	/// Expects the run over `fixture` to report `outcome` of `root`, every other root's report aside, and to generate the
+	/// same mocks as a run that leaves no tree unbuilt.
+	private mutating func expectReport(of root: String, outcome: String, in fixture: [String]) async throws {
 		let (output, reports) = try await layingOutMockRoots(of: fixture)
 		#expect(reports.filter { $0.root == root } == [MockRootTreeSkipReport(root: root, outcome: outcome)])
 		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false)
