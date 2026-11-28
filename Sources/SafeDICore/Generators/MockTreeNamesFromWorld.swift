@@ -590,15 +590,26 @@ public enum MockTreeNamesObservation {
 		return projections.map { MockTreeNamesReport.Field(field: $0.field, tree: $0.tree, world: $0.world) }
 	}
 
+	/// What the mock root of `instantiable`, whose `mock()` takes `signature` and whose level's nodes are `rootLevelNodes` in
+	/// build order, binds, by the one rule the walk and node records' acceptance read
+	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`, `MockLowering.rootBindings(of:instantiable:signature:nodeProperties:bodyIndent:)`,
+	/// `MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): a root the world answers makes no call, so
+	/// its calls bind nothing.
+	static func rootLevel(of instantiable: Instantiable, signature: MockLowering.RootSignature, rootLevelNodes: [MockLowering.LevelNode]) -> (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool) {
+		let names = MockLowering.rootLevelNames(of: rootLevelNodes, besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature), renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature))
+		let bindings = MockLowering.rootBindings(of: names, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "")
+		return (names, MockLowering.bindsOnlyNodes(besideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true), bindings: bindings))
+	}
+
 	/// Every field of what the root's level binds in the tree, `tree`, beside the same field read from the world, `world`
-	/// (`MockLowering.rootLevelBindings(of:signature:rootLevelNodes:callsBindNothing:)`), each projected to text.
-	static func fields(of tree: MockLowering.RootLevelBindings, besideThoseOf world: MockLowering.RootLevelBindings) -> [MockTreeNamesReport.Field] {
+	/// (`rootLevel(of:signature:rootLevelNodes:)`), each projected to text.
+	static func fields(of tree: (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool), besideThoseOf world: (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool)) -> [MockTreeNamesReport.Field] {
 		func names(_ namesByLabelAndType: [String: [TypeDescription: String]]) -> String {
 			namesByLabelAndType.flatMap { label, names in names.map { "\(label): \($0.key.asSource) -> \($0.value)" } }.sorted().joined(separator: "; ")
 		}
 		return [
-			MockTreeNamesReport.Field(field: "rootNamesApart", tree: names(tree.namesApart), world: names(world.namesApart)),
-			MockTreeNamesReport.Field(field: "rootPropertyNodeBindingNames", tree: tree.propertyNodeBindingNames.sorted().joined(separator: ", "), world: world.propertyNodeBindingNames.sorted().joined(separator: ", ")),
+			MockTreeNamesReport.Field(field: "rootNamesApart", tree: names(tree.names.namesApart), world: names(world.names.namesApart)),
+			MockTreeNamesReport.Field(field: "rootPropertyNodeBindingNames", tree: tree.names.propertyNodeBindingNames.sorted().joined(separator: ", "), world: world.names.propertyNodeBindingNames.sorted().joined(separator: ", ")),
 			MockTreeNamesReport.Field(field: "bindsOnlyNodes", tree: "\(tree.bindsOnlyNodes)", world: "\(world.bindsOnlyNodes)"),
 		]
 	}
@@ -629,11 +640,10 @@ public enum MockTreeNamesObservation {
 				var comparedFields = fields(of: tree, besideThoseOf: world)
 				comparedFields.append(contentsOf: fields(of: inputs, besideThoseOf: worldInputs.inputs, childrenInBuildOrder: (childrenInBuildOrder, worldInputs.childrenInBuildOrder)))
 				comparedFields.append(contentsOf: fields(of: signature, besideThoseOf: worldSignature))
-				// What the root's level binds, which node records' acceptance reads (`bindsOnlyNodes`): a root the world answers
-				// makes no call, so its calls bind nothing.
+				// What the root's level binds, which node records' acceptance reads (`bindsOnlyNodes`).
 				comparedFields.append(contentsOf: fields(
-					of: MockLowering.rootLevelBindings(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes, callsBindNothing: true),
-					besideThoseOf: MockLowering.rootLevelBindings(of: instantiable, signature: worldSignature, rootLevelNodes: MockLowering.rootLevelNodes(ofWorldRootedAt: worldRoot), callsBindNothing: true),
+					of: rootLevel(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes),
+					besideThoseOf: rootLevel(of: instantiable, signature: worldSignature, rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true))),
 				))
 				return MockTreeNamesReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, fields: comparedFields, declarationVisits: declarationVisits)
 			} else {

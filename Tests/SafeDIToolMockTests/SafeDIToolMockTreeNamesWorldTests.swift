@@ -560,8 +560,10 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		// Every seventh type declares an `engine` of its own, and every eleventh instantiates one nothing fulfills.
 		let count = 60
 		let fixture = Self.ring(count: count, declaringEngineEvery: 7, instantiatingUnfulfilledEngineEvery: 11)
+		// The test reads the names each root's world reports, not the code: the ring of six beside it compiles what a ring
+		// generates, and compiling the mocks of sixty takes the compiler minutes.
 		let reports = try await observingReports { filesToDelete in
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}
 		#expect(reports.map(\.root).sorted() == (0..<count).map { "Orbit\($0)" }.sorted())
 		#expect(reports.filter { $0.refusal != nil }.map(\.root) == [])
@@ -578,8 +580,9 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	mutating func treeNames_visitsDeclarationsLinearlyInRingSize_whenEveryTypeOfRingIsMocked() async throws {
 		for count in [8, 16, 32] {
 			let fixture = Self.ring(count: count, declaringEngineEvery: nil, instantiatingUnfulfilledEngineEvery: nil)
+			// The test counts the declarations each world visits, not the code, which the ring of six compiles.
 			let reports = try await observingReports { filesToDelete in
-				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			#expect(reports.filter { $0.refusal != nil || !$0.differences.isEmpty }.map(\.root) == [])
 			// Each root's world holds the mocked type and a declaration of each type of the ring, which the reach visits

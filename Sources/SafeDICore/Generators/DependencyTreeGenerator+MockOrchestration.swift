@@ -30,8 +30,10 @@ extension DependencyTreeGenerator {
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
 	) async throws -> MockGenerationResult {
-		// The tree names comparison reads the same roots (`MockTreeNamesObservation`).
-		guard NodeRecordsObservation.observer != nil || MockTreeNamesObservation.observer != nil else {
+		// The roots of the mock roots' worlds are recorded where a test observes node records or mocks are laid out from
+		// them (`NodeRecordsObservation.laysOutMockRoots`), which a run lays out alike whether or not a test observes it, and
+		// the tree names comparison reads the same roots (`MockTreeNamesObservation`).
+		guard NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutMockRoots || MockTreeNamesObservation.observer != nil else {
 			return try await generateMockCode(
 				mockConditionalCompilation: mockConditionalCompilation,
 				currentModuleSourceFilePaths: currentModuleSourceFilePaths,
@@ -42,8 +44,8 @@ extension DependencyTreeGenerator {
 				promotionRecording: nil,
 			)
 		}
-		// The root of each mock root's world, by mocked type, where a test observes node records: handed on through a task
-		// local, so that a run no test observes threads nothing through the mock roots' construction.
+		// The root of each mock root's world, by mocked type: handed on through a task local, so that a run that neither
+		// observes node records nor lays mocks out from them threads nothing through the mock roots' construction.
 		let worldRootRecording = AsyncStream.makeStream(of: (mockedType: TypeDescription, worldRoot: MockWorldRoot).self)
 		// What each mock root's promotion decides before its tree is built, which the tree names comparison reads.
 		let promotionRecording = AsyncStream.makeStream(of: MockRootPromotion.self)

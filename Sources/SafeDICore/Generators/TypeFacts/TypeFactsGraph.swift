@@ -1321,16 +1321,9 @@ struct TypeFactsGraph: Sendable {
 	/// Whether the world's holes are places: a seam's own tree, or a public mock's.
 	let holesArePlaces: Bool
 
-	/// What a mock root's lowering names that the node records of its world read (`NodeRecordSources`).
-	private(set) var mockRootNames: MockRootNames
-
-	/// This world, its node records reading `mockRootNames`, which no fact of the graph reads, so a mock root's world built
-	/// before its lowering names anything serves its records too.
-	func naming(_ mockRootNames: MockRootNames) -> TypeFactsGraph {
-		var named = self
-		named.mockRootNames = mockRootNames
-		return named
-	}
+	/// What a mock root’s lowering names that the node records of its world read (`NodeRecordSources`). Its names apart
+	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`).
+	var mockRootNames: MockRootNames
 
 	/// What each node's subtree reads from above it, by read ID.
 	let reads: ReadsFromAbove
