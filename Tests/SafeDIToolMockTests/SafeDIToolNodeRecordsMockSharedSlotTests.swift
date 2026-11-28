@@ -347,10 +347,6 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberCallsAnotherModulesPublicMock() async throws {
 		// `Bravo`, on the cycle, holds `Feed`'s `Screen`, which `App` cannot build, so each lap's function of `Bravo` calls
 		// `Screen`'s public mock, in whichever mock of `App` the function is written.
-		// In `Bravo`'s own mock one function of `Bravo` serves the root's call, whose configuration reaches it, and the lap's,
-		// along the edge the configurations leave out, which hands it a new one: that call hands `Screen`'s public mock the
-		// new configuration's field, where the walk hands it nothing, and both build `Screen.SafeDIOverrides()`'s values
-		// (approved difference 27, the value cell of a public mock's overrides).
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
 				"Screen.swift": """
@@ -397,6 +393,10 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+		// In `Bravo`'s mock, the `Bravo` that `Alpha` builds again is reached only beneath `Charlie` -> `Alpha`, the edge the
+		// configurations leave out, so no node that builds its `Screen` has a configuration: its call of `Screen`'s public
+		// mock hands no overrides, as the walk's does.
+		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
 		let comparison = try await DifferentialValueOracle.compare(
@@ -792,6 +792,16 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			graph[name] = [names[(index + 1) % names.count]]
 		}
 		return graph
+	}
+
+	/// For each call of `type`'s public mock in the mocks `output` generates, in order, whether it hands the mock no
+	/// overrides.
+	private static func publicMockCallsHandingNoOverrides(of type: String, in output: MultiModuleTestOutput) -> [Bool] {
+		output.moduleNames.flatMap { moduleName in
+			(output.modules[moduleName]?.generatedFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { _, text in
+				text.split(separator: "\n").filter { $0.contains("\(type).__safeDI_mock(") }.map { $0.hasSuffix("\(type).__safeDI_mock()") }
+			}
+		}
 	}
 
 	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
