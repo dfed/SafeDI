@@ -18,9 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// A mock root `generateMockCode` builds no generator tree for: an internal mock whose world reaches no other module's
-/// public mock,
-/// whose world answers its tree's names (`MockTreeNamesFromWorld`), and that no check of its tree needs
+/// A mock root `generateMockCode` builds no generator tree for: an internal mock whose tree holds no call
+/// (`MockRootTreeChecks.holdsCall`), whose world answers its tree's names (`MockTreeNamesFromWorld`), and that no check of its tree needs
 /// (`MockRootTreeChecks`), laid out from node records where a test turns them on
 /// (`NodeRecordsObservation.laysOutMockRoots`). Everything its lowering reads comes from its world and the signature the
 /// world's names lower (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`). Where its records refuse it, its tree is
@@ -42,12 +41,16 @@ struct UnbuiltMockRoot: Sendable {
 	/// The members of the root's loops of builders the root's level binds no wrapper of: read only inside their loop, and
 	/// not by the mocked type's construction.
 	let loopMembersBoundNowhere: Set<Property>
+	/// The types the root's world builds that another module generates a public mock for, each built inline, since a root
+	/// whose tree holds a call keeps it (`MockRootTreeChecks.holdsCall`). The module's check of hand-written mocks named like
+	/// such a mock reads them, as it reads the types the trees of the other roots reach (`generateMockCode`).
+	let foreignPublicMockTypesBuiltInline: Set<TypeDescription>
 
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
 	enum Refusal: String, Sendable {
-		/// A public mock, or a root whose world reaches another module's public mock: the module's checks of those calls read
-		/// the root's tree.
-		case publicMockOrCall
+		/// A public mock: its tree is built with the builders for its holes, and its findings and plan are read from it. A root
+		/// whose tree holds a call keeps it as `treeCheck` (`MockRootTreeChecks.holdsCall`).
+		case publicMock
 		/// A check of the tree the root's scopes say can find something there (`MockRootTreeChecks.needingTree`).
 		case treeCheck
 		/// The world does not answer the tree's names, or its signature (`MockTreeNamesFromWorld`).
@@ -67,24 +70,13 @@ struct UnbuiltMockRoot: Sendable {
 	/// answer to the tree's capture check (`DependencyTreeGenerator.worldFindsSendableCapture(of:boundProperties:instancesReadThroughWrapperParameters:)`).
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
-	/// the types whose public mocks other modules declare that this module sees.
+	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
 	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldFindsSendableCapture: Bool?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, foreignPublicMockTypes: Set<TypeDescription>) -> Outcome {
 		let instantiable = promoted.instantiable
-		guard instantiable.generateMock != .public, promoted.surfacedByPublicMockCalls.isEmpty else { return .keepsTree(.publicMockOrCall) }
+		guard instantiable.generateMock != .public else { return .keepsTree(.publicMock) }
 		let treeChecks = worldFindsSendableCapture.map { promoted.scopeTreeChecks.answeringSendableCaptures(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
 		let worldRoot = promoted.worldRoot
-		// A call of another module's public mock is a declaration of the called type. The module's checks of those calls walk
-		// the trees of the mock roots (`generateMockCode`), so a root whose world reaches one keeps its tree, decided per root
-		// before its world is built: a root left unbuilt holds no call they could find, and no call in it binds a builder. A
-		// fill is entered only from such a call, so the fills need not be followed.
-		guard foreignPublicMockTypes.isEmpty || !OrderedGraph(root: TypeFactsDeclaration(scope: worldRoot, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false), edges: { declaration in
-			var targets = [TypeFactsDeclaration]()
-			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
-				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-			}
-			return targets
-		}).nodes.contains(where: { foreignPublicMockTypes.contains($0.scope.instantiable.concreteInstantiable) }) else { return .keepsTree(.publicMockOrCall) }
 		var declarationVisits = 0
 		let passesNilToPinnedReceives = !promoted.receivesPassedNil.pinnedWhereverBuilt.isEmpty || !promoted.receivesPassedNil.labelsPinnedFromAbove.isEmpty
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
@@ -143,6 +135,12 @@ struct UnbuiltMockRoot: Sendable {
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
+			// A type with a public mock that the world builds inline, as it builds any other type, is no call, so nothing above
+			// keeps the root for it.
+			foreignPublicMockTypesBuiltInline: foreignPublicMockTypes.isEmpty ? [] : Set((0..<Int32(world.declarationCount)).compactMap { declaration in
+				let type = world.scope(of: declaration).instantiable.concreteInstantiable
+				return foreignPublicMockTypes.contains(type) ? type : nil
+			}),
 		))
 	}
 }
@@ -248,8 +246,7 @@ extension ScopeGenerator {
 			of: instantiable,
 			world: world,
 			levelNames: names.levelNames,
-			// A root left unbuilt reaches no other module’s public mock, so no call binds a builder
-			// (`UnbuiltMockRoot.leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`).
+			// A root left unbuilt holds no call, so no call binds a builder (`MockRootTreeChecks.holdsCall`).
 			bindsOnlyNodesBesideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true),
 			rootBindings: { levelNames in
 				MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)

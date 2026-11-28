@@ -316,7 +316,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_keepsTree_whenMockIsPublic() async throws {
-		try await expectTreeKept(of: "Panel", outcome: "publicMockOrCall", in: [
+		try await expectTreeKept(of: "Panel", outcome: "publicMock", in: [
 			"""
 			@Instantiable(generateMock: .public)
 			public final class Panel: Instantiable {
@@ -393,7 +393,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// The run of the module the public mock is declared in leaves nothing unbuilt: it is public. `Root` calls it and keeps
 		// its tree, whose fills the module checks; `Leaf`, whose world reaches no other module's public mock, is left unbuilt.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: "publicMockOrCall"),
+			MockRootTreeSkipReport(root: "Screen", outcome: "publicMock"),
 			MockRootTreeSkipReport(root: "Root", outcome: "treeCheck"),
 			MockRootTreeSkipReport(root: "Leaf", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
@@ -486,7 +486,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenWorldReachesAnotherModulesPublicMockItBuildsInline() async throws {
+	mutating func mock_leavesRootUnbuilt_whenWorldReachesAnotherModulesPublicMockItBuildsInline() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
 			import SafeDI
@@ -516,13 +516,125 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		// `Shelf` builds `Badge` inline, with no call, but the module's check of hand-written mocks named like another
-		// module's public mock reads the types the tree reaches, so `Shelf` keeps its tree.
+		// `Shelf` builds `Badge` inline, with no call, so its tree would hold nothing the module's checks of calls read. `Badge`
+		// is a mock root of `Feed`'s own run.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Badge", outcome: "publicMockOrCall"),
-			MockRootTreeSkipReport(root: "Shelf", outcome: "publicMockOrCall"),
+			MockRootTreeSkipReport(root: "Badge", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Shelf", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTreeAfterAll_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
+			import SafeDI
+
+			public protocol Store {}
+
+			@Instantiable(generateMock: .public)
+			public final class Badge: Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+
+			    @Instantiated let store: Store
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Shell.swift": """
+			import Feed
+			import SafeDI
+
+			public protocol Gadget {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Store.self])
+			public final class DefaultStore: Instantiable, Store {
+			    public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: true)
+			public final class Shell: Instantiable {
+			    public init(badge: Badge, gadget: Gadget) {
+			        self.badge = badge
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let badge: Badge
+			    @Instantiated let gadget: Gadget
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		// `Shell` builds `Badge` inline, whose place for `Store` `Feed` fulfills with nothing, beside a hole of its own, for which
+		// its mock takes a builder. The node records hold no place, so they refuse the root and its tree is built after all.
+		#expect(reports == [
+			MockRootTreeSkipReport(root: "Badge", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+		])
+		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsHandWrittenMockNamedLikeAnotherModulesPublicMock_whenOnlyRootLeftUnbuiltReachesItsType() async {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Shelf.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Shelf: Instantiable {
+			    public init(badge: Badge) {
+			        self.badge = badge
+			    }
+
+			    @Instantiated let badge: Badge
+			}
+
+			@Instantiable(mockOnly: true)
+			extension Badge {
+			    public static func mock(name: String = "") -> Badge { Badge() }
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		// No tree is built for `Shelf`, whose world holds the `Badge` the hand-written `mock` is declared for, so the module's
+		// check reads the types the roots left unbuilt reach from their worlds. A root that keeps its tree reports why in the
+		// promotion loop, before the check, and `Shelf` reports nothing: it was a candidate to be left unbuilt.
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Shelf.swift"]):15:5: error: `Badge` has a public `mock()` generated by `Feed`; a hand-written `mock` here makes every call ambiguous. Give it another name and pass it as `customMockName`.
+			"""
+		}) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockRootTreeSkipReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports == [MockRootTreeSkipReport(root: "Badge", outcome: "publicMock")])
 	}
 
 	@Test
