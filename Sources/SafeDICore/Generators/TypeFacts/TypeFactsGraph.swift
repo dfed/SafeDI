@@ -126,6 +126,24 @@ enum TypeFactsConstruction: UInt8, Sendable {
 /// each path builds, to be compared with it; nothing generates from it yet. It holds its columns, and a record per node,
 /// for as long as its owner keeps it; nothing of it is stored between runs or handed to another module's run.
 struct TypeFactsGraph: Sendable {
+	/// Whether the world `root` builds holds a cycle, as the graph's `isOnCycle` answers it, found without building the
+	/// graph: the walk the graph's build makes over the same declarations and edges, a child the record instantiates and
+	/// a fill a call passes, keeping no fact. A leaf, an alias or a hole, has no edge, so no cycle holds one, and leaving
+	/// the leaves out changes no other declaration's component. It holds the walk's nodes until it returns.
+	static func holdsCycle(root: ConstructionScope) -> Bool {
+		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
+			var targets = [TypeFactsDeclaration]()
+			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
+				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
+			}
+			for case let .fill(hole, child, fillContext) in declaration.scope.holeArguments {
+				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true))
+			}
+			return targets
+		}
+		return graph.nodes.indices.contains(where: graph.isOnCycle)
+	}
+
 	/// - Parameters:
 	///   - forMockGeneration: Whether the world is a mock root's, whose receives only if available read what the mock root
 	///     binds or pins (`ReadChannel.mock`), and whose types are built with their hand-written mocks.

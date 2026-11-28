@@ -74,6 +74,22 @@ enum NodeRecordsChecks {
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
+		// The walk a run no test observes reads must find a cycle exactly where the world does
+		// (`NodeRecordsObservation.cycleWalkObserver`): where it finds one the world does not, such a run keeps a root on
+		// its tree that the records lay out.
+		let enclosingCycleWalkObserver = NodeRecordsObservation.cycleWalkObserver
+		let cycleWalkObserver = TaskLocalFunction<@Sendable (String, Bool, Bool) -> Void> { root, walkHoldsCycle, worldHoldsCycle in
+			if walkHoldsCycle != worldHoldsCycle {
+				Issue.record(Comment(rawValue: "The cycle walk of root \(root) finds \(walkHoldsCycle ? "a" : "no") cycle where its world holds \(worldHoldsCycle ? "one" : "none")"))
+			}
+			enclosingCycleWalkObserver?(root, walkHoldsCycle, worldHoldsCycle)
+		}
+		return try await NodeRecordsObservation.$cycleWalkObserver.withValue(cycleWalkObserver) {
+			try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+		}
+	}
+
+	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
 				let outcome = Self.outcome(of: report)
