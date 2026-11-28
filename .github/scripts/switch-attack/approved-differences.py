@@ -119,7 +119,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
                 if r and r[3] is not None: level.add((name,r[2],r[3]))
-    members=[]
+    members=[];seen_nothing_handed=set()
     while i<len(lines):
         line=lines[i]
         own=FUNC.match(line)
@@ -144,6 +144,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             if name in line:
                 r=find_call_arg(line,name)
                 if r: hit=(name,)+r; break
+                # entry 30: a function handed nothing is called with nothing, or handed on as a value
+                if name in NOTHING_HANDED and (i,name) not in seen_nothing_handed and re.search(r'(?<![\w.`])'+re.escape(name)+r'(?=\(\)|\))',line):
+                    seen_nothing_handed.add((i,name))
+                    hit=(name,0,0,None,None); break
         if not hit:
             out.append(line); i+=1; continue
         name,s,e,expr,loop=hit
@@ -281,8 +285,14 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         bm=re.match(r'\s*let `?([^`:= ]+(?: [^`:= ]+)*)`?(?::| =)',stmt)
         if bm and re.match(r'^\w+$',bm.group(1)) and '__safeDI_'+bm.group(1)!=name and stem(name)!='__safeDI_'+bm.group(1):
             newname='__safeDI_'+bm.group(1)
-            newline=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=\()',newname,newline)
+            # a copy named for its binding must not take the name of a function it is nested in, whose calls
+            # inside it would then read as its own: it is named apart as the records name a function apart,
+            # with trailing underscores, and entry 21 gives it the walk's name only as that entry allows
+            enclosing=set(value for value in entered.values() if isinstance(value,str))
+            while newname in enclosing: newname+='_'
+            newline=re.sub(r'(?<![\w.])'+re.escape(name)+(r'(?=[()])' if name in NOTHING_HANDED else r'(?=\()'),newname,newline)
         if guard and base_indent>8: ALSO_USED.append('10')
+        if name in NOTHING_HANDED and base_indent>8: ALSO_USED.append('30')
         marker=m.group(2)
         if marker=='@Sendable nonisolated func ' and entered.get(('sendable above',)) and ((base_indent,newname) in WALK_PLAIN or (base_indent,stem(newname)) in WALK_PLAIN):
             # entry 24's rule in a mock: a function the records declare in mock()'s body, out of a @Sendable
@@ -296,9 +306,21 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         sub=[ (ind+'    '+b if b else b) for b in (fold_empty(TOKEN.sub(lambda _:expr,x)) if expr is not None else x for x in body)]
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
         if how: sub=[choose_left_out(x,left_out) for x in sub]
+        if how:
+            # a copy has no configuration where its place is left out, or where what it is handed is a fresh
+            # configuration (the text before places were entered left out, and a call that states none)
+            has_none=expr is not None and bool(FRESH_CONFIGURATION.match(expr))
+            SERVED.setdefault(name,set()).add(has_none)
+            if has_none and name in SERVES_BOTH:
+                sub=[drop_fresh_fields(x,expr) for x in sub]
         if base_indent>8000: raise RecursionError('functions nest without end')
         inside=dict(entered)
-        inside[('current',)]=(name,('slot',how[1]) if how and how[0]=='entering' else name if not how else None)
+        # a function placed under no slot (entered as the nearest of its type, or handed its places on) that
+        # calls itself with its places unchanged calls itself where it is, as one placed under a slot does
+        inside[('current',)]=(name,('slot',how[1]) if how and how[0]=='entering' else name if not how else ('self',name))
+        if how and how[0] in ('enteringNearest','passing'):
+            inside[('self',name)]=newname
+            inside[('kept',('self',name))]=kept_labels
         if not how: inside[name]=newname
         elif how[0]=='entering':
             inside[('slot',how[1])]=newname
@@ -346,6 +368,40 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
 LEFT_OUT_CHOICE='__safeDI_entered.isLeftOut ? '
+# entry 27 (lead, 11-28 08:00Z): one function serves a call that has a configuration and a call that has none.
+# The records' function hands a default-valued parameter its configuration's field, so its copy for the call
+# with none hands the field of a fresh configuration; the walk's copy there omits the argument. The argument is
+# dropped only in a copy handed a fresh configuration, of a function another copy of which is handed one that is not
+# (a function reached only left out was the defect half, and stays different), only where the value is the
+# field, of the argument's own label, of the fresh configuration the copy was handed, and only where the walk's
+# mock holds the line without the argument (one fact read from the walk).
+SERVED={}
+# entry 30: the functions of this mock that are handed nothing and read no configuration
+NOTHING_HANDED=set()
+def reads_no_configuration(body):
+    return not any('safeDIOverrides' in x or '__safeDI_entered' in x or HANDED in x for x in body)
+WALK_LINES=set()
+SERVES_BOTH=set()
+# a fresh configuration, or the configuration it holds for a place beneath (as fresh as it is)
+FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)(?:\.\w+)*$')
+def drop_fresh_fields(line,fresh):
+    argument=re.compile(r'(, )?(?<![\w.`])(\w+): '+re.escape(fresh)+r'\.(\w+)(?![\w.(\[?!])(, )?')
+    position=0
+    while True:
+        found=argument.search(line,position)
+        if not found: return line
+        before=line[:found.start()]
+        if found.group(2)!=found.group(3) or not (found.group(1) or before.endswith('(')):
+            position=found.end(2); continue
+        dropped=before+(', ' if found.group(1) and found.group(4) else '')+line[found.end():]
+        # the walk omits the argument of an initializer's default and hands that of a hand-written mock's, so
+        # which this is is read from the walk: dropped only where the walk's mock holds the line without the
+        # argument and does not hold the line with it
+        if dropped.strip() not in WALK_LINES or line.strip() in WALK_LINES:
+            position=found.end(2); continue
+        ALSO_USED.append('27')
+        line=dropped
+        position=len(before)
 def choose_left_out(line,left_out):
     """entry 20, places entered left out: `__safeDI_entered.isLeftOut ? A : B` in a function's copy is A where the
     copy's place is left out and B where it is not, which the copy's place decides once"""
@@ -390,8 +446,9 @@ def unhoist(text,walk=None):
             number+=1
             # entry 20, the places enum: the parameters the walk's functions declare in this mock, by indentation
             # and name, which decide only whether a parameter the records declare too is left declared
-            WALK_PARAMETERS.clear();WALK_PLAIN.clear()
+            WALK_PARAMETERS.clear();WALK_PLAIN.clear();WALK_LINES.clear()
             for walk_line in (walk_mocks[number].split('\n') if number<len(walk_mocks) else []):
+                WALK_LINES.add(walk_line.strip())
                 declared=FUNC.match(walk_line)
                 if declared:
                     WALK_PARAMETERS.setdefault((len(declared.group(1)),declared.group(3)),set()).update(split_top(declared.group(4)))
@@ -401,7 +458,7 @@ def unhoist(text,walk=None):
             end=j+1
             while lines[end]!='    }': end+=1
             body=lines[j+1:end]
-            hoisted={};rest=[];k=0
+            hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
                 if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
@@ -410,9 +467,50 @@ def unhoist(text,walk=None):
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
                     hoisted[m.group(3)]=(body[k],[b[12:] if b else b for b in body[k+1:e]],guard)
                     k=e+1
+                elif m and len(m.group(1))==8 and m.group(4)=='' and reads_no_configuration(body[k+1:block_end(body,k)]):
+                    # entry 30 (lead, 11-28 10:55Z): a function handed nothing that reads no configuration
+                    e=block_end(body,k)
+                    nothing_handed[m.group(3)]=(k,e)
+                    rest.append(body[k]);k+=1
                 else:
                     rest.append(body[k]);k+=1
-            res+=lines[i:j+1]+expand([choose_left_out(x,False) for x in rest],hoisted,8)
+            # entry 30: such a function is moved only where it captures nothing but mock()'s own parameters or,
+            # as extended 17:25Z, a name mock()'s own body binds, where the function is declared after that
+            # binding and nothing between the binding and the walk's nested place binds the name again, so that
+            # both read one binding. That nothing between binds it is checked as more than asked: the mock's
+            # whole body binds the name once (no second let or var, no parameter, no closure parameter).
+            bound_by_mock={}
+            for position,x in enumerate(body):
+                b=re.match(r'        let `?(\w+)`?(?::| =)',x)
+                if b: bound_by_mock.setdefault(b.group(1),position)
+            for nothing_name,(k,e) in list(nothing_handed.items()):
+                text_of=body[k+1:e]
+                own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
+                for n,position in bound_by_mock.items():
+                    if n in own or not any(re.search(r'(?<![\w.`])'+re.escape(n)+r'(?![\w`:])',x) for x in text_of): continue
+                    binds=re.compile(r'\b(?:let|var) `?'+re.escape(n)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(n)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(n)+r'`?: ')
+                    if position>k or sum(1 for x in body if binds.search(x))!=1:
+                        del nothing_handed[nothing_name]; break
+            if nothing_handed:
+                kept=[];k=0
+                while k<len(rest):
+                    m=FUNC.match(rest[k])
+                    if m and len(m.group(1))==8 and m.group(3) in nothing_handed:
+                        e=block_end(rest,k)
+                        hoisted[m.group(3)]=(rest[k],[b[12:] if b else b for b in rest[k+1:e]],None)
+                        k=e+1
+                    else:
+                        kept.append(rest[k]);k+=1
+                rest=kept
+            NOTHING_HANDED.clear();NOTHING_HANDED.update(nothing_handed)
+            SERVED.clear();SERVES_BOTH.clear()
+            expanded=expand([choose_left_out(x,False) for x in rest],hoisted,8)
+            both=set(served for served,ways in SERVED.items() if len(ways)==2)
+            if both:
+                # entry 27 needs every copy's placing, known only once the body is written out: written again
+                SERVES_BOTH.update(both)
+                expanded=expand([choose_left_out(x,False) for x in rest],hoisted,8)
+            res+=lines[i:j+1]+expanded
             i=end
         else:
             res.append(lines[i]);i+=1
@@ -964,9 +1062,21 @@ def e18(text,walk):
         if not re.match(r'^\w+$',label): continue
         result=drop_nil_parameter(lines,name,parameter,label)
         if result is not None:
-            lines=result;dropped_any=True
+            lines=wrapper_of_function_taking_nothing(result,name);dropped_any=True
     if dropped_any and '\n'.join(lines)==text: return walk
     return text
+def wrapper_of_function_taking_nothing(lines,name):
+    """entry 25's extension (lead, 11-28 10:58Z; alias pair 364): once its one parameter is dropped the function
+    takes nothing, and a wrapper whose closure only calls it is written as the walk writes a wrapper of a
+    function that takes nothing, handed the function itself"""
+    out=[];i=0
+    while i<len(lines):
+        if i+2<len(lines) and lines[i].rstrip().endswith('> {') and lines[i+1].strip()==name+'()' and lines[i+2].strip()=='}' \
+                and len(lines[i+2])-len(lines[i+2].lstrip())==len(lines[i])-len(lines[i].lstrip()):
+            out.append(lines[i].rstrip()[:-2]+'('+name+')'); i+=3
+        else:
+            out.append(lines[i]); i+=1
+    return out
 def drop_nil_parameter(lines,name,parameter,label):
     """the walk's lines without one parameter of every function of one name, or None where some call hands it a
     value, some function of the name does not declare it, or its name's scope cannot be followed"""
@@ -1280,7 +1390,65 @@ def e28(text,walk=None):
             j=k
         i+=1
     return '\n'.join(lines)
-REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26)]
+PIN_TO_NIL=re.compile(r'^( +)let (\w+): (.+\?) = nil$')
+PIN_READ=re.compile(r'^( +)let (\w+): (.+\?) = (\w+)$')
+def bound_by_mock(lines):
+    """the names mock()'s own body binds (eight spaces deep), which a promoted dependency's name is one of"""
+    return set(b.group(1) for b in (re.match(r'        let `?(\w+)`?(?::| =)',x) for x in lines) if b)
+def block_after(lines,i):
+    """the last line of the block line i stands in"""
+    indent=len(lines[i])-len(lines[i].lstrip());j=i
+    while j+1<len(lines) and (not lines[j+1].strip() or len(lines[j+1])-len(lines[j+1].lstrip())>=indent): j+=1
+    return j
+def e25(text,walk):
+    """entry 25 as approved 04:30Z, in its one-function pin form (lead, 11-28 10:58Z): one variant of a reader
+    serves the places a label is pinned in and those it is not, reading the promoted dependency by its own
+    name, and a place that pins the label binds that name to nil above the reader. The walk's reader of a
+    pinned place writes nil; its reader of a place that is not pinned binds the label to the promoted
+    dependency on a line of its own and reads the label, which makes it a function where the records' is one
+    expression. Both texts are brought to one form and compared byte for byte: in the records' text a name
+    mock()'s body binds, bound again to nil, is written nil where it is read beneath that binding; in a copy
+    of the walk's text the line that binds an optional label to a name mock()'s body binds is folded into the
+    reads of the label, and a function left with only its return, called once on the line after it, is the
+    expression it returns. Nothing else is forgiven: the pair is equal only if the two results are."""
+    if text==walk: return text
+    ours=text.split('\n');promoted=bound_by_mock(ours);changed=False;i=0
+    while i<len(ours):
+        pin=PIN_TO_NIL.match(ours[i])
+        if not pin or pin.group(2) not in promoted or len(pin.group(1))<=8: i+=1; continue
+        name=pin.group(2);last=block_after(ours,i)
+        read=re.compile(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`:])')
+        again=re.compile(r'\b(?:let|var) `?'+re.escape(name)+r'`?(?! *:[^=]*\? = nil$)\b')
+        if any(again.search(x) and not PIN_TO_NIL.match(x) for x in ours[i+1:last+1]): return text
+        ours[i+1:last+1]=[x if PIN_TO_NIL.match(x) and PIN_TO_NIL.match(x).group(2)==name else read.sub('nil',x) for x in ours[i+1:last+1]]
+        del ours[i];changed=True
+    theirs=walk.split('\n');promoted_by_walk=bound_by_mock(theirs);i=0
+    while i<len(theirs):
+        f=FUNC.match(theirs[i])
+        if not f: i+=1; continue
+        indent=len(f.group(1));folded=False
+        while i+1<len(theirs):
+            bind=PIN_READ.match(theirs[i+1])
+            if not bind or len(bind.group(1))!=indent+4 or bind.group(4) not in promoted_by_walk or bind.group(2)==bind.group(4): break
+            label=bind.group(2);end=block_end(theirs,i)
+            if any(re.search(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ',x) for x in theirs[i+2:end]): return text
+            read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`:])')
+            theirs[i+2:end]=[read.sub(bind.group(4),x) for x in theirs[i+2:end]]
+            del theirs[i+1];folded=True;changed=True
+        if folded:
+            end=block_end(theirs,i)
+            call=re.match(r'^( +)let (\w+): .+ = '+re.escape(f.group(3))+r'\(\)$',theirs[end+1]) if end+1<len(theirs) else None
+            body=theirs[i+1:end]
+            if f.group(4)=='' and call and len(call.group(1))==indent and len(body)==1 and body[0].startswith(' '*(indent+4)+'return '):
+                first=i
+                while first>0 and (not theirs[first-1].strip() or len(theirs[first-1])-len(theirs[first-1].lstrip())>=indent): first-=1
+                uses=sum(len(re.findall(r'(?<![\w.`])'+re.escape(f.group(3))+r'(?![\w`])',x)) for x in theirs[first:block_after(theirs,i)+1])
+                if uses==2:
+                    theirs[i:end+2]=[' '*indent+'let '+call.group(2)+' = '+body[0].strip()[len('return '):]]
+        i+=1
+    if changed and ours==theirs: return walk
+    return text
+REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25)]
 
 
 def rewritten(text, walk):
@@ -1326,14 +1494,29 @@ used_none = []
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
     # in a mock; the test is on claude/mock-cycle-twin-parameters a2858a1a4 (merge request 1128-0436)
-    # in a mock (lead, 11-28 08:00Z): held until the cell the kinds integrator named (08:21Z),
-    # SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionOnNoCycleEntersCycleAtSendableFunction
-    # at c2f611531, which passes on Swift 6.2, has also passed on 6.3 and 6.4
-    '24': [],
+    # in a mock (lead, 11-28 08:00Z): the cells passed compiled on Swift 6.2 (container), 6.3 (at 8db8a9616) and
+    # 6.4.2 (the whole suite of df8fd3968), coordinator 17:24Z
+    '24': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionOnNoCycleEntersCycleAtSendableFunction',
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeOnCycleIsBuiltBeneathPlainFunctionAndBeneathSendableFunction',
+    ],
+    # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
+    # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],
-    '18': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle'],
+    # one function serving a call with a configuration and one without (lead, 11-28 08:00Z); the cell is on
+    # claude/mock-kinds-integration-facts-wip at 8db8a9616
+    '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
+    # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z); the
+    # cell is on claude/mock-kinds-integration-facts-wip at e8b8f7cc0 (one function read from two parents)
+    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents'],
+    # the second is entry 25's extension's cell (lead, 11-28 10:58Z), the alias pair
+    '18': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle',
+        'SafeDIToolLazyCycleNearestDeclarationTests/generate_createsAliasOfParameterLabel_whenDeclaringScopeIsBuiltAsLabel',
+    ],
     '26': ['SafeDIToolMockKindsLazyCycleValueTests/mock_buildsWalksValues_whenCycleClosingCallPassesValueMockTakesUnderNameApartFromItsLabel'],
     '21 per function': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTwoBodiesNameOneVariantsFunctionApart',
@@ -1369,7 +1552,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))

@@ -867,10 +867,25 @@ jobs:
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$graphs" != "$expected" ]; then echo "::error::$graphs of $expected graphs ran."; exit 1; fi
-          if [ "$different" -gt 0 ]; then echo "::error::$different graphs differ between the two tools."; exit 1; fi
+          if [ "$TARGETED_MOCKS" = "true" ] && [ "$different" -gt 0 ]; then
+            # Mocks: a graph the shards' normalizer leaves differing is judged by the rewrite of the approved mock
+            # differences over its kept outputs, and only what the rewrite leaves fails (lead, 11-28 22:04Z). The pairs
+            # it leaves are uploaded as `mock-gate-left`.
+            rewrite=0
+            .github/scripts/switch-attack/rewrite-kept-pairs.sh "$RUNNER_TEMP/reports" "$RUNNER_TEMP/mock-gate-left" > "$RUNNER_TEMP/rewrite-verdict.txt" 2>&1 || rewrite=$?
+            { echo "### Kept differing graphs, after the rewrite of the approved mock differences"; echo '```'; cat "$RUNNER_TEMP/rewrite-verdict.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$rewrite" != 0 ]; then echo "::error::The rewrite of the approved mock differences leaves differing graphs, or a shard reported an exit or error difference (artifact mock-gate-left)."; exit 1; fi
+          elif [ "$different" -gt 0 ]; then echo "::error::$different graphs differ between the two tools."; exit 1; fi
           if [ "$TARGETED_MOCKS" = "true" ] && [ "$(count APPROVED)" = 0 ]; then echo "::error::No graph's mocks were laid out from node records: the patch did not take."; exit 1; fi
           if [ "$FUZZ_RESULT" != "success" ]; then echo "::error::A shard did not pass ($FUZZ_RESULT)."; exit 1; fi
           echo "Clean: $graphs graphs, none differing."
+      - name: Upload What the Rewrite Leaves
+        if: ${{ always() && inputs.targeted_mocks }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mock-gate-left
+          path: ${{ runner.temp }}/mock-gate-left
+          if-no-files-found: ignore
 
   # Deletes the branch this run was dispatched on when it is a scratch ref:
   # one a tool pushed only to run this workflow on a commit, named

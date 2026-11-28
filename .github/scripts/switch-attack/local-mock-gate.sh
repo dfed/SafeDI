@@ -38,6 +38,8 @@ done
 GATE_MODE=mocks "$here/gate.sh" "$on/.build/release/SafeDITool" "$off/.build/release/SafeDITool" 0 "$last" "$cores" "$root/gate" > "$root/gate.txt" 2>&1 || status=1
 cat "$root"/gate/w*/log > "$root/gate-all.log" 2>/dev/null
 grep -E " (DIFF|EXITDIFF|ERRDIFF) " "$root/gate-all.log" > "$root/gate-differing.log"
+mkdir -p "$root/reports/local" && cp "$root/gate-all.log" "$root/reports/local/all.log" && { [ ! -d "$root/gate/keep" ] || cp -R "$root/gate/keep" "$root/reports/local/keep"; }
+"$here/rewrite-kept-pairs.sh" "$root/reports" "$root/left" > "$root/rewrite.txt" 2>&1 || status=1
 for corpus in base generateMockPublic; do
   features=""
   [ $corpus = base ] || features="--features $corpus"
@@ -47,6 +49,9 @@ done
   echo "mock gate of $commit, layout on against off, $(date)"
   echo
   cat "$root/gate.txt"
+  echo
+  echo "kept differing graphs after the rewrite of the approved mock differences (pairs left under $root/left):"
+  tail -1 "$root/rewrite.txt"
   for corpus in base generateMockPublic; do
     echo
     echo "$corpus corpus with mocks laid out:"

@@ -60,5 +60,8 @@ echo "accepted graphs by the kinds that kept a root off records:"
 grep " SAME " "$out/all.log" | sed 's/^[^[]*//' | sort | uniq -c | sort -rn
 # In mocks mode a run in which no graph's mocks differ laid out no mock root: the patch did not take.
 laidout=1; if [ $mode = mocks ] && [ $approved = 0 ] && [ $diff = 0 ]; then laidout=0; echo "no graph's mocks were laid out from records"; fi
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ]; then echo "CLEAN"; exit 0
+# In mocks mode a DIFF graph is judged afterwards by rewrite-kept-pairs.sh over its kept outputs, which fails only on
+# what the rewrite of the approved mock differences leaves, so it does not make this run unclean.
+judged=$diff; [ $mode = mocks ] && judged=0
+if [ "$graphs" = "$expected" ] && [ $judged = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ]; then echo "CLEAN"; exit 0
 else echo "NOT CLEAN: differing graphs are under $out/keep/"; exit 1; fi
