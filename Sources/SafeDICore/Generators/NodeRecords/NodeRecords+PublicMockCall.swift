@@ -115,17 +115,24 @@ extension NodeRecords {
 			let asked = world.read(reads[$0])
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
-		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys.
-		var pending = [(variant: variant, position: position - reads.startIndex)]
-		while let (callee, calleePosition) = pending.popLast() {
+		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
+		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
+		// a pair is followed the first time it is met, and reading it again would check the same calls.
+		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
+		var followed = Set(pending)
+		while let next = pending.popLast() {
+			let callee = next.variant
 			var isCalled = false
 			for caller in 0..<Int32(world.variantCount) {
 				for (edgeIndex, called) in world.calls(of: caller).enumerated() where called == callee {
 					let sources = world.sources(ofCall: edgeIndex, of: caller)
-					let source = sources[sources.startIndex + calleePosition]
+					let source = sources[sources.startIndex + next.position]
 					switch source.kind {
 					case .passedThrough:
-						pending.append((variant: caller, position: Int(source.payload)))
+						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload))
+						if followed.insert(passingCaller).inserted {
+							pending.append(passingCaller)
+						}
 					case .bound, .none:
 						guard source.kind == .bound, world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
 					}
@@ -135,6 +142,12 @@ extension NodeRecords {
 			guard isCalled else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
+	}
+
+	/// A variant, with the position of a read in its run of keys.
+	private struct VariantPosition: Hashable {
+		let variant: VariantID
+		let position: Int
 	}
 
 	/// The record of `declaration`'s place, a node of kind `publicMockCall`.
