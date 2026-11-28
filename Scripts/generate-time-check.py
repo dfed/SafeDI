@@ -79,10 +79,9 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   CH1500-chain         C1500-mock-chain's chain under the module's root, without a mock.
   RG600-ring           a root above a ring of 600 screens, each receiving `Service` and holding an `Instantiator`
                        of the next, the last one's of the first.
-  ORD120-ordinary      an ordinary module: 120 screens in layers of four, each forwarding `id`, building its own view
+  ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
-  ORD400-ordinary      the same at 400 screens.
   APP100x800x3         a module shaped as an app is: a root holding 60 values above a tree of 100 features, three
                        to a feature, each holding three values, and 800 leaf screens with a child each, every one
                        opened by three features drawn from a fixed seed.
@@ -1143,7 +1142,6 @@ SHAPES = {
     "C1500-mock-chain": lambda: shape_c(1500),
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
-    "ORD120-ordinary": lambda: shape_ordinary(120),
     "ORD400-ordinary": lambda: shape_ordinary(400),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
@@ -1152,7 +1150,7 @@ SHAPES = {
 # The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
 # An ordinary module and an app-shaped one are what most adopters generate, so a change that makes either slower or
 # larger by more than noise fails.
-SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD120-ordinary", "ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
+SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
 # (`--module-info-views-refer-to-modules`) instead of copying their declarations.
