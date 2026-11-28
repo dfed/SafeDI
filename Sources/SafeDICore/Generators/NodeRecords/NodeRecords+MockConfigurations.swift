@@ -53,7 +53,11 @@ extension NodeRecords {
 
 		/// The record, `nil` at the frontier.
 		var record: MockLowering.ConfigurationRecord? {
-			if case let .record(record) = self { record } else { nil }
+			if case let .record(record) = self {
+				record
+			} else {
+				nil
+			}
 		}
 	}
 
