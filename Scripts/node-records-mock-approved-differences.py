@@ -307,8 +307,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
         if how: sub=[choose_left_out(x,left_out) for x in sub]
         if how:
-            SERVED.setdefault(name,set()).add(left_out)
-            if left_out and name in SERVES_BOTH and expr is not None and FRESH_CONFIGURATION.match(expr):
+            # a copy has no configuration where its place is left out, or where what it is handed is a fresh
+            # configuration (the text before places were entered left out, and a call that states none)
+            has_none=expr is not None and bool(FRESH_CONFIGURATION.match(expr))
+            SERVED.setdefault(name,set()).add(has_none)
+            if has_none and name in SERVES_BOTH:
                 sub=[drop_fresh_fields(x,expr) for x in sub]
         if base_indent>8000: raise RecursionError('functions nest without end')
         inside=dict(entered)
@@ -363,7 +366,7 @@ LEFT_OUT_CHOICE='__safeDI_entered.isLeftOut ? '
 # entry 27 (lead, 11-28 08:00Z): one function serves a call that has a configuration and a call that has none.
 # The records' function hands a default-valued parameter its configuration's field, so its copy for the call
 # with none hands the field of a fresh configuration; the walk's copy there omits the argument. The argument is
-# dropped only in a copy placed left out, of a function another copy of which is placed with a configuration
+# dropped only in a copy handed a fresh configuration, of a function another copy of which is handed one that is not
 # (a function reached only left out was the defect half, and stays different), only where the value is the
 # field, of the argument's own label, of the fresh configuration the copy was handed, and only where the walk's
 # mock holds the line without the argument (one fact read from the walk).
@@ -374,8 +377,22 @@ def reads_no_configuration(body):
     return not any('safeDIOverrides' in x or '__safeDI_entered' in x or HANDED in x for x in body)
 WALK_LINES=set()
 SERVES_BOTH=set()
-FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)$')
+# a fresh configuration, or the configuration it holds for a place beneath (as fresh as it is)
+FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)(?:\.\w+)*$')
+def drop_fresh_public_mock_overrides(line,fresh):
+    """entry 27 at a public mock's call (the kinds integrator names two cells for it, 11-28 17:01Z; counted apart
+    as '27 public mock' until the lead says entry 27 covers it): the copy with no configuration hands the mock
+    the overrides a fresh configuration holds for it, and the walk's copy calls the mock with none"""
+    argument=re.compile(r'(\.__safeDI_mock\((?:[^()]*, )?)safeDIOverrides: '+re.escape(fresh)+r'(?:\.\w+)+\)')
+    found=argument.search(line)
+    if not found: return line
+    kept=found.group(1)[:-2] if found.group(1).endswith(', ') else found.group(1)
+    dropped=line[:found.start()]+kept+')'+line[found.end():]
+    if dropped.strip() not in WALK_LINES or line.strip() in WALK_LINES: return line
+    ALSO_USED.append('27 public mock')
+    return dropped
 def drop_fresh_fields(line,fresh):
+    line=drop_fresh_public_mock_overrides(line,fresh)
     argument=re.compile(r'(, )?(?<![\w.`])(\w+): '+re.escape(fresh)+r'\.(\w+)(?![\w.(\[?!])(, )?')
     position=0
     while True:
@@ -1425,9 +1442,14 @@ AWAITING_CELLS = {
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],
-    # one function serving a call with a configuration and one without (lead, 11-28 08:00Z): the kinds
-    # integrator's value cells for it are not named yet
-    '27': [],
+    # one function serving a call with a configuration and one without (lead, 11-28 08:00Z); the cell is on
+    # claude/mock-kinds-integration-facts-wip at 8db8a9616
+    '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
+    # the kinds integrator names SafeDIToolNodeRecordsMockSharedSlotTests'
+    # mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberCallsAnotherModulesPublicMock and
+    # mock_buildsWalksValues_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutCallsAnotherModulesPublicMock; held
+    # until the lead says entry 27 covers a public mock's overrides
+    '27 public mock': [],
     # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z): the
     # cell (one such function read from two parents) is not named yet
     '30': [],
@@ -1471,7 +1493,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '27 public mock', '30']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
