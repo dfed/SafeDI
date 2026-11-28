@@ -215,9 +215,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			workByLength.append(work)
 		}
-		// Linear: two visits per feature, since a walk orders only the labels its caller takes and crosses the chain of
-		// features, which receive nothing, in one step to the one that receives.
-		#expect(workByLength == [30, 78])
+		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
+		// in one step to the one that receives, and a function no cycle closes on is asked nothing.
+		#expect(workByLength == [24, 48])
 	}
 
 	private var filesToDelete: [URL]
