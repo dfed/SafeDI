@@ -85,7 +85,10 @@ public struct Generate: AsyncParsableCommand {
 	public func run() async throws {
 		let buildLog = BuildLog()
 		do {
-			let output = try await generate(buildLog: buildLog)
+			// What the generator is done with before the run ends is kept too, where the process ends with the run.
+			let output = try await ProcessLifetime.$endsWithGeneration.withValue(SafeDITool.processEndsWithCommand) {
+				try await generate(buildLog: buildLog)
+			}
 			if !output.warnings.isEmpty {
 				FileHandle.standardError.write(Data("\(buildLog.formatted(output.warnings))\n".utf8))
 			}

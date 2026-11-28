@@ -407,6 +407,11 @@ public actor DependencyTreeGenerator {
 				return (plans, warnings, drawnTree)
 			}
 		}
+		// A run that makes no mock, in a process that ends with it, keeps the trees rather than releasing them: nothing it
+		// makes after them is held beside them. A run that makes mocks releases them here, before any mock tree is built.
+		if request.mocks?.additionalMocksToGenerate.isEmpty ?? true, !typeDescriptionToFulfillingInstantiableMap.values.contains(where: { $0.generateMock != .none }) {
+			ProcessLifetime.holdUntilProcessEnds(trees)
+		}
 		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
 		_ = consume trees
 		// The roots' plans are spelled in a child task while the mocks are made.

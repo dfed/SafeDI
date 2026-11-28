@@ -52,10 +52,13 @@ extension DependencyTreeGenerator {
 		}
 		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)]) }
 		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
+		// The world is read by the records and the layout made here and by nothing after them.
+		ProcessLifetime.holdUntilProcessEnds(world)
 		let worldHoldsCycle = (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 		NodeRecordsObservation.cycleWalkObserver?(instantiable.concreteInstantiable.asSource, holdsCycle, worldHoldsCycle)
 		switch NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
+			ProcessLifetime.holdUntilProcessEnds(nodeRecords)
 			let walkFindsMemberBuiltTwoWays = switch cycleShape {
 			case .none, .everyMemberBuiltOneWay: false
 			case .memberBuiltTwoWays: true
