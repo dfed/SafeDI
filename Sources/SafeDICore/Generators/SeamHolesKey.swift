@@ -78,3 +78,53 @@ struct SeamHolesKey: Hashable, Sendable {
 	let edge: SeamHolesEdge
 	let nameScope: NameScopeID
 }
+
+/// Names the member bindings of a seam's tree from the names claimed above each edge, as
+/// `SeamScopeEnumsByType.memberBindingNames(of:reservedNames:)` names them: a walk of the seam's keys from the root asks
+/// `scope(beneath:claiming:)` on the way down and `name(stem:caseName:in:)` at each member a key binds. A binding's name
+/// is its base name, `__safeDI_<stem>_<case>`, with `_` appended while a reserved name or a name bound above it has it:
+/// the names beside it in its scope and beneath it never change it (`MemberBindingNameObservation`).
+struct SeamMemberBindingNamer {
+	init(reservedNames: Set<String>) {
+		self.reservedNames = reservedNames
+	}
+
+	/// The scope beneath `parent` of an edge where `names` are bound: interned by the names it holds, so two edges with the
+	/// same names above share one scope, whatever the paths above them.
+	mutating func scope(beneath parent: NameScopeID, claiming names: Set<String>) -> NameScopeID {
+		let claims = claimsByScope[Int(parent.raw)].union(names)
+		guard claims.count > claimsByScope[Int(parent.raw)].count else { return parent }
+		if let scope = scopeByClaims[claims] {
+			return scope
+		} else {
+			let scope = NameScopeID(raw: Int32(claimsByScope.count))
+			claimsByScope.append(claims)
+			scopeByClaims[claims] = scope
+			return scope
+		}
+	}
+
+	/// The name of a member binding of the builder `stem` for the case `caseName` at an edge of `scope`.
+	func name(stem: String, caseName: String, in scope: NameScopeID) -> String {
+		let claims = claimsByScope[Int(scope.raw)]
+		var name = ScopeGenerator.functionName(toBuildPropertyNamed: "\(stem)_\(caseName)")
+		while reservedNames.contains(name) || claims.contains(name) {
+			name = "\(name)_".spelledAsJoinedIdentifier
+		}
+		return name
+	}
+
+	// MARK: Private
+
+	private let reservedNames: Set<String>
+	/// The names claimed above each scope, by its raw value: the root's first, which holds none.
+	private var claimsByScope: [Set<String>] = [[]]
+	private var scopeByClaims: [Set<String>: NameScopeID] = [[]: .root]
+}
+
+/// Lets a test check each member binding name of a seam's tree against the name `SeamMemberBindingNamer` gives it on each
+/// of its paths, from the names bound above it alone. Test only.
+public enum MemberBindingNameObservation {
+	/// Called for each member binding with today's name and the namer's name on each of the binding's paths.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ todaysName: String, _ namersNames: [String]) -> Void>?
+}
