@@ -2325,12 +2325,19 @@ extension DependencyTreeGenerator {
 			}
 			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
 		}
-		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, proof: proof, instantiables: instantiables)
+		// The place graph the seam's facts drafts assemble, built only for a seam whose tree holds a place or passes a builder
+		// up, as `holes(of:)` builds holes only there. It is handed to `holes(of:)`, never stored in production: the readers of
+		// a signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
+		let assembledPlaces: SeamAssembledPlaces? = if generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
+			SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false)).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+		} else {
+			nil
+		}
+		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, proof: proof, instantiables: instantiables)
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, and each own site keeps
 		// the case it matched in the walk's graph.
-		if NodeRecordsObservation.assemblesPlacesFromFacts, !holesAndPlaces.places.cases.isEmpty, let rootScope {
-			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
-			let (places, assembledIndexOfStoredCase) = drafts.assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables), replacing: holesAndPlaces.places)
+		if NodeRecordsObservation.assemblesPlacesFromFacts, !holesAndPlaces.places.cases.isEmpty, let assembledPlaces {
+			let (places, assembledIndexOfStoredCase) = assembledPlaces.replacing(holesAndPlaces.places)
 			holesAndPlaces.places = places
 			holesAndPlaces.caseIndexBySite = holesAndPlaces.caseIndexBySite.compactMapValues { assembledIndexOfStoredCase.indices.contains($0) ? assembledIndexOfStoredCase[$0] : nil }
 		}
