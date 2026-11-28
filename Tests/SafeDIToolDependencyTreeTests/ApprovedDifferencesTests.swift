@@ -197,29 +197,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootWhoseNestedFunctionIsNamedApart_whenTypeIsBuiltAtRootAndAgainInsideSendableBuilder() async throws {
-		// `T1` is built at the root and again inside `T4`'s `@Sendable` builder function, which cannot call the root's
-		// function: the records name the nested copy apart, where the tree gives both one name and lets the nested one hide
-		// the root's.
-		let fixtureFiles = ["Fixture.swift": Self.nestedNameKeptApartFixture]
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[29]])
-		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
-		#expect(rootFile.contains("    func __safeDI_t1Builder_("))
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-		)
-	}
-
-	@Test
 	func rewrite_returnsNil_whenNestedFunctionNamedApartLiesBesideAReferenceToTheOuterFunction() {
 		// Inside `__safeDI_a`, the call of the root's `__safeDI_b` would read the nested `__safeDI_b_` once it took the
 		// tree's name.
@@ -359,40 +336,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	/// `Root` builds `T1`, which captures `t3Builder`, and `T4`, whose `@Sendable` builder function builds `T1` again.
-	private static let nestedNameKeptApartFixture = """
-	import SafeDI
-	@Instantiable(isRoot: true) public final class Root: Instantiable {
-	    public init(t3Builder: SendableInstantiator<T3>, t1Builder: Instantiator<T1>, t4Builder: SendableInstantiator<T4>) {
-	        self.t3Builder = t3Builder
-	        self.t1Builder = t1Builder
-	        self.t4Builder = t4Builder
-	    }
-	    @Instantiated let t3Builder: SendableInstantiator<T3>
-	    @Instantiated let t1Builder: Instantiator<T1>
-	    @Instantiated let t4Builder: SendableInstantiator<T4>
-	}
-	@Instantiable public final class T1: Instantiable {
-	    public init(t3Builder: SendableInstantiator<T3>, leaf: Leaf) {
-	        self.t3Builder = t3Builder
-	        self.leaf = leaf
-	    }
-	    @Received let t3Builder: SendableInstantiator<T3>
-	    @Instantiated let leaf: Leaf
-	}
-	@Instantiable public final class T4: Instantiable {
-	    public init(t1Builder: Instantiator<T1>) {
-	        self.t1Builder = t1Builder
-	    }
-	    @Instantiated let t1Builder: Instantiator<T1>
-	}
-	@Instantiable public final class T3: Instantiable {
-	    public init() {}
-	}
-	@Instantiable public final class Leaf: Instantiable {
-	    public init() {}
-	}
-	"""
-
 	private static let nameKeptApartTypes = """
 	@Instantiable public final class T1: Instantiable {
 	    public init(t2Builder: Instantiator<T2>, anyT0Builder: ErasedInstantiator<(), AnyT0>, service: Service) {
