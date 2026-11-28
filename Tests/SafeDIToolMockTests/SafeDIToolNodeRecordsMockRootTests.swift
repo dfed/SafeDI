@@ -219,9 +219,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			            if let safeDIBuilder = safeDIOverrides.holderBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 			        }
 			        let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
-			        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-			        let valueAlias: Value? = value_Value
-			        #sourceLocation()
+			        let valueAlias: Value? = value_Value // Declared as Screen.valueAlias
 			        return Screen(holderBuilder: holderBuilder, valueAlias: valueAlias)
 			    }
 			}

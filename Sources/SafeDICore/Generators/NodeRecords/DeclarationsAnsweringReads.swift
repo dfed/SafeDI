@@ -133,7 +133,8 @@ struct DeclarationsAnsweringReads: Sendable {
 				// every call or at none. A read only if available is the exception: rule 1 keys it alike whether a call answers
 				// it or not, so the variant is resolved as a call that answers it does, and read again, with everything it
 				// calls, whichever call comes first. A capture is only ever added, so the order the calls are met in never
-				// changes what is found.
+				// changes what is found. Its first caller stays its caller, so a capture judged through a filled answer may refuse
+				// where the later path passes `nil` (`isPassedNil`).
 				var calleeAnswers = calleeAnsweringDeclarations
 				if let resolved = answeringDeclarations[Int(callee)] {
 					var merged = resolved
@@ -225,6 +226,12 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// (`MockReceivesPassedNil`) is passed `nil` by the tree, but not judged here, so the world finds a capture the tree does
 	/// not and keeps the tree, which is safe. `MockRootTreeChecksOracle` counts such roots in its log, and
 	/// `SafeDIToolMockSendableCaptureCheckTests` holds the tree's code for the shape.
+	///
+	/// The walk above `caller` follows each variant's first caller. Where a later call's answer filled a read only if
+	/// available that the first caller's chain left unanswered, no declaration of the label is on that chain (every hop
+	/// passes a read of the label through, or binds it), so the walk finds none and the read counts as a capture: a
+	/// refusal where the later path passes `nil`, never a capture missed. A deliberate over-refusal, kept until each answer
+	/// carries whether it is read across a `@Sendable` function (above).
 	private static func isPassedNil(
 		_ channel: ReadChannel,
 		of label: String,
