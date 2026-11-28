@@ -480,50 +480,50 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// root's body, `@Sendable` since a `@Sendable` function calls it, where the walk nests it in that function (approved
 		// difference 24).
 		#expect(output.generatedFiles?["Root+SafeDIMock.swift"] == generatedFileHeader + """
-			#if DEBUG
-			extension Root {
-			    /// Overrides for the mock dependency tree.
-			    struct SafeDIOverrides {
-			        init(
-			            middleBuilder: Middle.SafeDIMockConfiguration = .init()
-			        ) {
-			            __safeDI_storage = __safeDI_Storage(
-			                middleBuilder: middleBuilder
-			            )
-			        }
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middleBuilder: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middleBuilder: middleBuilder
+		            )
+		        }
 
-			        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
 
-			        private let __safeDI_storage: __safeDI_Storage
+		        private let __safeDI_storage: __safeDI_Storage
 
-			        private final class __safeDI_Storage: Sendable {
-			            init(
-			                middleBuilder: Middle.SafeDIMockConfiguration
-			            ) {
-			                self.middleBuilder = middleBuilder
-			            }
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                middleBuilder: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middleBuilder = middleBuilder
+		            }
 
-			            let middleBuilder: Middle.SafeDIMockConfiguration
-			        }
-			    }
+		            let middleBuilder: Middle.SafeDIMockConfiguration
+		        }
+		    }
 
-			    static func mock(
-			        safeDIOverrides: SafeDIOverrides = .init()
-			    ) -> Root {
-			        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
-			        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-			            if let safeDIBuilder = __safeDI_middleBuilder__overrides.leafBuilder { safeDIBuilder() } else { Leaf() }
-			        }
-			        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            return if let safeDIBuilder = __safeDI_middleBuilder__overrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Middle(leafBuilder: leafBuilder) }
-			        }
-			        let middleBuilder = SendableInstantiator<Middle>(__safeDI_middleBuilder)
-			        return Root(middleBuilder: middleBuilder)
-			    }
-			}
-			#endif
-			""")
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
+		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+		            if let safeDIBuilder = __safeDI_middleBuilder__overrides.leafBuilder { safeDIBuilder() } else { Leaf() }
+		        }
+		        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {
+		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+		            return if let safeDIBuilder = __safeDI_middleBuilder__overrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Middle(leafBuilder: leafBuilder) }
+		        }
+		        let middleBuilder = SendableInstantiator<Middle>(__safeDI_middleBuilder)
+		        return Root(middleBuilder: middleBuilder)
+		    }
+		}
+		#endif
+		""")
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
