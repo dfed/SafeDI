@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// A row the module's pass lays out once (`TypeKeyBody.prelaidRowTexts(of:outerDeclarations:namesInScope:rootPassedArgumentNames:)`):
+/// A row the module's pass lays out once (`TypeKeyBody.prelaidRows(of:outerDeclarations:namesInScope:rootPassedArgumentNames:)`):
 /// its record, its children placed, whether it is built in the `@Sendable` family, and what it reads from above, each
 /// label either captured from the root's statement of its name or taken as a parameter.
 struct RowPrelayInput: Sendable {
