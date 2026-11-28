@@ -7190,7 +7190,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.constantProperty: 2_624,
 		.erasedConstantProperty: 560,
 		.instantiatorProperty: 2_191,
-		.sendableInstantiatorProperty: 917,
+		.sendableInstantiatorProperty: 920,
 		.erasedInstantiatorProperty: 1_382,
 		.sendableErasedInstantiatorProperty: 493,
 		.lazilyInstantiatedProperty: 853,
