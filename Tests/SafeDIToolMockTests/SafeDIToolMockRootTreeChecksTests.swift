@@ -225,6 +225,42 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: false)])
 	}
 
+	@Test
+	mutating func mock_needsTreeForCycleLabels_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+		// `M`, built through an instantiator inside `A`, builds `a: A`, which the tree closes on the lazy `a` above it, its
+		// twin. `M` declares `x` again between, and `A`'s tree receives `x: X` and `x: X?`: the world may hold a label no
+		// one parameter passes, so the tree's walk judges it, and finds `x: X` passes both forms. A mock rejects the
+		// unpassable forms of this shape as hidden before any tree is checked.
+		let findings = try await cycleLabelFindingByRoot(of: """
+		@Instantiable(generateMock: true) public final class Root: Instantiable {
+		    @Instantiated let x: X
+		    @Instantiated let a: LazilyInstantiated<A>
+		    public init(x: X, a: LazilyInstantiated<A>) { self.x = x; self.a = a }
+		}
+
+		@Instantiable public final class X: Instantiable { public init() {} }
+
+		@Instantiable public final class A: Instantiable {
+		    @Received let x: X
+		    @Instantiated let b: B
+		    @Instantiated let mBuilder: Instantiator<M>
+		    public init(x: X, b: B, mBuilder: Instantiator<M>) { self.x = x; self.b = b; self.mBuilder = mBuilder }
+		}
+
+		@Instantiable public final class B: Instantiable {
+		    @Received(onlyIfAvailable: true) let x: X?
+		    public init(x: X?) { self.x = x }
+		}
+
+		@Instantiable public final class M: Instantiable {
+		    @Instantiated let x: X
+		    @Instantiated let a: A
+		    public init(x: X, a: A) { self.x = x; self.a = a }
+		}
+		""")
+		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: false)])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -263,16 +299,24 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 
 	/// Whether each mock root's cycle label check needs its tree, and what its world and its tree find of a label no one
 	/// parameter of a cycle's function can pass, by mocked type, of a run over `swiftFileContent`.
-	private mutating func cycleLabelFindingByRoot(of swiftFileContent: String) async throws -> [String: CycleLabelFinding] {
+	/// Where `throwsError`, the run must throw, as an unpassable label's error does: its roots are compared before any tree is
+	/// checked.
+	private mutating func cycleLabelFindingByRoot(of swiftFileContent: String, throwsError: Bool = false) async throws -> [String: CycleLabelFinding] {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
-		_ = try await MockRootTreeChecksObservation.$comparesTree.withValue({ continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [swiftFileContent],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+		var didThrow = false
+		do {
+			_ = try await MockRootTreeChecksObservation.$comparesTree.withValue({ continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		} catch {
+			didThrow = true
 		}
 		continuation.finish()
+		#expect(didThrow == throwsError)
 		var findings = [String: CycleLabelFinding]()
 		for await comparison in comparisons {
 			findings[comparison.root] = CycleLabelFinding(
