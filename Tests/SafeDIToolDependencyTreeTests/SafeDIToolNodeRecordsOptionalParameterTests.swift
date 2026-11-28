@@ -124,7 +124,9 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		for await report in stream where report.root == "Root" {
 			reports.append(report)
 		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		// Under the sweep's switch (`SAFEDI_NODE_RECORDS_LAY_OUT`) every root records accept is laid out, the seam beside it
+		// or not; the comparison of the two texts is what this test checks.
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [NodeRecordsChecks.laysOutRoots])
 		#expect(reports.map(\.differences.isEmpty) == [false])
 		#expect(reports.map { $0.comparedTexts.map { $0.tree == $0.nodeRecords } } == [true])
 	}

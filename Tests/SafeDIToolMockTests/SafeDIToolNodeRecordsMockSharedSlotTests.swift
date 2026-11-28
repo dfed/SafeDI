@@ -416,9 +416,9 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutCallsAnotherModulesPublicMock() async throws {
 		// In `Alpha`'s mock, the `Alpha` that `Bravo` builds again is built only beneath `Bravo` -> `Alpha`, the edge the
-		// configurations leave out, where the walk calls `Screen`'s public mock with no overrides. Laid out, one function of
-		// `Alpha` serves both, and that call hands the call the field of the new configuration `Bravo` hands it: both build
-		// `Screen.SafeDIOverrides()`'s values (approved difference 27).
+		// configurations leave out, where the walk calls `Screen`'s public mock with no overrides, and so does the laid-out
+		// mock's function of `Alpha`, which only that edge reaches. In `Bravo`'s mock one function of `Alpha` serves the call
+		// along a kept edge and the lap's, and both hand the call its configuration's field.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
 				"Screen.swift": """
@@ -464,6 +464,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
 		let names = ["Alpha", "Bravo"]
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(output: output, modules: modules),
