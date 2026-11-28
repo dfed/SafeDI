@@ -2528,6 +2528,8 @@ jobs:
     needs: [changes, passed-on-this-tree, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && !(github.event_name == 'push' && needs.passed-on-this-tree.outputs.linux-release-build == 'true') && needs.changes.outputs.source != 'false' }}
     runs-on: ubuntu-latest
+    # Swift 6.4 on Ubuntu 24.04 ("noble"), as publish builds: the default `swift:6.4` image is Ubuntu 26.04, whose
+    # glibc the binary would then need ("Check the Oldest glibc the Release SafeDITool Runs On").
     container: swift:6.4-noble
     permissions:
       contents: read
