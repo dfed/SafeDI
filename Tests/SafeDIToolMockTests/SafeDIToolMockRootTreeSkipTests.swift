@@ -627,8 +627,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenRootLevelHoldsLazyWrapper() async throws {
-		try await expectTreeKept(of: "Screen", outcome: "lazyWrapperAtRoot", in: [
+	mutating func mock_leavesRootUnbuilt_whenRootLevelHoldsLazyWrapper() async throws {
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {

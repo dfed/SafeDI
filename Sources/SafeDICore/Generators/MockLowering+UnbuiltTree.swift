@@ -50,9 +50,6 @@ struct UnbuiltMockRoot: Sendable {
 		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
 		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
-		/// A lazy wrapper at the root's level, whose instance the mocked type may be passed: owed by the root's facts (the fold
-		/// lane's `TypeFactsMockRootRecord`).
-		case lazyWrapperAtRoot
 		/// A member of a loop of builders at the root's level that the mocked type's construction does not read, which the
 		/// level binds no wrapper of: owed by the root's facts (the fold lane's `TypeFactsMockRootRecord`).
 		case loopMemberReadOnlyInsideItsLoop
@@ -95,7 +92,6 @@ struct UnbuiltMockRoot: Sendable {
 		}
 		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
 		let rootEdges = world.edgeFacts(from: 0)
-		guard !rootEdges.contains(where: { world.property(of: $0.child)?.propertyType.isLazilyInstantiated ?? false }) else { return .keepsTree(.lazyWrapperAtRoot) }
 		// The construction reads each dependency it receives or instantiates, in either form (`loopMembersReadOnlyInsideTheirLoop()`).
 		let constructionReadProperties = Set(instantiable.dependencies.compactMap { dependency -> Property? in
 			switch dependency.source {
@@ -262,9 +258,17 @@ extension ScopeGenerator {
 			bindingLines.append(layout.statements)
 		}
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
-		// No node at the root's level is a lazy wrapper, so the mocked type is passed no wrapper's instance it reads by value.
+		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, as the walk passes
+		// the instances its root's generators declare (`rootInstancesReadByValue(of:among:)`).
+		let instancesReadByValue = MockLowering.rootInstancesReadByValue(of: instantiable, among: Set(root.rootLevelNodes.compactMap { node -> Property? in
+			switch node {
+			case let .property(property, _): property.asLazilyInstantiatedInstanceProperty
+			case let .alias(property): property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			case .other: nil
+			}
+		}))
 		return MockLowering.Result(
-			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: rootArguments.renames, unavailableProperties: unavailableProperties, instancesReadByValue: [], context: context),
+			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: rootArguments.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
 			configurations: layout.surface.configurations,
 		)
 	}
