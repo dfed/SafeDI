@@ -1197,7 +1197,12 @@ extension DependencyTreeGenerator {
 			case .call:
 				spellings.append("call \(Self.spelling(ofPath: pathByRouteStep.last ?? [])) \(spelling(of: stepsByRouteStep.last ?? []))\(isInSendableFunctionByRouteStep.last == true ? " in @Sendable" : "")")
 			case .reenteringCall:
-				spellings.append("reentering call \(Self.spelling(ofPath: pathByRouteStep.last ?? [])) \(spelling(of: stepsByRouteStep.last ?? []))")
+				// The call's step leads through the fill the call re-enters, as its case for the builder that fill is passed for.
+				var steps = stepsByRouteStep.last ?? []
+				if !steps.isEmpty {
+					steps[steps.count - 1].leadsThroughFill = true
+				}
+				spellings.append("reentering call \(Self.spelling(ofPath: pathByRouteStep.last ?? [])) \(spelling(of: steps))")
 			case .leave:
 				stepsByRouteStep.removeLast()
 				pathByRouteStep.removeLast()
