@@ -9,7 +9,7 @@ paths:
 
 # Mock roots laid out from node records
 
-Steps 3 to 5 of "Mock generation flow" in `generator-design.md` name what lays a mock root out from its node records. This file holds the details those steps link to.
+Steps 3 to 5 of "Mock generation flow" in `generator-design.md` name what lays a mock root out from its node records. This file holds the details those steps link to. Each function laid out takes its node’s overrides as `safeDIOverrides` (`SafeDIToolNodeRecordsMockRootTests`).
 
 ## Which checks walk a mock root's tree
 
