@@ -129,7 +129,7 @@ extension DependencyTreeGenerator {
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, where
 	/// `instantiable` is a root of a module with seams that is none of the module's own seams, and what forces its tree
 	/// (`TreeForcer`): the kind node records refused, then the checks of the world's seam calls that read the tree
-	/// (`seamCallChecks(in:)`), then `readersOfEveryTree`. The layout is `nil` wherever anything forces the tree. Unlike
+	/// (`seamCallChecks(of:)`), then `readersOfEveryTree`. The layout is `nil` wherever anything forces the tree. Unlike
 	/// `nodeRecordsLayout`, every run makes the records of such a root, since the seam world built every root's tree before,
 	/// except where a seam call of the world passes a fill (`SeamCallCheck.passesFill`): node records refuse every such
 	/// world (`NodeRecordRefusal.fill`), so the root goes to its tree without them. That walk only narrows: the records'
@@ -144,10 +144,11 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
-		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
-		let checks = seamCallChecks(in: world)
+		// The checks read only the world's scopes, so a world that goes to its tree for a fill walks no facts it never reads.
+		let checks = seamCallChecks(of: constructionScope.scopesOfWorld)
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		guard !passesFill || NodeRecordsObservation.recordsFilledCalls else { return (nil, checks + readersOfEveryTree, false) }
+		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
 		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
 		return (layout, treeForcers, passesFill)
 	}
@@ -178,7 +179,7 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The checks of `world`'s seam calls that read the tree, where no fact answers them yet (`SeamCallCheck`), in
+	/// The checks of the seam calls of a world whose declarations' scopes are `scopes` that read the tree, where no fact answers them yet (`SeamCallCheck`), in
 	/// `SeamCallCheck` order: a call that passes a fill, whose fills `validateFills` judges, a call that omits a parameter
 	/// or takes one on no tier, whose omission of a value the tree
 	/// provides `validateNoSeamTierOmitsProvidedValue` reports, and a call that defers a parameter `@Sendable`, whose
@@ -186,11 +187,11 @@ extension DependencyTreeGenerator {
 	/// every declaration's scope of the world: each scope's fill fact (`fillsAHole`, the fact node records refuse a fill
 	/// on), and, for a scope that holds a seam call, its omitted and no-tier parameters and `@Sendable` deferrals. Each
 	/// check is named where any scope of the world could make it fire, whether or not it does.
-	static func seamCallChecks(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [TreeForcer] {
+	static func seamCallChecks(of scopes: some Sequence<ConstructionScope>) -> [TreeForcer] {
 		var passesFill = false
 		var omitsParameter = false
 		var defersSendableParameter = false
-		for scope in (0..<Int32(world.declarationCount)).lazy.map({ world.scope(of: $0) }) {
+		for scope in scopes {
 			// The same fact node records refuse a fill on (`refusalsOfBuiltByInitializer(_:in:)`, `seamCallClaim(of:in:)`).
 			passesFill = passesFill || scope.fillsAHole
 			if let seamCall = scope.seamCall {
