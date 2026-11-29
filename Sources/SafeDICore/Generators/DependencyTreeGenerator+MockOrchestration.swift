@@ -387,6 +387,11 @@ extension DependencyTreeGenerator {
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 		)
+		// Which of the module's rows its types' extensions build once, and which each world keeps local, where a test observes
+		// it: a fact of the rows, before any world is lowered.
+		if let homesObserver = MockBuilderHomesObservation.observer, let sharing {
+			homesObserver(sharing.homesReport())
+		}
 		// The module's pass of rows, before any root is lowered, which each clean world's lowering reads in place of laying
 		// its rows out.
 		let prelaidRows = sharing.flatMap { TypeKeyBody.modulePassOfRows($0.prelaidRowInputs()) }

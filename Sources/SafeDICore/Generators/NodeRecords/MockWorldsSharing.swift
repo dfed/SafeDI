@@ -137,7 +137,7 @@ struct MockWorldsSharing: Sendable {
 	}
 
 	private let namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
-	private let indexByMockedType: [TypeDescription: Int]
+	let indexByMockedType: [TypeDescription: Int]
 }
 
 extension DependencyTreeGenerator {
