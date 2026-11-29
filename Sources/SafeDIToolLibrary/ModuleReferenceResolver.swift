@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 
 /// Resolves the references views hold to the entries they refer to, each read once from its module's own file: a file the
 /// run was given, or else one `--transitive-module-info-file-path` lists. The first time a reference names a module the
@@ -26,12 +27,16 @@ import Foundation
 /// which module each describes, and then reads whole, without its view, only each file a reference resolves to.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 actor ModuleReferenceResolver {
-	init(transitiveModuleInfoListPath: String?) {
+	/// - Parameter readsProjections: Whether a reference to a module no given file describes resolves to the module's
+	///   projection (`ModuleProjection`), beside its file, rather than to the file read whole.
+	init(transitiveModuleInfoListPath: String?, readsProjections: Bool = false) {
 		self.transitiveModuleInfoListPath = transitiveModuleInfoListPath
+		self.readsProjections = readsProjections
 	}
 
-	/// Every file the resolver read whole to resolve a reference, as the transitive list spells it: the run reads its
-	/// declarations and seam signatures, so a change to it can change the run's output.
+	/// Every file the resolver read whole to resolve a reference, as the transitive list spells it, or, where it reads
+	/// projections, the projection beside each such file: the run reads its declarations and seam signatures, so a change
+	/// to it can change the run's output.
 	private(set) var openedPaths = Set<String>()
 	/// Every file of the transitive list whose first fields the resolver read to learn which module it describes, as the
 	/// list spells it. Its module name is all the run took from such a file.
@@ -42,6 +47,11 @@ actor ModuleReferenceResolver {
 	/// - Throws: `UnresolvableModuleReferenceError` when no file describes a referenced module, and
 	///   `ModuleInfoDisagreementError` when the file that does describes it differently from the reference.
 	func resolvingReferences(in files: [(file: ModuleInfoFile, path: String)]) async throws -> ResolvedModuleReferences {
+		// A file given whole replaces a projection of its module that an earlier call read, so a reader of the module's
+		// entry reads every declaration the run was given.
+		for (file, path) in files where ownEntries[file.moduleName]?.isProjection == true {
+			ownEntries[file.moduleName] = ResolvedModuleReferences.OwnEntry(file: file, path: path)
+		}
 		guard files.contains(where: { !$0.file.view.references.isEmpty }) else {
 			return ResolvedModuleReferences(entriesByModuleName: ownEntries)
 		}
@@ -69,10 +79,20 @@ actor ModuleReferenceResolver {
 				pathsToRead.append(heads[0].path)
 			}
 			pathsToRead.sort()
-			for (listedPath, (file, path)) in try await zip(pathsToRead, Generate.loadSafeDIModuleInfo(at: pathsToRead, readingViews: false)) {
-				openedPaths.insert(listedPath)
-				if ownEntries[file.moduleName] == nil {
-					ownEntries[file.moduleName] = ResolvedModuleReferences.OwnEntry(file: file, path: path)
+			if readsProjections {
+				let projectionPaths = pathsToRead.map(ModuleProjection.path(besideModuleInfoAt:))
+				for (projectionPath, projection) in try await zip(projectionPaths, Self.loadProjections(at: projectionPaths)) {
+					openedPaths.insert(projectionPath)
+					if ownEntries[projection.entry.moduleName] == nil {
+						ownEntries[projection.entry.moduleName] = ResolvedModuleReferences.OwnEntry(projection: projection, path: projectionPath)
+					}
+				}
+			} else {
+				for (listedPath, (file, path)) in try await zip(pathsToRead, Generate.loadSafeDIModuleInfo(at: pathsToRead, readingViews: false)) {
+					openedPaths.insert(listedPath)
+					if ownEntries[file.moduleName] == nil {
+						ownEntries[file.moduleName] = ResolvedModuleReferences.OwnEntry(file: file, path: path)
+					}
 				}
 			}
 		}
@@ -97,6 +117,7 @@ actor ModuleReferenceResolver {
 	// MARK: Private
 
 	private let transitiveModuleInfoListPath: String?
+	private let readsProjections: Bool
 	private var ownEntries = [String: ResolvedModuleReferences.OwnEntry]()
 	private var cachedTransitiveHeadsByModuleName: [String: [(path: String, ownEntryChecksum: UInt64?)]]?
 
@@ -105,6 +126,32 @@ actor ModuleReferenceResolver {
 	private struct HeadRead: Sendable {
 		let index: Int
 		let read: Result<ModuleInfoFile.Head, UnreadableModuleInfoError>
+	}
+
+	/// The read of the projection at the position given among those a call reads. A struct, never a tuple
+	/// (`taskGroupTupleElement` in `.claude/rules/source-rules.md`).
+	private struct ProjectionRead: Sendable {
+		let index: Int
+		let read: Result<ModuleProjection, UnreadableModuleInfoError>
+	}
+
+	/// The projection at each of `paths`, in the order of `paths`, read in parallel.
+	/// - Throws: The error of the first of `paths` that cannot be read.
+	private static func loadProjections(at paths: [String]) async throws -> [ModuleProjection] {
+		let reads = await withTaskGroup(of: ProjectionRead.self, returning: [ProjectionRead].self) { taskGroup in
+			for (index, path) in paths.enumerated() {
+				taskGroup.addTask {
+					ProjectionRead(index: index, read: Result { () throws(UnreadableModuleInfoError) in try UnreadableModuleInfoError.readingProjection(path.asFileURL) })
+				}
+			}
+			var reads = [ProjectionRead]()
+			for await read in taskGroup {
+				reads.append(read)
+			}
+			return reads
+		}
+		// The failures arrive in any order: the one reported is that of the first path.
+		return try reads.sorted { $0.index < $1.index }.map { try $0.read.get() }
 	}
 
 	/// The files the transitive list names, as it spells them, with each one's own-entry checksum, by the module each names,
@@ -153,26 +200,54 @@ struct ResolvedModuleReferences: Sendable {
 			entry = file.ownEntry
 			checksum = file.ownEntryChecksum ?? entry.checksum
 			self.path = path
+			projectedSeamTypesTakingNoBuilder = nil
+		}
+
+		init(projection: ModuleProjection, path: String) {
+			entry = projection.entry
+			checksum = projection.checksum
+			self.path = path
+			projectedSeamTypesTakingNoBuilder = Set(projection.seamTypesTakingNoBuilder)
 		}
 
 		let entry: ViewedModule
 		let checksum: UInt64
 		let path: String
+		/// Where `entry` is a projection, which holds only the declarations other modules can name, the seams of the
+		/// module whose stored signature takes no builder; `nil` for an entry read from the module's own file.
+		let projectedSeamTypesTakingNoBuilder: Set<TypeDescription>?
+
+		var isProjection: Bool {
+			projectedSeamTypesTakingNoBuilder != nil
+		}
 	}
 
 	let entriesByModuleName: [String: OwnEntry]
+
+	/// Whether an entry was read from a projection.
+	var readsProjection: Bool {
+		entriesByModuleName.values.contains(where: \.isProjection)
+	}
 
 	/// The declarations `view` carries: its copies, then the entry each of its references resolves to, each with the
 	/// checksum it is known by, which a copy is not.
 	func entries(of view: ModuleInfoView) -> [ViewedModuleEntry] {
 		view.declarations.map { ViewedModuleEntry(entry: $0, checksum: nil) }
-			+ view.references.compactMap { entriesByModuleName[$0.moduleName].map { ViewedModuleEntry(entry: $0.entry, checksum: $0.checksum) } }
+			+ view.references.compactMap { entriesByModuleName[$0.moduleName].map { ViewedModuleEntry(entry: $0.entry, checksum: $0.checksum, projectedSeamTypesTakingNoBuilder: $0.projectedSeamTypesTakingNoBuilder) } }
 	}
 }
 
 /// A module's declarations as a view carries them, with the checksum of their bytes (`ViewedModule.checksum`) when it is
 /// known without encoding them: a reference's, or a file's stored checksum of its own entry.
 struct ViewedModuleEntry: Sendable {
+	init(entry: ViewedModule, checksum: UInt64?, projectedSeamTypesTakingNoBuilder: Set<TypeDescription>? = nil) {
+		self.entry = entry
+		self.checksum = checksum
+		self.projectedSeamTypesTakingNoBuilder = projectedSeamTypesTakingNoBuilder
+	}
+
 	let entry: ViewedModule
 	let checksum: UInt64?
+	/// See `ResolvedModuleReferences.OwnEntry.projectedSeamTypesTakingNoBuilder`.
+	let projectedSeamTypesTakingNoBuilder: Set<TypeDescription>?
 }

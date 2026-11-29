@@ -638,7 +638,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		var foundTypeNames = Set<String>()
 		// A module types file holds the index of the types a module info file declares, which Bazel writes beside it.
 		let moduleDeclaredTypes = ModuleDeclaredTypes(of: moduleInfoFile)
-		for value in Self.cachedStructuresAndEnumerations(in: project.scannedModuleInfo) + Self.cachedStructuresAndEnumerations(in: moduleInfoFileWithView) + Self.cachedStructuresAndEnumerations(in: moduleDeclaredTypes) {
+		// A module projection holds what other modules can name of a module info file's own entry, which Bazel writes beside it.
+		let moduleProjection = ModuleProjection(of: moduleInfoFile, seamSignatures: [])
+		for value in Self.cachedStructuresAndEnumerations(in: project.scannedModuleInfo) + Self.cachedStructuresAndEnumerations(in: moduleInfoFileWithView) + Self.cachedStructuresAndEnumerations(in: moduleDeclaredTypes) + Self.cachedStructuresAndEnumerations(in: moduleProjection) {
 			let typeName = String(reflecting: type(of: value))
 			foundTypeNames.insert(typeName)
 			guard let schemaMember = value as? any BinarySchemaMember else {
@@ -3157,6 +3159,7 @@ extension OutputFileDeclarations: BinarySample {}
 extension ModuleInfo: BinarySample {}
 extension ModuleInfoFile: BinarySample {}
 extension ModuleDeclaredTypes: BinarySample {}
+extension ModuleProjection: BinarySample {}
 extension ModuleInfoView: BinarySample {}
 extension ViewedModuleIdentity: BinarySample {}
 extension ViewedModule: BinarySample {}

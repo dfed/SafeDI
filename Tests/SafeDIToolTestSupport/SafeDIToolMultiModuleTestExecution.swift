@@ -356,6 +356,12 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleTypes: Under `.moduleInfo`, whether every module that writes a `.safedi` writes the index of its
 ///     declared types beside it (`--module-types-output`), and every module told of the modules beneath it reads those
 ///     indices (`--module-types-beside-module-info`), as the Bazel rule does.
+///   - fixtureDirectoryName: The name of the directory the fixture is written in, or `nil` for a new name. A test that
+///     compares the bytes of two runs' files names one directory for both, since a file's checksums cover the paths of the
+///     declarations it records: the second run replaces the first's directory, so the test reads what it compares first.
+///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
+///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
+///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func executeSafeDIToolMultiModuleTest(
 	modules: [ModuleFixture],
@@ -369,6 +375,8 @@ func executeSafeDIToolMultiModuleTest(
 	modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil,
 	viewsReferToModules: Bool = false,
 	writesModuleTypes: Bool = false,
+	writesModuleProjections: Bool = false,
+	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
@@ -377,9 +385,13 @@ func executeSafeDIToolMultiModuleTest(
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
 	let transitiveDependencies = try transitiveDependenciesByModuleName(of: modules)
 
-	let fixtureRoot = (TestFixtureLocation.parentDirectory ?? TestTemporaryDirectory.root).appendingPathComponent(UUID().uuidString)
+	let fixtureRoot = (TestFixtureLocation.parentDirectory ?? TestTemporaryDirectory.root).appendingPathComponent(fixtureDirectoryName ?? UUID().uuidString, isDirectory: true)
+	if filesToDelete.contains(fixtureRoot) {
+		try FileManager.default.removeItem(at: fixtureRoot)
+	} else {
+		filesToDelete.append(fixtureRoot)
+	}
 	try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
-	filesToDelete.append(fixtureRoot)
 	let moduleInfoDirectory = fixtureRoot.appendingPathComponent("ModuleInfo")
 
 	// Every module's files are written before any module runs, since a module's CSV may list a dependency's.
@@ -496,6 +508,9 @@ func executeSafeDIToolMultiModuleTest(
 				if writesModuleTypes {
 					arguments += ["--module-types-output", output.path + "_types"]
 				}
+				if writesModuleProjections {
+					arguments += ["--module-projection-output", output.path + "_projection"]
+				}
 			}
 			if !module.fixture.omitsPackageName {
 				arguments += ["--package-name", module.fixture.packageName]
@@ -521,6 +536,9 @@ func executeSafeDIToolMultiModuleTest(
 					arguments += ["--transitive-module-info-file-path", modulesBeneathCSV.path]
 					if writesModuleTypes {
 						arguments.append("--module-types-beside-module-info")
+					}
+					if writesModuleProjections {
+						arguments.append("--module-projections-beside-module-info")
 					}
 				}
 			}
@@ -766,6 +784,9 @@ func executeSafeDIToolMultiModuleTest(
 		// Recorded only when set, so every record made without it keeps its digest.
 		if viewsReferToModules {
 			inputs.append(("viewsReferToModules", "true"))
+		}
+		if writesModuleProjections {
+			inputs.append(("writesModuleProjections", "true"))
 		}
 		inputs.append(("moduleInfoOverrides", moduleInfoOverrides.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value] }.joinedForRecording))
 		inputs.append(("writesDOTTrees", "\(writesDOTTrees)"))
