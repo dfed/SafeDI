@@ -1155,11 +1155,13 @@ extension NodeRecords {
 	static func typesDeclaredEscaping(by declaration: DeclarationID, in world: some NodeRecordSources, besideChildrens childrensEscaping: Set<TypeDescription>) -> Set<TypeDescription> {
 		let scope = world.scope(of: declaration)
 		let instantiable = scope.instantiable
-		var escaping = Set(instantiable.initializer?.typesDeclaredEscaping ?? [])
+		// Starting from the children's set shares its storage, so a node that declares nothing `@escaping`, nearly every one,
+		// copies and hashes nothing.
+		var escaping = childrensEscaping
+		escaping.formUnion(instantiable.initializer?.typesDeclaredEscaping ?? [])
 		escaping.formUnion(instantiable.mockInitializer?.typesDeclaredEscaping ?? [])
 		// A call of a seam spells the builder types its signature declares `@escaping` so, as its tree does.
 		escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
-		escaping.formUnion(childrensEscaping)
 		return escaping
 	}
 
