@@ -166,8 +166,10 @@ extension DependencyTreeGenerator {
 		// First every candidate is promoted, in candidate order, before any root decides whether it keeps its tree: the mock
 		// worlds' graph is built from every promoted root's world (`MockWorldsGraph`), and each root's decision reads it. A
 		// promotion's error is kept in its candidate's slot and read when the candidate's turn comes, so that the errors are
-		// collected in candidate order, each root's first, and an error that ends the run ends it at the root it did before.
-		var promotedCandidates = [(instantiable: Instantiable, isDeclaredInCurrentModule: Bool, promotion: Result<PromotedMockRoot, any Error>)]()
+		// collected in candidate order, each root's first. A promotion throws only `DependencyTreeGeneratorError`: every throw
+		// of its validations throws one, or rethrows one it caught. Another error would end the run here, at the first
+		// promotion that threw it.
+		var promotedCandidates = [(instantiable: Instantiable, isDeclaredInCurrentModule: Bool, promotion: Result<PromotedMockRoot, DependencyTreeGeneratorError>)]()
 		for instantiable in mockRootCandidates {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
 			// A public mock's tree is built from the scopes with holes.
@@ -211,7 +213,7 @@ extension DependencyTreeGenerator {
 					}
 				}
 				promotedCandidates.append((instantiable: instantiable, isDeclaredInCurrentModule: isDeclaredInCurrentModule, promotion: .success(promoted)))
-			} catch {
+			} catch let error as DependencyTreeGeneratorError {
 				promotedCandidates.append((instantiable: instantiable, isDeclaredInCurrentModule: isDeclaredInCurrentModule, promotion: .failure(error)))
 			}
 		}
@@ -229,11 +231,9 @@ extension DependencyTreeGenerator {
 			switch promotion {
 			case let .success(promotedRoot):
 				promoted = promotedRoot
-			case let .failure(error as DependencyTreeGeneratorError):
+			case let .failure(error):
 				mockRootErrors.append(error)
 				continue
-			case let .failure(error):
-				throw error
 			}
 			do {
 				if leavesTreesUnbuilt {
