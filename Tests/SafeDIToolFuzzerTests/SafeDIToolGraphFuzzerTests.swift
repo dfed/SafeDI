@@ -323,6 +323,11 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(counts.mirroredPairCount > 0)
 		// The override oracle passes a sentinel through each kind of field.
 		#expect(GraphFuzzerOverrideFieldKind.allCases.filter { counts.overrideFieldKindCounts[$0, default: 0] == 0 } == [])
+		// The every-depth override oracle passes sentinels to fields of nested configurations.
+		#expect(counts.everyDepthOverridePairCount > 0)
+		#expect(counts.everyDepthOverrideNestedFieldCount > 0)
+		#expect(counts.everyDepthOverrideInstantiatedFieldCount > 0)
+		#expect(counts.everyDepthOverrideLeafPairCount > 0)
 		let shapesTheCorpusShows = GraphFuzzerValueOracleShape.allCases.filter { Self.corpusValueOracleCounts.shapeCounts[$0, default: 0] > 0 }
 		#expect(shapesTheCorpusShows.filter { counts.shapeCounts[$0, default: 0] == 0 } == [])
 	}
@@ -7695,6 +7700,13 @@ struct SafeDIToolGraphFuzzerTests {
 			.builder: 4_630,
 			.configuration: 2_832,
 		],
+		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these six.
+		everyDepthOverridePairCount: 0,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x0000000000000000),
+		everyDepthOverrideFieldCount: 0,
+		everyDepthOverrideNestedFieldCount: 0,
+		everyDepthOverrideInstantiatedFieldCount: 0,
+		everyDepthOverrideLeafPairCount: 0,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)

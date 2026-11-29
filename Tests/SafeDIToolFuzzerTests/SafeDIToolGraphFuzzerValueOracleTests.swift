@@ -1170,6 +1170,377 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(counts.overrideFieldKindCounts == [.builder: 2])
 	}
 
+	// MARK: Overrides at every depth
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func everyDepthOverrideProbes_passSentinelToEveryFieldOfEveryNestedConfiguration_whenTwoParentsBuildOneConfiguredType() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.twoParentsOfConfiguredDetailFixture)
+
+		#expect(try #require(runs.valueOracle).everyDepthOverrideProbes == [
+			GraphFuzzerEveryDepthOverrideProbe(
+				mockedTypeName: "S1_Root",
+				paths: [
+					"panel", "panel.detail", "panel.detail.pair", "panel.detail.pair.first", "panel.detail.pair.second",
+					"screen", "screen.detail", "screen.detail.pair", "screen.detail.pair.first", "screen.detail.pair.second",
+				],
+				pair: DifferentialValueProbePair(
+					name: "S1_Root.mock(safeDIOverrides: every field at every depth)",
+					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(screen: .init(detail: .init(pair: .init(first: S1_ZOverrideSentinel.recording(at: \"screen.detail.pair.first\", S1_Part.init), second: S1_ZOverrideSentinel.recording(at: \"screen.detail.pair.second\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"screen.detail.pair\", S1_Pair.init)), S1_ZOverrideSentinel.recording(at: \"screen.detail\", S1_Detail.init)), S1_ZOverrideSentinel.recording(at: \"screen\", S1_Screen.init)), panel: .init(detail: .init(pair: .init(first: S1_ZOverrideSentinel.recording(at: \"panel.detail.pair.first\", S1_Part.init), second: S1_ZOverrideSentinel.recording(at: \"panel.detail.pair.second\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"panel.detail.pair\", S1_Pair.init)), S1_ZOverrideSentinel.recording(at: \"panel.detail\", S1_Detail.init)), S1_ZOverrideSentinel.recording(at: \"panel\", S1_Panel.init)))); return (value, [(\"panel\", S1_ZOverrideSentinel.built(at: \"panel\")), (\"panel.detail\", S1_ZOverrideSentinel.built(at: \"panel.detail\")), (\"panel.detail.pair\", S1_ZOverrideSentinel.built(at: \"panel.detail.pair\")), (\"panel.detail.pair.first\", S1_ZOverrideSentinel.built(at: \"panel.detail.pair.first\")), (\"panel.detail.pair.second\", S1_ZOverrideSentinel.built(at: \"panel.detail.pair.second\")), (\"screen\", S1_ZOverrideSentinel.built(at: \"screen\")), (\"screen.detail\", S1_ZOverrideSentinel.built(at: \"screen.detail\")), (\"screen.detail.pair\", S1_ZOverrideSentinel.built(at: \"screen.detail.pair\")), (\"screen.detail.pair.first\", S1_ZOverrideSentinel.built(at: \"screen.detail.pair.first\")), (\"screen.detail.pair.second\", S1_ZOverrideSentinel.built(at: \"screen.detail.pair.second\"))] as [(String, Any?)]) }()",
+					knownRightExpression: "{ let known = S1_Root(); return (known, [(\"panel\", known.panel as Any?), (\"panel.detail\", known.panel.detail as Any?), (\"panel.detail.pair\", known.panel.detail.pair as Any?), (\"panel.detail.pair.first\", known.panel.detail.pair.first as Any?), (\"panel.detail.pair.second\", known.panel.detail.pair.second as Any?), (\"screen\", known.screen as Any?), (\"screen.detail\", known.screen.detail as Any?), (\"screen.detail.pair\", known.screen.detail.pair as Any?), (\"screen.detail.pair.first\", known.screen.detail.pair.first as Any?), (\"screen.detail.pair.second\", known.screen.detail.pair.second as Any?)] as [(String, Any?)]) }()",
+				),
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func everyDepthOverrideProbes_omitProbe_whenMockTakesOneFieldTheOracleCanPassASentinel() async throws {
+		// The root's mock takes `screen` and, in its configuration, `detail`; the mocked screen's takes `detail` alone,
+		// which the override oracle's one field already judges.
+		let runs = try await Self.valueOracleToolRuns(of: Self.rootOfMockedScreenFixture)
+
+		let probes = try #require(runs.valueOracle).everyDepthOverrideProbes
+		#expect(probes.map(\.mockedTypeName) == ["S1_Root"])
+		#expect(probes.map(\.paths) == [["screen", "screen.detail"]])
+		#expect(probes.map(\.nestedPaths) == [["screen.detail"]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportNoFailure_whenGeneratedMockReadsEveryFieldAtEveryDepth() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.twoParentsOfConfiguredDetailFixture)
+
+		#expect(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1] == nil)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenNestedFieldIsReadFromAnotherParentsConfiguration() async throws {
+		// The `first` beneath `panel` reads the field of `screen`'s configuration: its own field's builder is never called,
+		// and the other's is called twice. No single override of the root's own fields shows it.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.twoParentsOfConfiguredDetailFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first {",
+			with: "let first = if let safeDIBuilder = safeDIOverrides.screen.detail.pair.first {",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 3 > .1:
+			  feature:     .1: nil
+			  known right: .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 8 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <5> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > screen > detail > pair > first)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 0 > .1:
+			  feature:     .1: nil
+			  known right: .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 2 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <5> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > screen > detail > pair > first)
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenNestedFieldIsDropped() async throws {
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.twoParentsOfConfiguredDetailFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }",
+			with: "let second = S1_Part()",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 4 > .1:
+			  feature:     .1: nil
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: nil
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenArgumentsOfOneTypeAreSwapped() async throws {
+		// Called without overrides, the mock so edited builds what production builds: two parts, each held once.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.twoParentsOfConfiguredDetailFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }",
+			with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(second, first) } else { S1_Pair(first: second, second: first) }",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 3 > .1:
+			  feature:     .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			  known right: .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 4 > .1:
+			  feature:     .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 0 > .1:
+			  feature:     .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			  known right: .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenConfiguredSubtreeIsBuiltASecondTime() async throws {
+		// `panel`'s builder is handed a second `detail`, so every builder beneath it is called twice.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.twoParentsOfConfiguredDetailFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(detail) }",
+			with: "safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(__safeDI_detail()) }",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <8> S1_Detail (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 2 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <9> S1_Pair (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 3 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <10> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > first)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 4 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func everyDepthOverrideProbes_callEachInstantiatorOnceAndPassSentinelToEveryFieldBeneath_whenInstantiatorsBuildConfiguredTypes() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.configuredDetailBehindInstantiatorsFixture)
+
+		let paths = ["screenBuilder", "screenBuilder.detail", "screenBuilder.detail.part", "screenBuilder.panelBuilder", "screenBuilder.panelBuilder.detail", "screenBuilder.panelBuilder.detail.part"]
+		#expect(try #require(runs.valueOracle).everyDepthOverrideProbes == [
+			GraphFuzzerEveryDepthOverrideProbe(
+				mockedTypeName: "S1_Root",
+				paths: paths,
+				instantiatedPaths: paths,
+				pair: DifferentialValueProbePair(
+					name: "S1_Root.mock(safeDIOverrides: every field at every depth)",
+					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(screenBuilder: .init(detail: .init(part: S1_ZOverrideSentinel.recording(at: \"screenBuilder.detail.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"screenBuilder.detail\", S1_Detail.init)), panelBuilder: .init(detail: .init(part: S1_ZOverrideSentinel.recording(at: \"screenBuilder.panelBuilder.detail.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"screenBuilder.panelBuilder.detail\", S1_Detail.init)), S1_ZOverrideSentinel.recording(at: \"screenBuilder.panelBuilder\", S1_Panel.init)), S1_ZOverrideSentinel.recording(at: \"screenBuilder\", S1_Screen.init)))); let instantiated0 = value.screenBuilder.instantiate(); let instantiated1 = instantiated0.panelBuilder.instantiate(); return (value, [(\"screenBuilder\", S1_ZOverrideSentinel.built(at: \"screenBuilder\")), (\"screenBuilder.detail\", S1_ZOverrideSentinel.built(at: \"screenBuilder.detail\")), (\"screenBuilder.detail.part\", S1_ZOverrideSentinel.built(at: \"screenBuilder.detail.part\")), (\"screenBuilder.panelBuilder\", S1_ZOverrideSentinel.built(at: \"screenBuilder.panelBuilder\")), (\"screenBuilder.panelBuilder.detail\", S1_ZOverrideSentinel.built(at: \"screenBuilder.panelBuilder.detail\")), (\"screenBuilder.panelBuilder.detail.part\", S1_ZOverrideSentinel.built(at: \"screenBuilder.panelBuilder.detail.part\"))] as [(String, Any?)], [(\"screenBuilder\", instantiated0 as Any?), (\"screenBuilder.panelBuilder\", instantiated1 as Any?)] as [(String, Any?)]) }()",
+					knownRightExpression: "{ let known = S1_Root(); let instantiated0 = known.screenBuilder.instantiate(); let instantiated1 = instantiated0.panelBuilder.instantiate(); return (known, [(\"screenBuilder\", instantiated0 as Any?), (\"screenBuilder.detail\", instantiated0.detail as Any?), (\"screenBuilder.detail.part\", instantiated0.detail.part as Any?), (\"screenBuilder.panelBuilder\", instantiated1 as Any?), (\"screenBuilder.panelBuilder.detail\", instantiated1.detail as Any?), (\"screenBuilder.panelBuilder.detail.part\", instantiated1.detail.part as Any?)] as [(String, Any?)], [(\"screenBuilder\", instantiated0 as Any?), (\"screenBuilder.panelBuilder\", instantiated1 as Any?)] as [(String, Any?)]) }()",
+				),
+			),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportNoFailure_whenGeneratedMockReadsEveryFieldBeneathItsInstantiators() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.configuredDetailBehindInstantiatorsFixture)
+
+		#expect(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures.isEmpty)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenConfigurationBehindInstantiatorIsReadFromAnotherPlace() async throws {
+		// Inside the panel's instantiator, the detail is built with the builder of the screen's own detail.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.configuredDetailBehindInstantiatorsFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) }",
+			with: "safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) }",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: Array<Optional<Any>>
+			  known right: .1: <21> S1_Detail (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1 > detail)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 3 > .1 > detail:
+			  feature:     detail: <30> S1_Detail (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 1 > .1 > 1)
+			  known right: detail: <31> S1_Detail
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 4 > .1:
+			  feature:     .1: nil
+			  known right: .1: <31> S1_Detail (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 3 > .1 > detail)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 5 > .1:
+			  feature:     .1: <31> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 1 > .1 > 1 > part)
+			  known right: .1: <32> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 3 > .1 > detail > part)
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenFieldBeneathInstantiatorIsDropped() async throws {
+		// Called without overrides, or with one field of the root's, the mock so edited builds what production builds.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.configuredDetailBehindInstantiatorsFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
+			with: "let part = S1_Part()",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 5 > .1:
+			  feature:     .1: nil
+			  known right: .1: <32> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 3 > .1 > detail > part)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: nil
+			  known right: .1: <21> S1_Part
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .2 > 1 > .1 > detail > part:
+			  feature:     part: <32> S1_Part
+			  known right: part: <21> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 1 > .1)
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func leafOverrideProbes_passSentinelToEveryLeafFieldAndNoConfigurationsBuilder_whenTwoParentsBuildOneConfiguredType() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.twoParentsOfConfiguredDetailFixture)
+
+		#expect(try #require(runs.valueOracle).leafOverrideProbes == [
+			GraphFuzzerEveryDepthOverrideProbe(
+				mockedTypeName: "S1_Root",
+				paths: ["panel.detail.pair.first", "panel.detail.pair.second", "screen.detail.pair.first", "screen.detail.pair.second"],
+				pair: DifferentialValueProbePair(
+					name: "S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)",
+					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(screen: .init(detail: .init(pair: .init(first: S1_ZOverrideSentinel.recording(at: \"screen.detail.pair.first\", S1_Part.init), second: S1_ZOverrideSentinel.recording(at: \"screen.detail.pair.second\", S1_Part.init)))), panel: .init(detail: .init(pair: .init(first: S1_ZOverrideSentinel.recording(at: \"panel.detail.pair.first\", S1_Part.init), second: S1_ZOverrideSentinel.recording(at: \"panel.detail.pair.second\", S1_Part.init)))))); return (value, [(\"panel.detail.pair.first\", S1_ZOverrideSentinel.built(at: \"panel.detail.pair.first\")), (\"panel.detail.pair.second\", S1_ZOverrideSentinel.built(at: \"panel.detail.pair.second\")), (\"screen.detail.pair.first\", S1_ZOverrideSentinel.built(at: \"screen.detail.pair.first\")), (\"screen.detail.pair.second\", S1_ZOverrideSentinel.built(at: \"screen.detail.pair.second\"))] as [(String, Any?)]) }()",
+					knownRightExpression: "{ let known = S1_Root(); return (known, [(\"panel.detail.pair.first\", known.panel.detail.pair.first as Any?), (\"panel.detail.pair.second\", known.panel.detail.pair.second as Any?), (\"screen.detail.pair.first\", known.screen.detail.pair.first as Any?), (\"screen.detail.pair.second\", known.screen.detail.pair.second as Any?)] as [(String, Any?)]) }()",
+				),
+			),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenConstructionWithoutItsBuilderDropsAnOverriddenChild() async throws {
+		// The pair's own construction, which runs only where its configuration has no builder, builds a second part in
+		// place of the overridden one. The every-depth pair sets every builder, so it never runs that construction, and
+		// called without overrides the mock so edited builds what production builds.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.twoParentsOfConfiguredDetailFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }",
+			with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: S1_Part()) }",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: <12> S1_Part
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>) > .0 > panel > detail > pair > second)
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportNoFailure_whenGeneratedMockReadsEveryFieldBeneathInstantiatorThatForwardsValue() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.configuredDetailBehindForwardingInstantiatorFixture)
+
+		let probes = try #require(runs.valueOracle).everyDepthOverrideProbes
+		#expect(probes.map(\.instantiatedPaths) == [["screenBuilder", "screenBuilder.detail", "screenBuilder.detail.part"]])
+		#expect(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures.isEmpty)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenFieldBeneathInstantiatorThatForwardsValueIsDropped() async throws {
+		// Both expressions call the instantiator with a sample of the value the screen forwards.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.configuredDetailBehindForwardingInstantiatorFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
+			with: "let part = S1_Part()",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 2 > .1:
+			  feature:     .1: nil
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1 > detail > part)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1:
+			  feature:     .1: nil
+			  known right: .1: <9> S1_Part
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .2 > 0 > .1 > detail > part:
+			  feature:     part: <11> S1_Part
+			  known right: part: <9> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1)
+			""",
+		])
+	}
+
 	// MARK: Values
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
@@ -1190,6 +1561,11 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			probe `S1_Screen.mock(safeDIOverrides: .init(store: sentinel))` at (S1_Screen, Optional<Any>) > .1:
 			  feature:     .1: nil
 			  known right: .1: <4> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detailBuilder > instantiate() > store)
+			""",
+			"""
+			probe `S1_Screen.mock(safeDIOverrides: every field at every depth)` at (S1_Screen, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: nil
+			  known right: .1: <4> S1_Store (seen, first at (S1_Screen, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .0 > detailBuilder > instantiate() > store)
 			""",
 		])
 	}
@@ -1321,6 +1697,12 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			  feature:     store: nil
 			  known right: store: <3> S1_Store (seen, first at (S1_Screen, Optional<Any>) > .0 > detail > store)
 			""",
+			// So does the every-depth override oracle's pair, which passes `detail` and `store` a sentinel each.
+			"""
+			probe `S1_Screen.mock(safeDIOverrides: every field at every depth)` at (S1_Screen, Array<(String, Optional<Any>)>) > .0 > store:
+			  feature:     store: nil
+			  known right: store: <3> S1_Store (seen, first at (S1_Screen, Array<(String, Optional<Any>)>) > .0 > detail > store)
+			""",
 		])
 	}
 
@@ -1435,6 +1817,37 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen"]),
 		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detail: S1_Detail"]),
 		type("S1_Detail", properties: []),
+	])
+
+	/// A root whose `screen` and `panel` each build a `detail`, which builds `pair`, whose `first` and `second` are of one
+	/// type: one configuration type under two parents, three levels of configuration, and two fields a swap would
+	/// confuse.
+	private static let twoParentsOfConfiguredDetailFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen", "@Instantiated let panel: S1_Panel"]),
+		type("S1_Screen", properties: ["@Instantiated let detail: S1_Detail"]),
+		type("S1_Panel", properties: ["@Instantiated let detail: S1_Detail"]),
+		type("S1_Detail", properties: ["@Instantiated let pair: S1_Pair"]),
+		type("S1_Pair", properties: ["@Instantiated let first: S1_Part", "@Instantiated let second: S1_Part"]),
+		type("S1_Part", properties: []),
+	])
+
+	/// A root that builds a screen through an instantiator; the screen builds a configured detail by value and a panel
+	/// through an instantiator of its own, which builds the same configured type: two configurations of one type, each
+	/// handed to a builder inside another instantiator's closure.
+	private static let configuredDetailBehindInstantiatorsFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screenBuilder: Instantiator<S1_Screen>"]),
+		type("S1_Screen", properties: ["@Instantiated let detail: S1_Detail", "@Instantiated let panelBuilder: Instantiator<S1_Panel>"]),
+		type("S1_Panel", properties: ["@Instantiated let detail: S1_Detail"]),
+		type("S1_Detail", properties: ["@Instantiated let part: S1_Part"]),
+		type("S1_Part", properties: []),
+	])
+
+	/// A root that builds a screen through an instantiator that forwards a value; the screen builds a configured detail.
+	private static let configuredDetailBehindForwardingInstantiatorFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screenBuilder: Instantiator<S1_Screen>"]),
+		type("S1_Screen", properties: ["@Forwarded let name: String", "@Instantiated let detail: S1_Detail"]),
+		type("S1_Detail", properties: ["@Instantiated let part: S1_Part"]),
+		type("S1_Part", properties: []),
 	])
 
 	/// A mocked type that receives a dependency its mock builds beside it, which the type its instantiator builds receives

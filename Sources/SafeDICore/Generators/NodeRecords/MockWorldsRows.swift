@@ -216,6 +216,7 @@ struct MockWorldsRows: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
+			hasConfigurationByDeclaration: nil,
 		)
 		do {
 			let made = try maker.record(
