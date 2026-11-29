@@ -224,7 +224,7 @@ extension SeamPlaceLevels {
 	private static func appendCursorReportLines(of report: SeamHolesCursorReport, seamType: TypeDescription) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_SEAM_HOLES_CURSOR_REPORT"], !path.isEmpty else { return }
 		let lines = report.readers.map { reader in
-			[Test.current?.name ?? "", seamType.asSource, reader.name, "\(reader.cursors)", "\(reader.cursorsAnsweredTwoWays)", "\(reader.cursorsAnsweredTwoWaysInOneFamily)", "\(report.visits)", "\(report.cursorMisses)", "\(report.carriedCursors)", "\(report.carriedCursorMismatches)", "\(report.holesFoundByCase)", "\(report.holesInBothFamilies)", "\(report.holesNotFoundByCase)", "\(report.holesFoundByCaseEmittingOtherwise)"].joined(separator: "\t") + "\n"
+			[Test.current?.name ?? "", seamType.asSource, reader.name, "\(reader.cursors)", "\(reader.cursorsAnsweredTwoWays)", "\(reader.cursorsAnsweredTwoWaysInOneFamily)", "\(report.visits)", "\(report.cursorMisses)", "\(report.carriedCursors)", "\(report.carriedCursorMismatches)", "\(report.holesFoundByCase)", "\(report.holesInBothFamilies)", "\(report.holesNotFoundByCase)", "\(report.holesFoundByCaseEmittingOtherwise)", "\(report.holesFoundByCaseInOwnFamily)", "\(report.holesNotFoundByCaseInOwnFamily)", "\(report.holesFoundByCaseInOwnFamilyEmittingOtherwise)", "\(report.holesWhoseFamilyIsNotKnownFromAbove)", "\(report.holesFoundByStoredCaseIndex)", "\(report.holesNotFoundByStoredCaseIndex)", "\(report.holesFoundByStoredCaseIndexEmittingOtherwise)"].joined(separator: "\t") + "\n"
 		}.joined()
 		// Opened to append, so that the lines of tests running at once never overwrite each other.
 		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)

@@ -56,7 +56,7 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	}
 
 	/// `cursorReport`, held on the heap: a run copies the levels into each observer, and a report held inline crashed
-	/// copying them into a test's `AsyncStream` on Linux (Swift 6.2.4, a bad pointer dereference in `swift_retain`).
+	/// copying them into a test's `AsyncStream` on Linux (Swift 6.2.4: signal 11, a bad pointer dereference in `swift_retain`).
 	var cursorReportStorage = [SeamHolesCursorReport]()
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
