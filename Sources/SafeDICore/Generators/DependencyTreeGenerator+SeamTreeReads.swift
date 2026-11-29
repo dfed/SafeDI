@@ -190,9 +190,10 @@ extension DependencyTreeGenerator {
 		// The facts, and the comparison, which reads the tree again, are made only for a test, so they count no work of the
 		// run's.
 		let factsReads = GenerationWork.$observer.withValue(nil) {
-			let factsReads = SeamTreeReads(facts: TypeFactsGraph(root: rootScope, forMockGeneration: false), instantiables: instantiables, answeringOtherFieldsFrom: treeReads)
+			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
+			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads)
 			if let observer {
-				observer(comparison(of: seam, treeReads: treeReads, factsReads: factsReads))
+				observer(comparison(of: seam, treeReads: treeReads, factsReads: factsReads, drawnFills: drawnFillKeys(of: generator, world: world)))
 			}
 			return factsReads
 		}
@@ -585,8 +586,29 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The facts' `SeamTreeReads` of `seam`'s tree, `factsReads`, compared with the tree's, `treeReads`.
-	private static func comparison(of seam: Instantiable, treeReads: SeamTreeReads, factsReads: SeamTreeReads) -> SeamTreeReadsComparison {
+	/// The keys of the fills of the tree `generator` roots whose code is generated and whose tree leads to a place, as the
+	/// tree finds them (`emittingFillsByKey(inTreeRootedAt:)`, each kept where `leadsToPlace(_:reenteringFills:)` holds) and
+	/// as the world's facts hold them (`TypeFactsGraph.drawnFills`), each sorted: the facts' are each key of
+	/// `TypeFactsDrawnFills.fillByKey` whose fill the set contains, beside the keys of its `fills`.
+	private static func drawnFillKeys(of generator: ScopeGenerator, world: TypeFactsGraph) -> (tree: [String], facts: [String]) {
+		let treeFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
+		let tree = treeFillsByKey.filter { leadsToPlace($0.value, reenteringFills: treeFillsByKey) }.keys.sorted()
+		let drawnFills = world.drawnFills
+		var facts = Set<String>()
+		for (key, fill) in drawnFills.fillByKey where drawnFills.contains(fill: fill) {
+			facts.insert(world.fillKeyTexts[Int(key)])
+		}
+		for fill in drawnFills.fills {
+			// A fill of the set whose key `fillByKey` lacks is a difference of its own.
+			let key = world.fills[Int(fill)].key
+			facts.insert(drawnFills.fillByKey[key] == nil ? "unkeyed " + world.fillKeyTexts[Int(key)] : world.fillKeyTexts[Int(key)])
+		}
+		return (tree, facts.sorted())
+	}
+
+	/// The facts' `SeamTreeReads` of `seam`'s tree, `factsReads`, compared with the tree's, `treeReads`, and the keys of the
+	/// fills the facts draw beside the tree's (`drawnFillKeys(of:world:)`).
+	private static func comparison(of seam: Instantiable, treeReads: SeamTreeReads, factsReads: SeamTreeReads, drawnFills: (tree: [String], facts: [String])) -> SeamTreeReadsComparison {
 		var factsReads = factsReads
 		if let perturbedField = SeamTreeReadsObservation.perturbsFactsField {
 			factsReads = factsReads.emptying(perturbedField)
@@ -600,7 +622,8 @@ extension DependencyTreeGenerator {
 				differences.append(SeamTreeReadsComparison.Difference(field: field.rawValue, tree: tree, facts: facts))
 			}
 		}
-		return SeamTreeReadsComparison(seam: seam.concreteInstantiable.asSource, differences: differences)
+		differences += drawnFills.tree == drawnFills.facts ? [] : [SeamTreeReadsComparison.Difference(field: "drawnFills", tree: drawnFills.tree, facts: drawnFills.facts)]
+		return SeamTreeReadsComparison(seam: seam.concreteInstantiable.asSource, differences: differences, drawnFillKeys: drawnFills.facts)
 	}
 }
 
@@ -656,8 +679,10 @@ public struct SeamTreeReadsComparison: Sendable {
 
 	/// The seam's concrete type.
 	public let seam: String
-	/// The fields that differ, in `FactsField` order.
+	/// The fields that differ, in `FactsField` order, then the drawn fills (`TypeFactsGraph.drawnFills`) where they differ.
 	public let differences: [Difference]
+	/// The keys of the fills the facts draw, sorted.
+	public let drawnFillKeys: [String]
 }
 
 extension DependencyTreeGenerator.ParameterReads {
