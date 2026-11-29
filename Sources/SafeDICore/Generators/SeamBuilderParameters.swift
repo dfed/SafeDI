@@ -3530,7 +3530,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-
 		/// The receive of `instance`, or of its optional form, in the tree declared first in source order, by the type
 		/// that receives it: a receive of the label, or an alias whose fulfilling property is the instance, which the finding
 		/// names by that property, as it names a reader through an alias.
@@ -4150,7 +4149,6 @@ extension DependencyTreeGenerator {
 		}
 		return (own, byCall)
 	}
-
 }
 
 extension [ScopeGenerator] {
