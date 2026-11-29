@@ -1387,8 +1387,13 @@ GROWTH_ROWS = {
     # is nested in the one before it: the mock root's tree, listed debt.
     "DL-deep-lazy-cycle": (lambda features: shape_deep_lazy_cycle(features), (300, 600), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # DH: the diamond of builders inside a lazy cycle under a seam's one hole, at 12 and 16 layers, so the last layer is
-    # reached along 4,096 and 65,536 paths while the graph grows by a third.
-    "DH-diamond-in-cycle-under-seam-hole": (lambda layers: shape_diamond_in_cycle_under_seam_hole(layers), (12, 16), {}),
+    # reached along 4,096 and 65,536 paths while the graph grows by a third. Release builds, in a four-core container:
+    # the 2.4.4 release took 0.153 s and 1.002 s (6.55), 39.0 MB and 79.5 MB (2.04); a tool that lays out the module
+    # calling the seam from one function per screen took 0.136 s and 0.726 s (5.34), 35.4 MB both, 1.20 times the
+    # `.safedi` and 1.23 times the code. What is left is the seam's own module: finding the places of its hole walks
+    # the seam's tree, which holds a site for each path to a screen (`PlacesOfEveryHoleType`). Listed debt: the time
+    # limit is 6.5 until one hole per case reads the places from facts, and the change that removes the growth deletes it.
+    "DH-diamond-in-cycle-under-seam-hole": (lambda layers: shape_diamond_in_cycle_under_seam_hole(layers), (12, 16), {"time": 6.5}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
