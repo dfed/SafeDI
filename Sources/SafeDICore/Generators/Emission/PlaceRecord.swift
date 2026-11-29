@@ -88,7 +88,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// Whether the place declares a builder function: `false` only for a constant built in place.
 	let hasFunction: Bool
 	/// The code of the places the function's body builds, in order.
-	let children: [GeneratedCode]
+	var children: [GeneratedCode]
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
 	let node: PlanNode

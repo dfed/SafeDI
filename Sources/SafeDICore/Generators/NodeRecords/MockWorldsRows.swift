@@ -22,8 +22,12 @@
 /// variant and set of answers its record read of a world's names (`MockRootNames`). The shared graph has no mock root,
 /// so its own names are empty: a variant's row is made with the names of the first world that reaches it, and each
 /// answer its making read is logged (`MockRootNamesLog`); a later world that answers every logged question alike takes
-/// the row, and one that answers one otherwise makes another row of the same variant with its own names. No path,
-/// parent, count or world identity enters a row's identity: only the variant, the log, and the rows it calls.
+/// the row, and one that answers one otherwise makes another row of the same variant with its own names. What a record's
+/// making asks of its declaration's parents (whether an actor is sent it, whether one body builds it, whether its first
+/// parent is a `@Sendable` function's node whose overrides local it captures) differs by world, since a shared
+/// declaration's parents do and the shared graph gives the declaration a world calls first none: the world answers each
+/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
+/// the log, and the rows it calls.
 ///
 /// A row holds its record with the overrides its placing body hands its children unresolved
 /// (`ValuePath.handedToChildrenByPlacingBody`), which each body that places it resolves, and its record's `PlanNode` is
@@ -36,7 +40,10 @@
 /// `NodeBuildOrder`'s order is the edges' build positions, read as they are; `MockEnteredSlots` is none, since the table
 /// shares nothing a cycle reaches; what a variant reads of `mockNamesReadApart` is a question of the names (`labelsReadApart(by:in:)`),
 /// and a variant that reads one is no row; `OnlyIfAvailableAnswers` follow the calls from a root, so a variant whose
-/// declaration receives or renames a label only if available is no row; `DeclarationsAnsweringReads` judges a world,
+/// declaration receives or renames a label only if available is answered by the world from the declaration's ancestors
+/// (`MockWorldParents.answersAbove(_:reading:)`, `renameAnswers(_:fulfilledBy:)`) and, where a path reaches the mock
+/// root's level, from what the root binds of the label (`rootBindings(ofLabel:)`), each a question of the row's log, so
+/// two worlds that answer alike share the row; `DeclarationsAnsweringReads` judges a world,
 /// whose refusal takes no row, so it does not run here.
 ///
 /// Built only where a test observes the rows (`MockWorldsRowsObservation`) or turns sharing on, by the mock worlds'
@@ -47,9 +54,6 @@ struct MockWorldsRows: Sendable {
 	enum NoRowReason: Equatable, Sendable {
 		/// The declaration holds a refusal of node records (`NodeRecordRefusal`), or making its record threw one.
 		case refused(NodeRecordRefusal)
-		/// The declaration receives, or renames, a label only if available, whose answer follows the calls into it from a
-		/// mock root (`OnlyIfAvailableAnswers`), which the shared graph has none of.
-		case readsOnlyIfAvailable
 		/// The declaration receives a label the world's mock root binds apart (`MockRootNames.namesBoundAgain`,
 		/// `wrapperBindingNames`, an uncovered dependency's parameter), whose name a declaration above it can hide
 		/// (`NodeRecords.mockNamesReadApart(in:)`).
@@ -58,7 +62,6 @@ struct MockWorldsRows: Sendable {
 		var description: String {
 			switch self {
 			case let .refused(refusal): "refused \(refusal.rawValue)"
-			case .readsOnlyIfAvailable: "reads only if available"
 			case .readsNameMockRootBindsApart: "reads a name the mock root binds apart"
 			}
 		}
@@ -76,7 +79,7 @@ struct MockWorldsRows: Sendable {
 		/// The rows the variant calls, by row ID, in the order its body builds them.
 		let callees: [Int32]
 		/// Each question the record's making asked of the world's names, with the answer it read, in the order it asked.
-		let namesLog: [(question: MockRootNamesQuestion, answer: String)]
+		let namesLog: [(question: MockWorldQuestion, answer: String)]
 		/// Whether the module's configurations leave out the edge from the variant's node to each callee
 		/// (`MockRootNames.edgesConfigurationsLeaveOut`), in the order of `callees`, where the node is overridden by its
 		/// configuration, whose fields and walk read it (`NodeRecords.mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`);
@@ -94,7 +97,9 @@ struct MockWorldsRows: Sendable {
 	///   - shared: The module's mock worlds' shared graph.
 	///   - namesByWorld: The names of each world's mock root, in the order of `shared.worlds`; `nil` for a world whose
 	///     records are not made, which takes no row.
-	init(shared: MockWorldsSharedGraph, namesByWorld: [MockRootNames?]) {
+	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of `shared.worlds`, which a
+	///     receive only if available reads where no nearer declaration answers it (`MockWorldParents.rootBindings(ofLabel:)`).
+	init(shared: MockWorldsSharedGraph, namesByWorld: [MockRootNames?], rootBindingsByWorld: [[Property]]) {
 		let graph = shared.graph
 		var rows = [Row]()
 		var rowsByVariant = [[Int32]](repeating: [], count: graph.variantCount)
@@ -108,10 +113,11 @@ struct MockWorldsRows: Sendable {
 		}
 		let mockLoopLevels = NodeRecords.mockLoopLevels(in: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
-		for (world, names) in zip(shared.worlds, namesByWorld) {
+		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
 			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
 			defer { rowOfVariantByWorld.append(rowOfVariant) }
 			guard let names, world.builtWholeReason == nil else { continue }
+			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
 			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
 			// module has types.
 			for call in world.frontierCalls where rowOfVariant[Int(call.sharedVariant)] == nil {
@@ -128,13 +134,13 @@ struct MockWorldsRows: Sendable {
 					stack.removeLast()
 					let calleeRows = top.callees.compactMap { rowOfVariant[Int($0)] }
 					let existing = rowsByVariant[Int(top.variant)].first { row in
-						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names) == $0.answer }
+						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names, parents: parents) == $0.answer }
 					}
 					if let existing {
 						rowOfVariant[Int(top.variant)] = existing
 					} else {
 						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log))
+						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
 						let content = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels)
 						let calleesLeftOut: [Bool]? = if case .success = content {
@@ -189,15 +195,6 @@ struct MockWorldsRows: Sendable {
 	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels) -> Result<PlaceRecord, NoRowError> {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
-		let readsOnlyIfAvailable = instantiable.dependencies.contains { dependency in
-			switch dependency.source {
-			case .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true):
-				true
-			case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
-				false
-			}
-		}
-		guard !readsOnlyIfAvailable else { return .failure(NoRowError(reason: .readsOnlyIfAvailable)) }
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return .failure(NoRowError(reason: .readsNameMockRootBindsApart)) }
 		let kind: NodeRecordKind
 		do {
@@ -205,6 +202,7 @@ struct MockWorldsRows: Sendable {
 		} catch {
 			return .failure(NoRowError(reason: .refused(error)))
 		}
+		let onlyIfAvailableAnswers = Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
 		let maker = NodeRecords.VariantRecordMaker(
 			world: world,
 			seamCallRoutes: SeamCallRoutes(),
@@ -215,8 +213,7 @@ struct MockWorldsRows: Sendable {
 				wrapperNamesReadByRenames: [:],
 				receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
 			),
-			// No variant that receives only if available is a row.
-			onlyIfAvailableAnswers: OnlyIfAvailableAnswers(answeringNothingAmong: world.variantCount),
+			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
 		)
@@ -242,6 +239,37 @@ struct MockWorldsRows: Sendable {
 		} catch {
 			return .failure(NoRowError(reason: .refused(.recordsThrew)))
 		}
+	}
+
+	/// What the record of `variant`, of `declaration`, reads of the receives and renames only if available, answered for
+	/// the world the row is made for (`MockWorldsRowWorld.isAvailable(_:toReceiveOf:in:)`,
+	/// `renameBinding(of:fulfilledBy:)`): the receives its construction is passed `nil` for, each fulfilling property of a
+	/// rename it declares that is bound to `nil`, and, for a rename only if available, how it is bound. The table shares no
+	/// declaration a mock root pins a receive of or that receives a label declared lazily (`MockWorldsTable`), so neither
+	/// pins nor lazy answers enter.
+	private static func onlyIfAvailableAnswers(of variant: VariantID, declaration: DeclarationID, in world: MockWorldsRowWorld) -> OnlyIfAvailableAnswers {
+		let dependencies = world.scope(of: declaration).instantiable.dependencies
+		var unavailableProperties = Set<Property>()
+		var renameBinding: OnlyIfAvailableAnswers.RenameBinding?
+		if world.kind(of: declaration) == .alias {
+			for dependency in dependencies where dependency.property == world.property(of: declaration) {
+				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
+					renameBinding = world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map { .bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional) } ?? .boundToNil
+				}
+			}
+		} else {
+			for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) && !world.isAvailable(dependency.property, toReceiveOf: declaration, in: variant) {
+				unavailableProperties.insert(dependency.property)
+			}
+			for rename in world.edges(from: declaration) where world.kind(of: rename) == .alias {
+				for dependency in dependencies where dependency.property == world.property(of: rename) {
+					if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source, world.renameBinding(of: rename, fulfilledBy: fulfillingProperty) == nil {
+						unavailableProperties.insert(fulfillingProperty)
+					}
+				}
+			}
+		}
+		return OnlyIfAvailableAnswers(answering: variant, amongVariantCount: world.variantCount, unavailableProperties: unavailableProperties, renameBinding: renameBinding)
 	}
 
 	/// Whether the module's configurations leave out the edge from `variant`'s node to each of `callees`, asked of the
@@ -282,10 +310,73 @@ struct MockWorldsRows: Sendable {
 }
 
 /// The mock worlds' shared graph, read with one world's names, which log what each record reads of them: the world a
-/// row's record is made in (`MockWorldsRows`). Made for one row, on the task that makes it.
+/// row's record is made in (`MockWorldsRows`). Where it is made for one world (`parents`), it answers what a record asks
+/// of a declaration's parents as that world does, and logs each answer beside the names'; otherwise it answers from the
+/// shared graph's own parents. Made for one row, on the task that makes it.
 struct MockWorldsRowWorld: NodeRecordSources {
 	let graph: TypeFactsGraph
 	let names: LoggedMockRootNames
+	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
+	var parents: MockWorldParents?
+
+	func isSentToActor(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)
+	}
+
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.hasExactlyOneParent(declaration), $0.hasExactlyOneParent(declaration)) } ?? graph.hasExactlyOneParent(declaration)
+	}
+
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), $0.firstParentCapturesOverridesLocal(declaration)) } ?? graph.firstParentCapturesOverridesLocal(declaration)
+	}
+
+	private func logged(_ question: MockWorldParentsQuestion, _ answer: Bool) -> Bool {
+		names.log.record(.parents(question), answer: "\(answer)")
+		return answer
+	}
+
+	/// Whether the construction of `declaration`, in `variant`, is handed a value for its receive only if available of
+	/// `property`: where a statement of the root body binds the label (the read's class, `TypeFactsGraph.Seed.Outcome`),
+	/// it is; otherwise the world answers what the read finds above the declaration (`MockWorldParents.answersAbove(_:reading:)`),
+	/// and, where a path reaches the mock root's level, what the root binds of the label before its nodes, which the shared
+	/// graph's facts do not see. Each answer is logged.
+	func isAvailable(_ property: Property, toReceiveOf declaration: DeclarationID, in variant: VariantID) -> Bool {
+		let outcome = zip(reads(of: declaration), outcomes(of: variant)).first { readID, _ in
+			read(readID).channel == .optional && text(ofLabel: read(readID).label) == property.label
+		}?.1
+		guard outcome != .captured, outcome != .readBeforeSendableFunction else { return true }
+		return binding(readBy: property, among: parents.map { parents in
+			let answers = parents.answersAbove(declaration, reading: property)
+			names.log.record(.parents(.answersAbove(declaration, reading: property)), answer: MockWorldParentsQuestion.spelled(answers))
+			return answers
+		} ?? []) != nil
+	}
+
+	/// The declaration the rename only if available `rename`, fulfilled by `property`, is bound from in the world, or
+	/// `nil` where it is bound to `nil` (`MockWorldParents.renameAnswers(_:fulfilledBy:)`), each answer logged.
+	func renameBinding(of rename: DeclarationID, fulfilledBy property: Property) -> Property? {
+		binding(readBy: property, among: parents.map { parents in
+			let answers = parents.renameAnswers(rename, fulfilledBy: property)
+			names.log.record(.parents(.renameAnswers(rename, fulfilledBy: property)), answer: MockWorldParentsQuestion.spelled(answers))
+			return answers
+		} ?? [])
+	}
+
+	/// The declaration a read of `property` is handed among `answers`, what it finds on each path: the first a nearer
+	/// declaration provides, else, where a path reaches the mock root's level, the first of the root's bindings of the
+	/// label that provides a form it reads, asked of the world and logged; `nil` where none does.
+	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) -> Property? {
+		for answer in answers {
+			if case let .value(declared) = answer {
+				return declared
+			}
+		}
+		guard answers.contains(.mockRoot), let parents else { return nil }
+		let bindings = parents.rootBindings(ofLabel: property.label)
+		names.log.record(.parents(.rootBindings(label: property.label)), answer: MockWorldParentsQuestion.spelled(bindings))
+		return bindings.first { ScopeGenerator.provides($0, aFormReadBy: property) }
+	}
 
 	var mockRootNames: LoggedMockRootNames {
 		names

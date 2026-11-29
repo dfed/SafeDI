@@ -49,7 +49,7 @@ extension ScopeGenerator {
 
 	/// The same, laid out from `world`, the mock root's world, whose `mockRootNames` are complete, and `levelNames`, the
 	/// names the root's level binds, from which its names apart came: a root left unbuilt names both before it is lowered
-	/// (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`). A refusal is reported only where `reportsRefusal` holds: such a
+	/// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`). A refusal is reported only where `reportsRefusal` holds: such a
 	/// root's tree is built after a refusal, and its walk asks the records again (`lowerUnbuiltMockRoot(_:of:names:context:)`).
 	@inline(never)
 	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {

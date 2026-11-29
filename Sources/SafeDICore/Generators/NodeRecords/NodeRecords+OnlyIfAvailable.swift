@@ -446,12 +446,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
-	/// Answers that find every receive only if available of each of `variantCount` variants available, and bind no rename
-	/// of one: those of a graph that holds no such receive, as the rows of the mock worlds' shared graph hold none, whose
-	/// variants of such receives are no row (`MockWorldsRows.NoRowReason.readsOnlyIfAvailable`).
-	init(answeringNothingAmong variantCount: Int) {
-		unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
-		renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+	/// Answers of one variant among `variantCount`, the rest finding every receive only if available available and binding
+	/// no rename: those a row of the mock worlds' shared graph makes for the one variant it is of, answered for the world it
+	/// is made for (`MockWorldsRows`).
+	init(answering variant: VariantID, amongVariantCount variantCount: Int, unavailableProperties: Set<Property>, renameBinding: RenameBinding?) {
+		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
+		unavailablePropertiesByVariant[Int(variant)] = unavailableProperties
+		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+		renameBindingByVariant[Int(variant)] = renameBinding
+		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
+		self.renameBindingByVariant = renameBindingByVariant
 		variantsPinningReceiveByVariant = []
 	}
 

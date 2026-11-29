@@ -133,19 +133,24 @@ struct UnbuiltMockRoot: Sendable {
 	}
 }
 
-/// The complete names of a mock root left unbuilt (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`): what the records of
+/// The complete names of a mock root left unbuilt (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`): what the records of
 /// its world read of its lowering (`MockRootNames`), and the names its level binds, from which the names apart come.
 struct UnbuiltMockRootNames: Sendable {
 	let names: MockRootNames
 	let levelNames: MockLowering.RootLevelNames
+	/// What the root binds before its nodes, as its records read it (`NodeRecords.mockRootBindings(outerDeclarations:in:)`),
+	/// which the rows of the mock worlds' shared graph answer a receive only if available from (`MockWorldsRows`).
+	let rootBindings: [Property]
 }
 
 extension UnbuiltMockRoot {
 	/// The root's complete names: those its signature lowers, and the names apart its level binds
 	/// (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`), read from its world and its signature alone,
 	/// so that the module's mock generation can name every root left unbuilt before any root is lowered, and the root's
-	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`) reads the same names.
-	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>) -> UnbuiltMockRootNames {
+	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`) reads the same names. The configurations of
+	/// the `Sendable` form are the module's, `sendableConfigurationTypeNames`, unioned over every mock root before any is
+	/// named, which the root's lowering reads too, so a row made from these names reads what its world built whole reads.
+	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>, sendableConfigurationTypeNames: Set<String>) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
 			passedUpBuilderNames: signature.passedUpBuilderNames,
@@ -165,7 +170,16 @@ extension UnbuiltMockRoot {
 			renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature),
 		)
 		names.namesApart = levelNames.namesApart
-		return UnbuiltMockRootNames(names: names, levelNames: levelNames)
+		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
+		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`).
+		let receivesBoundAgain = MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
+		var namedWorld = world
+		namedWorld.mockRootNames = names
+		let outerDeclarationsAroundReceivesBoundAgain = MockLowering.outerDeclarations(of: signature)
+		var outerDeclarations = outerDeclarationsAroundReceivesBoundAgain.beforeReceivesBoundAgain
+		outerDeclarations += receivesBoundAgain
+		outerDeclarations += outerDeclarationsAroundReceivesBoundAgain.afterReceivesBoundAgain
+		return UnbuiltMockRootNames(names: names, levelNames: levelNames, rootBindings: NodeRecords.mockRootBindings(outerDeclarations: outerDeclarations, in: namedWorld))
 	}
 
 	/// The imports the mock of `instantiable` takes outside its tree (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`),
@@ -178,6 +192,19 @@ extension UnbuiltMockRoot {
 }
 
 extension MockLowering {
+	/// What the body of the mock of a root left unbuilt is declared inside, around the mocked type's own receives bound
+	/// again: the parameters of `mock()`, each override of what its tree receives only if available that something
+	/// fulfills, then each override of a dependency nothing fulfills, and after the receives bound again, the wrappers it
+	/// makes of the instances it takes.
+	static func outerDeclarations(of signature: RootSignature) -> (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]) {
+		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
+		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
+		var before = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
+		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+		return (before, signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) })
+	}
+
 	/// The mocked type's receives only if available its construction is passed `nil`, as the walk of its tree reads them
 	/// off its root's generator (`Scope`'s `unavailableOptionalProperties`): each a required receive of its label pins
 	/// wherever the type is built, which production passes `nil` though the root binds a form of it (nothing is above the
@@ -207,7 +234,7 @@ extension ScopeGenerator {
 	/// The mock of `instantiable`, whose tree `root` leaves unbuilt, laid out from the node records of its world, or `nil`
 	/// where they refuse it, and its tree must be built: what the walk of its tree writes
 	/// (`lowerMockRootWithTree(of:context:worldRoot:)`) where node records lay it out, every input read from its world and
-	/// its signature, and `names`, the root's complete names (`UnbuiltMockRoot.completeNames(of:cycleEdges:)`). A refusal is
+	/// its signature, and `names`, the root's complete names (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`). A refusal is
 	/// reported to no test, since the walk of the tree built after asks node records again.
 	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext) -> MockLowering.Result? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`).
@@ -223,9 +250,6 @@ extension ScopeGenerator {
 		// level binds.
 		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
-		var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
-		outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
-		outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
 		let unavailableProperties = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil)
 		var world = root.world
@@ -241,7 +265,7 @@ extension ScopeGenerator {
 				MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 			},
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-			outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }),
+			outerDeclarations: MockLowering.outerDeclarations(of: signature),
 			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			reportsRefusal: false,
 		) else { return nil }

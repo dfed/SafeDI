@@ -178,7 +178,23 @@ protocol NodeRecordVariantFacts {
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
-protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {}
+///
+/// Three questions a record's making asks of a declaration's parents are requirements, since a world whose parents of a
+/// declaration are not its graph's answers them otherwise: a row of the mock worlds' shared graph, where the
+/// declaration a world calls first has no parent and a shared declaration's parents differ by world, answers them for
+/// the world it is made for and logs each answer (`MockWorldsRowWorld`, `MockWorldParents`). Every other world answers
+/// them from `parents(of:)`.
+protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
+	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
+	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
+	func isSentToActor(_ declaration: DeclarationID) -> Bool
+	/// Whether exactly one body builds `declaration`.
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool
+	/// Whether the first parent of `declaration` is a node other than the root that is built in a `@Sendable` function
+	/// of its own and captures the local its override is read into (`NodeRecords.capturesOverridesLocal(_:in:)`), as
+	/// `NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)` asks.
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool
+}
 
 extension NodeRecordSources {
 	var rootVariant: VariantID {
@@ -192,6 +208,19 @@ extension NodeRecordSources {
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
+	}
+
+	func isSentToActor(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
+	}
+
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).count == 1
+	}
+
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
+		guard let parent = parents(of: declaration).first?.parent, parent != rootDeclaration else { return false }
+		return NodeRecords.isBuiltInSendableFunction(parent, in: self) && NodeRecords.capturesOverridesLocal(parent, in: self)
 	}
 }
 
@@ -331,7 +360,7 @@ struct NodeRecords: Sendable {
 		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
-			rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world),
+			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
