@@ -39,6 +39,8 @@ struct SeamPlacesFillDraft: Equatable, Sendable {
 	let isPublicMock: Bool
 	/// The hole's position among the called signature's holes.
 	let holeIndex: Int32
+	/// Whether the fill builds its tree in a `@Sendable` function of its own (`TypeFactsFill.buildsInSendableFunction`).
+	let buildsInSendableFunction: Bool
 }
 
 /// The body of one variant before one of its edges, with what a place beneath reads of it.
@@ -80,7 +82,7 @@ struct SeamPlacesSiteDraft: Equatable, Sendable {
 	let fields: [SeamPlacesFieldDraft]
 }
 
-/// The places of one owner level in one family: one `.place(sites:)` case.
+/// The places of one owner level in one family: one `.place(cases:sites:)` case.
 struct SeamPlacesCaseDraft: Equatable, Sendable {
 	/// The owner level of the site that names the case; an own case holds the sites of one type's hole on every route.
 	let owner: SeamPlacesLevelID
@@ -132,18 +134,29 @@ extension TypeFactsFunctionOpened {
 /// build is built in its own function. The levels of the routes to those calls are `closingLevels`, which the re-entries
 /// read (`closesOn`).
 struct SeamPlacesDrafts: Sendable {
-	init(world: TypeFactsGraph) {
+	/// What a seam's drafts lead to: the edges whose routes they draft levels for.
+	enum Targets: Sendable {
+		/// The seam's own places: its holes, and the calls that pass places up.
+		case places
+		/// The calls of seams' tiers that omit a parameter, or pass one no tier takes, which `SeamTierOmissionsFromPlaces`
+		/// judges. Their drafts hold no site and no case.
+		case callsOmittingParameters
+	}
+
+	/// - Parameter targets: What the drafts lead to; a target is drafted as a place is, its level being the one before
+	///   its edge.
+	init(world: TypeFactsGraph, targets: Targets = .places) {
 		let variantCount = world.variantCount
 		let fillByEdge = Dictionary(world.fills.map { (Int($0.edge), $0) }, uniquingKeysWith: { first, _ in first })
-		/// Whether the edge's child is a place of the seam's own: a hole, or a call that passes places up.
+		/// Whether the edge's child is a target: for places, a hole or a call that passes places up.
 		func isPlaceEdge(target: DeclarationID) -> Bool {
 			let node = world.graph.nodes[Int(target)]
-			switch node.key.leaf {
-			case .hole:
+			switch (targets, node.key.leaf) {
+			case (.places, .hole):
 				return true
-			case .alias:
+			case (.places, .alias), (.callsOmittingParameters, .hole), (.callsOmittingParameters, .alias):
 				return false
-			case .none:
+			case (.places, .none):
 				return node.scope.holeArguments.contains { argument in
 					switch argument {
 					case .passUp:
@@ -152,6 +165,8 @@ struct SeamPlacesDrafts: Sendable {
 						false
 					}
 				}
+			case (.callsOmittingParameters, .none):
+				return node.scope.seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
 			}
 		}
 		let rootVariant = world.rootVariant(0)
@@ -226,7 +241,7 @@ struct SeamPlacesDrafts: Sendable {
 					nextLoop: edge.loop,
 					opens: edge.opens,
 					fill: edge.isFill ? fillByEdge[world.graph.edgeOffset(of: Int(declaration)) + edgeIndex - facts.startIndex].map {
-						SeamPlacesFillDraft(calledType: $0.calledType, isPublicMock: $0.isPublicMock, holeIndex: $0.holeIndex)
+						SeamPlacesFillDraft(calledType: $0.calledType, isPublicMock: $0.isPublicMock, holeIndex: $0.holeIndex, buildsInSendableFunction: $0.buildsInSendableFunction)
 					} : nil,
 					closesOn: nil,
 				)
@@ -274,8 +289,14 @@ struct SeamPlacesDrafts: Sendable {
 		while let variant = familyWork.popLast() {
 			let declaration = world.declaration(of: variant)
 			let callOffset = world.variants.callOffset(of: Int(variant))
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
 			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] && holdsPlace[Int(callee)] {
-				let reached = edge.opens.opensSendableFunction ? SeamPlacesFamilies.sendable : families[Int(variant)]
+				// A `@Sendable` function is opened by the edge's wrapper, by a fill that builds its tree in one, or by the callee's
+				// own builder function where a cycle makes it `@Sendable`.
+				let opensSendableFunction = edge.opens.opensSendableFunction
+					|| (edge.isFill && fillByEdge[edgeOffset + index]?.buildsInSendableFunction == true)
+					|| world.isMadeSendableByCycle[Int(world.declaration(of: callee))]
+				let reached = opensSendableFunction ? SeamPlacesFamilies.sendable : families[Int(variant)]
 				guard !families[Int(callee)].isSuperset(of: reached) else { continue }
 				families[Int(callee)].formUnion(reached)
 				familyWork.append(callee)
@@ -607,8 +628,8 @@ struct SeamPlacesDrafts: Sendable {
 					routeNodes.append((route, step))
 					var arrivalNode = node
 					for label in pathLabels(of: step, in: world) {
-						for piece in label.split(separator: "_", omittingEmptySubsequences: false) {
-							arrivalNode = child(of: arrivalNode, piece: String(piece))
+						for piece in label.utf8.split(separator: UInt8(ascii: "_"), omittingEmptySubsequences: false) {
+							arrivalNode = child(of: arrivalNode, piece: String(decoding: piece, as: UTF8.self))
 						}
 					}
 					let opensSendableFunction = opened || edges[edges.startIndex + index].opens.opensSendableFunction

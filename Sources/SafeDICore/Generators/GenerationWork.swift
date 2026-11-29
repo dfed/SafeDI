@@ -126,6 +126,18 @@ public struct GenerationWork: Sendable {
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
+		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
+		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
+		case judgingSeamTierOmissionsFromPlaces
+		/// A seam's own tree whose omissions the walk judges, since the graph's form cannot yet: one for each tree, by why
+		/// (`SeamTierOmissionsFromPlaces.Fallback`). A level a cycle parameter is reached at along several routes.
+		case judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
+		/// parameter.
+		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
+		/// cannot read.
+		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
@@ -156,6 +168,19 @@ public struct GenerationWork: Sendable {
 		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
+		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:among:in:)`):
+		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
+		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
+		case orderingCycleParameters
+		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
+		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
+		/// elements as the declarations squared, which no generation read.
+		case holdingWorldFacts
+		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
+		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads the IDs its records hold,
+		/// so it hashes only what no record holds, which a fill's memos and struct bindings derive. Not counted: the map
+		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
+		case hashingWorldValues
 	}
 
 	/// The step that did the work.

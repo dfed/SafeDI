@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import SafeDICore
 import Testing
 
@@ -30,6 +31,84 @@ import Testing
 /// around a ring").
 enum SeamPlaceTreeRoutes {
 	@TaskLocal static var areCompared = true
+
+	/// Whether the test helpers compare the place graph with the per-site walk on every pass that settles a seam's
+	/// signature, where they compare only each seam's last (`PlaceGraphComparison`). Only the tests that carry
+	/// `comparingPlaceGraphOnEveryPass` turn it on.
+	@TaskLocal static var areComparedOnEveryPass = false
+}
+
+/// Compares the place graph with the per-site walk on every pass that settles a seam's signature while the test runs
+/// (`SeamPlaceTreeRoutes.areComparedOnEveryPass`). The named set of tests that carry it keeps the earlier passes'
+/// graphs compared outside the graph fuzzer, whose smoke seeds compare every pass too: every other test compares each
+/// seam's last pass once, because comparing every pass was about half the time of a seam test's tool run.
+struct PlaceGraphComparedOnEveryPassTrait: TestTrait, TestScoping {
+	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+		try await SeamPlaceTreeRoutes.$areComparedOnEveryPass.withValue(true) {
+			try await function()
+		}
+	}
+}
+
+extension Trait where Self == PlaceGraphComparedOnEveryPassTrait {
+	/// The trait of the tests that compare the place graph on every settling pass (`PlaceGraphComparedOnEveryPassTrait`).
+	static var comparingPlaceGraphOnEveryPass: Self {
+		Self()
+	}
+}
+
+/// When a test helper's tool run compares each seam's place graph with its per-site walk (`placesOracleMismatches`).
+enum PlaceGraphComparison: Sendable {
+	/// Never: the graph fuzzer's runs, whose oracle compares it on the graph's first run
+	/// (`collectingPlaceLevelDisagreements`), and the largest shape of a test of growth, whose smaller shapes compare
+	/// the same graph.
+	case none
+	/// After the run, for the last computation of each seam's places and each public mock's
+	/// (`LastSettlingPassPlaces`), or on every pass in a test that turns `SeamPlaceTreeRoutes.areComparedOnEveryPass` on.
+	case lastSettlingPass
+}
+
+/// The last computation of each seam's places and each public mock's in a tool run, which alone is compared with the
+/// per-site walk when the run ends: each pass that settles a seam's signature computes its places again, and a later
+/// pass of a seam always follows the earlier in one task. A task reads the computations as they arrive and keeps the
+/// last of each, so a run holds one computation per seam and not one per pass.
+struct LastSettlingPassPlaces: Sendable {
+	init() {
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamPlaceLevels.self)
+		self.continuation = continuation
+		lastPlaceLevels = Task {
+			var lastPlaceLevelsByKey = [PlacesComputationKey: SeamPlaceLevels]()
+			var keysInOrder = [PlacesComputationKey]()
+			for await placeLevels in stream {
+				let key = PlacesComputationKey(seamType: placeLevels.seamType, isPublicMock: placeLevels.isPublicMock)
+				if lastPlaceLevelsByKey.updateValue(placeLevels, forKey: key) == nil {
+					keysInOrder.append(key)
+				}
+			}
+			return keysInOrder.compactMap { lastPlaceLevelsByKey[$0] }
+		}
+	}
+
+	/// Keeps `placeLevels`, one computation of places, in place of the one before of the same seam or public mock.
+	func keep(_ placeLevels: SeamPlaceLevels) {
+		continuation.yield(placeLevels)
+	}
+
+	/// Records an issue for each way the place graph of the last computation of each seam's places and each public
+	/// mock's answers otherwise than the per-site walk, in the order the run first computed each. Called once, after the
+	/// run, in the task that ran it, so that what the test set for the comparison (`SeamPlacesOracle.cappedGraphObserver`)
+	/// holds.
+	func recordMismatches() async {
+		continuation.finish()
+		for placeLevels in await lastPlaceLevels.value {
+			for mismatch in placeLevels.placesOracleMismatches {
+				Issue.record(Comment(rawValue: mismatch))
+			}
+		}
+	}
+
+	private let continuation: AsyncStream<SeamPlaceLevels>.Continuation
+	private let lastPlaceLevels: Task<[SeamPlaceLevels], Never>
 }
 
 extension SeamPlaceLevels {
@@ -100,20 +179,58 @@ extension SeamPlaceLevels {
 		placesObservation.map(SeamPlacesOracle.mismatches(of:)) ?? []
 	}
 
-	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), and,
-	/// where it `comparesPlaceGraph`, each way the place graph answers otherwise than the per-site walk, then hands the levels
-	/// to `enclosingObserver`, the observer the caller set, if any. The graph fuzzer's runs compare no place graph here: the
-	/// graph's oracle compares it on the graph's first run (`collectingPlaceLevelDisagreements`), and comparing it here too
-	/// was about 40% of the samples of the seam corpus's tool runs.
-	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?, comparesPlaceGraph: Bool) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
+	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), and
+	/// each way the place graph's variants and route steps differ, then hands the levels to `enclosingObserver`, the
+	/// observer the caller set, if any. The place graph's answers are compared with the per-site walk's
+	/// (`placesOracleMismatches`) as `comparison` says: for each seam's last settling pass only, which `lastSettlingPassPlaces`
+	/// compares after the run, or here on every pass in a test of the named set
+	/// (`SeamPlaceTreeRoutes.areComparedOnEveryPass`). Comparing every pass here was 53% of the test process's time on the
+	/// seam corpus's seeds, and a seam settles over five or six passes.
+	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?, comparison: PlaceGraphComparison, lastSettlingPassPlaces: LastSettlingPassPlaces) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
 		TaskLocalFunction { placeLevels in
 			// The place graph must answer as the per-site walk (`SeamPlacesOracle`) until places come from facts.
-			let routeAnswerMismatches = comparesPlaceGraph && SeamPlaceTreeRoutes.areCompared ? placeLevels.placesOracleMismatches + placeLevels.placeVariantMismatches : []
-			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches {
+			let routeAnswerMismatches: [String]
+			switch comparison {
+			case .none:
+				routeAnswerMismatches = []
+			case .lastSettlingPass:
+				if !SeamPlaceTreeRoutes.areCompared {
+					routeAnswerMismatches = []
+				} else if SeamPlaceTreeRoutes.areComparedOnEveryPass {
+					routeAnswerMismatches = placeLevels.placesOracleMismatches + placeLevels.placeVariantMismatches
+				} else {
+					lastSettlingPassPlaces.keep(placeLevels)
+					routeAnswerMismatches = placeLevels.placeVariantMismatches
+				}
+			}
+			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches + placeLevels.placeCaseSiteMismatches + placeLevels.builderFromCasesMismatches {
 				Issue.record(Comment(rawValue: mismatch))
+			}
+			if let cursorReport = placeLevels.cursorReport {
+				// The cursor each site's construction stepped to must be the one the walk of the built tree steps to.
+				if cursorReport.carriedCursorMismatches > 0 {
+					Issue.record(Comment(rawValue: "\(cursorReport.carriedCursorMismatches) sites of \(placeLevels.seamType.asSource) carry a cursor other than the one the walk of the tree steps to"))
+				}
+				appendCursorReportLines(of: cursorReport, seamType: placeLevels.seamType)
 			}
 			enclosingObserver?(placeLevels)
 		}
+	}
+
+	/// Appends one tab-separated line per reader of `report` to the file `SAFEDI_SEAM_HOLES_CURSOR_REPORT` names, when it
+	/// names one: the test, the seam, the reader, its cursors, the cursors answered two ways, those answered two ways in one family,
+	/// the generators the walk visited, the ones the cursor missed, the sites that carry a cursor, those whose carried cursor differs, those whose family construction does not know from above, and the sites whose hole is found by stored case index, those not found and those found emitting otherwise. The place graph's measurement of which readers can be
+	/// answered by cursor, deleted with `SeamHolesCursorReport`.
+	private static func appendCursorReportLines(of report: SeamHolesCursorReport, seamType: TypeDescription) {
+		guard let path = ProcessInfo.processInfo.environment["SAFEDI_SEAM_HOLES_CURSOR_REPORT"], !path.isEmpty else { return }
+		let lines = report.readers.map { reader in
+			[Test.current?.name ?? "", seamType.asSource, reader.name, "\(reader.cursors)", "\(reader.cursorsAnsweredTwoWays)", "\(reader.cursorsAnsweredTwoWaysInOneFamily)", "\(report.visits)", "\(report.cursorMisses)", "\(report.carriedCursors)", "\(report.carriedCursorMismatches)", "\(report.holesWhoseFamilyIsNotKnownFromAbove)", "\(report.holesFoundByStoredCaseIndex)", "\(report.holesNotFoundByStoredCaseIndex)", "\(report.holesFoundByStoredCaseIndexEmittingOtherwise)"].joined(separator: "\t") + "\n"
+		}.joined()
+		// Opened to append, so that the lines of tests running at once never overwrite each other.
+		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+		guard descriptor >= 0 else { return }
+		let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+		try? handle.write(contentsOf: Data(lines.utf8))
 	}
 
 	private static func pathDescription(of place: Place) -> String {
@@ -126,7 +243,7 @@ extension SeamPlaceLevels {
 }
 
 /// One computation of places: a seam's, which each pass that settles its signature computes again, or a public mock's.
-private struct PlacesComputationKey: Hashable {
+struct PlacesComputationKey: Hashable {
 	let seamType: TypeDescription
 	let isPublicMock: Bool
 }

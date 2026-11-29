@@ -94,6 +94,24 @@ extension DependencyTreeGenerator {
 		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
 		/// Each route beside its steps by edge, while the tests observe the seam's places.
 		var routeStepObservations = [SeamRouteStepObservation]()
+		/// Each `.place` case of the enums, by the owner of its places: a fact of the declaration graph, never of a path, which
+		/// names every place of a case of `Places.cases` alike (`SeamSignature.Places.CaseNames`).
+		var placeCaseByOwner = [PlaceOwner: PlaceCase]()
+
+		/// The owner of the places of one `.place` case: the type that builds them, their property, and whether the case is a
+		/// `@Sendable` enum's, which holds the places held in a `Sendable` wrapper inside the `@Sendable` family.
+		struct PlaceOwner: Hashable {
+			let type: TypeDescription
+			let property: Property
+			let isSendableEnum: Bool
+		}
+
+		/// A `.place` case, with the enum that declares it and that enum's root, or `nil` for a case of a root enum.
+		struct PlaceCase {
+			let enumTypeName: String
+			let rootEnumTypeName: String?
+			let enumCase: SeamSignature.ScopeEnum.Case
+		}
 
 		/// The root enum of the family `isSendable` says, if the seam declares it.
 		func rootEnum(isSendable: Bool) -> SeamSignature.ScopeEnum? {
@@ -144,6 +162,7 @@ extension DependencyTreeGenerator {
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
 		reachedEnum: (SeamSignature.ScopeEnum.Key) -> SeamSignature.ScopeEnum?,
+		placeCaseIndicesByOwner: [ScopeEnumsByType.PlaceOwner: [Int]],
 		levels: inout LevelsOfEveryHoleType,
 	) -> ScopeEnumsByType {
 		let seamType = seam.concreteInstantiable
@@ -482,8 +501,10 @@ extension DependencyTreeGenerator {
 				let kind: SeamSignature.ScopeEnum.Case.Kind
 				switch draftCase.kind {
 				case .place:
-					// Filled in below, in the order the builders reach the sites.
-					kind = .place(sites: [])
+					// The cases of the places whose owner is the type before the property in this family, in `Places.cases`
+					// order: a fact of the declaration graph, never of a path. The sites are filled in below, in the order the
+					// builders reach them.
+					kind = .place(cases: placeCaseIndicesByOwner[ScopeEnumsByType.PlaceOwner(type: current.type, property: draftCase.property, isSendableEnum: current.isSendable), default: []], sites: [])
 				case let .nested(builtType, isSendable):
 					let heldDescribed = Described(type: builtType, isSendable: isSendable)
 					// The case spells the enum it holds as the enum is declared, the seam's own root enum among them.
@@ -508,6 +529,13 @@ extension DependencyTreeGenerator {
 				let caseOfProperty = CaseOfProperty(described: current, property: draftCase.property, isSendableBeneath: draftCase.isSendableBeneath, filledBuilder: draftCase.filledBuilder)
 				casesByProperty[caseOfProperty] = enumCase
 				caseIndexByProperty[caseOfProperty] = (result.enums.count, cases.count)
+				if case .place = draftCase.kind {
+					result.placeCaseByOwner[ScopeEnumsByType.PlaceOwner(type: current.type, property: draftCase.property, isSendableEnum: current.isSendable)] = ScopeEnumsByType.PlaceCase(
+						enumTypeName: typeName,
+						rootEnumTypeName: current.type == seamType ? nil : rootTypeName(isSendable: current.isSendable),
+						enumCase: enumCase,
+					)
+				}
 				cases.append(enumCase)
 			}
 			result.enums.append(SeamSignature.ScopeEnum(
@@ -761,8 +789,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 		for (caseOfProperty, sites) in sitesByCase {
-			guard let (enumIndex, caseIndex) = caseIndexByProperty[caseOfProperty] else { continue }
-			result.enums[enumIndex].cases[caseIndex].kind = .place(sites: sites)
+			guard let (enumIndex, caseIndex) = caseIndexByProperty[caseOfProperty], case let .place(cases, _) = result.enums[enumIndex].cases[caseIndex].kind else { continue }
+			result.enums[enumIndex].cases[caseIndex].kind = .place(cases: cases, sites: sites)
 		}
 		return result
 	}

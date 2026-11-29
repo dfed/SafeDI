@@ -382,6 +382,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Zeta", isFinalClass: true, declarations: []),
 		])
 		let graph = report.graph
+		let cycleFacts = try #require(graph.cycleFacts)
 		func labelTexts(_ labels: some Sequence<WorldLabelID>) -> [String] {
 			labels.map { graph.labelTexts[Int($0)] }
 		}
@@ -389,8 +390,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		let ring1 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Ring1 ") })
 
 		#expect(labelTexts(graph.labels(of: Int32(ring0))) == ["alpha", "ring0Builder", "zeta"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring0))) == ["zeta", "alpha"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring1))) == ["zeta", "alpha"])
+		#expect(labelTexts(graph.parameterOrder(of: Int32(ring0), in: cycleFacts)) == ["zeta", "alpha"])
+		#expect(labelTexts(graph.parameterOrder(of: Int32(ring1), in: cycleFacts)) == ["zeta", "alpha"])
 	}
 
 	@Test
@@ -411,14 +412,15 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Model", isFinalClass: true, declarations: []),
 		])
 		let graph = report.graph
+		let cycleFacts = try #require(graph.cycleFacts)
 		func labelTexts(_ labels: some Sequence<WorldLabelID>) -> [String] {
 			labels.map { graph.labelTexts[Int($0)] }
 		}
 		let screen1 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Screen1 ") })
 		let pane2 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Pane2 ") })
 
-		#expect(labelTexts(graph.parameterOrder(of: Int32(screen1))) == ["model", "service"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(pane2))) == ["model", "service"])
+		#expect(labelTexts(graph.parameterOrder(of: Int32(screen1), in: cycleFacts)) == ["model", "service"])
+		#expect(labelTexts(graph.parameterOrder(of: Int32(pane2), in: cycleFacts)) == ["model", "service"])
 	}
 
 	@Test
@@ -437,6 +439,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Zeta", isFinalClass: true, declarations: []),
 		])
 		let graph = report.graph
+		let cycleFacts = try #require(graph.cycleFacts)
 		func labelTexts(_ labels: some Sequence<WorldLabelID>) -> [String] {
 			labels.map { graph.labelTexts[Int($0)] }
 		}
@@ -444,8 +447,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		let ring1 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Ring1 ") })
 
 		#expect(labelTexts(graph.labels(of: Int32(ring0))) == ["zeta", "alpha", "ring0Builder"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring0))) == ["zeta", "alpha"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring1))) == ["zeta", "alpha"])
+		#expect(labelTexts(graph.parameterOrder(of: Int32(ring0), in: cycleFacts)) == ["zeta", "alpha"])
+		#expect(labelTexts(graph.parameterOrder(of: Int32(ring1), in: cycleFacts)) == ["zeta", "alpha"])
 	}
 
 	@Test

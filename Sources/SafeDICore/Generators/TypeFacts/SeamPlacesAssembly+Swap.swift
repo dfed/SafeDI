@@ -41,6 +41,17 @@ struct SeamAssembledPlaces {
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
+	/// Whether some variant's function takes different cycle parameters at different places
+	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
+	let takesDifferentCycleParametersAtSomePlace: Bool
+
+	/// Whether the graph holds a level a cycle parameter is reached at along several routes
+	/// (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`) where some variant's function takes different
+	/// parameters at different places: a seam whose graph holds one is handed to its callers as every place, as before.
+	/// Where every variant takes one list of parameters wherever it is placed, its level's one list is that list.
+	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
+		takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes
+	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
 	/// `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call or its case was not assembled.
@@ -63,24 +74,32 @@ struct SeamAssembledPlaces {
 	private func ownerLevel(ofRoute route: [SeamPlacesRouteStep]) -> SeamPlacesLevelID? {
 		var variant = drafts.world.rootVariant(0)
 		for (index, step) in route.enumerated() {
-			let declaration = drafts.world.declaration(of: variant)
-			let targets = drafts.world.edges(from: declaration)
-			let matching = targets.indices.filter { edge in
-				let target = drafts.world.graph.nodes[Int(targets[edge])]
-				switch step {
-				case let .property(property):
-					return !target.key.isFill && target.property == property
-				case let .fill(key):
-					return target.key.isFill && fillKeyByEdge[Int32(drafts.world.graph.edgeOffset(of: Int(declaration)) + edge - targets.startIndex)] == key
-				}
-			}
-			guard matching.count == 1, let edge = matching.first else { return nil }
-			let edgeIndex = edge - targets.startIndex
-			guard index + 1 < route.count else { return SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)) }
-			let callees = drafts.world.calls(of: variant)
-			variant = callees[callees.startIndex + edgeIndex]
+			guard let (level, callee) = level(of: step, from: variant) else { return nil }
+			guard index + 1 < route.count else { return level }
+			variant = callee
 		}
 		return nil
+	}
+
+	/// The level of the edge `step` takes from the scope at `variant`, and the variant the edge's scope is at: one O(1) step
+	/// of a cursor down the seam's tree. `nil` for a step that leaves the drafts' edges, or that names a fill by a key two
+	/// fills of one call share.
+	func level(of step: SeamPlacesRouteStep, from variant: VariantID) -> (level: SeamPlacesLevelID, callee: VariantID)? {
+		let declaration = drafts.world.declaration(of: variant)
+		let targets = drafts.world.edges(from: declaration)
+		let matching = targets.indices.filter { edge in
+			let target = drafts.world.graph.nodes[Int(targets[edge])]
+			switch step {
+			case let .property(property):
+				return !target.key.isFill && target.property == property
+			case let .fill(key):
+				return target.key.isFill && fillKeyByEdge[Int32(drafts.world.graph.edgeOffset(of: Int(declaration)) + edge - targets.startIndex)] == key
+			}
+		}
+		guard matching.count == 1, let edge = matching.first else { return nil }
+		let edgeIndex = edge - targets.startIndex
+		let callees = drafts.world.calls(of: variant)
+		return (SeamPlacesLevelID(variant: variant, edge: Int32(edgeIndex)), callees[callees.startIndex + edgeIndex])
 	}
 
 	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
@@ -169,6 +188,7 @@ extension SeamPlacesDrafts {
 			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			unassembled: caseAssembly.unassembled,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
+			takesDifferentCycleParametersAtSomePlace: assembly.takesDifferentCycleParametersAtSomePlace,
 		)
 	}
 }
@@ -192,50 +212,31 @@ enum SeamPlacesRouteStep: Hashable {
 	}
 }
 
-extension SeamAssembledPlaces {
-	/// The graph with the per-case additions of `stored`'s cases, the walk's, and each of `stored`'s cases' index in it: the
-	/// assembled case of the same spelling (`SeamPlacesLevelAssembly.spellings(of:levels:)`), else the first of the same
-	/// kind, family and owner, each assembled case matched once; `nil` for a stored case none matches.
-	func replacing(_ stored: SeamSignature.Places) -> (places: SeamSignature.Places, assembledIndexOfStoredCase: [Int?]) {
-		// Each stored case's match among the assembled ones.
-		let assembledSpellings = SeamPlacesLevelAssembly.spellings(of: places.cases, levels: places.levels)
-		let storedSpellings = SeamPlacesLevelAssembly.spellings(of: stored.cases, levels: stored.levels)
-		func head(_ spelling: String) -> Substring {
-			spelling.prefix { $0 != ";" }
-		}
-		var unmatched = Set(places.cases.indices)
-		var assembledIndexOfStoredCase = [Int?]()
-		for storedSpelling in storedSpellings {
-			let match = places.cases.indices.first { unmatched.contains($0) && assembledSpellings[$0] == storedSpelling }
-				?? places.cases.indices.first { unmatched.contains($0) && head(assembledSpellings[$0]) == head(storedSpelling) }
-			if let match {
-				unmatched.remove(match)
-			}
-			assembledIndexOfStoredCase.append(match)
-		}
-		var storedCaseOfAssembled = [Int: Int]()
-		for (storedIndex, assembledIndex) in assembledIndexOfStoredCase.enumerated() {
-			if let assembledIndex {
-				storedCaseOfAssembled[assembledIndex] = storedIndex
+extension SeamSignature.Places {
+	/// Whether a level whose declarations hold a parameter of a builder function a lazy cycle closes on is reached along more
+	/// than one route: it has two parents or more, or a level above it has. The parameters a type's builder function takes
+	/// follow from where the cycles beneath it close, which can differ between those routes, while the graph holds one level,
+	/// and so one list of parameters, for all of them. Its readers fall back from it to the per-place walks only where the
+	/// one cycle fold finds a variant whose function takes different parameters at different places
+	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`). One pass down from each level with several
+	/// parents, then one read of each level reached.
+	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
+		var children = [[Int]](repeating: [], count: levels.count)
+		for (index, level) in levels.enumerated() {
+			for parent in level.parents {
+				children[parent].append(index)
 			}
 		}
-		let cases = places.cases.enumerated().map { index, placeCase in
-			let storedCase = storedCaseOfAssembled[index].map { stored.cases[$0] }
-			return SeamSignature.Places.Case(
-				ownerLevel: placeCase.ownerLevel,
-				isBuiltInSendableFunction: placeCase.isBuiltInSendableFunction,
-				siteOpensSendableFunction: placeCase.siteOpensSendableFunction,
-				passedUp: placeCase.passedUp,
-				firstCasePresentingSamePlaces: placeCase.firstCasePresentingSamePlaces,
-				isPassedOnSendable: placeCase.isPassedOnSendable,
-				calledCopyDeclarations: storedCase?.calledCopyDeclarations ?? [],
-				uncarriedReplacedOnPathsToCalls: storedCase?.uncarriedReplacedOnPathsToCalls ?? [],
-				reenteringCallDeclarations: storedCase?.reenteringCallDeclarations ?? [],
-				reenteringPlaceFields: storedCase?.reenteringPlaceFields ?? [],
-				namingRoute: placeCase.namingRoute,
-				narrowestAccess: placeCase.narrowestAccess,
-			)
+		var isReachedAlongSeveralRoutes = levels.map { $0.parents.count > 1 }
+		var levelsToVisit = levels.indices.filter { isReachedAlongSeveralRoutes[$0] }
+		while let level = levelsToVisit.popLast() {
+			for child in children[level] where !isReachedAlongSeveralRoutes[child] {
+				isReachedAlongSeveralRoutes[child] = true
+				levelsToVisit.append(child)
+			}
 		}
-		return (SeamSignature.Places(levels: places.levels, cases: cases, declarationLists: places.declarationLists), assembledIndexOfStoredCase)
+		return levels.indices.contains { index in
+			isReachedAlongSeveralRoutes[index] && declarationLists[levels[index].declarationList].contains(where: \.isCycleParameter)
+		}
 	}
 }

@@ -1872,7 +1872,9 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenCycleMemberIsBothInstantiatedErasedAndNot() async throws {
-		// One screen opens another both through an `Instantiator` and erased, so the two edges call one function.
+		// One screen opens another both through an `Instantiator` and erased, so the two edges call one function. `S1` is
+		// built beneath `Root`’s `S0` and beneath its own, so node records would lay the root out by variant and build no
+		// tree; the run draws trees, which keeps it.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let s0Builder: Instantiator<S0>
@@ -1891,7 +1893,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		public protocol Screen {}
-		""")
+		""", drawingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -3201,12 +3203,14 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		abandoningTodaysTreePast scopeGeneratorLimit: Int? = 0,
 		comparingWithTreesWithin todaysScopeGeneratorLimit: Int? = nil,
 		skipCompileVerification: Bool = false,
+		drawingTrees: Bool = false,
 	) async throws -> [String: RootTreeChoiceObservation.PerPathReason?] {
 		try await choicesAndFilesGeneratingTodaysCode(
 			of: swiftFileContent,
 			abandoningTodaysTreePast: scopeGeneratorLimit,
 			comparingWithTreesWithin: todaysScopeGeneratorLimit,
 			skipCompileVerification: skipCompileVerification,
+			drawingTrees: drawingTrees,
 		).choices
 	}
 
@@ -3217,6 +3221,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		abandoningTodaysTreePast scopeGeneratorLimit: Int? = 0,
 		comparingWithTreesWithin todaysScopeGeneratorLimit: Int? = nil,
 		skipCompileVerification: Bool = false,
+		drawingTrees: Bool = false,
 	) async throws -> (choices: [String: RootTreeChoiceObservation.PerPathReason?], files: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
 		// With no place allowed, every root's tree per path is abandoned at once, so each root is laid out from its plan
@@ -3228,6 +3233,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 				try await executeSafeDIToolTest(
 					swiftFileContent: [swiftFileContent],
 					buildSwiftOutputDirectory: true,
+					buildDOTFileOutput: drawingTrees,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: skipCompileVerification,
 				)

@@ -18,105 +18,42 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 
 // The parameters of the functions lazy cycles close on, as a seam's place graph lists them at each level of a function's
-// declaration: read from the per-type facts (`TypeFactsGraph.cycleFunctionParameters()`), with the receive of each
-// parameter's label a walk of the function's body meets first, as the tree finds it
-// (`ScopeGenerator.inOrderTheBodyFirstReceives`).
+// declaration: read from the one cycle fold of the per-type facts (`TypeFactsGraph.variantCycleParameters(of:)`), which
+// gives each variant's parameters with the receive of each label a walk of the function's body meets first.
 
 /// The cycle parameters each variant's function takes, as the declarations its levels list.
 struct SeamPlacesCycleParameters {
 	/// - Parameters:
 	///   - solvesCycleFunctionParameters: Whether to solve the parameters at all; where not, no variant takes any.
 	init(world: TypeFactsGraph, solvesCycleFunctionParameters: Bool) {
-		guard solvesCycleFunctionParameters else {
-			parametersByVariant = [:]
-			return
+		variantParameters = if solvesCycleFunctionParameters, let cycleFacts = world.cycleFacts {
+			world.variantCycleParameters(of: world.cycleFunctionParameters(in: cycleFacts))
+		} else {
+			nil
 		}
-		let solved = world.cycleFunctionParameters()
-		/// Whether a call of `declaration` closes a cycle on `other`: one of its cycle identity being built above it.
-		func closes(_ declaration: DeclarationID, on other: DeclarationID) -> Bool {
-			declaration == other || world.cycle(of: declaration) == world.cycle(of: other)
-		}
-		func componentMembers(of declaration: DeclarationID, in path: [DeclarationID]) -> [DeclarationID] {
-			let group = solved.cycleGroups[Int(declaration)]
-			guard group >= 0 else { return [] }
-			return path.filter { solved.cycleGroups[Int($0)] == group }
-		}
+	}
 
-		// Each parameter's receiver: the type whose own receive of its label the body's walk meets first, depth first in
-		// edge order, each declaration once, and where the declaration is received. A call that closes a cycle on a function
-		// above this one receives what that function's parameter receives.
-		typealias Receiver = (type: TypeDescription, declarationLocation: Dependency.DeclarationLocation?)
-		var receiversByPlace = [TypeFactsCycleFunctionParameters.Place: [String: Receiver]]()
-		var parametersByPlace = [TypeFactsCycleFunctionParameters.Place: [TypeFactsCycleFunctionParameters.Parameter]]()
-		for (place, parameters) in solved.places where !parameters.isEmpty {
-			parametersByPlace[place] = parameters
-			var unmetLabels = Set(parameters.map(\.property.label))
-			var receivers = [String: Receiver]()
-			var visited = Set<DeclarationID>()
-			var declarationsToVisit = [(declaration: place.declaration, path: place.componentMembersAbove)]
-			while !unmetLabels.isEmpty, let (declaration, path) = declarationsToVisit.popLast() {
-				guard visited.insert(declaration).inserted else { continue }
-				let node = world.graph.nodes[Int(declaration)]
-				if node.key.leaf == .none {
-					let instantiable = node.scope.instantiable
-					for (property, dependency) in ScopeGenerator.receivesFromAbove(ofOwnDependencies: instantiable.dependencies) where unmetLabels.remove(property.label) != nil {
-						receivers[property.label] = (instantiable.concreteInstantiable, dependency.declarationLocation)
-					}
-				}
-				let pathBeneath = path + [declaration]
-				var children = [(declaration: DeclarationID, path: [DeclarationID])]()
-				for child in world.edges(from: declaration) where !world.reentersFill(child, in: pathBeneath, closesOn: { closes(child, on: $0) }) {
-					if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
-						// This function's own closing calls receive what its body meets elsewhere.
-						guard position < place.componentMembersAbove.count else { continue }
-						let closedOn = TypeFactsCycleFunctionParameters.Place(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
-						for (label, receiver) in receiversByPlace[closedOn, default: [:]].sorted(by: { $0.key < $1.key }) where unmetLabels.remove(label) != nil {
-							receivers[label] = receiver
-						}
-					} else {
-						children.append((child, pathBeneath))
-					}
-				}
-				// The declaration visited next is the last one on the stack, so the first child goes last.
-				declarationsToVisit.append(contentsOf: children.reversed())
-			}
-			receiversByPlace[place] = receivers
-		}
+	/// What the one cycle fold gives each variant; `nil` for a world without a cycle, or where the parameters are not
+	/// solved, where no variant takes any.
+	private let variantParameters: TypeFactsVariantCycleParameters?
 
-		// Each variant's place: its declaration beneath the declarations of its group built above it on the first route
-		// that reaches it, as the fold's walk from the root meets each place.
-		var parametersByVariant = [VariantID: [(parameter: TypeFactsCycleFunctionParameters.Parameter, receiver: Receiver)]]()
-		if !parametersByPlace.isEmpty {
-			var visitedVariants = Set<VariantID>()
-			var variantsToVisit = [(variant: world.rootVariant(0), path: [DeclarationID]())]
-			while let (variant, path) = variantsToVisit.popLast() {
-				guard visitedVariants.insert(variant).inserted else { continue }
-				let declaration = world.declaration(of: variant)
-				let place = TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
-				if let parameters = parametersByPlace[place], let receivers = receiversByPlace[place] {
-					parametersByVariant[variant] = parameters.compactMap { parameter in
-						receivers[parameter.property.label].map { (parameter, $0) }
-					}
-				}
-				let pathBeneath = path + [declaration]
-				var callees = [(variant: VariantID, path: [DeclarationID])]()
-				for (child, callee) in zip(world.edges(from: declaration), world.calls(of: variant)) where !pathBeneath.contains(where: { closes(child, on: $0) }) {
-					callees.append((callee, pathBeneath))
-				}
-				variantsToVisit.append(contentsOf: callees.reversed())
-			}
-		}
-		self.parametersByVariant = parametersByVariant
+	/// Whether some variant's function takes different parameters at different places
+	/// (`TypeFactsVariantCycleParameters.parametersAtEachPlace(of:)` lists more than one set): the tree builds a function
+	/// for each of those places, where the graph holds one level, and so one list of parameters, for the variant.
+	var takesDifferentParametersAtSomePlace: Bool {
+		variantParameters?.parametersAtEachPlaceByVariant.values.contains { $0.count > 1 } ?? false
 	}
 
 	/// The declarations of the cycle parameters `variant`'s function takes, in the order the function takes them, each
 	/// declared where the body first receives its label and noting the label's declaration it passes on; empty for a
 	/// variant whose function takes none.
 	func declarations(atVariant variant: VariantID, drafter: SeamPlacesDeclarationDrafter) -> [SeamSignature.Places.Declaration] {
-		guard let parameters = parametersByVariant[variant] else { return [] }
+		guard let parameters = variantParameters?.parameters(of: variant) else { return [] }
 		let world = drafter.world
 		let takingType = world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable.concreteInstantiable
-		return parameters.map { parameter, receiver in
+		return parameters.map { variantParameter in
+			let parameter = variantParameter.parameter
+			let receiver = variantParameter.receiver
 			let fieldAccess = drafter.access?.access(of: parameter.property, declaredBy: receiver.type)
 			return SeamSignature.Places.Declaration(
 				field: SeamSignature.Hole.Field(
@@ -161,8 +98,8 @@ struct SeamPlacesCycleParameters {
 		let declaration = Int(world.declaration(of: variant))
 		let node = world.graph.nodes[declaration]
 		var parameterLabels = Set(node.scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
-		for (parameter, _) in parametersByVariant[variant] ?? [] {
-			parameterLabels.insert(parameter.property.label)
+		for variantParameter in variantParameters?.parameters(of: variant) ?? [] {
+			parameterLabels.insert(variantParameter.parameter.property.label)
 		}
 		return zip(madeAgain.targets(of: declaration), madeAgain.parentEdges(of: declaration)).compactMap { target, parentEdge in
 			guard let property = world.graph.nodes[Int(target)].property, !parameterLabels.contains(property.label) else { return nil }
@@ -195,6 +132,4 @@ struct SeamPlacesCycleParameters {
 			)
 		}
 	}
-
-	private let parametersByVariant: [VariantID: [(parameter: TypeFactsCycleFunctionParameters.Parameter, receiver: (type: TypeDescription, declarationLocation: Dependency.DeclarationLocation?))]]
 }

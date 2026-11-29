@@ -733,6 +733,7 @@ extension ScopeRecord {
 				?? mockBuilders.map { SeamHoles(seamType: instantiable.concreteInstantiable, holes: $0.holes, builders: $0.builders, callRoutes: $0.callRoutes, routeMembersBySite: $0.routeMembersBySite) }
 				?? SeamHoles(),
 			sitePath: [],
+			placesCursor: seamRoot?.placesCursorWorld?.rootCursor,
 			erasedToConcreteExistential: erasedToConcreteExistential,
 			forMockGeneration: forMockGeneration,
 			validatesForwardedProperties: validatesForwardedProperties,
@@ -827,7 +828,7 @@ extension ScopeRecord {
 				))
 				// A judgement tree's places are no places of the world's: the fill they judge is recorded once, where its call
 				// passes it.
-				placeIndices.append(fillJudgementTreesUnderConstruction == 0 ? typeFactsPlaces?.start(TypeFactsDeclaration(scope: fill.scope, property: fill.fill.hole.property, propertyID: fill.context.propertyID, erasedToConcreteExistential: false, isFill: true), parent: placeIndices[index]) : nil)
+				placeIndices.append(fillJudgementTreesUnderConstruction == 0 ? typeFactsPlaces?.start(TypeFactsDeclaration(scope: fill.scope, property: fill.fill.hole.property, propertyID: fill.context.propertyID, erasedToConcreteExistential: fill.fill.hole.erasedToConcreteExistential, isFill: true), parent: placeIndices[index]) : nil)
 			} else if let fill = scopeGeneratorsUnderConstruction[index].fillJudgementTreeToBuild() {
 				// The scope is a fill, which the call beneath it on the stack passes: that call builds the fill's tree again.
 				try scopeGeneratorsUnderConstruction.append(scopeGeneratorsUnderConstruction[index - 1].fillUnderConstruction(
@@ -930,6 +931,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 		mockBuilders: DependencyTreeGenerator.ShapedBuilders? = nil,
 		seamHoles: SeamHoles,
 		sitePath: [Property],
+		placesCursor: SeamPlacesCursor? = nil,
 		enclosingFills: [String: String] = [:],
 		enclosingFillNames: GenerationWork.Shared<Set<String>> = .init([]),
 		enclosingCarriedInnerScopes: [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]] = [:],
@@ -1169,6 +1171,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 		// The path is kept only where a hole needs it: a site, and the payloads bound on the routes to the sites, are found
 		// by it.
 		self.sitePath = seamHoles.isEmpty ? [] : sitePath + (property.map { [$0] } ?? [])
+		self.placesCursor = placesCursor
 		self.fill = fill
 		self.erasedToConcreteExistential = erasedToConcreteExistential
 		self.isPropertyCycle = isPropertyCycle
@@ -1656,7 +1659,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 	mutating func fillJudgementTreeToBuild() -> (fill: Fill, context: ScopeRecord.FillContext)? {
 		guard treeClosesCycleOnFillPath, let builtFrom = fillBuiltFrom, builtFrom.fill.emitsCode else { return nil }
 		fillBuiltFrom = nil
-		return (builtFrom.fill, ScopeRecord.FillContext(propertyID: builtFrom.context.propertyID, contextStack: builtFrom.context.contextStack.closingNoCycleOnItsEntries))
+		return (builtFrom.fill, ScopeRecord.FillContext(propertyID: builtFrom.context.propertyID, contextStack: builtFrom.context.contextStack.closingNoCycleOnItsEntries, fillPathIDs: builtFrom.context.fillPathIDs, ownerTypeID: builtFrom.context.ownerTypeID))
 	}
 
 	/// Keeps `judgementTree`, the judgement tree of this fill, for its generator. What the tree read of the context above
@@ -2038,6 +2041,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 			seamRoot: nil,
 			seamHoles: seamHoles,
 			sitePath: sitePath + hole.pathBeforePropertyInItsFill,
+			placesCursor: placesCursor(after: .fill(key: fill.key)),
 			enclosingFills: GenerationWork.taking(enclosingFillsOfThisCall, by: .gatheringFillsOfACall),
 			enclosingFillNames: enclosingFillNamesOfThisCall,
 			enclosingCarriedInnerScopes: enclosingCarriedInnerScopesOfThisCall,
@@ -2090,7 +2094,15 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 			ownerLazilyInstantiatedInstanceProperties: childLazilyInstantiatedInstanceProperties,
 			carrierSite: seamHoles.carrierSite(at: sitePath + [property]),
 			siteRouteMembers: seamHoles.routeMembers(at: sitePath + [property]),
+			sitePlacesCursor: placesCursor(after: .property(property)),
 		))
+	}
+
+	/// The cursor of the scope `step` builds from this one, or `nil` where this scope has none or the seam's place graph
+	/// places no edge that takes the step.
+	private func placesCursor(after step: SeamPlacesRouteStep) -> SeamPlacesCursor? {
+		guard let placesCursor, let world = seamHoles.placesCursorWorld else { return nil }
+		return world.cursor(after: step, from: placesCursor)
 	}
 
 	/// The scope under construction for a scope this one instantiates.
@@ -2114,6 +2126,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 			seamRoot: nil,
 			seamHoles: seamHoles,
 			sitePath: sitePath,
+			placesCursor: placesCursor(after: .property(property)),
 			enclosingFills: enclosingFills,
 			enclosingFillNames: enclosingFillNames,
 			enclosingCarriedInnerScopes: enclosingCarriedInnerScopes,
@@ -2863,6 +2876,9 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 	private let declaredTypeNames: DeclaredTypeNames
 	/// The properties from the root of the tree down to this scope's, when `seamHoles` is not empty; otherwise empty.
 	private let sitePath: [Property]
+	/// Where the seam's place graph builds this scope (`SeamPlacesCursor`), beside `sitePath`: `nil` where the seam's
+	/// holes carry no graph, and beneath a step the graph places no edge of.
+	private let placesCursor: SeamPlacesCursor?
 	/// For a scope a fill builds the property of, the fill's hole, its key (see `ScopeGenerator.fillKey(of:)`), and the
 	/// name of its function; `nil` for every other scope.
 	private let fill: Fill?
@@ -3074,6 +3090,10 @@ struct SeamHoles: Sendable {
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
 	}
+
+	/// The seam's facts graph, which places each generator of the tree (`SeamPlacesCursor`), where the root the tree is
+	/// built from carries one (`ScopeGenerator.SeamRoot.placesCursorWorld`).
+	private(set) var placesCursorWorld: SeamPlacesCursorWorld?
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
 	let carrierValues: SeamCarrierValues
@@ -4009,6 +4029,7 @@ extension SeamHoles {
 	/// The holes, builders and routes of `seamRoot`, the seam root of `seamType`, as a tree of the seam reads them.
 	init(of seamRoot: ScopeGenerator.SeamRoot, seamType: TypeDescription) {
 		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
+		placesCursorWorld = seamRoot.placesCursorWorld
 	}
 }
 

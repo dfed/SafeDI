@@ -40,7 +40,7 @@ import PackagePlugin
 		/// that accepts every option the Xcode project plugin passes
 		/// SafeDITool (see "Conditional compilation" in CLAUDE.md).
 		var safeDIVersion: String {
-			"2.4.2"
+			"2.4.3"
 		}
 
 		/// The SHA-256 of the `SafeDITool-macos-arm64` asset of the
@@ -48,7 +48,7 @@ import PackagePlugin
 		/// download against. `Scripts/update-version.sh` writes it from the
 		/// binary the release uploads.
 		var safeDIToolMacOSArm64SHA256: String {
-			"3cdd2c90beb050f4a026fe44828a17d175c5da313fc61c8e33f25c9acd0bb085"
+			"80852d9a448a28a8aebc6dd184b3cc67ec5d7072ef32db32a89c5b71db01e89f"
 		}
 
 		/// The SHA-256 of the `SafeDITool-macos-x86_64` asset of the
@@ -56,7 +56,7 @@ import PackagePlugin
 		/// download against. `Scripts/update-version.sh` writes it from the
 		/// binary the release uploads.
 		var safeDIToolMacOSX86_64SHA256: String {
-			"49ebbb0b9bf177832ed3fb3aa864817349215dea89de4cb09f9352ef4989c636"
+			"2345b6dc4378517f6b65616943cadd8279f936e5231f49ba77f0d68abc30d1f9"
 		}
 
 		/// Hardcoded source repo (forks must update this to point at their

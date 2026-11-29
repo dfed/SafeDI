@@ -1517,7 +1517,7 @@ extension SeamSignature.ScopeEnum.Case.Kind: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.enumeration(writtenAs: Tag.self) { tag in
 			switch tag {
-			case .place: [.init("sites", [SeamSignature.Hole.Site].self)]
+			case .place: [.init("cases", [Int].self), .init("sites", [SeamSignature.Hole.Site].self)]
 			case .nested: [.init("enumKey", SeamSignature.ScopeEnum.Key.self), .init("enumType", TypeDescription.self), .init("isIndirect", Bool.self)]
 			case .inner: [.init("enumKey", SeamSignature.ScopeEnum.Key.self), .init("enumType", TypeDescription.self), .init("isIndirect", Bool.self)]
 			case .fill: [.init("innerKey", SeamSignature.ScopeEnum.Key.self), .init("innerEnumType", TypeDescription?.self), .init("enumKey", SeamSignature.ScopeEnum.Key.self), .init("enumType", TypeDescription.self), .init("isIndirect", Bool.self)]
@@ -1528,7 +1528,7 @@ extension SeamSignature.ScopeEnum.Case.Kind: BinarySchemaMember {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		self = switch try reader.readTag() as Tag {
 		case .place:
-			try .place(sites: reader.read())
+			try .place(cases: reader.read(), sites: reader.read())
 		case .nested:
 			try .nested(enumKey: reader.read(), enumType: reader.read(), isIndirect: reader.read())
 		case .inner:
@@ -1540,8 +1540,9 @@ extension SeamSignature.ScopeEnum.Case.Kind: BinarySchemaMember {
 
 	func write(to writer: inout BinaryWriter) {
 		switch self {
-		case let .place(sites):
+		case let .place(cases, sites):
 			writer.writeTag(Tag.place)
+			writer.write(cases)
 			writer.write(sites)
 		case let .nested(enumKey, enumType, isIndirect):
 			writer.writeTag(Tag.nested)

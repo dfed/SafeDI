@@ -143,6 +143,7 @@ struct TypeFactsGeneratorFacts: Sendable {
 public struct TypeFactsReport: Sendable {
 	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
+		let unionFacts = graph.unionFacts()
 		let unfolding = TypeFactsDOT(graph: graph, tree: tree)
 		dot = DOT(
 			drawnByTree: ScopeGenerator.drawnTree(of: tree),
@@ -195,7 +196,10 @@ public struct TypeFactsReport: Sendable {
 		}
 		loopMembersSharedApart = graph.loopMembersSharedApart.map(Int.init)
 		let arrivals = TypeFactsReadArrivals(world: graph)
-		variantParameters = (0..<graph.variantCount).map { graph.parameters(of: VariantID($0), arrivals: arrivals).map(\.property.spelledWithoutAny) }
+		// A world without a cycle has no cycle facts, and its variants take no parameter.
+		variantParameters = (0..<graph.variantCount).map { variant in
+			graph.cycleFacts.map { graph.parameters(of: VariantID(variant), arrivals: arrivals, in: $0).map(\.property.spelledWithoutAny) } ?? []
+		}
 		columnElementCount = graph.columnElementCount
 		edgeCount = graph.graph.edgeCount
 		func spelled(_ row: BitRows, of index: Int, _ spelling: (Int32) -> String) -> [String] {
@@ -265,9 +269,9 @@ public struct TypeFactsReport: Sendable {
 				requiredIncludingFills: spelled(graph.receives.requiredIncludingFills, of: index, propertyWithoutAny),
 				onlyIfAvailableUnwrapped: spelled(graph.receives.onlyIfAvailableUnwrapped, of: index, propertyWithoutAny),
 				requiredAliasFulfilling: spelled(graph.receives.requiredAliasFulfilling, of: index, propertyWithoutAny),
-				typesDeclaredEscaping: spelled(graph.typesDeclaredEscaping, of: index, type),
-				typesBeneath: spelled(graph.typesBeneath, of: index, type),
-				holdsHoleBeneath: graph.holesBeneath.contains(0, inRow: index),
+				typesDeclaredEscaping: spelled(unionFacts.typesDeclaredEscaping, of: index, type),
+				typesBeneath: spelled(unionFacts.typesBeneath, of: index, type),
+				holdsHoleBeneath: unionFacts.holesBeneath.contains(0, inRow: index),
 				holdsCaseBeneath: graph.casesBeneath.contains(0, inRow: index),
 				builtType: type(graph.builtTypes[index]),
 				isOnCycle: graph.graph.isOnCycle(index),
@@ -522,7 +526,7 @@ public struct TypeFactsReport: Sendable {
 	public let variantMadeAgainCallSources: [[[String]]]
 	/// The loop members whose parents' loops make different members again.
 	public let loopMembersSharedApart: [Int]
-	/// The parameters each variant's function takes for what its subtree reads from above (`TypeFactsWorld.parameters(of:)`).
+	/// The parameters each variant's function takes for what its subtree reads from above (`TypeFactsWorld.parameters(of:arrivals:in:)`).
 	public let variantParameters: [[String]]
 
 	/// The world read through its interface only, as text: what a consumer of the frozen accessors sees.

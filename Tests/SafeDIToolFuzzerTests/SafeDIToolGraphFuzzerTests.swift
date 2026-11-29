@@ -380,18 +380,18 @@ struct SafeDIToolGraphFuzzerTests {
 			227: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 162, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 0),
 			273: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 462, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 2),
 			277: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 101, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 2),
-			309: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 161, namedMemberClosureCount: 34, conversionFunctionCount: 0, fillFunctionCount: 2),
+			309: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 150, namedMemberClosureCount: 23, conversionFunctionCount: 0, fillFunctionCount: 2),
 			347: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 200, namedMemberClosureCount: 15, conversionFunctionCount: 0, fillFunctionCount: 2),
 			468: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 157, namedMemberClosureCount: 3, conversionFunctionCount: 0, fillFunctionCount: 1),
 			594: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 190, namedMemberClosureCount: 43, conversionFunctionCount: 0, fillFunctionCount: 11),
 			605: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 235, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 1),
 			705: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 89, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
-			850: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 190, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 3),
+			850: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 187, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 3),
 			881: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			892: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 243, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 7),
 			934: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 129, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
 			969: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 177, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 11),
-			1_020: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 239, namedMemberClosureCount: 53, conversionFunctionCount: 0, fillFunctionCount: 4),
+			1_020: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 222, namedMemberClosureCount: 39, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_450: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 211, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_837: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			1_890: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 294, namedMemberClosureCount: 10, conversionFunctionCount: 0, fillFunctionCount: 4),
@@ -6793,33 +6793,37 @@ struct SafeDIToolGraphFuzzerTests {
 		var graphCountByModuleCount = [Int](repeating: 0, count: GraphFuzzerPartition.moduleNames.count + 1)
 		// The graphs whose two integrations combine declarations in different orders: see `GraphFuzzerPartition.moduleNames`.
 		var deltaDependsOnGammaCount = 0
-		for seed in 0..<UInt64(corpus.seedCount) {
-			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features)
-			generatedCorpusHash.combine(fixture.description)
-			if isPartitioned {
-				let partition = GraphFuzzerPartition.partition(of: fixture)
-				partitionedCorpusHash.combine(partition.description)
-				graphCountByModuleCount[partition.modules.count] += 1
-				if partition.modules.last?.name == "Delta", partition.modules.last?.dependencies.contains("Gamma") == true {
-					deltaDependsOnGammaCount += 1
+		// A run of listed seeds draws and checks only those seeds, so that a named seed runs while a change has moved the
+		// corpus's hashes: the run of the whole corpus, or of any range of it, reports the hashes that moved.
+		if configuration.drawsWholeCorpus {
+			for seed in 0..<UInt64(corpus.seedCount) {
+				let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features)
+				generatedCorpusHash.combine(fixture.description)
+				if isPartitioned {
+					let partition = GraphFuzzerPartition.partition(of: fixture)
+					partitionedCorpusHash.combine(partition.description)
+					graphCountByModuleCount[partition.modules.count] += 1
+					if partition.modules.last?.name == "Delta", partition.modules.last?.dependencies.contains("Gamma") == true {
+						deltaDependsOnGammaCount += 1
+					}
+				}
+				let reservedLabels = fixture.swiftFileContent.flatMap(GraphFuzzerSourceLine.lines(of:)).compactMap { line -> String? in
+					guard case let .property(_, label, _) = line, label.hasPrefix("__safeDI_") else { return nil }
+					return label
+				}
+				if !reservedLabels.isEmpty {
+					reportProblem("Seed \(seed)'s graph uses \(reservedLabels), which begin with `__safeDI_`, the prefix of generated builder functions.")
 				}
 			}
-			let reservedLabels = fixture.swiftFileContent.flatMap(GraphFuzzerSourceLine.lines(of:)).compactMap { line -> String? in
-				guard case let .property(_, label, _) = line, label.hasPrefix("__safeDI_") else { return nil }
-				return label
+			if generatedCorpusHash.value != corpus.fixtureHash {
+				reportProblem("The generator's graphs for seeds 0..<\(corpus.seedCount) of the \(corpus.name) corpus changed (fixture hash \(Self.hexadecimal(generatedCorpusHash.value)), pinned \(Self.hexadecimal(corpus.fixtureHash))). Re-derive the known issues, smoke seeds, and pinned values.")
 			}
-			if !reservedLabels.isEmpty {
-				reportProblem("Seed \(seed)'s graph uses \(reservedLabels), which begin with `__safeDI_`, the prefix of generated builder functions.")
+			if isPartitioned {
+				if partitionedCorpusHash.value != Self.corpusPartitionHash {
+					reportProblem("The partition of the graphs for seeds 0..<\(corpus.seedCount) across modules changed (partition hash \(Self.hexadecimal(partitionedCorpusHash.value)), pinned \(Self.hexadecimal(Self.corpusPartitionHash))). Re-derive the known issues and the pinned partition hashes.")
+				}
+				report.append("partitions " + graphCountByModuleCount.indices.dropFirst().map { "\($0):\(graphCountByModuleCount[$0])" }.joined(separator: " ") + " delta-depends-on-gamma:\(deltaDependsOnGammaCount)")
 			}
-		}
-		if generatedCorpusHash.value != corpus.fixtureHash {
-			reportProblem("The generator's graphs for seeds 0..<\(corpus.seedCount) of the \(corpus.name) corpus changed (fixture hash \(Self.hexadecimal(generatedCorpusHash.value)), pinned \(Self.hexadecimal(corpus.fixtureHash))). Re-derive the known issues, smoke seeds, and pinned values.")
-		}
-		if isPartitioned {
-			if partitionedCorpusHash.value != Self.corpusPartitionHash {
-				reportProblem("The partition of the graphs for seeds 0..<\(corpus.seedCount) across modules changed (partition hash \(Self.hexadecimal(partitionedCorpusHash.value)), pinned \(Self.hexadecimal(Self.corpusPartitionHash))). Re-derive the known issues and the pinned partition hashes.")
-			}
-			report.append("partitions " + graphCountByModuleCount.indices.dropFirst().map { "\($0):\(graphCountByModuleCount[$0])" }.joined(separator: " ") + " delta-depends-on-gamma:\(deltaDependsOnGammaCount)")
 		}
 
 		var graphCount = 0
@@ -7265,7 +7269,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x4098F3D0FBB10271
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x6DDD5931421115EA
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7275,15 +7279,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xF94F7E5D7106E65E
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xE034FF4EF3D72397
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0xCB8F6B707975A3AA
+	static let corpusFixtureHash: UInt64 = 0x4B3CED5B3C9C2BDB
 
-	static let corpusPartitionHash: UInt64 = 0x412BBB9D33C6D0DC
+	static let corpusPartitionHash: UInt64 = 0x607BC98E27DACCE6
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7295,14 +7299,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_624,
+		.constantProperty: 2_626,
 		.erasedConstantProperty: 560,
-		.instantiatorProperty: 2_191,
-		.sendableInstantiatorProperty: 920,
+		.instantiatorProperty: 2_200,
+		.sendableInstantiatorProperty: 924,
 		.erasedInstantiatorProperty: 1_382,
 		.sendableErasedInstantiatorProperty: 493,
-		.lazilyInstantiatedProperty: 853,
-		.sendableLazilyInstantiatedProperty: 200,
+		.lazilyInstantiatedProperty: 907,
+		.sendableLazilyInstantiatedProperty: 218,
 		.erasedLazilyInstantiatedProperty: 216,
 		.forwardedLazilyInstantiatedProperty: 328,
 		.receivedLazilyInstantiatedInstance: 363,
@@ -7310,7 +7314,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalForwardedProperty: 889,
 		.requiredReceive: 2_533,
 		.requiredOptionalReceive: 371,
-		.onlyIfAvailableReceive: 2_287,
+		.onlyIfAvailableReceive: 2_293,
 		.requiredAlias: 1_365,
 		.onlyIfAvailableAlias: 1_033,
 		.aliasOfOnlyIfAvailableAlias: 78,
@@ -7340,7 +7344,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedTupleKeywordLabel: 173,
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
-		.multipleRoots: 2_083,
+		.multipleRoots: 2_134,
 		.generateMock: 2_490,
 		.lazyCycle: 1_524,
 		.constantCycleCloser: 301,
@@ -7357,7 +7361,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.dependencyMockCannotBuildReceivedBeneathItsOwner: 267,
 		.dependencyMockCannotBuildReceivedLazilyBesideItsMockedOwner: 68,
 		.dependencyMockCannotBuildLazilyInstantiatedReceivedAsOtherKindBesideItsMockedOwner: 9,
-		.sendableAndNonSendableWrappers: 581,
+		.sendableAndNonSendableWrappers: 584,
 		.mockedTypeOnLazyCycle: 704,
 		.typesReceivingEachOtherOnlyIfAvailable: 298,
 		.labelReceivedAsInstanceAndAsInstantiator: 244,
@@ -7527,8 +7531,8 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_240,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x3457D9C40449A8B3),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
 		mirroredPairCount: 5_290,
 		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x10EC6065CFF8BC10),
 		skipCounts: [
@@ -7549,12 +7553,12 @@ struct SafeDIToolGraphFuzzerTests {
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 945,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_727,
-		overridePairCount: 7_306,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x3C50D1C79CDA5534),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 7_462,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xE2677E3B34C93C98),
 		overrideFieldKindCounts: [
-			.builder: 4_523,
-			.configuration: 2_783,
+			.builder: 4_630,
+			.configuration: 2_832,
 		],
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
@@ -7654,7 +7658,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
-	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_528, conversions: 0, fills: 422)
+	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_432, conversions: 0, fills: 422)
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
@@ -7664,7 +7668,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 704, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
-	static let seamCorpusFixtureHash: UInt64 = 0xE931F95B8AB97C0D
+	static let seamCorpusFixtureHash: UInt64 = 0x2A283B8C9C1EB706
 	static let seamCorpusAcceptedSeedCount = 609
 	static let seamCorpusAcceptedSeedsSum: UInt64 = 0x38D97AC726E69107
 	/// How many of the seam corpus's graphs the tool accepts with their seams and without them, which the value
@@ -7962,7 +7966,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x6A12D32FAF1F5234
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x313A025E26635184
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -10299,7 +10303,8 @@ struct GraphFuzzerLongRunConfiguration {
 	/// `SAFEDI_GRAPH_FUZZER_SEEDS` is a comma-separated list of distinct seeds, such as `98,311,383`, which one process
 	/// then runs in place of a process per seed. It replaces the count, the starting seed and the shard, so a list
 	/// set beside any of them, an empty list, and a list that repeats a seed or holds anything but seeds also become
-	/// zero. A listed run checks no corpus pin, whatever it lists (`coversCorpus(ofSeedCount:)`), and writes a `seeds`
+	/// zero. A listed run checks no corpus pin and no corpus hash, whatever it lists (`coversCorpus(ofSeedCount:)`,
+	/// `drawsWholeCorpus`), and writes a `seeds`
 	/// line where a range writes its `shard` line.
 	static func configuration(inEnvironment environment: [String: String]) -> GraphFuzzerLongRunConfiguration? {
 		let seedList = environment["SAFEDI_GRAPH_FUZZER_SEEDS"]
@@ -10349,6 +10354,13 @@ struct GraphFuzzerLongRunConfiguration {
 		} else {
 			startingSeed &+ UInt64(offset)
 		}
+	}
+
+	/// Whether the run first draws every graph of its corpus and checks the corpus's fixture and partition hashes, as a
+	/// run of a range of seeds does. A run of listed seeds does not: it runs its seeds whatever the hash pins say, so a
+	/// seed can be run while a change has moved them.
+	var drawsWholeCorpus: Bool {
+		listedSeeds == nil
 	}
 
 	/// Whether the run is of the whole corpus of `seedCount` seeds, whose pins it then checks: consecutive seeds from
