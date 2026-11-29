@@ -110,6 +110,86 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsOuterDeclarationsOfCleanWorldFromItsTopGraph_whenRootTakesParameterOverrideAndInstanceItWraps() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(id: Int, theme: Theme?, session: LazilyInstantiated<Session>, store: SessionStore) {
+					        self.id = id
+					        self.theme = theme
+					        self.session = session
+					        self.store = store
+					    }
+
+					    @Forwarded let id: Int
+					    @Received(onlyIfAvailable: true) let theme: Theme?
+					    @Received let session: LazilyInstantiated<Session>
+					    @Instantiated let store: SessionStore
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(store: SessionStore) {
+					        self.store = store
+					    }
+
+					    @Instantiated let store: SessionStore
+					}
+					""",
+					"""
+					@Instantiable
+					public struct SessionStore: Instantiable {
+					    public init(clock: Clock) {
+					        self.clock = clock
+					    }
+
+					    @Instantiated let clock: Clock
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Clock: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Session: Instantiable {
+					    public init(token: String) {
+					        self.token = token
+					    }
+
+					    @Forwarded let token: String
+					}
+
+					public struct Theme {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen`'s body is declared inside `mock()`'s parameters `id` and the instance `session`, the override of
+		// `theme`, and the wrapper it makes of `session`, which its top graph's level answers as its world built whole does.
+		#expect(report.printed == """
+		rows:
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+		// Both roots are laid out from their clean worlds, declared inside what their top graphs give.
+		#expect(report.cleanWorldsLoweredCount == 2)
+		#expect(report.cleanWorldFallbackCount == 0)
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -184,6 +264,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
 		#expect(report.configurationEntryCount == 3)
 		#expect(report.configurationEntryCount <= 4 * report.rows.count)
+		// The module's lowering makes those entries once and expands each into its roots' configuration records once, so the
+		// records it expands do not grow with the roots either.
+		#expect(report.moduleConfigurationEntryCount == 3)
+		#expect(report.configurationEntriesExpandedCount == 3)
 		// Every clean world reads its rows from the module's one pass of them, none laid out again whole.
 		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.worlds.map(\.printed) == (0..<rootCount).map { "Screen\($0): clean, own 1, shared 1, built whole 4" })
@@ -1082,6 +1166,70 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let betaScreen = try #require(report.worlds.first { $0.mockedType == "BetaScreen" })
 		let rowsReadNamesApart = gaugeRows.count == 2 && !gaugeRows[0].namesRead.isEmpty && gaugeRows[0].namesRead != gaugeRows[1].namesRead
 		#expect(rowsReadNamesApart || betaScreen.builtWholeReason != nil, "\(report.printed)")
+	}
+
+	/// A row whose subtree requires a value each mock takes as a flat parameter reads it typed by the root's binding, so
+	/// the module's pass of rows keys the row's parameters as each world asks for them and lays no world out again whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsRowsFromPass_whenRowReceivesValueEachMockTakesAsParameter() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(name: Name) {
+				        self.name = name
+				    }
+
+				    @Received let name: Name
+				}
+
+				public struct Name {}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -2355,6 +2503,139 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""",
 	]
 
+	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
+	/// shared graph builds: the world built whole refuses `Worker`'s function, whose child has two parents
+	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and the clean world asks the same of every parent the world reaches
+	/// `Tile` through, not only those of its top graph (`TypeFactsGraph.parentsAcrossSharedGraph`), so it falls back too.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fallsBackToWorldBuiltWhole_whenSendableFunctionBuildsFrontierThatSharedDeclarationBuildsToo() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingWorkerAndPanel + [
+					"""
+					@Instantiable
+					public struct Worker: Instantiable, Sendable {
+					    public init(tile: Tile) {
+					        self.tile = tile
+					    }
+
+					    @Instantiated let tile: Tile
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(frame: Frame) {
+					        self.frame = frame
+					    }
+
+					    @Instantiated let frame: Frame
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Frame: Instantiable {
+					    public init(tile: Tile) {
+					        self.tile = tile
+					    }
+
+					    @Instantiated let tile: Tile
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Tile: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
+		1: frame: Frame, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Worker], edgesConfigurationsLeaveOut(): []
+		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
+		BetaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
+		differences:
+		""")
+		#expect(report.cleanWorldsLoweredCount == 0)
+		#expect(report.cleanWorldFallbackCount == 2)
+	}
+
+	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
+	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
+	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and so does the row of the shared variant beneath `frame`, which asks
+	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_decidesNoWorldClean_whenRootsSendableBuilderIsBuiltBySharedDeclarationToo() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingWorkerAndPanel + [
+					"""
+					@Instantiable
+					public struct Worker: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(frame: Frame) {
+					        self.frame = frame
+					    }
+
+					    @Instantiated let frame: Frame
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Frame: Instantiable {
+					    public init(workerBuilder: SendableInstantiator<Worker>) {
+					        self.workerBuilder = workerBuilder
+					    }
+
+					    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		BetaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		differences:
+		""")
+		#expect(report.cleanWorldsLoweredCount == 0)
+	}
+
+	/// Two mock roots that each instantiate `workerBuilder: SendableInstantiator<Worker>` and `panel: Panel`.
+	private static let screensInstantiatingWorkerAndPanel = ["AlphaScreen", "BetaScreen"].map { name in
+		"""
+		@Instantiable(generateMock: true)
+		public struct \(name): Instantiable {
+		    public init(workerBuilder: SendableInstantiator<Worker>, panel: Panel) {
+		        self.workerBuilder = workerBuilder
+		        self.panel = panel
+		    }
+
+		    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+		    @Instantiated let panel: Panel
+		}
+		"""
+	}
+
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
 	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
@@ -2382,6 +2663,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the sharing observer")
 		// Every clean world's configuration records, made from the rows' entries, are those of the world built whole.
 		#expect(report.configurationDifferences == [])
+		// The module expands each configuration entry its lowering made once into its roots' records.
+		#expect(report.configurationEntriesExpandedCount == report.moduleConfigurationEntryCount)
 		// Every root laid out from its clean world is one the report finds clean, and no clean root's lowering builds its
 		// world whole. A world the pre-pass decides clean whose clean records refuse it falls back to its world built whole,
 		// which the report finds refused too, or whose clean records it finds refused; a root that keeps its tree is lowered
