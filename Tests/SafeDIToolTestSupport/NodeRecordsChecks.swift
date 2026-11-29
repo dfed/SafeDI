@@ -265,6 +265,23 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
+	/// text, which reads as a difference of each mock; with this, each such test fails with one line that names the cause.
+	private static let findsPython3: Bool = {
+		let process = Process()
+		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+		process.arguments = ["python3", "-c", "pass"]
+		process.standardOutput = FileHandle.nullDevice
+		process.standardError = FileHandle.nullDevice
+		do {
+			try process.run()
+		} catch {
+			return false
+		}
+		process.waitUntilExit()
+		return process.terminationStatus == 0
+	}()
+
 	/// `outcome(of:)`, with the entries named as text, except for a mock root's whole text laid out from its records
 	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or equals it once the
 	/// approved mock differences are rewritten out of it by `Scripts/node-records-mock-approved-differences.py`, whose
@@ -274,6 +291,9 @@ enum NodeRecordsChecks {
 		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
 			let outcome = outcome(of: report)
 			return (outcome.differences, outcome.approvedEntries.map(String.init))
+		}
+		guard findsPython3 else {
+			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
 		}
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "safedi-mock-text-")
 		defer { try? FileManager.default.removeItem(at: directory) }
