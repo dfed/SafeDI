@@ -3570,6 +3570,73 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		return fixture
 	}
 
+	/// Two mock roots, `Screen0` and `Screen1`, each building `panel`: where `sharesPanel`, both build `Panel`, which the
+	/// worlds share; otherwise `Screen0` builds `LeftPanel` and `Screen1` `RightPanel`, and no declaration is reached by
+	/// both worlds.
+	private static func twoScreens(sharesPanel: Bool) -> [String] {
+		[
+			seamFixtureType(named: "Screen0", declarations: ["@Instantiated let panel: \(sharesPanel ? "Panel" : "LeftPanel")"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			seamFixtureType(named: "Screen1", declarations: ["@Instantiated let panel: \(sharesPanel ? "Panel" : "RightPanel")"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+		] + (sharesPanel ? ["Panel"] : ["LeftPanel", "RightPanel"]).map { name in
+			seamFixtureType(named: name, declarations: [])
+		}
+	}
+
+	/// How many times the mock worlds' shared graph folds its pin columns, once per shared graph built, and how many edges
+	/// finding the declarations two worlds hold follows, generating the mocks of `twoScreens(sharesPanel:)` with mock roots
+	/// laid out from their records and sharing on.
+	private mutating func sharedGraphWork(sharesPanel: Bool) async throws -> (sharedGraphsBuilt: Int, edgesFollowed: Int) {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.twoScreens(sharesPanel: sharesPanel), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var work = (sharedGraphsBuilt: 0, edgesFollowed: 0)
+		for await counted in stream {
+			if counted.step == .foldingMockRootPinColumns {
+				work.sharedGraphsBuilt += 1
+			} else if counted.step == .findingDeclarationsHeldByTwoWorlds {
+				work.edgesFollowed += counted.elementCount
+			}
+		}
+		return work
+	}
+
+	@Test
+	mutating func generate_buildsNoSharedGraph_whenNoDeclarationIsReachedByTwoWorlds() async throws {
+		let work = try await sharedGraphWork(sharesPanel: false)
+		// From the run's node to each root, and from each root to its panel.
+		#expect(work.edgesFollowed == 4)
+		#expect(work.sharedGraphsBuilt == 0)
+	}
+
+	@Test
+	mutating func generate_buildsSharedGraph_whenADeclarationIsReachedByTwoWorlds() async throws {
+		let work = try await sharedGraphWork(sharesPanel: true)
+		#expect(work.sharedGraphsBuilt == 1)
+	}
+
+	@Test
+	mutating func generate_writesSameMocks_whenSharingIsOnAndNoDeclarationIsReachedByTwoWorlds() async throws {
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let unshared = try await executeSafeDIToolTest(swiftFileContent: Self.twoScreens(sharesPanel: false), buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		let shared = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: Self.twoScreens(sharesPanel: false), buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		}
+		#expect(shared.mockFiles == unshared.mockFiles)
+	}
+
 	/// The work the mock worlds' pre-pass counts folding the pin columns and finding each world's pins, generating the
 	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on.
 	private mutating func pinWork(rootCount: Int, chainLength: Int) async throws -> (foldingColumns: Int, findingPins: Int) {

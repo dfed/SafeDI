@@ -175,6 +175,10 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Finding whether the mock worlds' table shares any declaration between two worlds
+		/// (`MockWorldsTable.sharesDeclarationBetweenWorlds`), where the mock worlds' sharing is on: each edge of the run's
+		/// graph followed, once per module, so the shared graph is built only where two worlds take something from it.
+		case findingDeclarationsHeldByTwoWorlds
 	}
 
 	/// The step that did the work.

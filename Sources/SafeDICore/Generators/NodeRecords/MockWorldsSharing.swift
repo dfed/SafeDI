@@ -62,9 +62,10 @@ struct MockWorldsSharing: Sendable {
 
 		/// - Parameter worlds: Every mock root's mocked type and the root of its world, in the order the module lowers its
 		///   mock roots.
-		init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
+		/// - Parameter table: The table of `worlds`.
+		init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], table: MockWorldsTable) {
 			self.worlds = worlds
-			table = MockWorldsTable(worlds: worlds)
+			self.table = table
 			shared = MockWorldsSharedGraph(table: table)
 		}
 	}
@@ -272,12 +273,19 @@ struct MockWorldsSharing: Sendable {
 
 extension DependencyTreeGenerator {
 	/// The table and shared graph of the module's mock worlds (`MockWorldsSharing.Graphs`), or `nil` where
-	/// `NodeRecordsObservation.sharesMockWorlds` is off or the module has fewer than two mock roots: `worlds`, every
-	/// promoted mock root's mocked type and world root, in type order, the order the module lowers its mock roots. Made
-	/// before any root is named, so no root's world is built whole to make them.
+	/// `NodeRecordsObservation.sharesMockWorlds` is off, the module has fewer than two mock roots, or its table shares no
+	/// declaration between two worlds (`MockWorldsTable.sharesDeclarationBetweenWorlds`): `worlds`, every promoted mock
+	/// root's mocked type and world root, in type order, the order the module lowers its mock roots. Made before any root
+	/// is named, so no root's world is built whole to make them. Where nothing is shared, the module is named and lowered
+	/// as one with fewer than two mock roots is, and builds no shared graph; a test that observes the pre-pass
+	/// (`MockWorldSharingObservation`, `MockWorldsRowsObservation`, `MockRootNamesFromFactsObservation`) still has it built.
 	static func mockWorldsGraphs(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) -> MockWorldsSharing.Graphs? {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
-		return MockWorldsSharing.Graphs(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
+		let sortedWorlds = worlds.sorted { $0.mockedType < $1.mockedType }
+		let table = MockWorldsTable(worlds: sortedWorlds)
+		let observesPrePass = MockWorldSharingObservation.observer != nil || MockWorldsRowsObservation.observer != nil || MockRootNamesFromFactsObservation.observer != nil
+		guard table.sharesDeclarationBetweenWorlds || observesPrePass else { return nil }
+		return MockWorldsSharing.Graphs(worlds: sortedWorlds, table: table)
 	}
 
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), made from `graphs`, or `nil` where there are none

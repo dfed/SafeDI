@@ -113,6 +113,46 @@ struct MockWorldsTable: Sendable {
 			isShareable[Int(root)] = false
 		}
 		shareableByDeclaration = isShareable
+		sharesDeclarationBetweenWorlds = Self.sharesDeclarationBetweenWorlds(of: graph, nodesByComponent: nodesByComponent, worldRoots: worldRootDeclarations.map { Int($0) + 1 }, isShareable: isShareable)
+	}
+
+	/// Whether some declaration `isShareable` holds (indexed by declaration ID, a node's position less one) is reached by
+	/// two worlds or more: one pass over the run's graph, linear in its edges, in which each node takes the world that
+	/// reaches it, or `nil` once two do. Components are taken from the highest number down, so each node has taken every
+	/// world that reaches it before it hands them on, and the nodes of one component, which reach each other, take the
+	/// same. Counted as `GenerationWork.Step.findingDeclarationsHeldByTwoWorlds`, each edge followed.
+	private static func sharesDeclarationBetweenWorlds(of graph: OrderedGraph<Node>, nodesByComponent: [[Int]], worldRoots: [Int], isShareable: [Bool]) -> Bool {
+		// Each node's holder: `noWorld` where no world reaches it yet, a world's index, or `twoWorlds`.
+		let noWorld = -1
+		let twoWorlds = -2
+		func merged(_ holder: Int, _ other: Int) -> Int {
+			if holder == noWorld || holder == other {
+				other
+			} else if other == noWorld {
+				holder
+			} else {
+				twoWorlds
+			}
+		}
+		var holders = [Int](repeating: noWorld, count: graph.nodes.count)
+		for (world, root) in worldRoots.enumerated() {
+			holders[root] = merged(holders[root], world)
+		}
+		var edgesFollowed = 0
+		var shares = false
+		for nodes in nodesByComponent.reversed() {
+			let holder = nodes.reduce(noWorld) { merged($0, holders[$1]) }
+			for node in nodes {
+				holders[node] = holder
+				shares = shares || (holder == twoWorlds && node > 0 && isShareable[node - 1])
+				for target in graph.edges(from: node) {
+					edgesFollowed += 1
+					holders[Int(target)] = merged(holders[Int(target)], holder)
+				}
+			}
+		}
+		GenerationWork.record(edgesFollowed, by: .findingDeclarationsHeldByTwoWorlds)
+		return shares
 	}
 
 	/// Whether each node of the run's graph is excluded from sharing itself, before what reaches it is: the conditions
@@ -430,6 +470,10 @@ struct MockWorldsTable: Sendable {
 	private let edgeTargets: [Int32]
 	/// Whether each declaration is shareable.
 	private let shareableByDeclaration: [Bool]
+	/// Whether some shareable declaration is reached by two worlds or more, so that the worlds' shared graph holds anything
+	/// that two worlds take from it: where it holds nothing, the module's mock roots are named and lowered as they are
+	/// without sharing (`DependencyTreeGenerator.mockWorldsGraphs(worlds:)`).
+	let sharesDeclarationBetweenWorlds: Bool
 	private let mockedTypes: [TypeDescription]
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]
