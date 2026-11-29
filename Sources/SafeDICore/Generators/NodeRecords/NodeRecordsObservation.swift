@@ -155,6 +155,52 @@ public enum NodeRecordsObservation {
 		return (differences, treePlaceCount)
 	}
 
+	/// Each function a root's two texts declare in different bodies: the type key's layout of node records declares each
+	/// function by its own placement (`TypeKeyLayout.computePlacement()`), which no place's record carries, so records that
+	/// match the tree's place for place can still declare a function in another body than the tree's. A line per function
+	/// whose enclosing functions differ, in the order of the functions' names, each naming every body each text declares
+	/// it in, in the text's order.
+	static func enclosingFunctionDifferences(tree: String, nodeRecords: String) -> [String] {
+		let treeFunctions = enclosingFunctions(in: tree)
+		let nodeRecordsFunctions = enclosingFunctions(in: nodeRecords)
+		func spelled(_ enclosing: [String]?) -> String {
+			"[\((enclosing ?? []).joined(separator: ", "))]"
+		}
+		var differences = [String]()
+		for name in Set(treeFunctions.keys).union(nodeRecordsFunctions.keys).sorted() where treeFunctions[name] != nodeRecordsFunctions[name] {
+			differences.append("root: \(name) is declared in \(spelled(treeFunctions[name])) in the tree, in \(spelled(nodeRecordsFunctions[name])) by node records")
+		}
+		return differences
+	}
+
+	/// The body that declares each function `text` declares, by the function's name: the function whose body holds the
+	/// declaration, or the root's body, once for each declaration, in the text's order. A function's body is every line
+	/// after its declaration indented deeper than it, as every generated function is written. Only a test that observes node
+	/// records reads it, once for each root it compares, over the root's bytes.
+	private static func enclosingFunctions(in text: String) -> [String: [String]] {
+		let space = UInt8(ascii: " ")
+		let keyword = Array("func ".utf8)
+		var functions = [String: [String]]()
+		var enclosing = [(indentation: Int, name: String)]()
+		for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
+			let indentation = line.prefix { $0 == space }.count
+			while let innermost = enclosing.last, indentation <= innermost.indentation {
+				enclosing.removeLast()
+			}
+			// A declaration's attributes and modifiers come before the keyword, each followed by a space.
+			var words = line.dropFirst(indentation)[...]
+			while !words.starts(with: keyword), let wordEnd = words.firstIndex(of: space) {
+				words = words[words.index(after: wordEnd)...]
+			}
+			guard words.starts(with: keyword) else { continue }
+			let nameAndRest = words.dropFirst(keyword.count)
+			let name = String(decoding: nameAndRest.prefix { $0 != UInt8(ascii: "(") && $0 != UInt8(ascii: "<") }, as: UTF8.self)
+			functions[name, default: []].append(enclosing.last?.name ?? "the root’s body")
+			enclosing.append((indentation, name))
+		}
+		return functions
+	}
+
 	/// Whether `record` is a call that fills a place, whose record only node records make (`ScopeGenerator.seamCallRecord`).
 	private static func fillsAPlace(_ record: PlaceRecord) -> Bool {
 		guard case let .alias(alias) = record, let call = alias.call else { return false }
