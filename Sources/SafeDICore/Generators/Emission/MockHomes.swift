@@ -482,11 +482,10 @@ extension TypeKeyBody {
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,
 		// unless one such row is laid out under another key than its home's, which the world then reads as a row again.
-		let readsRowAsCall: (@Sendable (Int32) -> Bool)?
-		if let homes = prelaid.homes {
-			readsRowAsCall = { @Sendable row in homes.homeByRow[row].map { MockHomes.may(callFromAttributes: mockAttributes, $0) } == true }
+		let readsRowAsCall: (@Sendable (Int32) -> Bool)? = if let homes = prelaid.homes {
+			{ @Sendable row in homes.homeByRow[row].map { MockHomes.may(callFromAttributes: mockAttributes, $0) } == true }
 		} else {
-			readsRowAsCall = nil
+			nil
 		}
 		let laidCallingHomes = readsRowAsCall.flatMap { readsRowAsCall in
 			laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid, readsRowAsCall: readsRowAsCall)
