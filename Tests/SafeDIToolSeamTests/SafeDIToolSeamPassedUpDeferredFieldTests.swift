@@ -240,9 +240,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension OtherRoot {
 		    public convenience init() {
 		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken?>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            return __safeDI_fillBody_DABBDF0D25F1649E(chainToken: scope_chainToken.instance)
-		        }
-		        func __safeDI_fillBody_DABBDF0D25F1649E(chainToken: ChainToken?) -> any HoleService {
+		            let chainToken = scope_chainToken.instance
 		            func __safeDI_holeService() -> HoleImpl {
 		                func __safeDI_relayBuilder() -> Relay {
 		                    _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -468,9 +466,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension OtherRoot {
 		    public convenience init() {
 		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            return __safeDI_fillBody_AB27E7CE22300BA8(chainToken: scope_chainToken.instance)
-		        }
-		        func __safeDI_fillBody_AB27E7CE22300BA8(chainToken: ChainToken) -> any HoleService {
+		            let chainToken = scope_chainToken.instance
 		            func __safeDI_holeService() -> HoleImpl {
 		                func __safeDI_relayBuilder() -> Relay {
 		                    _ = Relay.__safeDI_Relay_8334A2F06A1857BE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -528,13 +524,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension OtherRoot {
 		    public convenience init() {
 		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            return __safeDI_fillBody_C2DA149AB066F98E(chainToken: scope_chainToken.instance)
-		        }
-		        func __safeDI_fillBody_C2DA149AB066F98E(chainToken: ChainToken) -> any HoleService {
-		            @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
-		                ChainLeaf(chainToken: chainToken)
-		            }
+		            let chainToken = scope_chainToken.instance
 		            func __safeDI_holeService() -> HoleImpl {
+		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
+		                    ChainLeaf(chainToken: chainToken)
+		                }
 		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
 		                return HoleImpl(leafBuilder: leafBuilder)
 		            }
@@ -593,14 +587,12 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension OtherRoot {
 		    public convenience init() {
 		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            return __safeDI_fillBody_8660E1E6DAD36347(chainToken: scope_chainToken.instance)
-		        }
-		        func __safeDI_fillBody_8660E1E6DAD36347(chainToken: ChainToken) -> any HoleService {
-		            @Sendable nonisolated func __safeDI_readerBuilder() -> TokenReader {
-		                let token: ChainToken = chainToken // Declared as TokenReader.token
-		                return TokenReader(token: token)
-		            }
+		            let chainToken = scope_chainToken.instance
 		            func __safeDI_holeService() -> HoleImpl {
+		                @Sendable nonisolated func __safeDI_readerBuilder() -> TokenReader {
+		                    let token: ChainToken = chainToken // Declared as TokenReader.token
+		                    return TokenReader(token: token)
+		                }
 		                let readerBuilder = SendableInstantiator<TokenReader>(__safeDI_readerBuilder)
 		                return HoleImpl(readerBuilder: readerBuilder)
 		            }
@@ -723,9 +715,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension OtherRoot {
 		    public convenience init() {
 		        func __safeDI_holeServiceBuilder_Seam_NestImpl_Scope_holeService(_ scope: Seam.SafeDIScope_HoleService.NestImpl_Scope.holeService_Values, chainToken: ChainToken?) -> any HoleService {
-		            return __safeDI_fillBody_DABBDF0D25F1649E(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_DABBDF0D25F1649E(chainToken: ChainToken?) -> any HoleService {
 		            func __safeDI_holeService() -> HoleImpl {
 		                func __safeDI_relayBuilder() -> Relay {
 		                    _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -847,9 +836,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: LazilyInstantiated<Token?>) -> ErasedInstantiator<(), any Service>.Builder {
-		            return __safeDI_fillBody_CF5CF92C644A1202(token: token)
-		        }
-		        func __safeDI_fillBody_CF5CF92C644A1202(token: LazilyInstantiated<Token?>) -> ErasedInstantiator<(), any Service>.Builder {
 		            func __safeDI_serviceBuilder() -> ServiceImpl {
 		                ServiceImpl(token: token.instance)
 		            }
@@ -960,9 +946,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: LazilyInstantiated<Token>) -> ErasedInstantiator<(), any Service>.Builder {
-		            return __safeDI_fillBody_BB0EAE0904894EA5(token: token)
-		        }
-		        func __safeDI_fillBody_BB0EAE0904894EA5(token: LazilyInstantiated<Token>) -> ErasedInstantiator<(), any Service>.Builder {
 		            func __safeDI_serviceBuilder() -> ServiceImpl {
 		                ServiceImpl(token: token.instance)
 		            }
@@ -1728,18 +1711,12 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid_HoleImpl_Scope_gadgetBuilder() -> SendableErasedInstantiator<(), any GadgetService>.Builder {
-		            return __safeDI_fillBody_B5625BEC5A821489()
-		        }
-		        @Sendable nonisolated func __safeDI_fillBody_B5625BEC5A821489() -> SendableErasedInstantiator<(), any GadgetService>.Builder {
 		            @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
 		                GadgetImpl()
 		            }
 		            return { _ in __safeDI_gadgetBuilder() }
 		        }
 		        func __safeDI_thingImpl_ThingServiceBuilder_Mid_HoleImpl_Scope_thingBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ErasedInstantiator<(), any ThingService>.Builder {
-		            return __safeDI_fillBody_2A0488275E40285D(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_2A0488275E40285D(chainToken: SendableLazilyInstantiated<ChainToken>) -> ErasedInstantiator<(), any ThingService>.Builder {
 		            func __safeDI_thingBuilder() -> ThingImpl {
 		                ThingImpl(chainToken: chainToken.instance)
 		            }
@@ -2001,13 +1978,10 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: ChainToken) -> any ThingService {
-		            return __safeDI_fillBody_57AD708DD3601C8A(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_57AD708DD3601C8A(chainToken: ChainToken) -> any ThingService {
-		            @Sendable nonisolated func __safeDI_readerBuilder() -> TokenReader {
-		                TokenReader(chainToken: chainToken)
-		            }
 		            func __safeDI_thing() -> ThingImpl {
+		                @Sendable nonisolated func __safeDI_readerBuilder() -> TokenReader {
+		                    TokenReader(chainToken: chainToken)
+		                }
 		                let readerBuilder = SendableInstantiator<TokenReader>(__safeDI_readerBuilder)
 		                return ThingImpl(readerBuilder: readerBuilder)
 		            }
@@ -4861,9 +4835,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_49B26A9F997A19CC(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_49B26A9F997A19CC(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
@@ -5118,9 +5089,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_49B26A9F997A19CC(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_49B26A9F997A19CC(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
@@ -5904,9 +5872,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_49B26A9F997A19CC(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_49B26A9F997A19CC(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
@@ -6135,9 +6100,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_4D249D8092555943(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_4D249D8092555943(chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken.instance)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
@@ -6365,9 +6327,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_4D249D8092555943(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_4D249D8092555943(chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken.instance)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
@@ -6870,13 +6829,10 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_AFEDCD4F44F70FD1(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_AFEDCD4F44F70FD1(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
-		                WrapperReader(chainToken: chainToken)
-		            }
 		            func __safeDI_thing() -> ThingImpl {
+		                @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
+		                    WrapperReader(chainToken: chainToken)
+		                }
 		                let readerHolder = SendableInstantiator<WrapperReader>(__safeDI_readerHolder)
 		                return ThingImpl(chainToken: chainToken.instance, readerHolder: readerHolder)
 		            }
@@ -7149,13 +7105,10 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_FC2DD86060C73846(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_FC2DD86060C73846(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
-		                WrapperReader(chainToken: chainToken)
-		            }
 		            func __safeDI_thing() -> ThingImpl {
+		                @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
+		                    WrapperReader(chainToken: chainToken)
+		                }
 		                let readerHolder = SendableLazilyInstantiated<WrapperReader>(__safeDI_readerHolder)
 		                return ThingImpl(chainToken: chainToken.instance, readerHolder: readerHolder)
 		            }
@@ -7428,13 +7381,10 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_8D790EB332A1969A(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_8D790EB332A1969A(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
-		                ChainLeaf(chainToken: chainToken.instance)
-		            }
 		            func __safeDI_thing() -> ThingImpl {
+		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
+		                    ChainLeaf(chainToken: chainToken.instance)
+		                }
 		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
 		                return ThingImpl(chainToken: chainToken, leafBuilder: leafBuilder)
 		            }
@@ -7949,13 +7899,10 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_D769853373DDEBDF(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_D769853373DDEBDF(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
-		                ChainLeaf(chainToken: chainToken)
-		            }
 		            func __safeDI_thing() -> ThingImpl {
+		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
+		                    ChainLeaf(chainToken: chainToken)
+		                }
 		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(leafBuilder: leafBuilder, reader: reader)
@@ -8184,9 +8131,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_9DDA4C4AE0FBDFB2(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_9DDA4C4AE0FBDFB2(chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let token: ChainToken = chainToken.instance // Declared as ThingImpl.token
 		                let reader = WrapperReader(chainToken: chainToken.instance)
@@ -8739,9 +8683,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_434F0A799908A645(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_434F0A799908A645(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(reader: reader)
@@ -8974,9 +8915,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_434F0A799908A645(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_434F0A799908A645(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(reader: reader)
@@ -9196,9 +9134,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_434F0A799908A645(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_434F0A799908A645(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(reader: reader)
@@ -9429,9 +9364,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_512E6C243B7D245A(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_512E6C243B7D245A(chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
@@ -9682,9 +9614,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            return __safeDI_fillBody_49B26A9F997A19CC(chainToken: chainToken)
-		        }
-		        func __safeDI_fillBody_49B26A9F997A19CC(chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
 		            func __safeDI_thing() -> ThingImpl {
 		                let reader = WrapperReader(chainToken: chainToken)
 		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
