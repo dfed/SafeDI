@@ -125,18 +125,14 @@ struct ContextStack: Sendable {
 	/// which the same scope put on the stack just outside it. Never one of the outermost entries no scope closes on
 	/// (`closingNoCycleOnItsEntries`).
 	func entryClosedOn(byPropertyID propertyID: PropertyID, concreteTypeID: TypeID, interner: ConstructionInterner) -> (entry: Entry, index: Int)? {
-		let validatedPropertyClass = interner.classID(of: interner.asValidatedForDependencyCycles(propertyID))
-		let concreteTypeClass = interner.classID(of: concreteTypeID)
-		var node = innermost
-		while let current = node, current.count > outermostEntryCountClosingNoCycle, current.entry.validatedPropertyClass != validatedPropertyClass || current.entry.concreteTypeClass != concreteTypeClass {
-			node = current.outer
-		}
-		// An entry and its instance are pushed together, so the declaration outside a found instance closes cycles too.
-		guard let found = node, found.count > outermostEntryCountClosingNoCycle else { return nil }
-		guard found.entry.isInstanceOfEntryOutside, let outer = found.outer else {
-			return (found.entry, found.count - 1)
-		}
-		return (outer.entry, outer.count - 1)
+		let key = ClosedOnIndex.key(
+			validatedPropertyClass: interner.classID(of: interner.asValidatedForDependencyCycles(propertyID)),
+			concreteTypeClass: interner.classID(of: concreteTypeID),
+		)
+		// The innermost entry of the key, or none: an entry no scope closes on hides no entry inside it, which would be
+		// the innermost.
+		guard let closedOn = closedOnIndex.closedOn(byKey: key), closedOn.foundEntryCount > outermostEntryCountClosingNoCycle else { return nil }
+		return (closedOn.entry, closedOn.index)
 	}
 
 	private var entriesInnermostFirst: [Entry] {
@@ -150,7 +146,20 @@ struct ContextStack: Sendable {
 	}
 
 	private mutating func pushEntry(_ entry: Entry) {
-		innermost = Node(entry: entry, outer: innermost)
+		let outer = innermost
+		innermost = Node(entry: entry, outer: outer)
+		let count = outer.map { $0.count + 1 } ?? 1
+		// An entry and its instance are pushed together, so a scope that repeats the instance closes on the declaration
+		// outside it, which closes cycles too.
+		let closedOn: ClosedOnIndex.ClosedOn = if entry.isInstanceOfEntryOutside, let outer {
+			ClosedOnIndex.ClosedOn(entry: outer.entry, index: outer.count - 1, foundEntryCount: count)
+		} else {
+			ClosedOnIndex.ClosedOn(entry: entry, index: count - 1, foundEntryCount: count)
+		}
+		closedOnIndex = closedOnIndex.setting(
+			ClosedOnIndex.key(validatedPropertyClass: entry.validatedPropertyClass, concreteTypeClass: entry.concreteTypeClass),
+			to: closedOn,
+		)
 	}
 
 	/// An entry, and the entries outside it, which every stack pushed onto it shares.
@@ -190,6 +199,126 @@ struct ContextStack: Sendable {
 	}
 
 	private var innermost: Node?
+	/// What `entryClosedOn` answers for each key an entry has, the innermost entry's, so that a lookup walks no entry: a
+	/// place at depth d asks once for each closed-on read its log holds, which a walk of the stack made d times that.
+	/// Stacks pushed onto this one share it as they share its nodes.
+	private var closedOnIndex = ClosedOnIndex()
 	/// How many of the outermost entries no scope closes a cycle on (`closingNoCycleOnItsEntries`): none, nearly always.
 	private var outermostEntryCountClosingNoCycle = 0
+}
+
+/// A persistent map from an entry's key, its validated property class and concrete type class, to what
+/// `ContextStack.entryClosedOn` answers for it: a hash array mapped trie, each key's 64-bit hash read five bits per
+/// level. Setting a key copies the nodes on its path only, at most 13 and about log₃₂ of the keys, and leaves this map
+/// as it was, so a stack and every stack pushed onto it each hold their own. The hash is a bijection of the key, so two
+/// keys never share one, and no leaf compares keys. Holds one `ClosedOn` per entry pushed, for as long as a stack that
+/// holds the entry lives, as `ContextStack`'s nodes are; it holds no node, so releasing a stack recurses no deeper here
+/// than the trie's depth.
+struct ClosedOnIndex: Sendable {
+	/// What a lookup answers: the entry a scope closes on, its index from the outermost entry, and how many entries the
+	/// stack held once the entry of the key was pushed, which the outermost entries no scope closes on are compared with.
+	final class ClosedOn: Sendable {
+		init(entry: ContextStack.Entry, index: Int, foundEntryCount: Int) {
+			self.entry = entry
+			self.index = index
+			self.foundEntryCount = foundEntryCount
+		}
+
+		let entry: ContextStack.Entry
+		let index: Int
+		let foundEntryCount: Int
+	}
+
+	/// The key of an entry of `validatedPropertyClass` built for `concreteTypeClass`, hashed.
+	static func key(validatedPropertyClass: PropertyClassID, concreteTypeClass: TypeClassID) -> UInt64 {
+		// SplitMix64's finalizer, a bijection on 64 bits, spreads the two dense class IDs over the levels.
+		var hash = UInt64(UInt32(bitPattern: validatedPropertyClass.raw)) << 32 | UInt64(UInt32(bitPattern: concreteTypeClass.raw))
+		hash = (hash ^ (hash >> 30)) &* 0xBF58_476D_1CE4_E5B9
+		hash = (hash ^ (hash >> 27)) &* 0x94D0_49BB_1331_11EB
+		return hash ^ (hash >> 31)
+	}
+
+	/// What was last set for `key`, or `nil`.
+	func closedOn(byKey key: UInt64) -> ClosedOn? {
+		var node = root
+		var shift: UInt64 = 0
+		while let current = node {
+			let bit = Self.bit(of: key, at: shift)
+			guard current.bitmap & bit != 0 else { return nil }
+			switch current.slots[current.position(of: bit)] {
+			case let .leaf(leafKey, closedOn):
+				return leafKey == key ? closedOn : nil
+			case let .branch(child):
+				node = child
+				shift += Self.bitsPerLevel
+			}
+		}
+		return nil
+	}
+
+	/// This map with `key` set to `closedOn`.
+	func setting(_ key: UInt64, to closedOn: ClosedOn) -> ClosedOnIndex {
+		ClosedOnIndex(root: Self.node(root, setting: key, to: closedOn, at: 0))
+	}
+
+	init() {
+		root = nil
+	}
+
+	private init(root: TrieNode) {
+		self.root = root
+	}
+
+	private enum Slot: Sendable {
+		case leaf(key: UInt64, closedOn: ClosedOn)
+		case branch(TrieNode)
+	}
+
+	private final class TrieNode: Sendable {
+		init(bitmap: UInt32, slots: [Slot]) {
+			self.bitmap = bitmap
+			self.slots = slots
+		}
+
+		/// The slots this node holds, one bit for each of the 32 values a level's five bits can take.
+		let bitmap: UInt32
+		/// One slot for each bit of `bitmap`, in bit order.
+		let slots: [Slot]
+
+		func position(of bit: UInt32) -> Int {
+			(bitmap & (bit &- 1)).nonzeroBitCount
+		}
+	}
+
+	private static let bitsPerLevel: UInt64 = 5
+
+	private static func bit(of key: UInt64, at shift: UInt64) -> UInt32 {
+		UInt32(1) << UInt32(truncatingIfNeeded: (key >> shift) & 31)
+	}
+
+	private static func node(_ node: TrieNode?, setting key: UInt64, to closedOn: ClosedOn, at shift: UInt64) -> TrieNode {
+		let bit = Self.bit(of: key, at: shift)
+		guard let node else {
+			return TrieNode(bitmap: bit, slots: [.leaf(key: key, closedOn: closedOn)])
+		}
+		let position = node.position(of: bit)
+		var slots = node.slots
+		guard node.bitmap & bit != 0 else {
+			slots.insert(.leaf(key: key, closedOn: closedOn), at: position)
+			return TrieNode(bitmap: node.bitmap | bit, slots: slots)
+		}
+		switch slots[position] {
+		case let .leaf(leafKey, leafClosedOn):
+			slots[position] = if leafKey == key {
+				.leaf(key: key, closedOn: closedOn)
+			} else {
+				.branch(Self.node(Self.node(nil, setting: leafKey, to: leafClosedOn, at: shift + bitsPerLevel), setting: key, to: closedOn, at: shift + bitsPerLevel))
+			}
+		case let .branch(child):
+			slots[position] = .branch(Self.node(child, setting: key, to: closedOn, at: shift + bitsPerLevel))
+		}
+		return TrieNode(bitmap: node.bitmap, slots: slots)
+	}
+
+	private let root: TrieNode?
 }
