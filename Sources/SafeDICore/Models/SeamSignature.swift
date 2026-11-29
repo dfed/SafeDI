@@ -1579,8 +1579,8 @@ public struct SeamSignature: Sendable {
 		var handedEnums = scopeEnums
 		for enumIndex in handedEnums.indices {
 			for caseIndex in handedEnums[enumIndex].cases.indices {
-				if case let .place(sites) = handedEnums[enumIndex].cases[caseIndex].kind {
-					handedEnums[enumIndex].cases[caseIndex].kind = .place(sites: sites.filter { !droppedSites.contains($0) })
+				if case let .place(cases, sites) = handedEnums[enumIndex].cases[caseIndex].kind {
+					handedEnums[enumIndex].cases[caseIndex].kind = .place(cases: cases, sites: sites.filter { !droppedSites.contains($0) })
 				}
 			}
 		}
@@ -1675,9 +1675,15 @@ public struct SeamSignature: Sendable {
 			}
 
 			public enum Kind: Codable, Sendable {
-				/// A place of the enum's seam: every site at which the type the enum describes builds the property, in the order
-				/// the builders reach them.
-				case place(sites: [Hole.Site])
+				/// A place of the enum's seam: the cases of its places (`Places.cases`) whose owner is the type the enum describes
+				/// before the property, in the family the enum is of, as indices into the enum's seam's `places.cases`, in their
+				/// order; then every site at which the type builds the property, in the order the builders reach them, which every
+				/// reader still reads. `cases` is empty where the seam's places have no cases, as in a run no test observes.
+				/// The sites stay until a reader can map another seam's cases to the places a signature holds: a case index
+				/// names a case of the seam that declares the enum, and a signature holds its places passed up from a seam two
+				/// calls down by its own passed-up cases, whose references name the seam between, whose graph a run given
+				/// module info may not hold.
+				case place(cases: [Int], sites: [Hole.Site])
 				/// A property that builds the type whose enum, `enumKey`'s, the case holds, of the type `enumType` as the seam's
 				/// extension spells it: a root enum where the type is the seam's, which a public mock's tree builds again inline.
 				case nested(enumKey: Key, enumType: TypeDescription, isIndirect: Bool)
@@ -1789,7 +1795,7 @@ public struct SeamSignature: Sendable {
 				guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
 				for enumCase in scopeEnum.cases {
 					switch enumCase.kind {
-					case let .place(placeSites):
+					case let .place(_, placeSites):
 						sites.formUnion(placeSites)
 					case let .nested(innerKey, _, _),
 					     let .inner(innerKey, _, _),
@@ -2078,8 +2084,9 @@ public struct SeamSignature: Sendable {
 		}
 		func payload(of enumCase: ScopeEnum.Case) -> String {
 			switch enumCase.kind {
-			case let .place(sites):
-				// Every site of a place builds one property, so each forwards one type.
+			case let .place(_, sites):
+				// Every site of a place builds one property, so each forwards one type. The cases are not hashed: a caller
+				// depends on the case's payload, never on how many places it has.
 				let forwardedType = sites.first.flatMap { holesBySite[$0] }?.forwardedType
 				return (valuesPayload(of: enumCase) + [forwardedType?.withoutAny.asSource ?? ""]).joined(separator: ", ")
 			case let .nested(enumKey, _, _),
@@ -2688,7 +2695,7 @@ struct CalledBuilders: Sendable {
 				var heldNumbers = [Int]()
 				for enumCase in scopeEnum.cases {
 					switch enumCase.kind {
-					case let .place(placeSites):
+					case let .place(_, placeSites):
 						ownNumbers += placeSites.map(number(of:))
 					case let .nested(innerKey, _, _),
 					     let .inner(innerKey, _, _),

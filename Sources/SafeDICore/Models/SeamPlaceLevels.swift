@@ -44,6 +44,9 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// case of `placesObservation`'s places named from its case beside the same place named from its site
 	/// (`SeamCaseNamesComparison`). Left out of `==`.
 	public var caseNamesComparisons = [SeamCaseNamesComparison]()
+	/// The place graph's test read, kept while a place case of the scope enums lists its sites beside its cases: each own
+	/// place case beside the sites its cases hold (`SeamPlaceCaseSitesComparison`). Left out of `==`.
+	public var placeCaseSiteComparisons = [SeamPlaceCaseSitesComparison]()
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
@@ -148,4 +151,14 @@ public struct SeamCaseNamesComparison: Sendable {
 	public let sitePath: [Property]
 	public let namedByCase: SeamSignature.Hole
 	public let namedBySite: SeamSignature.Hole
+}
+
+/// One own place case of a seam's or a public mock's scope enums (`SeamSignature.ScopeEnum.Case.Kind.place`): the sites it
+/// lists beside the sites its cases hold, which the tests compare while it lists both.
+public struct SeamPlaceCaseSitesComparison: Sendable {
+	public let enumTypeName: String
+	public let caseName: String
+	public let cases: [Int]
+	public let listedSites: [SeamSignature.Hole.Site]
+	public let sitesOfCases: Set<SeamSignature.Hole.Site>
 }

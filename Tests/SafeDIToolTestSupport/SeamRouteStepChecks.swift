@@ -54,3 +54,18 @@ extension SeamPlaceLevels {
 		return "[label \(hole.builderLabel) narrower \(narrowerTierLabels) internal \(hole.internalName) isSendable \(hole.isSendable) wrapper \(hole.wrapperFunctionName ?? "-") scope type \(hole.scopeTypeName) enum place \(enumPlace)]"
 	}
 }
+
+extension SeamPlaceLevels {
+	/// Each own place case of the scope enums whose cases hold other sites than it lists (`ScopeEnum.Case.Kind.place`).
+	/// Holds while a place case lists its sites beside its cases, and lets a reader of the sites read the cases. Dropping
+	/// a place case's last case where `scopeEnumsByType` writes it fails `SafeDIToolSeamPlaceCasesTests` here.
+	var placeCaseSiteMismatches: [String] {
+		placeCaseSiteComparisons.compactMap { comparison in
+			guard comparison.sitesOfCases != Set(comparison.listedSites) else { return nil }
+			func spelled(_ sites: some Sequence<SeamSignature.Hole.Site>) -> String {
+				sites.map { $0.path.map(\.label).joined(separator: ".") }.sorted().joined(separator: ", ")
+			}
+			return "The place case \(comparison.enumTypeName).\(comparison.caseName) of \(seamType.asSource) lists the sites [\(spelled(comparison.listedSites))] and its cases \(comparison.cases) hold [\(spelled(comparison.sitesOfCases))]"
+		}
+	}
+}
