@@ -347,7 +347,7 @@ func executeSafeDIToolTest(
 		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)
+			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true)
 			await lastSettlingPassPlaces.recordMismatches()
 		} catch {
 			await lastSettlingPassPlaces.recordMismatches()
@@ -497,7 +497,8 @@ func executeSafeDIToolTest(
 	}
 }
 
-/// Runs `generate` under every observer `executeSafeDIToolTest` checks its run with.
+/// Runs `generate` under every observer `executeSafeDIToolTest` and `executeSafeDIToolMultiModuleTest` check a run
+/// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
 ///
 /// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
 /// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
@@ -514,14 +515,15 @@ func executeSafeDIToolTest(
 /// `@_optimize(none)` does not reach the closures inside it, which Swift 6.2.4 still optimizes (`-emit-sil` shows
 /// them without `[Onone]`), so nesting the closures inside such a function would still let each closure inline the
 /// next level. Instead each observer is a closure of its own that receives the levels inside it as a closure value,
-/// and `generate(_:under:)` calls them one at a time, so no level’s code is visible to another’s.
+/// and `generate(under:innermost:)` calls them one at a time, so no level’s code is visible to another’s.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 @inline(never)
 @_optimize(none)
-private func generateUnderTestObservers(
+func generateUnderTestObservers(
 	tool: Generate,
 	placeGraphComparison: PlaceGraphComparison,
 	lastSettlingPassPlaces: LastSettlingPassPlaces,
+	sweepsMockTreeNames: Bool,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
 	observers.append { generate in
@@ -654,10 +656,12 @@ private func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
-	observers.append { generate in
-		try await MockTreeNamesChecks.sweeping {
-			try await generate()
+	if sweepsMockTreeNames {
+		// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
+		observers.append { generate in
+			try await MockTreeNamesChecks.sweeping {
+				try await generate()
+			}
 		}
 	}
 	// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
@@ -666,24 +670,27 @@ private func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	return try await generate(tool, under: observers[...])
+	return try await generate(under: observers[...]) {
+		try await tool.generate()
+	}
 }
 
 /// One observer of `generate`, which runs the levels inside it, `generate`, within what it binds.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-private typealias ObserverOfGenerate = (_ generate: () async throws -> Generate.Output) async throws -> Generate.Output
+typealias ObserverOfGenerate = (_ generate: () async throws -> Generate.Output) async throws -> Generate.Output
 
-/// Runs `tool.generate()` under `observers`, the first outermost. Each observer is called through a closure value,
-/// so Swift 6.2.4’s optimizer cannot inline one into another (`generateUnderTestObservers`).
+/// Runs `innermost` under `observers`, the first outermost. Each observer is called through a closure value, so
+/// Swift 6.2.4’s optimizer cannot inline one into another (`generateUnderTestObservers`). A stack of
+/// `TaskLocal.withValue` calls around a run of `generate` goes through this function.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 @inline(never)
 @_optimize(none)
-private func generate(_ tool: Generate, under observers: ArraySlice<ObserverOfGenerate>) async throws -> Generate.Output {
+func generate(under observers: ArraySlice<ObserverOfGenerate>, innermost: () async throws -> Generate.Output) async throws -> Generate.Output {
 	guard let outermost = observers.first else {
-		return try await tool.generate()
+		return try await innermost()
 	}
 	return try await outermost {
-		try await generate(tool, under: observers.dropFirst())
+		try await generate(under: observers.dropFirst(), innermost: innermost)
 	}
 }
 
