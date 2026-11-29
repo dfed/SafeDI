@@ -972,11 +972,11 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keysRenameOnlyIfAvailableAsAReceive_whenAValueAWrapperAndNothingAnswerItInEitherOrder() async throws {
+	mutating func generate_keysRenameOnlyIfAvailableApartFromNil_whenAValueAWrapperAndNothingAnswerItInEitherOrder() async throws {
 		// `Leaf` renames `theme` only if available, which `First` answers by value, `Second` by a lazy wrapper and `Third`
-		// by nothing. The rename reads its label as a receive only if available does: the value and `nil` share the
-		// declared form's key and the wrapper keys apart, two variants in either order. 2.4.x writes three functions, one
-		// per form, each binding the rename, so the variants write fewer.
+		// by nothing. The rename reads its label as a receive only if available does, where the wrapper keys apart from the
+		// declared form, and on a channel of its own, where `nil` keys apart from a declaration, since one statement binds
+		// the rename: three variants in either order, as 2.4.x writes three functions, one per form.
 		for places: [(name: String, theme: String?)] in [
 			[("First", "Theme"), ("Second", "LazilyInstantiated<Theme>"), ("Third", nil)],
 			[("Third", nil), ("Second", "LazilyInstantiated<Theme>"), ("First", "Theme")],
@@ -1094,7 +1094,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				"""
 			}
 			#expect(tree == ["Root+SafeDI.swift": expected], "\(places.map(\.name))")
-			#expect(leafKeys(in: report) == [[-3, -3], [-2, -2]], "\(places.map(\.name)) \(report.world)")
+			#expect(leafKeys(in: report) == [[-3, -3, -2], [-2, -2], [-2, -2, -2]], "\(places.map(\.name)) \(report.world)")
 		}
 	}
 
@@ -1207,7 +1207,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				"""
 			}
 			#expect(tree == ["Root+SafeDI.swift": expected], "\(places.map(\.name))")
-			#expect(leafKeys(in: report) == [[-4, -4], [-3, -3]], "\(places.map(\.name)) \(report.world)")
+			#expect(leafKeys(in: report) == [[-4, -4, -2], [-3, -3, -2]], "\(places.map(\.name)) \(report.world)")
 		}
 	}
 

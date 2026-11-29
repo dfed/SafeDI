@@ -107,8 +107,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
 	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts, rootParameters: [Property] = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
-		// The labels a rename only if available is fulfilled by.
-		var renamedLabels = Set<String>()
 		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
@@ -119,7 +117,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 					labels.insert(dependency.property.label)
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable: true):
 					labels.insert(fulfillingProperty.label)
-					renamedLabels.insert(fulfillingProperty.label)
 				case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
 					break
 				}
@@ -268,15 +265,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
 					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
-					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
-					// statement for every call, so a label one fulfills is not taken as a parameter.
+					// A rename only if available reads its label on a channel of its own, whose key tells `nil` from a
+					// declaration, so calls that bind it apart are calls of two variants, as the tree writes two statements.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && renamedLabels.isDisjoint(with: labelsOneCallAnswers)) else {
+					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)

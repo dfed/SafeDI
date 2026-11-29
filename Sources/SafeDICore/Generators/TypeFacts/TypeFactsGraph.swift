@@ -1547,7 +1547,7 @@ struct TypeFactsGraph: Sendable {
 			// receive of the label beneath reads, which hides every declaration farther up. A declaration bound after the edge
 			// answers nothing, and the node's bindings hide the read from above it, so it is answered none too
 			// (`TypeFactsVariants`).
-			if read.channel == .optional || read.channel == .optionalValue {
+			if read.channel == .optional || read.channel == .optionalValue || read.channel == .optionalRename {
 				guard !beingBuilt || declaration.property.propertyType.isAnyInstantiator else {
 					return VariantBinding(answer: -1, declaration: Int32(node))
 				}
@@ -1750,6 +1750,10 @@ struct TypeFactsGraph: Sendable {
 				// An alias's text follows only the form of the declaration it is bound to: the value itself, or a lazy
 				// wrapper's instance.
 				answer < 0 ? answer : optionalParameterKey(of: kinds[Int(answer)])
+			case .optionalRename:
+				// A rename only if available is one statement where its scope is built, bound to `nil` or to the declaration it
+				// reads: the two key apart, which the tree writes apart, whatever form the declaration has.
+				answer < 0 ? -1 : optionalParameterKey
 			case .value, .madeAgain, .mock, .carrier, .fill, .family, .override:
 				answer < 0 ? answer : keys[Int(answer)]
 			}
@@ -2858,11 +2862,13 @@ struct TypeFactsGraph: Sendable {
 		case .alias:
 			// An alias is bound to the nearest declaration of its fulfilling label, whose form decides its text (`x` or
 			// `x.instance`), so it reads that label: a required alias on the alias channel, keyed by the answer's form; one
-			// only if available as a receive of it does, keyed by rule 1.
+			// only if available as a receive of it does, keyed by rule 1, and on the optional rename channel, whose key
+			// tells a rename bound to `nil` from one bound to a declaration.
 			if let fulfillingProperty = node.aliasFulfillingProperty, let fulfillingPropertyID = node.aliasFulfillingPropertyID {
 				let label = ids.labelID(of: fulfillingPropertyID)
 				if node.isOnlyIfAvailableAlias {
 					appendReceiveReads(of: label, onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
+					reads.append(Read(.optionalRename, label: label))
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: fulfillingProperty.asUnwrappedProperty.propertyType))
 				} else {
 					reads.append(Read(.alias, label: label))
