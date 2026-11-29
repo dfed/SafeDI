@@ -2254,6 +2254,52 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenOverridesOfInstantiatorCallBeneathSendableConfigurationAreSet() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableValueApp, dependencies: ["Feed"]),
+		]
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		// The call beneath `Middle` is written apart from the walk's, so the comparison is of two programs.
+		#expect(output.modules["App"]?.generatedFiles != walkOutput.modules["App"]?.generatedFiles)
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		middle: .init(screenBuilder: { .init(analytics: { marked(Analytics(), "middle.screenBuilder.analytics") }) })\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().middle.screenBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden screenBuilder", expression: "\(overridden).middle.screenBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"middle.screenBuilder.analytics\""), "No value is marked middle.screenBuilder.analytics:\n\(comparison.featureDescription)")
+	}
+
 	// MARK: Fixtures
 
 	/// `Feed`'s `Screen`, whose public mock `App` calls since its initializer is `internal`: it receives `session`, and
@@ -2480,6 +2526,89 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 
 		    @Received let session: Session
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `Feed` of the value test of a `Sendable` configuration: `Screen`, whose public mock `App` calls, receives `session`
+	/// and instantiates `analytics`. Each type carries a marker an override's closure sets.
+	private static let sendableValueFeed: [String: String] = [
+		"Marked.swift": """
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+		""",
+		"Screen.swift": """
+		import SafeDI
+
+		@Instantiable
+		public final class Session: Instantiable, Marked, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Analytics: Instantiable, Marked, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable, Marked, @unchecked Sendable {
+		    init(session: Session, analytics: Analytics) {
+		        self.session = session
+		        self.analytics = analytics
+		    }
+
+		    @Received let session: Session
+		    @Instantiated let analytics: Analytics
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `App` of that test: `Root` builds `Middle` as a constant, whose configuration is `@Sendable`-typed since `Holder`
+	/// builds it in a `SendableInstantiator`, and `Middle` calls `Screen`'s public mock from an `Instantiator`.
+	private static let sendableValueApp: [String: String] = [
+		"Root.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(middle: Middle) {
+		        self.middle = middle
+		    }
+
+		    @Instantiated let middle: Middle
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Holder: Instantiable, Sendable {
+		    public init(middleBuilder: SendableInstantiator<Middle>) {
+		        self.middleBuilder = middleBuilder
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, Marked, @unchecked Sendable {
+		    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+		        self.session = session
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated let session: Session
 		    @Instantiated let screenBuilder: Instantiator<Screen>
 		    public var marker = "built"
 		}
