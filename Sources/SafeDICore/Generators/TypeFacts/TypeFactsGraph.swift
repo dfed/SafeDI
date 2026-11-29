@@ -958,12 +958,8 @@ struct TypeFactsGraph: Sendable {
 		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 		self.reads = reads
 		// The receives only if available each node's subtree reads from above it, by label: the property each receives, or
-		// an alias only if available is fulfilled by. A node's bindings hide every property of their labels, as they hide the
+		// an alias only if available is fulfilled by. A node's bindings hide every receive of their labels, as they hide the
 		// reads, so these are the receives a declaration answering a read of the label at an edge is read by.
-		var propertiesByLabel = [[Int32]](repeating: [], count: ids.labels.values.count)
-		for (property, label) in propertyFacts.labels.enumerated() {
-			propertiesByLabel[Int(label)].append(Int32(property))
-		}
 		// Only a declaration of a receive's label answers a read of it, a binding or a child built at its edge, so a receive
 		// of a label nothing in the world declares is asked about nowhere: folding it, it climbed to the root and every row
 		// on its way held it, which grew with the world's declarations times its receives.
@@ -974,32 +970,57 @@ struct TypeFactsGraph: Sendable {
 		for property in nodeProperties where property >= 0 {
 			labelIsDeclared[Int(propertyFacts.labels[Int(property)])] = true
 		}
-		let onlyIfAvailableReceives = ReadsFromAbove(
-			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: propertyFacts.labels.count) { index, insert in
-				for property in ownOnlyIfAvailable[index] where labelIsDeclared[Int(propertyFacts.labels[Int(property)])] {
-					insert(property)
+		// The fold's columns are the receives it folds alone, numbered densely, and a binding hides only the columns of its
+		// label: hiding every property of the label made each binding insert every property the module declares under it,
+		// which grew with the bindings times the types that share a label. A world with no such receive folds nothing.
+		var columnByReceive = [Int32: Int32]()
+		var receiveByColumn = [Int32]()
+		var columnsByLabel = [Int32: [Int32]]()
+		let ownColumns = ownOnlyIfAvailable.map { receives in
+			receives.compactMap { property -> Int32? in
+				let label = propertyFacts.labels[Int(property)]
+				guard labelIsDeclared[Int(label)] else { return nil }
+				if let column = columnByReceive[property] {
+					return column
+				} else {
+					let column = Int32(receiveByColumn.count)
+					columnByReceive[property] = column
+					receiveByColumn.append(property)
+					columnsByLabel[label, default: []].append(column)
+					return column
 				}
-			},
-			hidden: BitRows(rowCount: nodes.count, columnCount: propertyFacts.labels.count) { index, insert in
-				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
-					propertiesByLabel[Int(binding.label)].forEach(insert)
-				}
-			},
-			// A member binds each label it rebinds at the top of its body, which hides the receives beneath it from the
-			// declarations above the parent's edge whose set it makes again.
-			hiddenAtEdge: madeAgain == nil ? nil : BitRows(rowCount: graph.edgeCount, columnCount: propertyFacts.labels.count) { edge, insert in
-				for target in madeAgainByEdge[edge] {
-					propertiesByLabel[Int(target.label)].forEach(insert)
-				}
-			},
-		)
-		let onlyIfAvailableReceivesByLabel = graph.nodes.indices.map { index in
-			var receivesByLabel = [Int32: [Int32]]()
-			onlyIfAvailableReceives.rows.forEachColumn(inRow: index) { property, _ in
-				receivesByLabel[propertyFacts.labels[Int(property)], default: []].append(property)
 			}
-			return receivesByLabel
+		}
+		let onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]]
+		if receiveByColumn.isEmpty {
+			onlyIfAvailableReceivesByLabel = [[Int32: [Int32]]](repeating: [:], count: graph.nodes.count)
+		} else {
+			let onlyIfAvailableReceives = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
+					ownColumns[index].forEach(insert)
+				},
+				hidden: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
+					for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
+						columnsByLabel[Int32(binding.label)]?.forEach(insert)
+					}
+				},
+				// A member binds each label it rebinds at the top of its body, which hides the receives beneath it from the
+				// declarations above the parent's edge whose set it makes again.
+				hiddenAtEdge: madeAgain == nil ? nil : BitRows(rowCount: graph.edgeCount, columnCount: receiveByColumn.count) { edge, insert in
+					for target in madeAgainByEdge[edge] {
+						columnsByLabel[Int32(target.label)]?.forEach(insert)
+					}
+				},
+			)
+			onlyIfAvailableReceivesByLabel = graph.nodes.indices.map { index in
+				var receivesByLabel = [Int32: [Int32]]()
+				onlyIfAvailableReceives.rows.forEachColumn(inRow: index) { column, _ in
+					let property = receiveByColumn[Int(column)]
+					receivesByLabel[propertyFacts.labels[Int(property)], default: []].append(property)
+				}
+				return receivesByLabel
+			}
 		}
 		// The forms of each label each node's subtree reads only if available from above it, the reads its variants'
 		// parameters serve, folded as the reads are.
