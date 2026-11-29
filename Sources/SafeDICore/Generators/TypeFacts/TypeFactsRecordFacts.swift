@@ -126,6 +126,7 @@ struct TypeFactsRecordFacts {
 
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
 	}
+
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in
 	/// `instantiatedDependenciesNotGenerated` order.
 	let notGeneratedLocations: [Dependency.DeclarationLocation?]
