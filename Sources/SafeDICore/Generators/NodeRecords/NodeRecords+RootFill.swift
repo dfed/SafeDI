@@ -186,7 +186,7 @@ struct FillFacts: Sendable {
 			holeArguments: holeArguments,
 			callPath: levelsOfCallingTree?.callPath ?? [],
 			enclosingFills: [:],
-			enclosingFillNames: .init([]),
+			enclosingFillNames: .init(),
 			enclosingCarriedInnerScopes: [:],
 			seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
 			childNearestDeclarations: NearestDeclarations(),

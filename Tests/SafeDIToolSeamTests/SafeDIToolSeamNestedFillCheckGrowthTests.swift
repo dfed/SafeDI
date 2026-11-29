@@ -45,15 +45,18 @@ struct SafeDIToolSeamNestedFillCheckGrowthTests: ~Copyable {
 	mutating func generate_checksFillsInLinearWork_whenFillsNestDeep() async throws {
 		var framesReadingFillTrees = [Int]()
 		var framesFindingReentryHidings = [Int]()
+		var entriesGatheredForCalls = [Int]()
 		for depth in Self.depths {
 			let workByStep = try await workByStep(of: Self.fillsNested(depth: depth))
 			framesReadingFillTrees.append(workByStep[.readingFillTrees, default: 0])
 			framesFindingReentryHidings.append(workByStep[.findingDeclarationsHiddenByReenteringCalls, default: 0])
+			entriesGatheredForCalls.append(workByStep[.gatheringFillsOfACall, default: 0])
 		}
 
 		// Each depth doubles the one before it, and so may the frames the fill checks visit: each fill's tree holds every fill
-		// nested in it, which one walk reaches once, where a walk per fill reached a fill nested n deep n times.
-		for frames in [framesReadingFillTrees, framesFindingReentryHidings] {
+		// nested in it, which one walk reaches once, where a walk per fill reached a fill nested n deep n times. Each call adds
+		// its own fills to the maps of the calls around it, which it shares, where a copy of them grew with how deep it nests.
+		for frames in [framesReadingFillTrees, framesFindingReentryHidings, entriesGatheredForCalls] {
 			#expect(frames.allSatisfy { $0 > 0 }, "frames at depths \(Self.depths): \(frames)")
 			for (smaller, larger) in zip(frames, frames.dropFirst()) {
 				#expect(Double(larger) <= 2.1 * Double(smaller), "frames at depths \(Self.depths): \(frames)")

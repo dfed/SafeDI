@@ -2592,12 +2592,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		static func dispatchers(
 			of calledBuilders: CalledBuilders,
 			filledSites: Set<SeamSignature.Hole.Site>,
-			enclosingDispatchers: [String: String],
-			fillNames: [String: String],
+			enclosingDispatchers: PersistentMap<String, String>,
+			fillNames: PersistentMap<String, String>,
 			names: inout GeneratedNameAllocator,
 			innerScopeNameByKey: [SeamSignature.ScopeEnum.Key: String] = [:],
 			carriedInnerScopesByKey: [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]] = [:],
-			enclosingCarriedInnerScopes: [String: [CarriedInnerScope]] = [:],
+			enclosingCarriedInnerScopes: PersistentMap<String, [CarriedInnerScope]> = [:],
 			decidesPerRoute: Bool = false,
 		) -> [FillDispatcher] {
 			let enumsByKey = calledBuilders.enumsByKey
@@ -2671,7 +2671,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				Instance(enumKey: key, family: familiesByKey[key]?.count == 1 ? familiesByKey[key]?.first : nil, returnsBuilderStruct: returnsBuilderStruct(key))
 			}
 			let instancesToDeclare = reachedKeys.map(dispatcherInstance(of:))
+			// The enclosing dispatchers' names with this call's added, sharing the enclosing map: never a copy of it.
 			var dispatcherNames = enclosingDispatchers
+			GenerationWork.record(instancesToDeclare.count, by: .gatheringFillsOfACall)
 			var dispatcherNameStems = [String: String]()
 			for instance in instancesToDeclare {
 				guard let scopeEnum = enumsByKey[instance.enumKey] else { continue }

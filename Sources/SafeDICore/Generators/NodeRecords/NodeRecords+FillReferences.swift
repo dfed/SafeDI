@@ -149,7 +149,7 @@ struct FillReferences: Sendable {
 			ScopeGenerator.FillDispatcher.dispatchers(
 				of: calledBuilders,
 				filledSites: filledSites,
-				enclosingDispatchers: Dictionary(enclosingKeys.map { ($0, "enclosing \($0)") }, uniquingKeysWith: { first, _ in first }),
+				enclosingDispatchers: PersistentMap(Dictionary(enclosingKeys.map { ($0, "enclosing \($0)") }, uniquingKeysWith: { first, _ in first })),
 				fillNames: [:],
 				names: &names,
 				decidesPerRoute: isPublicMockCall,

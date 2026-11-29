@@ -959,10 +959,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		mockBuilders: DependencyTreeGenerator.ShapedBuilders? = nil,
 		seamHoles: SeamHoles,
 		sitePath: [Property],
-		enclosingFills: [String: String] = [:],
-		enclosingFillNames: GenerationWork.Shared<Set<String>> = .init([]),
-		enclosingCarriedInnerScopes: [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]] = [:],
-		enclosingLevelReentries: [String: PublicMockLevelFunctions.Reentry] = [:],
+		enclosingFills: PersistentMap<String, String> = [:],
+		enclosingFillNames: EnclosingFillNames = .init(),
+		enclosingCarriedInnerScopes: PersistentMap<String, [ScopeGenerator.FillDispatcher.CarriedInnerScope]> = [:],
+		enclosingLevelReentries: PersistentMap<String, PublicMockLevelFunctions.Reentry> = [:],
 		erasedToConcreteExistential: Bool,
 		forMockGeneration: Bool,
 		validatesForwardedProperties: Bool,
@@ -1237,18 +1237,22 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		self.dispatchersOfThisCall = dispatchersOfThisCall
 		self.namesOfThisCall = namesOfThisCall
 		// Gathered once for the call, not once for each of its fills, each of which is handed all of them: gathered for each
-		// fill, a call's fills grew with the square of the places of the seam it calls.
+		// fill, a call's fills grew with the square of the places of the seam it calls. The call adds its own to the maps of
+		// the calls around it, which it shares, so a call nested n deep adds in the time its own entries take.
 		var enclosingFillsOfThisCall = enclosingFills
+		var enclosingFillNamesOfThisCall = enclosingFillNames
 		if !holeArguments.isEmpty {
 			for (fill, _, _) in fillsOfThisCall {
 				enclosingFillsOfThisCall[fill.key] = fill.functionName
+				enclosingFillNamesOfThisCall.add(fill.functionName)
 			}
 			for dispatcher in dispatchersOfThisCall {
 				enclosingFillsOfThisCall[dispatcher.key] = dispatcher.functionName
+				enclosingFillNamesOfThisCall.add(dispatcher.functionName)
 			}
-			GenerationWork.record(enclosingFillsOfThisCall.count, by: .gatheringFillsOfACall)
+			GenerationWork.record(fillsOfThisCall.count + dispatchersOfThisCall.count, by: .gatheringFillsOfACall)
 		}
-		self.enclosingFillsOfThisCall = GenerationWork.Shared(enclosingFillsOfThisCall)
+		self.enclosingFillsOfThisCall = enclosingFillsOfThisCall
 		var enclosingCarriedInnerScopesOfThisCall = enclosingCarriedInnerScopes
 		for dispatcher in dispatchersOfThisCall where !dispatcher.carriedInnerScopes.isEmpty {
 			enclosingCarriedInnerScopesOfThisCall[dispatcher.key] = dispatcher.carriedInnerScopes
@@ -1264,13 +1268,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		}
 		self.enclosingLevelReentriesOfThisCall = enclosingLevelReentriesOfThisCall
-		// The names of those fills, which a call inside one of them avoids, gathered once for the call's fills to share.
-		if fillsOfThisCall.isEmpty {
-			enclosingFillNamesOfThisCall = enclosingFillNames
-		} else {
-			enclosingFillNamesOfThisCall = GenerationWork.Shared(Set(enclosingFillsOfThisCall.values))
-			GenerationWork.record(enclosingFillsOfThisCall.count, by: .gatheringFillsOfACall)
-		}
+		// The names of those fills, which a call inside one of them avoids, gathered once for the call's fills to share: a call
+		// with no fills of its own hands on the names it was handed.
+		self.enclosingFillNamesOfThisCall = fillsOfThisCall.isEmpty ? enclosingFillNames : enclosingFillNamesOfThisCall.withEveryNameAvoided
 		childGenerators.reserveCapacity(propertiesToGenerate.count + fillsOfThisCall.count)
 		self.log = log
 		// Every scope of a tree with holes reads context the log does not cover, and so does a call that passes fills outside a
@@ -1305,9 +1305,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		of scope: ConstructionScope,
 		holeArguments: [ConstructionScope.HoleArgument],
 		callPath: [Property],
-		enclosingFills: [String: String],
-		enclosingFillNames: GenerationWork.Shared<Set<String>>,
-		enclosingCarriedInnerScopes: [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]],
+		enclosingFills: PersistentMap<String, String>,
+		enclosingFillNames: EnclosingFillNames,
+		enclosingCarriedInnerScopes: PersistentMap<String, [ScopeGenerator.FillDispatcher.CarriedInnerScope]>,
 		seamHoles: SeamHoles,
 		childNearestDeclarations: NearestDeclarations,
 		fillLabelsReadOnlyAsPlaceField: [String: Set<String>],
@@ -1321,7 +1321,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// seam whose tree holds the calls binds, so a seam's tree that calls another seam at every place grew with its
 		// square.
 		var names = GeneratedNameAllocator(reserving: GenerationWork.taking(
-			NamesConsultedInTurn([GenerationWork.taking(enclosingFillNames, by: .reservingNamesOfACall), seamHoles.namesBoundForBuilders]),
+			NamesConsultedInTurn([seamHoles.namesBoundForBuilders], alsoConsulting: enclosingFillNames.avoided),
 			by: .reservingNamesOfACall,
 		))
 		defer { namesOfThisCall = names }
@@ -1481,7 +1481,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 			let namesFromRecords = FillNames(
 				// In the form node records read them: the seam tree's names (`RootScopeInfo.SeamTree.namesBoundForBuilders`).
-				reserving: seamHoles.namesBoundForBuilders.sorted() + GenerationWork.taking(enclosingFillNames, by: nil),
+				reserving: seamHoles.namesBoundForBuilders.sorted(),
+				alsoAvoiding: enclosingFillNames.avoided,
 				fills: fills,
 				dispatchers: dispatchersOfThisCall.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.functionNameStem) },
 			)
@@ -2146,7 +2147,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			seamRoot: nil,
 			seamHoles: seamHoles,
 			sitePath: sitePath + hole.pathBeforePropertyInItsFill,
-			enclosingFills: GenerationWork.taking(enclosingFillsOfThisCall, by: .gatheringFillsOfACall),
+			enclosingFills: enclosingFillsOfThisCall,
 			enclosingFillNames: enclosingFillNamesOfThisCall,
 			enclosingCarriedInnerScopes: enclosingCarriedInnerScopesOfThisCall,
 			enclosingLevelReentries: enclosingLevelReentriesOfThisCall,
@@ -2615,7 +2616,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// which it passes each place it does not fill: a seam's caller fills every place an enum reaches or none, a public
 	/// mock's caller each place it can. An internal mock takes each builder it passes up as a parameter, which the call
 	/// passes as its leaf's dependency of the builder's label: an empty value here, or the parameter called with the scope.
-	private mutating func builderCallArguments(fillNames: [String: String]) -> [ScopeGenerator.BuilderCallArgument] {
+	private mutating func builderCallArguments(fillNames: PersistentMap<String, String>) -> [ScopeGenerator.BuilderCallArgument] {
 		guard let calledBuilders = scope.calledBuilders, !holeArguments.isEmpty else { return [] }
 		let filledSites = calledBuilders.siteNumbers(of: Self.filledSites(of: holeArguments))
 		// A seam's caller calls the initializer only generated code calls, under its prefixed labels; a public mock's
@@ -2759,7 +2760,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// Creates the scope's generator once `childGenerators` holds a generator for each of `propertiesToGenerate`.
 	mutating func scopeGenerator() -> ScopeGenerator {
 		// Every fill this call passes is an enclosing call's or its own.
-		let fillNames = holeArguments.isEmpty ? [:] : GenerationWork.taking(enclosingFillsOfThisCall, by: .gatheringFillsOfACall)
+		let fillNames: PersistentMap<String, String> = holeArguments.isEmpty ? [:] : enclosingFillsOfThisCall
 		// Both read the caller's declarations, which they log.
 		let builderCallArguments = builderCallArguments(fillNames: fillNames)
 		let enclosingLevelCalls = scope.publicMockCall == nil ? [:] : enclosingLevelCalls()
@@ -2988,27 +2989,27 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	private let namesOfThisCall: GeneratedNameAllocator
 	/// The fills enclosing this scope, by `ScopeGenerator.fillKey(of:)`, each with its function's name, which a call
 	/// inside them of a seam that holds or passes up their site passes by name.
-	private let enclosingFills: [String: String]
+	private let enclosingFills: PersistentMap<String, String>
 	/// The function names of `enclosingFills`, which this scope's seam call names its fills and dispatchers apart from.
-	private let enclosingFillNames: GenerationWork.Shared<Set<String>>
+	private let enclosingFillNames: EnclosingFillNames
 	/// The fills inside one of this scope's fills can refer to: those of enclosing calls, and every fill and dispatcher of
 	/// this call, shared by each of its fills.
-	private let enclosingFillsOfThisCall: GenerationWork.Shared<[String: String]>
+	private let enclosingFillsOfThisCall: PersistentMap<String, String>
 	/// The function names of `enclosingFillsOfThisCall`, shared by each of this call's fills.
-	private let enclosingFillNamesOfThisCall: GenerationWork.Shared<Set<String>>
+	private let enclosingFillNamesOfThisCall: EnclosingFillNames
 	/// The structs each level function of `enclosingFills` takes from its caller (`FillDispatcher.carriedInnerScopes`), by its
 	/// key: a call that re-enters it hands it each from a member of its own case (`SeamHoles.carriedStruct`).
-	private let enclosingCarriedInnerScopes: [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]]
+	private let enclosingCarriedInnerScopes: PersistentMap<String, [ScopeGenerator.FillDispatcher.CarriedInnerScope]>
 	/// The structs the level functions a fill of this call can refer to take: those of enclosing calls, and this call's, by
 	/// the level function's key, gathered once for the call.
-	private let enclosingCarriedInnerScopesOfThisCall: [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]]
+	private let enclosingCarriedInnerScopesOfThisCall: PersistentMap<String, [ScopeGenerator.FillDispatcher.CarriedInnerScope]>
 	/// What each level function of `enclosingFills` of a public mock's call takes of the caller's scope
 	/// (`PublicMockLevelFunctions.levelReentries(amongKeys:)`), by its key: a call that re-enters it hands it each value
 	/// read of this call's own scope, and a call that re-enters one it does not hold hands none.
-	private let enclosingLevelReentries: [String: PublicMockLevelFunctions.Reentry]
+	private let enclosingLevelReentries: PersistentMap<String, PublicMockLevelFunctions.Reentry>
 	/// What a call inside a fill of this call that re-enters a level function hands it beside the structs of the caller's
 	/// levels: those of enclosing calls, and this call's, by the level function's key, gathered once for the call.
-	private let enclosingLevelReentriesOfThisCall: [String: PublicMockLevelFunctions.Reentry]
+	private let enclosingLevelReentriesOfThisCall: PersistentMap<String, PublicMockLevelFunctions.Reentry>
 	/// The index in `fillsOfThisCall` of the next fill to create a generator for.
 	private var nextFillIndex = 0
 	private let erasedToConcreteExistential: Bool
@@ -4177,4 +4178,31 @@ extension ScopeGeneratorUnderConstruction {
 		}
 		return reseatedTree
 	}
+}
+
+/// The names of the fills and dispatchers of the calls enclosing a scope, which a seam call there names its own apart from,
+/// shared with the scopes around it (`PersistentSet`), so a call nested n deep adds its own names in the time they take.
+struct EnclosingFillNames: Sendable {
+	init() {}
+
+	/// The names a call's functions avoid: every name the enclosing calls' maps held when the nearest enclosing call with
+	/// fills of its own gathered them.
+	private(set) var avoided = PersistentSet<String>()
+
+	/// The names with `name`, a function an enclosing call declares, added to those a call with fills of its own hands on.
+	mutating func add(_ name: String) {
+		everyName.insert(name)
+	}
+
+	/// The names a call with fills of its own hands on: every name the enclosing calls' maps hold.
+	var withEveryNameAvoided: EnclosingFillNames {
+		var names = self
+		names.avoided = everyName
+		return names
+	}
+
+	// MARK: Private
+
+	/// Every name the enclosing calls' maps hold, a call's own included.
+	private var everyName = PersistentSet<String>()
 }

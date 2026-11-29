@@ -230,12 +230,20 @@ struct NamesConsultedInTurn: Sendable {
 	init(_ sets: [Set<String>], exceptFromTheLast exception: String? = nil) {
 		self.sets = sets
 		self.exception = exception
+		sharedNames = .init()
+	}
+
+	/// Names in `sets`, each asked in turn, and in `sharedNames`, a set a scope shares with the scopes around it.
+	init(_ sets: [Set<String>], alsoConsulting sharedNames: PersistentSet<String>) {
+		self.sets = sets
+		exception = nil
+		self.sharedNames = sharedNames
 	}
 
 	/// Whether any set holds `name`: one membership test of the step that took these names (`GenerationWork.taking(_:by:)`).
 	func contains(_ name: String) -> Bool {
 		GenerationWork.record(1, by: step)
-		return sets.indices.contains { index in
+		return sharedNames.contains(name) || sets.indices.contains { index in
 			sets[index].contains(name) && (index != sets.count - 1 || name != exception)
 		}
 	}
@@ -245,4 +253,5 @@ struct NamesConsultedInTurn: Sendable {
 
 	private let sets: [Set<String>]
 	private let exception: String?
+	private let sharedNames: PersistentSet<String>
 }

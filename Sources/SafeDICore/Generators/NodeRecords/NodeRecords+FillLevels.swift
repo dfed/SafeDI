@@ -223,7 +223,7 @@ struct FillDispatchers: Sendable {
 			of: calledBuilders,
 			filledSites: filledSites,
 			enclosingDispatchers: [:],
-			fillNames: fillNames,
+			fillNames: PersistentMap(fillNames),
 			names: &names,
 			innerScopeNameByKey: innerScopeNameByKey,
 			carriedInnerScopesByKey: carriedInnerScopesByKey,

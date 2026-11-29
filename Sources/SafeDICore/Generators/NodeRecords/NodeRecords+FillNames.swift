@@ -71,9 +71,11 @@ struct FillNames: Sendable {
 	///     fill, the names of the fills and dispatchers enclosing it.
 	///   - fills: The call's fills, in the order its hole arguments list them, without those an enclosing call fills.
 	///   - dispatchers: The call's dispatchers, in the order it declares them, without those an enclosing call declares.
-	init(reserving reservedNames: some Sequence<String>, fills: [Fill], dispatchers: [Dispatcher]) {
+	///   - alsoAvoiding: Names enclosing the call held as the set a scope shares with the scopes around it, which
+	///     `reservedNames` does not list.
+	init(reserving reservedNames: some Sequence<String>, alsoAvoiding sharedNames: PersistentSet<String> = .init(), fills: [Fill], dispatchers: [Dispatcher]) {
 		self.reservedNames = Array(reservedNames)
-		var names = GeneratedNameAllocator(reserving: Set(self.reservedNames))
+		var names = GeneratedNameAllocator(reserving: NamesConsultedInTurn([Set(self.reservedNames)], alsoConsulting: sharedNames))
 		var namedFills = [NamedFill]()
 		var fillIndexByCaseKey = [String: Int]()
 		for fill in fills where fillIndexByCaseKey[fill.caseKey] == nil {

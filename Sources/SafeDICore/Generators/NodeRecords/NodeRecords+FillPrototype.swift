@@ -176,7 +176,7 @@ enum FillPrototype {
 				holeArguments: scope.holeArguments,
 				callPath: [],
 				enclosingFills: [:],
-				enclosingFillNames: .init([]),
+				enclosingFillNames: .init(),
 				enclosingCarriedInnerScopes: [:],
 				seamHoles: SeamHoles(),
 				childNearestDeclarations: NearestDeclarations(),
