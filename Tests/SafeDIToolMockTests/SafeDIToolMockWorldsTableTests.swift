@@ -1038,6 +1038,37 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		#expect(reports.first?.sharedVariantCount == 4)
 	}
 
+	@Test(arguments: [
+		// The world that calls the shared store in a function of its own first, then the worlds that reach it through the
+		// shared panel; then the other way around.
+		["AlphaScreen": "storeBuilder", "BetaScreen": "panel", "GammaScreen": "panel"],
+		["AlphaScreen": "panel", "BetaScreen": "panel", "GammaScreen": "storeBuilder"],
+		["AlphaScreen": "panel", "BetaScreen": "storeBuilder", "GammaScreen": "panel"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRoundsAsOneRound_whenLaterWorldCallsSharedVariantOtherWorldsReachThroughSharedCaller(propertyByScreen: [String: String]) async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: ["AlphaScreen", "BetaScreen", "GammaScreen"].map { screen in
+					propertyByScreen[screen] == "panel"
+						? Self.type(screen, mocked: true, instantiating: [("panel", "Panel")])
+						: Self.type(screen, mocked: true, instantiating: [("storeBuilder", "SendableInstantiator<SessionStore>")])
+				} + [
+					Self.type("Panel", instantiating: [("storeBuilder", "SendableInstantiator<SessionStore>")]),
+					Self.type("SessionStore", instantiating: [("clock", "Clock")]),
+					Self.type("Clock"),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `store` has one variant, which the worlds building `panel` reach through `Panel`'s call and the world building
+		// `storeBuilder` calls as its frontier. Added one world per round in each order, a later round's call joins into the
+		// cells an earlier round folded: the rounds' oracle finds the rounds' outcomes equal to the one round's.
+		#expect(reports.count == 1)
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
