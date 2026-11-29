@@ -1794,15 +1794,15 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let tag = Tag()
 		        let __safeDI_serviceBuilder_child = __safeDI_serviceBuilder.child(tag)
-		        @inline(never) func __safeDI_child_(__safeDI_serviceBuilder_child_: __safeDI_ServiceCarrier_Y<any Service>) -> Y {
-		            let service: any Service = __safeDI_serviceBuilder_child_.service()
+		        @inline(never) func __safeDI_child_(__safeDI_serviceBuilder_child_Y: __safeDI_ServiceCarrier_Y<any Service>) -> Y {
+		            let service: any Service = __safeDI_serviceBuilder_child_Y.service()
 		            return Y(service: service)
 		        }
 		        @inline(never) func __safeDI_child() -> X {
 		            let logger = Logger()
-		            let __safeDI_serviceBuilder_child_ = __safeDI_serviceBuilder_child.child(logger)
+		            let __safeDI_serviceBuilder_child_Y = __safeDI_serviceBuilder_child.child(logger)
 		            let child = Instantiator<Y> {
-		                __safeDI_child_(__safeDI_serviceBuilder_child_: __safeDI_serviceBuilder_child_)
+		                __safeDI_child_(__safeDI_serviceBuilder_child_Y: __safeDI_serviceBuilder_child_Y)
 		            }
 		            return X(logger: logger, child: child)
 		        }
