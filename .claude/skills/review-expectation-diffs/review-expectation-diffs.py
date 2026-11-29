@@ -499,8 +499,18 @@ def _restored_homes(text, claims):
     if next(worlds, None) is not None:
         raise ValueError("more claims than mocks")
     text = "\n".join(result)
-    # An extension that held only homes goes with them.
-    return re.sub(r"\n\n#if DEBUG\n(?:\S+ )*extension \S+ \{\n\}\n#endif(?=\n|$)", "", text)
+    # An extension that held only homes goes with them, and so does a block that held only such extensions: a mock's
+    # file holds the homes it hosts, each in its type's extension, in one block.
+    return EMPTIED_HOME_BLOCK.sub(_without_emptied_extensions, text)
+
+
+EMPTIED_HOME_BLOCK = re.compile(r"\n\n#if DEBUG\n(.*?)\n#endif(?=\n|$)", re.S)
+EMPTIED_EXTENSION = re.compile(r"(?:\S+ )*extension \S+ \{\n\}")
+
+
+def _without_emptied_extensions(match):
+    chunks = [chunk for chunk in match.group(1).split("\n\n") if not EMPTIED_EXTENSION.fullmatch(chunk)]
+    return "\n\n#if DEBUG\n" + "\n\n".join(chunks) + "\n#endif" if chunks else ""
 
 
 # Shapes.
@@ -861,6 +871,31 @@ def self_test(directory):
     check("a claim whose home no output declares fails", restored_homes(home_elsewhere, undeclared) == home_elsewhere)
     altered = HomeClaims(carried_worlds, declared_homes([home_elsewhere, other_output.replace("return B(x: x)", "return B(x: X())")]))
     check("a claim whose declaration differs from the emitted one fails", restored_homes(home_elsewhere, altered) == home_elsewhere)
+    hosted_laid_out = "extension A {\n    static func mock() -> A {\n        let x = X()\n" \
+                      "        func __safeDI_c(safeDIOverrides: C.SafeDIMockConfiguration) -> C {\n" \
+                      "            return C(x: x)\n        }\n" \
+                      "        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+                      "            let c: C = __safeDI_c(safeDIOverrides: safeDIOverrides.c)\n            return B(c: c)\n" \
+                      "        }\n        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)\n" \
+                      "        return A(x: x, b: b)\n    }\n}"
+    hosted = "extension A {\n    static func mock() -> A {\n        let x = X()\n" \
+             "        let b: B = B.__safeDI_mockBuilder(x: x, safeDIOverrides: safeDIOverrides.b)\n" \
+             "        return A(x: x, b: b)\n    }\n}\n\n#if DEBUG\nextension B {\n" \
+             "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+             "        let c: C = C.__safeDI_mockBuilder(x: x, safeDIOverrides: safeDIOverrides.c)\n" \
+             "        return B(c: c)\n    }\n}\n\nextension C {\n" \
+             "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: C.SafeDIMockConfiguration) -> C {\n" \
+             "        return C(x: x)\n    }\n}\n#endif"
+    hosted_worlds = [{"order": [["S"], ["R", "__safeDI_c"], ["R", "__safeDI_b"], ["S"], ["S"]], "calls": ["__safeDI_b"], "homes": {
+        "__safeDI_b": {"type": "B", "home": "__safeDI_mockBuilder", "captures": ["x"], "calls": ["__safeDI_c"], "renamed": {}},
+        "__safeDI_c": {"type": "C", "home": "__safeDI_mockBuilder", "captures": ["x"], "calls": [], "renamed": {}}}}]
+    hosted_claims = HomeClaims(hosted_worlds, declared_homes([hosted]))
+    check("homes a mock's file hosts in one block are put back, the block with them",
+          restored_homes(hosted, hosted_claims) == hosted_laid_out)
+    check("hosted homes put back are accepted", judge(hosted_laid_out, hosted, homes_entries, hosted_claims)[0])
+    hosted_altered = hosted.replace("return C(x: x)", "return C(x: X())")
+    check("a hosted home whose body differs is not accepted",
+          not judge(hosted_laid_out, hosted_altered, homes_entries, HomeClaims(hosted_worlds, declared_homes([hosted_altered])))[0])
     wrong = HomeClaims([dict(worlds[0], calls=["__safeDI_c"])], claims.declared)
     check("a home put back under another name differs", not judge(laid_out, homed, homes_entries, wrong)[0])
     try:
