@@ -10615,7 +10615,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The names of the tree's bindings at the mock root's level.
 		let treeBindingNames: Set<String>
 		/// The names the builder functions beneath the mock root's level declare, which no parameter takes.
-		let namesDeclaredInBuilderFunctions: Set<String>
+		let namesDeclaredInBuilderFunctions: NamesConsultedInTurn
 		/// The labels of the forwarded, default-valued, uncovered and only-if-available parameters, which keep them.
 		let otherFlatLabels: [String]
 		/// The name of each of `MockRootParameters.flatReceivedProperties`, in order.
@@ -10696,7 +10696,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				parameters.lazilyInstantiatedPropertyByInstanceBesideForwardedProperty[property]?.typeDescription ?? property.typeDescription
 			},
 			namesInScope: namesInScope,
-			reservedNames: namesDeclaredInBuilderFunctions,
+			reservedNames: [],
+			alsoReserved: namesDeclaredInBuilderFunctions,
 		)
 		let onlyIfAvailableOverrides: [OnlyIfAvailableOverride] = if parameters.onlyIfAvailableReceivedProperties.isEmpty {
 			[]
@@ -10710,7 +10711,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					.union(parameters.rootDefaultParameters.map(\.label))
 					.union(uncoveredDependencyNames)
 					.union(treeBindingNames),
-				reservedNames: Set(flatReceivedNames).union(namesDeclaredInBuilderFunctions),
+				reservedNames: Set(flatReceivedNames),
+				alsoReserved: namesDeclaredInBuilderFunctions,
 			)
 		}
 		return MockRootParameterNames(
@@ -10852,9 +10854,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				.union(parameterNames.flatReceivedNames)
 				.union(parameters.flatUncoveredParameters.map(\.label))
 				.union(onlyIfAvailableOverrides.map(\.name))
-				.union(parameterNames.treeBindingNames)
-				.union(parameterNames.namesDeclaredInBuilderFunctions),
+				.union(parameterNames.treeBindingNames),
 			reservedNames: [],
+			alsoInScope: parameterNames.namesDeclaredInBuilderFunctions,
 		)
 		var lazilyInstantiatedBindingNameByProperty = [Property: String]()
 		for (lazilyInstantiatedProperty, bindingName) in zip(lazilyInstantiatedPropertiesToBind, lazilyInstantiatedBindingNames) {
@@ -10947,8 +10949,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The `@Instantiated` dependencies the mock cannot build, each once by property: the mocked type's, then each type's
 		/// in the order a walk of the tree in generation order first meets them.
 		let uncoveredDependencies: [UncoveredDependency]
-		/// The labels of the dependencies of every node of the tree, which its builder functions declare.
-		let namesDeclaredInBuilderFunctions: Set<String>
+		/// The labels of the dependencies of every node of the tree, which its builder functions declare: held as the sets
+		/// they are in and asked of each in turn, since a mock world's frontiers each hand theirs whole
+		/// (`MockWorldColumnsJoin`), and a union per mock root would copy every label beneath its frontiers.
+		let namesDeclaredInBuilderFunctions: NamesConsultedInTurn
 		/// The names of the builder functions of every node of the tree.
 		let builderFunctionNames: Set<String>
 		/// The properties the mocked type and the types of its tree instantiate only if available that nothing fulfills, each
@@ -11267,7 +11271,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let rootLabelMap = Self.disambiguatePropertyLabels(
 			forProperties: treeProperties,
 			besideParametersKeepingTheirLabels: parametersKeepingTheirLabels,
-			reservedNames: namesDeclaredInBuilderFunctions,
+			alsoReserved: namesDeclaredInBuilderFunctions,
 		)
 		let treeBindingNames = Self.bindingNames(of: treeProperties, labels: treePropertyLabels, labelMap: rootLabelMap)
 
@@ -11292,9 +11296,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 						nil
 					}
 				}),
-			reservedNames: namesDeclaredInBuilderFunctions
-				.union(flatReceivedProperties.map(\.label))
+			reservedNames: Set(flatReceivedProperties.map(\.label))
 				.union(onlyIfAvailableReceivedProperties.map(\.label)),
+			alsoReserved: namesDeclaredInBuilderFunctions,
 			hiddenEntries: uncoveredDependencies.indicesHiddenWhereReferenced,
 		)
 		var creatingTypesByProperty = [Property: [TypeDescription]]()
@@ -11352,7 +11356,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				builderFunctionNames: treeNames.builderFunctionNames,
 				// The fills' labels name the builders apart only where a fill calls one; a builder `mock()` takes optional is
 				// read by the calls inside fills too, so its name is apart from them whatever the fills call.
-				namesBoundInTheTree: treeBindingNames.union(namesDeclaredInBuilderFunctions).union(treeNames.fillPlaces.isEmpty ? [] : treeNames.namesDeclaredInFills),
+				// A seam's own mock names its builders apart from every name at once, so it takes the labels whole: the one
+				// copy of them per mock root, and only for a type that generates its tree.
+				namesBoundInTheTree: treeBindingNames.union(namesDeclaredInBuilderFunctions.sortedNamesForComparison).union(treeNames.fillPlaces.isEmpty ? [] : treeNames.namesDeclaredInFills),
 				namesBoundInTheFills: treeNames.namesDeclaredInFills,
 			)
 			: []
@@ -12055,6 +12061,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		forProperties nodes: [Property],
 		besideParametersKeepingTheirLabels parametersKeepingTheirLabels: [Property] = [],
 		reservedNames: Set<String> = [],
+		alsoReserved: NamesConsultedInTurn? = nil,
 	) -> [String: [TypeDescription: String]] {
 		let labels = nodes.map(\.label)
 		let parameterLabels = Set(parametersKeepingTheirLabels.map(\.label))
@@ -12078,6 +12085,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			},
 			// Labels that don't need disambiguation stay as they are, and so do the parameters' labels.
 			reservedNames: Set(labels).subtracting(collidingLabels).union(parameterLabels).union(reservedNames),
+			alsoReserved: alsoReserved,
 		)
 		var result = [String: [TypeDescription: String]]()
 		for node in nodes where !collidingLabels.contains(node.label) {
@@ -12121,6 +12129,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		namedAfter lazilyInstantiatedPropertyByInstance: [Property: Property],
 		namesInMockScope: Set<String>,
 		reservedNames: Set<String>,
+		alsoReserved: NamesConsultedInTurn? = nil,
 	) -> [OnlyIfAvailableOverride] {
 		let typeDescriptions = receivedProperties.map { property in
 			property.typeDescription.isOptional ? property.typeDescription : .optional(property.typeDescription)
@@ -12132,6 +12141,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			},
 			namesInScope: namesInMockScope,
 			reservedNames: reservedNames,
+			alsoReserved: alsoReserved,
 		)
 		return receivedProperties.indices.map { index in
 			OnlyIfAvailableOverride(
@@ -12146,16 +12156,21 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// unless another entry prefers it too, it is one of `namesInScope`, or the entry is in `hiddenEntries`, whose
 	/// preferred name a declaration hides where the entry is referenced. Those entries are named apart by
 	/// `identifierSafeNames`: by the preferred name followed by the entry's type in `typeDescriptions`, never
-	/// taking a name in `namesInScope`, in `reservedNames`, or that another entry prefers or is named by.
+	/// taking a name in `namesInScope`, in `reservedNames`, or that another entry prefers or is named by. `alsoInScope` and
+	/// `alsoReserved` are names in scope and reserved too, asked by membership rather than joined into either set.
 	// D1 lane hook (lane D): the lowering names the parameters of `mock()` apart as the emitter does.
 	static func namesApart(
 		preferredNames: [String],
 		typeDescriptions: [TypeDescription],
 		namesInScope: Set<String>,
 		reservedNames: Set<String>,
+		alsoInScope: NamesConsultedInTurn? = nil,
+		alsoReserved: NamesConsultedInTurn? = nil,
 		hiddenEntries: Set<Int> = [],
 	) -> [String] {
-		let collidingNames = collidingLabels(in: preferredNames).union(namesInScope.intersection(preferredNames))
+		let collidingNames = collidingLabels(in: preferredNames)
+			.union(namesInScope.intersection(preferredNames))
+			.union(alsoInScope.map { names in preferredNames.filter(names.contains) } ?? [])
 		guard !collidingNames.isEmpty || !hiddenEntries.isEmpty else { return preferredNames }
 		let collidingIndices = preferredNames.indices.filter { collidingNames.contains(preferredNames[$0]) || hiddenEntries.contains($0) }
 		let disambiguatedNames = identifierSafeNames(
@@ -12163,6 +12178,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				(label: preferredNames[index], suffixTypes: [typeDescriptions[index].simplified, typeDescriptions[index]])
 			},
 			reservedNames: namesInScope.union(reservedNames).union(preferredNames),
+			alsoReserved: alsoInScope.map { names in alsoReserved.map(names.consultingAlso) ?? names } ?? alsoReserved,
 		)
 		var names = preferredNames
 		for (index, name) in zip(collidingIndices, disambiguatedNames) {
@@ -12202,12 +12218,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// their suffix types only so that an entry is named apart from them as from a sibling, and
 	/// list as many as each entry.
 	///
+	/// - Parameter alsoReserved: Names reserved too, asked by membership rather than copied into the names taken.
 	/// - Parameter step: The step whose work the naming counts as (`GenerationWork`), or `nil` where it is not counted: the
 	///   callers that name builder functions and a mock's parameters as code is emitted, which no test of the work measures.
 	static func identifierSafeNames(
 		for entries: [(label: String, suffixTypes: [TypeDescription])],
 		besideEntriesKeepingTheirNames entriesKeepingTheirNames: [(label: String, suffixTypes: [TypeDescription])] = [],
 		reservedNames: Set<String>,
+		alsoReserved: NamesConsultedInTurn? = nil,
 		countingWorkAs step: GenerationWork.Step? = nil,
 	) -> [String] {
 		let suffixesPerEntry = entries.map { $0.suffixTypes.map(\.asIdentifier) }
@@ -12240,7 +12258,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				return entryCountBySuffix[labeledSuffix, default: 0] == 1 && !suffixesOfEntriesKeepingTheirNames.contains(labeledSuffix)
 			}.map { suffixes[$0] } ?? suffixes[suffixes.count - 1]
 			var name = "\(entries[index].label)_\(suffix)".spelledAsJoinedIdentifier
-			while takenNames.contains(name) {
+			while takenNames.contains(name) || alsoReserved?.contains(name) == true {
 				name = "\(name)_".spelledAsJoinedIdentifier
 			}
 			takenNames.insert(name)
@@ -12248,7 +12266,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// A suffix an entry of `identifierSafeNames(for:besideEntriesKeepingTheirNames:reservedNames:countingWorkAs:)` could be
+	/// A suffix an entry of `identifierSafeNames(for:besideEntriesKeepingTheirNames:reservedNames:alsoReserved:countingWorkAs:)` could be
 	/// named with: its label, the suffix type's position among the entry's, and that type's `asIdentifier`.
 	private struct LabeledSuffix: Hashable {
 		let label: String

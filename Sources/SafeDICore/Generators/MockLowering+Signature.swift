@@ -74,8 +74,8 @@ extension MockLowering {
 		/// The name each receive of such a wrapper, by label and type, is passed by, never bound again under its label.
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
-		// is named apart from too (`renamingAliases`' reserved names).
-		let namesDeclaredInBuilderFunctions: Set<String>
+		// is named apart from too (`renamingAliases`' reserved names), asked by membership.
+		let namesDeclaredInBuilderFunctions: NamesConsultedInTurn
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -346,20 +346,23 @@ extension ScopeGenerator {
 				.union(builderLabels)
 				.union(onlyIfAvailableReceivedProperties.filter { !onlyPublicMockCallsReceive.contains($0) }.map(\.label))
 				.union(treeBindingNames),
-			reservedNames: namesDeclaredInBuilderFunctions,
+			reservedNames: [],
+			alsoReserved: namesDeclaredInBuilderFunctions,
 		)
 		var flatReceivedNames = otherFlatReceivedNames
 		let ownOverrides = Self.onlyIfAvailableOverrides(
 			for: onlyIfAvailableReceivedProperties.filter { !onlyPublicMockCallsReceive.contains($0) },
 			namedAfter: wrapperByInstanceBesideForwardedProperty,
 			namesInMockScope: forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames),
-			reservedNames: Set(otherFlatReceivedNames).union(builderLabels).union(namesDeclaredInBuilderFunctions),
+			reservedNames: Set(otherFlatReceivedNames).union(builderLabels),
+			alsoReserved: namesDeclaredInBuilderFunctions,
 		)
 		let overridesOnlyPublicMockCallsReceive = onlyPublicMockCallsReceive.isEmpty ? [] : Self.onlyIfAvailableOverrides(
 			for: onlyIfAvailableReceivedProperties.filter { onlyPublicMockCallsReceive.contains($0) },
 			namedAfter: wrapperByInstanceBesideForwardedProperty,
 			namesInMockScope: forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(otherFlatReceivedNames).union(builderLabels).union(ownOverrides.map(\.name)),
-			reservedNames: Set(otherFlatReceivedNames).union(builderLabels).union(namesDeclaredInBuilderFunctions),
+			reservedNames: Set(otherFlatReceivedNames).union(builderLabels),
+			alsoReserved: namesDeclaredInBuilderFunctions,
 		)
 		var ownOverridesInOrder = ownOverrides.makeIterator()
 		var overridesOnlyPublicMockCallsReceiveInOrder = overridesOnlyPublicMockCallsReceive.makeIterator()
@@ -695,7 +698,7 @@ extension ScopeGenerator {
 			},
 			mockedTypeUncoveredDependencies: mockedTypeUncoveredDependencies,
 			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: namesDeclaredInBuilderFunctions,
+			namesDeclaredInBuilderFunctions: NamesConsultedInTurn([namesDeclaredInBuilderFunctions]),
 			builderFunctionNames: builderFunctionNames,
 		)
 		names.propertyNodes = propertyNodes

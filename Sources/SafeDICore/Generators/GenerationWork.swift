@@ -37,7 +37,7 @@ public struct GenerationWork: Sendable {
 	/// A step of generation whose work is counted.
 	public enum Step: String, Sendable, Hashable, CaseIterable {
 		/// Naming entries that share a label apart by their suffix types
-		/// (`ScopeGenerator.identifierSafeNames(for:besideEntriesKeepingTheirNames:reservedNames:countingWorkAs:)`), for a
+		/// (`ScopeGenerator.identifierSafeNames(for:besideEntriesKeepingTheirNames:reservedNames:alsoReserved:countingWorkAs:)`), for a
 		/// seam's signature: each entry, at each suffix position it tries, takes what it must differ from there, the entries
 		/// sharing its label and suffix.
 		case namingEntriesApart
@@ -194,6 +194,17 @@ struct NamesConsultedInTurn: Sendable {
 		return sets.indices.contains { index in
 			sets[index].contains(name) && (index != sets.count - 1 || name != exception)
 		}
+	}
+
+	/// These names and `other`'s, asked in turn, `other`'s last. Neither may hold an exception.
+	func consultingAlso(_ other: NamesConsultedInTurn) -> NamesConsultedInTurn {
+		NamesConsultedInTurn(sets + other.sets)
+	}
+
+	/// Every name of the sets, sorted, the exception aside: for a test that compares two answers' names, never for
+	/// generation, which asks `contains(_:)`.
+	var sortedNamesForComparison: [String] {
+		sets.reduce(into: Set<String>()) { $0.formUnion($1) }.subtracting(exception.map { [$0] } ?? []).sorted()
 	}
 
 	/// The step whose membership tests these are, once taken.

@@ -32,7 +32,7 @@ extension MockLowering {
 	}
 
 	/// The names the mock root's level binds into it, which name its nodes apart.
-	struct RootLevelNamesTaken: Equatable {
+	struct RootLevelNamesTaken {
 		/// The parameters of `mock()` that keep their labels, which the level's property nodes are named apart from.
 		let parametersKeepingTheirLabels: [Property]
 		/// The labels of the flat received parameters of `mock()`.
@@ -42,7 +42,7 @@ extension MockLowering {
 		/// The labels `mock()` takes and the names of the wrappers it binds.
 		let rootLabels: Set<String>
 		/// The names the builder functions `mock()` takes declare.
-		let namesDeclaredInBuilderFunctions: Set<String>
+		let namesDeclaredInBuilderFunctions: NamesConsultedInTurn
 	}
 
 	/// The names the mock root's level binds: what its nodes read, and what the root's own bindings are named apart from.
@@ -119,10 +119,11 @@ extension MockLowering {
 		// The root binds each override of what its tree receives only if available under its name before the tree, as it
 		// binds its property nodes (`MockRootTopLevelNames.rootBindingNames`).
 		let redeclaredNames = propertyNodeNames.union(namesTaken.flatReceivedLabels).union(namesTaken.overrideNames)
-		var takenNames = propertyNodeNames.union(namesTaken.rootLabels).union(aliases.map(\.property.label)).union(namesTaken.namesDeclaredInBuilderFunctions)
+		// The labels the builder functions declare are asked in turn, never copied into the names taken.
+		var takenNames = propertyNodeNames.union(namesTaken.rootLabels).union(aliases.map(\.property.label))
 		for alias in aliases where redeclaredNames.contains(alias.property.label) {
 			var name = "\(alias.property.label)_\(alias.property.typeDescription.simplified.asIdentifier)".spelledAsJoinedIdentifier
-			while !takenNames.insert(name).inserted {
+			while namesTaken.namesDeclaredInBuilderFunctions.contains(name) || !takenNames.insert(name).inserted {
 				name = "\(name)_".spelledAsJoinedIdentifier
 			}
 			bindingNames[alias.index] = name

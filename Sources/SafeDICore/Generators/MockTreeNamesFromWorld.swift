@@ -235,6 +235,8 @@ enum MockTreeNamesFromWorld {
 		// One walk in generation order over (declaration, inside-`@Sendable`) states: the first visit of each state keeps
 		// every first meeting of a declaration, and every first meeting outside a `@Sendable` function, in the tree's order.
 		var namesDeclaredInBuilderFunctions = Set<String>()
+		// The label sets of the frontiers' subtrees, each asked whole beside the top's own labels, never joined.
+		var frontierDeclaredLabelSets = Set<Int32>()
 		var builderFunctionNames = Set<String>()
 		var unavailableProperties = rootChildren.unavailable
 		var visitedOutside = [Bool](repeating: false, count: declarationCount)
@@ -264,7 +266,7 @@ enum MockTreeNamesFromWorld {
 				for label in frontiers.columns.labelSetValues[Int(column.builtLabels)] {
 					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
 				}
-				namesDeclaredInBuilderFunctions.formUnion(frontiers.columns.labelSetValues[Int(column.declaredLabels)])
+				frontierDeclaredLabelSets.insert(column.declaredLabels)
 				for entry in column.uncovered(inside: visit.isInside) {
 					let dependency = frontiers.columns.dependencies[Int(entry.dependency)]
 					if dependencyByProperty[dependency.property] == nil {
@@ -364,7 +366,7 @@ enum MockTreeNamesFromWorld {
 			rootProperties: rootChildren.built.map(\.property),
 			mockedTypeUncoveredDependencies: mockedTypeUncoveredDependencies,
 			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: namesDeclaredInBuilderFunctions,
+			namesDeclaredInBuilderFunctions: NamesConsultedInTurn([namesDeclaredInBuilderFunctions] + frontierDeclaredLabelSets.sorted().map { frontiers?.columns.labelSetValues[Int($0)] ?? [] }),
 			builderFunctionNames: builderFunctionNames,
 		)
 		names.unavailableDependencyProperties = unavailableProperties
@@ -560,7 +562,7 @@ public enum MockTreeNamesObservation {
 			("rootProperties", properties(tree.names.rootProperties), properties(world.names.rootProperties)),
 			("mockedTypeUncoveredDependencies", tree.names.mockedTypeUncoveredDependencies.map(dependency).joined(separator: "; "), world.names.mockedTypeUncoveredDependencies.map(dependency).joined(separator: "; ")),
 			("uncoveredDependencies", tree.names.uncoveredDependencies.map(uncovered).joined(separator: "; "), world.names.uncoveredDependencies.map(uncovered).joined(separator: "; ")),
-			("namesDeclaredInBuilderFunctions", sorted(tree.names.namesDeclaredInBuilderFunctions), sorted(world.names.namesDeclaredInBuilderFunctions)),
+			("namesDeclaredInBuilderFunctions", sorted(tree.names.namesDeclaredInBuilderFunctions.sortedNamesForComparison), sorted(world.names.namesDeclaredInBuilderFunctions.sortedNamesForComparison)),
 			("builderFunctionNames", sorted(tree.names.builderFunctionNames), sorted(world.names.builderFunctionNames)),
 			("unavailableDependencyProperties", properties(tree.names.unavailableDependencyProperties), properties(world.names.unavailableDependencyProperties)),
 			("rootHoleSiteProperties", properties(tree.names.rootHoleSiteProperties), properties(world.names.rootHoleSiteProperties)),
@@ -639,7 +641,7 @@ public enum MockTreeNamesObservation {
 			("signatureTypesDeclaredEscaping", tree.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ", "), world.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ", ")),
 			("lazilyInstantiatedBindings", lazilyInstantiatedBindings(tree), lazilyInstantiatedBindings(world)),
 			("lazilyInstantiatedBindingNamesByLabelAndType", names(tree.lazilyInstantiatedBindingNamesByLabelAndType), names(world.lazilyInstantiatedBindingNamesByLabelAndType)),
-			("signatureNamesDeclaredInBuilderFunctions", tree.namesDeclaredInBuilderFunctions.sorted().joined(separator: ", "), world.namesDeclaredInBuilderFunctions.sorted().joined(separator: ", ")),
+			("signatureNamesDeclaredInBuilderFunctions", tree.namesDeclaredInBuilderFunctions.sortedNamesForComparison.joined(separator: ", "), world.namesDeclaredInBuilderFunctions.sortedNamesForComparison.joined(separator: ", ")),
 			("unavailableDependencyOverrideNames", unavailableDependencyOverrideNames(tree), unavailableDependencyOverrideNames(world)),
 			("builders", builders(tree), builders(world)),
 		]
