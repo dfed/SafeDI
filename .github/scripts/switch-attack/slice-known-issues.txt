@@ -6,4 +6,7 @@
 # expression is searched in the pair's line of left.txt and the indented lines under it). An issue goes to the first
 # line that matches it. The slice fails on an issue no line matches, on a line nothing matched (delete it), and on a
 # count that differs. slice-known-issues.py reads this file.
-P4 | rewrite | any | ^\d+[fr]: held: the texts match after rewrite \(entries: [^)]*\), but no value cell is named for: 35$
+P1 | values-generateMockPublic | 15 | (?m)^↳ Graph fuzzer seed \d+: generated code does not compile\.
+P2 | values-generateMockPublic | 20 | (?m)^↳ Graph fuzzer seed \d+: the differential value comparator could not describe the graph\.
+P3 | values-generateMockPublic | 88 | (?m)^↳ Graph fuzzer seed \d+: the graph renamed to change an order gives other results\.
+P4 | rewrite | 2 | (?m)^\d+[fr]: line \d+ differs after rewrite \(entries: 35, 1\+2(, 11)?\)$

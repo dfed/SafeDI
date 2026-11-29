@@ -3,8 +3,8 @@
 
   slice-known-issues.py classify KNOWN PLACE INPUT COUNTS
       Sorts what one job found into the listed issues of PLACE. For a place named `values-…`, INPUT is the
-      `new-issues.txt` summarize-long-run.sh writes: blocks that start with `----- NEW issue -----`, one per seed
-      whose issue the tests do not already record as known. For the place `rewrite`, INPUT is the `left.txt`
+      `new-issues.txt` summarize-long-run.sh writes: blocks that start with `----- NEW issue -----`, one per issue
+      of a seed that the tests do not already record as known (a block that names no seed is `other-issues`'s). For the place `rewrite`, INPUT is the `left.txt`
       rewrite-kept-pairs.sh writes: a line per pair the rewrite leaves, and indented lines beneath it. An item (a
       block, or a pair's line with its indented lines) belongs to the first listed issue of the place whose pattern
       is found in it. Writes COUNTS, `<identifier> <count>` per listed issue of the place and `unlisted <count>`,
@@ -62,6 +62,8 @@ def items_of(place, text):
                 items.append([])
             elif items:
                 items[-1].append(line)
+        # the run's own issues, which name no seed, are `other-issues`'s
+        items = [item for item in items if len(item) > 1 and item[1].startswith('↳ Graph fuzzer seed')]
     return ['\n'.join(item) for item in items if item]
 
 
@@ -165,7 +167,8 @@ def self_test():
                       'C | rewrite | 1 | ^\\d+[fr]: held: \n')
         issues = write('new-issues.txt', '----- NEW issue -----\nheader\n↳ Graph fuzzer seed 3: does not compile\n  cannot convert\n'
                        '----- NEW issue -----\nheader\n↳ Graph fuzzer seed 4: does not compile\n  cannot convert\n  no member\n'
-                       '----- NEW issue -----\nheader\n↳ Graph fuzzer seed 5: does not compile\n  no member\n')
+                       '----- NEW issue -----\nheader\n↳ Graph fuzzer seed 5: does not compile\n  no member\n'
+                       '----- NEW issue -----\nheader\n↳ The graphs changed (fixture hash 0x1, pinned 0x2).\n')
         left = write('left.txt', '7f: held: entry 35\n   quoted\n9r: line 4 differs\n   quoted\n')
         base = os.path.join(directory, 'base.counts')
         rewrite = os.path.join(directory, 'rewrite.counts')

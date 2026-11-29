@@ -800,7 +800,7 @@ jobs:
           # The failures' headlines, the known ones apart from the NEW ones, then each NEW seed's whole issue.
           "$RUNNER_TEMP/switch-attack/summarize-long-run.sh" "$RUNNER_TEMP/long-run.txt" \
             "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
-            "$RUNNER_TEMP/new-seeds.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - name: Upload the Long Run's Output
         if: ${{ !cancelled() }}
@@ -941,7 +941,7 @@ jobs:
           TMPDIR="$RUNNER_TEMP/swifttmp" .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter 'SafeDIToolGraphFuzzerTests/longRun' > "$RUNNER_TEMP/long-run.txt" 2>&1 || status=$?
           "$scripts/summarize-long-run.sh" "$RUNNER_TEMP/long-run.txt" \
             "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
-            "$RUNNER_TEMP/new-seeds.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
           unlisted=0; other=0
           python3 -I "$scripts/slice-known-issues.py" classify "$scripts/slice-known-issues.txt" "$PLACE" "$RUNNER_TEMP/new-issues.txt" "$RUNNER_TEMP/slice-counts/counts.txt" > "$RUNNER_TEMP/classified.txt" 2>&1 || unlisted=$?
           python3 -I "$scripts/slice-known-issues.py" other-issues "$RUNNER_TEMP/long-run.txt" > "$RUNNER_TEMP/other-issues.txt" 2>&1 || other=$?

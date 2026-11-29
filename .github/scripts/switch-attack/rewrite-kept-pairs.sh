@@ -43,6 +43,9 @@ left=$(( kept - ${equal:-0} ))
 other=$(grep -cE ' (EXITDIFF|ERRDIFF) ' "$out/all.log")
 missing=$(grep -c . "$out/missing.txt" 2>/dev/null || echo 0)
 echo "kept DIFF graphs judged by the rewrite: $kept; left by it: $left; EXITDIFF or ERRDIFF: $other; kept outputs missing: $missing"
-if [ "$left" -gt 0 ]; then echo "left by the rewrite (first 100):"; head -100 "$out/left.txt" | cut -c1-300; fi
+if [ "$left" -gt 0 ]; then
+  echo "left by the rewrite, one line per pair:"; grep -E '^[0-9]+[fr]: ' "$out/left.txt" | cut -c1-300
+  echo "left by the rewrite, with both texts (first 100 lines):"; head -100 "$out/left.txt" | cut -c1-300
+fi
 if [ "$left" -gt 0 ] || [ "$other" -gt 0 ] || [ "$missing" -gt 0 ] || { [ "$rewrite" != 0 ] && [ "$rewrite" != 1 ]; }; then exit 1; fi
 exit 0
