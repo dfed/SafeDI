@@ -447,6 +447,22 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `FormScreen`'s public mock receives an optional wrapper of the value only if available beside a sibling that
 	/// receives the label as `FormMark`, so that it names the wrapper apart by its type.
 	case valueFormsBesidePublicMockCallPublicOptionalWrapperBesideOtherType
+	/// On a stream of its own (`publicMockPassThroughRingRandomSeedMask`), a ring of types that pass to one another the
+	/// answer to whether a value is handed, read by a call of a public mock: `RingScreen`, a mocked consumer, builds
+	/// `RingLink1`, and each `RingLink<n>` builds the next through an `Instantiator`, the last building `RingLink1`; the
+	/// first link, and now and then others, build `RingCache`, a `.public` type of the declaring module with an `internal`
+	/// initializer, whose public mock receives `ringSession` only if available.
+	case passThroughRingPublicMock
+	/// The ring is one link that builds itself, the shape of the walk that never ended.
+	case passThroughRingPublicMockSelfLoop
+	/// The ring has three or four links.
+	case passThroughRingPublicMockLongRing
+	/// Two links or more build `RingCache`, so that the answer is read from several calls around the ring.
+	case passThroughRingPublicMockSeveralCallers
+	/// `RingScreen` declares no `ringSession`, so that no call around the ring hands one.
+	case passThroughRingPublicMockValueUndeclared
+	/// The links are `.public` mocks of the consumer's module.
+	case passThroughRingPublicMockLinksArePublicMocks
 	/// On a stream of its own (`publicMockOptionalPlaceRandomSeedMask`), a place a public mock's tree instantiates only if
 	/// available, which no declaration of its module fulfills, so that the public mock takes a builder for it that returns
 	/// the optional: `OptionalNode`, a `.public` type of the declaring module, holds `optionalApi: (any OptionalApi)?`, or
@@ -499,7 +515,7 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 	/// `retentionPublicMockValueBeforeBuilder…`, `sharedConstructionPublicMock…`, `keywordLabeledPublicMock…`,
 	/// `overrideClosure…`, `promotedHolePublicMock…`, `unbuildableValuePublicMockCall…`, `carrierBeforeSibling…`,
 	/// `wrapperReadByValuePublicMock…`, `valueFormsBesidePublicMockCall…`, `optionalPlacePublicMock…`,
-	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, and `T6`'s mock isolated to the main
+	/// `outerFulfillerPublicMockCall`, `twinsPublicMock…`, `passThroughRingPublicMock…`, and `T6`'s mock isolated to the main
 	/// actor or built with its hand-written mock in another public mock) draws this shape, whose count in accepted graphs the
 	/// public mock corpus pins too (`acceptedPublicMockDrawFeatureCounts`), at least ten each.
 	/// `unbuildableValuePublicMockCallTierOmits` is not one: the tool rejects every graph of it, which
@@ -516,6 +532,7 @@ enum GraphFuzzerPublicMockDrawFeature: String, CaseIterable, Comparable {
 			|| rawValue.hasPrefix("optionalPlacePublicMock")
 			|| rawValue.hasPrefix("outerFulfillerPublicMockCall")
 			|| rawValue.hasPrefix("twinsPublicMock")
+			|| rawValue.hasPrefix("passThroughRingPublicMock")
 			|| self == .holeMockIsolatedToMainActor || self == .holeHandWrittenMockBuiltInPublicMock
 			|| self == .ownOptionalDefaultOnNonisolatedTypeThatBuilds
 	}
@@ -807,6 +824,8 @@ struct GraphFuzzerPublicMockDraw {
 		drawFulfillerOnlyCallingModuleCanBuild(random: &outerFulfillerRandom)
 		var twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockTwinRandomSeedMask)
 		drawTwinsPublicMock(random: &twinRandom)
+		var passThroughRingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockPassThroughRingRandomSeedMask)
+		drawPassThroughRingPublicMock(random: &passThroughRingRandom)
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -956,6 +975,10 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws only twins beneath a public mock (`drawTwinsPublicMock`): rolls added after the rest of the draw was pinned, so
 	/// that its other shapes are drawn as before.
 	static let publicMockTwinRandomSeedMask: UInt64 = 0x7075626D6B747764
+	/// Draws only a ring of types that pass to one another the answer a public mock's call reads
+	/// (`drawPassThroughRingPublicMock`): rolls added after the rest of the draw was pinned, so that its other shapes are
+	/// drawn as before.
+	static let publicMockPassThroughRingRandomSeedMask: UInt64 = 0x7075626D6B72696E
 	/// Draws only whether a `Sendable` graph the main stream draws without a `Sendable` wrapper above a leaf (`T9`) draws one
 	/// anyway, and in which consumer module, so that a consumer's overrides hold a `@Sendable` factory
 	/// (`GraphFuzzerPublicMockOutputFeature.consumerSendableFactory`) in a share of the accepted graphs that clears its floor
@@ -3264,6 +3287,62 @@ struct GraphFuzzerPublicMockDraw {
 		files.append(File(module: consumerModule, declarations: [Self.renderer(of: screen), sessionExtension]))
 	}
 
+	/// A ring of types that pass to one another the answer to whether a value is handed, read by a call of a public mock, in
+	/// three graphs in ten, its length drawn as the growth rows draw a chain: `RingScreen`, a mocked consumer, `true` or, one
+	/// draw in three, `.public`, builds `RingLink1`, by value or through an instantiator, and declares `ringSession` three
+	/// draws in four. Each of one to four `RingLink<n>`s builds the next through an `Instantiator`, the last building
+	/// `RingLink1`, so that every link is called from the one before it and passes it the answer it is handed; one ring in
+	/// four is one link that builds itself. `RingLink1`, and each other link half the time, builds `RingCache`, a `.public`
+	/// type of the declaring module with an `internal` initializer, so that the link calls its public mock, which receives
+	/// `ringSession` only if available. The links are `.public` mocks of their own module three rings in ten. Every roll is
+	/// made before any is read.
+	private mutating func drawPassThroughRingPublicMock(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(30)
+		let consumerIsPublic = random.percentChance(33)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let ringLength = random.integer(in: 1...4)
+		let linksBuildCache = (0..<4).map { _ in random.percentChance(50) }
+		let screenDeclaresSession = random.percentChance(75)
+		let screenBuildsThroughInstantiator = random.percentChance(50)
+		let linksArePublicMocks = random.percentChance(30)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let sessionName = name("RingSession")
+		var cache = InstantiableClass(name: name("RingCache"), conformances: conformances)
+		cache.mockGeneration = ".public"
+		// An `internal` initializer, which no consumer module can call, so that each link calls the public mock.
+		cache.initializerAccess = .internal
+		cache.properties = [Property(attribute: "@Received(onlyIfAvailable: true)", label: "ringSession", type: "\(sessionName)?")]
+		let linkNames = (1...ringLength).map { name("RingLink\($0)") }
+		var consumerDeclarations = [(Rendering) -> String]()
+		for (index, linkName) in linkNames.enumerated() {
+			var link = InstantiableClass(name: linkName, conformances: conformances)
+			if linksArePublicMocks {
+				link.mockGeneration = ".public"
+			}
+			if index == 0 || linksBuildCache[index] {
+				link.properties.append(Property(attribute: "@Instantiated", label: "ringCache", type: cache.name))
+			}
+			let nextName = linkNames[(index + 1) % linkNames.count]
+			link.properties.append(Property(attribute: "@Instantiated", label: "ringNext\(index + 1)Builder", type: "Instantiator<\(nextName)>"))
+			consumerDeclarations.append(Self.renderer(of: link))
+		}
+		var screen = InstantiableClass(name: name("RingScreen"), conformances: conformances)
+		screen.mockGeneration = consumerIsPublic ? ".public" : "true"
+		if screenDeclaresSession {
+			screen.properties.append(Property(attribute: "@Instantiated", label: "ringSession", type: sessionName))
+		}
+		screen.properties.append(screenBuildsThroughInstantiator
+			? Property(attribute: "@Instantiated", label: "ringLink1Builder", type: "Instantiator<\(linkNames[0])>")
+			: Property(attribute: "@Instantiated", label: "ringLink1", type: linkNames[0]))
+		consumerDeclarations.insert(Self.renderer(of: screen), at: 0)
+		let declaringModuleDeclarations = [Self.renderer(of: cache), Self.renderer(of: InstantiableClass(name: sessionName, conformances: conformances))]
+		files.append(File(module: .seamModule, declarations: declaringModuleDeclarations))
+		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
 	/// One value received in several forms beside a call of a public mock that takes it, in seven graphs in twenty, the shapes
 	/// of the defects the mock emitter's rewrite fixed: `FormScreen`, a mocked consumer in one consumer module, `true` or, one
 	/// draw in three, `.public`, receives `formToken`, a plain class nothing builds, so that it is never a production root,
@@ -4743,6 +4822,25 @@ extension GraphFuzzerPublicMockDraw {
 			}
 			if node.properties.contains(where: { $0.label == "wrapReaderBuilder" }) {
 				features.insert(.wrapperReadByValuePublicMockReaderThroughInstantiator)
+			}
+		}
+		if let screen = types.declarations["\(prefix)RingScreen"], types.declarations["\(prefix)RingCache"] != nil {
+			features.insert(.passThroughRingPublicMock)
+			let links = (1...4).compactMap { types.declarations["\(prefix)RingLink\($0)"] }
+			if links.count == 1 {
+				features.insert(.passThroughRingPublicMockSelfLoop)
+			}
+			if links.count >= 3 {
+				features.insert(.passThroughRingPublicMockLongRing)
+			}
+			if links.count(where: { $0.properties.contains { $0.label == "ringCache" } }) >= 2 {
+				features.insert(.passThroughRingPublicMockSeveralCallers)
+			}
+			if !screen.properties.contains(where: { $0.label == "ringSession" }) {
+				features.insert(.passThroughRingPublicMockValueUndeclared)
+			}
+			if links.contains(where: { $0.arguments.contains("generateMock: .public") }) {
+				features.insert(.passThroughRingPublicMockLinksArePublicMocks)
 			}
 		}
 		if let screen = types.declarations["\(prefix)FormScreen"], types.declarations["\(prefix)FormCache"] != nil {
