@@ -106,6 +106,16 @@ enum SourceRule: String, CaseIterable {
 	/// per root, so the records read the root as their source gives it (`NodeRecordVariantFacts.rootVariant` and
 	/// `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
 	case nodeRecordsRootLiteral
+	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
+	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
+	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
+	/// `TypeFactsReceivedValueSupplies(root:)`, a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
+	/// `MockWorldsSharedGraph(`, `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
+	/// facts are one set the driver builds and freezes once (`TypeFactsModuleSet`), which every reader reads through a
+	/// root's view, so a reader that builds its own world from a root pays for that root's tree again. The files still
+	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
+	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
+	case typeFactsRootedInitializer
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -145,6 +155,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/SafeDICore/Generators/")
 		case .nodeRecordsRootLiteral:
 			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
+		case .typeFactsRootedInitializer:
+			path.hasPrefix("Sources/") && path != SourceRuleCheck.typeFactsModuleSetPath && SourceRuleCheck.pendingRootedSites[path] == nil
 		}
 	}
 }
@@ -188,9 +200,19 @@ enum SourceRuleCheck {
 		visitor.walk(tree)
 		let waivers = waivers(in: tree, converter: converter)
 
+		var violations = visitor.violations
+		if SourceRule.typeFactsRootedInitializer.applies(toFileAt: path) {
+			for line in rootedSiteLines(in: source) {
+				violations.append((
+					line: line,
+					rule: .typeFactsRootedInitializer,
+					message: "a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:)`), which the driver builds once",
+				))
+			}
+		}
 		var findings = [SourceRuleFinding]()
 		var usedWaiverIndices = Set<Int>()
-		for violation in visitor.violations {
+		for violation in violations {
 			if let waiverIndex = waivers.firstIndex(where: { $0.rule == violation.rule && $0.waivedLine == violation.line }) {
 				usedWaiverIndices.insert(waiverIndex)
 			} else {
@@ -205,6 +227,58 @@ enum SourceRuleCheck {
 			}
 		}
 		return findings.sorted { ($0.line, $0.description) < ($1.line, $1.description) }
+	}
+
+	/// The one file that calls the rooted initializers (`SourceRule.typeFactsRootedInitializer`).
+	static let typeFactsModuleSetPath = "Sources/SafeDICore/Generators/TypeFacts/TypeFactsModuleSet.swift"
+
+	/// What a file still holding rooted sites is waived with: how many it holds, what they grow with, and which lane
+	/// moves them onto the module's set.
+	struct PendingRootedSites {
+		let count: Int
+		let growsWith: String
+		let lane: String
+	}
+
+	/// The files that still build facts, records or a world from a root, by path. Each count only falls: a lane that
+	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
+	static let pendingRootedSites: [String: PendingRootedSites] = [
+		"Sources/SafeDICore/Generators/CycleTree/BodyComparison.swift": PendingRootedSites(count: 1, growsWith: "cycle holders compared", lane: "cycles"),
+		"Sources/SafeDICore/Generators/CycleTree/VariantBodies.swift": PendingRootedSites(count: 6, growsWith: "cycle holders and their copies, each frozen as a root", lane: "cycles"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 5, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 3, growsWith: "seams of the module", lane: "facts core"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 3, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
+		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
+		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 9, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockTreeNamesFromWorld.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "lane 7"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 5, growsWith: "production roots the records lay out", lane: "node records integrator"),
+		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
+		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReceivedValueSupplies.swift": PendingRootedSites(count: 2, growsWith: "seam roots", lane: "facts core"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
+	]
+
+	/// What a rooted site spells (`SourceRule.typeFactsRootedInitializer`), the patterns `rooted-sites.sh` counts.
+	private static let rootedSiteSpellings = [
+		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
+		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
+		"TypeFactsReceivedValueSupplies(root:", "(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
+		"freezing(rootScope:", "scopesOfWorld",
+	]
+
+	/// The lines of `source` that hold a rooted site and are no comment, in order, each once.
+	static func rootedSiteLines(in source: String) -> [Int] {
+		var lines = [Int]()
+		for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+			where !line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("//") && rootedSiteSpellings.contains(where: { line.contains($0) })
+		{
+			lines.append(index + 1)
+		}
+		return lines
 	}
 
 	/// The waivers in `tree`'s comments, in source order.

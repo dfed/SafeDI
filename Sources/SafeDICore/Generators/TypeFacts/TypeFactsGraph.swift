@@ -151,6 +151,14 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - walk: The walk of the world's declarations, which a caller that asked its cycle shape first hands on.
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), seeds: [Seed]? = nil, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, frontierRows: frontierRows, recordFacts: &recordFacts)
+	}
+
+	/// - Parameters:
+	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
+	///     module's type facts hand one to every world they build (`TypeFactsModuleSet.Builder`).
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows?, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let graph = walk.graph
 		let edgeEntries = walk.edgeEntries
 		let edgeIsFill = walk.edgeIsFill
@@ -167,16 +175,9 @@ struct TypeFactsGraph: Sendable {
 		var ids = TypeFactsWorldIDs(interner: interner)
 		let frontiers = nodes.map(frontierRows)
 
-		// What each record of the world gives its facts, made once per record the world reaches (`TypeFactsRecordFacts`).
-		var recordFactsByRecord = [ObjectIdentifier: TypeFactsRecordFacts]()
+		// What each record of the world gives its facts, made once per record (`TypeFactsRecordFacts`).
 		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
-			let key = ObjectIdentifier(scope.identity)
-			if let facts = recordFactsByRecord[key] {
-				return facts
-			}
-			let facts = TypeFactsRecordFacts(of: scope)
-			recordFactsByRecord[key] = facts
-			return facts
+			recordFactsByRecord.facts(of: scope)
 		}
 		// Per node: the property it is built as, the type it builds, and its kind.
 		let nodeProperties = nodes.map { node in ids.id(ofPropertyOf: node) ?? -1 }

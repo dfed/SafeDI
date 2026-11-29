@@ -464,6 +464,7 @@ extension DependencyTreeGenerator {
 		ownAccessProof: OwnAccessProof,
 		plansCyclesPerType: Bool,
 		drawsTrees: Bool,
+		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature]) {
 		var (seamRoots, firstPassTrees) = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
@@ -523,6 +524,7 @@ extension DependencyTreeGenerator {
 			readersOfEveryTree: nil,
 			constructionMemo: &constructionMemo,
 			cache: &receivedPropertiesCache,
+			typeFacts: &typeFacts,
 		)
 		for (seam, seamRoot, seamRootScope) in generatedSeams {
 			var seamRoot = seamRoot

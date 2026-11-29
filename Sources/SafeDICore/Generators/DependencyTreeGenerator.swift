@@ -386,7 +386,7 @@ public actor DependencyTreeGenerator {
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
 		let treeForcers = TreeForcerReport(forcersByRoot: trees?.roots.map { root in
-			(root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + (request.namesNodeRecordRefusals ? Self.nodeRecordRefusal(ofSeamWorldRoot: root, declaredTypeNames: declaredTypeNames) : []))
+			(root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + (request.namesNodeRecordRefusals ? Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []))
 		} ?? [])
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
 			trees.storedSeamSignatures
@@ -405,8 +405,8 @@ public actor DependencyTreeGenerator {
 				returning: ([PlannedRoot], [SourceDiagnostic], String?).self,
 			) { taskGroup in
 				if request.generatesDependencyTrees, let trees {
-					taskGroup.addTask { [roots = trees.roots, rootsOfOtherModules = trees.rootsOfOtherModules] in
-						try await self.plannedCode(of: roots, rootsOfOtherModules: rootsOfOtherModules)
+					taskGroup.addTask { [roots = trees.roots, rootsOfOtherModules = trees.rootsOfOtherModules, typeFacts = trees.typeFacts] in
+						try await self.plannedCode(of: roots, rootsOfOtherModules: rootsOfOtherModules, typeFacts: typeFacts)
 					}
 				}
 				let warnings = if let trees, request.generatesDependencyTrees {
@@ -460,7 +460,7 @@ public actor DependencyTreeGenerator {
 
 	/// The plan of each root's and seam's code among `roots`, the trees this module generates, then a file for each of
 	/// `rootsOfOtherModules`, the roots another module declares.
-	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable]) async throws -> [PlannedRoot] {
+	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], typeFacts: TypeFactsModuleSet) async throws -> [PlannedRoot] {
 		let rootScopeGenerators = roots
 		let declaredTypeNames = declaredTypeNames
 		// A seam's root plans its children at once only where the module plans few trees: each tree is planned on a task
@@ -477,7 +477,7 @@ public actor DependencyTreeGenerator {
 						// The imports are the root's union fact, read from its declarations where its tree was built, not from
 						// its generator tree.
 						let fulfillers = rootInfo.fulfillers
-						let code = try await Self.plannedRootCode(of: rootInfo, declaredTypeNames: declaredTypeNames)
+						let code = try await Self.plannedRootCode(of: rootInfo, typeFacts: typeFacts, declaredTypeNames: declaredTypeNames)
 						switch rootInfo.built {
 						case let .tree(tree):
 							return await Self.plannedRoot(of: rootInfo, code: code, comparingWalkOf: tree)
@@ -858,6 +858,9 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
+		/// The module's type facts, frozen before any root's code is planned: every world the roots' code and the report of
+		/// what node records refuse read.
+		let typeFacts: TypeFactsModuleSet
 	}
 
 	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out
@@ -892,6 +895,8 @@ public actor DependencyTreeGenerator {
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
 		let rootScopeGenerators: [RootScopeInfo]
+		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
+		var typeFacts = TypeFactsModuleSet.Builder()
 		do {
 			// The roots' trees and the generated seams' trees build exactly the reachable types, the foreign seams
 			// their trees call included. First, before any seam signature is computed: a seam's parameters are keyed
@@ -957,9 +962,10 @@ public actor DependencyTreeGenerator {
 					readersOfEveryTree: readersOfEveryTree,
 					constructionMemo: &constructionMemo,
 					cache: &receivedPropertiesCache,
+					typeFacts: &typeFacts,
 				)
 			} else {
-				let seamWorldRoots = try await seamWorldRootScopeGenerators(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, plansCyclesPerType: plansCyclesPerType, drawsTrees: drawsTrees)
+				let seamWorldRoots = try await seamWorldRootScopeGenerators(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, plansCyclesPerType: plansCyclesPerType, drawsTrees: drawsTrees, typeFacts: &typeFacts)
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots
@@ -971,7 +977,8 @@ public actor DependencyTreeGenerator {
 		for root in rootScopeGenerators {
 			GenerationLayerObservation.record(.dependencyTree(of: root.typeDescription), inRunOf: seams.currentModule.moduleName)
 		}
-		return DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures)
+		Self.buildWorldsReadAfterTrees(of: rootScopeGenerators, into: &typeFacts)
+		return DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
 	}
 
 	/// The tree of each of `rootScopes`: today's tree per path, or, where that tree passes the limit and the root's
@@ -992,6 +999,7 @@ public actor DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer]?,
 		constructionMemo: inout ConstructionMemo,
 		cache: inout ReceivedPropertiesCache,
+		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> [RootScopeInfo] {
 		// The limit's question reads the cache when a tree asks it, so the cache is held here and handed back.
 		var receivedPropertiesCache = cache
@@ -1031,6 +1039,7 @@ public actor DependencyTreeGenerator {
 					declaredTypeNames: declaredTypeNames,
 					readersOfEveryTree: readersOfEveryTree,
 					mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
+					typeFacts: &typeFacts,
 				)
 				NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, treeForcers)
 			}
@@ -1245,7 +1254,7 @@ public actor DependencyTreeGenerator {
 				)
 			}
 			if let observer = UnpassableCycleLabelObservation.factsObserver, let todaysTree {
-				TypeFactsGraph(root: constructionScope, forMockGeneration: false).compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
+				typeFacts.build(rootedAt: constructionScope, forMockGeneration: false).world.compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
 			}
 		}
 		return roots
