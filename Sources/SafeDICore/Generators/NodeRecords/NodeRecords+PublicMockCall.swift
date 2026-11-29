@@ -68,7 +68,7 @@ extension NodeRecords {
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
-		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
+		// record reads (`OnlyIfAvailableAnswers`).
 		// A call that passes builders up and fills none makes its record of them (`.fill` is stage 1's refusal of any hole argument).
 		return NodeRecordClaim(kind: .publicMockCall, discharges: fills ? [.construction, .onlyIfAvailable] : [.construction, .onlyIfAvailable, .fill], refusals: refusals)
 	}
@@ -103,64 +103,15 @@ extension NodeRecords {
 		return instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType) ? instantiable.mockInitializer : instantiable.initializer
 	}
 
-	/// Where a call passes a tier's parameter the leaf receives only if available: the nearest declaration of its label,
-	/// where every call into the variant binds the read of whether it is handed a value (`ReadChannel.optional`) to a
-	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
-	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
-	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
-	/// override of the value, which the root's body answers) is a shape this stage does not make. Calls that disagree are
-	/// among these, since every call that does not hand a declaration refuses.
-	private static func passedOnlyIfAvailable(
-		_ dependency: Dependency,
-		by declaration: DeclarationID,
-		variant: VariantID,
-		in world: some NodeRecordSources,
-	) throws(NodeRecordRefusal) -> ArgumentSource {
-		let reads = world.reads(of: declaration)
-		guard let position = reads.indices.first(where: {
-			let asked = world.read(reads[$0])
-			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
-		}) else { throw .onlyIfAvailable }
-		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
-		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
-		// a pair is followed the first time it is met, and reading it again would check the same calls.
-		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
-		var followed = Set(pending)
-		while let next = pending.popLast() {
-			let callee = next.variant
-			var isCalled = false
-			for caller in 0..<Int32(world.variantCount) {
-				for (edgeIndex, called) in world.calls(of: caller).enumerated() where called == callee {
-					let sources = world.sources(ofCall: edgeIndex, of: caller)
-					let source = sources[sources.startIndex + next.position]
-					switch source.kind {
-					case .passedThrough:
-						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload))
-						if followed.insert(passingCaller).inserted {
-							pending.append(passingCaller)
-						}
-					case .bound, .none:
-						guard source.kind == .bound, world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
-					}
-					isCalled = true
-				}
-			}
-			guard isCalled else { throw .onlyIfAvailable }
-		}
-		return .binding(label: dependency.property.label)
-	}
-
-	/// A variant, with the position of a read in its run of keys.
-	private struct VariantPosition: Hashable {
-		let variant: VariantID
-		let position: Int
-	}
-
-	/// The record of `declaration`'s place, a node of kind `publicMockCall`.
+	/// The record of `declaration`'s place, a node of kind `publicMockCall`, which passes `nil` for each of
+	/// `unavailableProperties`, the receives only if available of the leaf that no declaration answers at the place's
+	/// variant: none on its path, one built after it, or one a required receive above pins (`OnlyIfAvailableAnswers`).
+	/// Every other such receive is passed the nearest declaration of its label, which may be a value `mock()` binds before
+	/// its nodes, such as its override of the value.
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
-		variant: VariantID,
 		in world: some NodeRecordSources,
+		unavailableProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -205,9 +156,7 @@ extension NodeRecords {
 			// by label alone (`MockLowering.Walk.publicMockCallNode`): a type match would miss an argument spelled
 			// `@escaping`, which the leaf's property is not.
 			if let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) {
-				let source = dependency.source == .received(onlyIfAvailable: true)
-					? try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, in: world)
-					: ArgumentSource.binding(label: calledArgument.innerLabel)
+				let source: ArgumentSource = unavailableProperties.contains(dependency.property) ? .nil : .binding(label: calledArgument.innerLabel)
 				arguments.append(PlaceRead(argumentLabel: calledArgument.label, label: dependency.property.label, property: dependency.property, source: source))
 			}
 		}
@@ -311,7 +260,7 @@ extension NodeRecords {
 extension BuiltPlaceRecord {
 	/// This record of a call of another module's public mock, built in place, calling the mock with no override: without
 	/// the overrides argument a mock that takes overrides is handed, or the override closure a call of any other mock
-	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:enteredSlots:typesDeclaredEscaping:children:)`).
+	/// tries first (`NodeRecords.publicMockCallRecord(of:in:unavailableProperties:receivesBoundAgain:enteredSlots:typesDeclaredEscaping:children:)`).
 	var callingPublicMockWithNoOverride: BuiltPlaceRecord {
 		let overridesPosition = arguments.firstIndex { $0.argumentLabel == ReservedName.mockOverridesParameterName }
 		var record = BuiltPlaceRecord(

@@ -984,6 +984,317 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallPassingOverride_whenCallReceivesValueOnlyIfAvailableMockOverrides() async throws {
+		// Nothing in `Root`’s tree provides `session`, so its mock takes an override of it, which it binds before its nodes and
+		// passes to the call.
+		let app = """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+		"""
+		let (output, reports) = try await mockOfRoot(feed: Self.screen(receivesSessionOnlyIfAvailable: true), app: app)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		            self.session = session
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session: Session? = safeDIOverrides.session
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		""")
+		// The walk writes the same bytes.
+		let walk = try await walkMockOfRoot(feed: Self.screen(receivesSessionOnlyIfAvailable: true), app: app)
+		#expect(output == walk)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallPassingOverride_whenCallInsideInstantiatorReceivesValueOnlyIfAvailableMockOverrides() async throws {
+		// The call is made in the function `screenBuilder` holds, which reads the override `Root`’s mock binds before its nodes.
+		let app = """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		}
+		"""
+		let (output, reports) = try await mockOfRoot(feed: Self.screen(receivesSessionOnlyIfAvailable: true), app: app)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: Screen.SafeDIOverrides = .init(),
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder
+		            )
+		            self.session = session
+		        }
+
+		        var screenBuilder: Screen.SafeDIOverrides { __safeDI_storage.screenBuilder }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screenBuilder: Screen.SafeDIOverrides
+		            ) {
+		                self.screenBuilder = screenBuilder
+		            }
+
+		            let screenBuilder: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session: Session? = safeDIOverrides.session
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_screenBuilder() -> Screen {
+		            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screenBuilder)
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        return Root(screenBuilder: screenBuilder)
+		    }
+		}
+		#endif
+		""")
+		// The walk writes the same bytes.
+		let walk = try await walkMockOfRoot(feed: Self.screen(receivesSessionOnlyIfAvailable: true), app: app)
+		#expect(output == walk)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallPassingNil_whenSiblingBuiltAfterCallProvidesValueCallReceivesOnlyIfAvailable() async throws {
+		// `Session` receives `screen`, so `Root`’s mock builds `screen` first, and its call is passed `nil` for `session`, as
+		// production passes `nil` to a receive of a sibling built later.
+		let feed = Self.screen(receivesSessionOnlyIfAvailable: true).replacingOccurrences(of: """
+		public final class Session: Instantiable {
+		    public init() {}
+		}
+		""", with: """
+		public final class Session: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Received let screen: Screen
+		}
+		""")
+		let app = """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen, session: Session) {
+		        self.screen = screen
+		        self.session = session
+		    }
+
+		    @Instantiated let screen: Screen
+		    @Instantiated let session: Session
+		}
+		"""
+		let (output, reports) = try await mockOfRoot(feed: feed, app: app)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            session: ((Screen) -> Session)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                session: session
+		            )
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        var session: ((Screen) -> Session)? { __safeDI_storage.session }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides,
+		                session: ((Screen) -> Session)?
+		            ) {
+		                self.screen = screen
+		                self.session = session
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		            let session: ((Screen) -> Session)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides.screen)
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder(screen) } else { Session(screen: screen) }
+		        return Root(screen: screen, session: session)
+		    }
+		}
+		#endif
+		""")
+		// The walk writes the same bytes.
+		let walk = try await walkMockOfRoot(feed: feed, app: app)
+		#expect(output == walk)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallPassingSibling_whenSiblingBuiltBeforeCallProvidesValueCallReceivesOnlyIfAvailable() async throws {
+		let app = """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(session: Session, screen: Screen) {
+		        self.session = session
+		        self.screen = screen
+		    }
+
+		    @Instantiated let session: Session
+		    @Instantiated let screen: Screen
+		}
+		"""
+		let (output, reports) = try await mockOfRoot(feed: Self.screen(receivesSessionOnlyIfAvailable: true), app: app)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screen: screen
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.session = session
+		                self.screen = screen
+		            }
+
+		            let session: (() -> Session)?
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+		        return Root(session: session, screen: screen)
+		    }
+		}
+		#endif
+		""")
+		// The walk writes the same bytes.
+		let walk = try await walkMockOfRoot(feed: Self.screen(receivesSessionOnlyIfAvailable: true), app: app)
+		#expect(output == walk)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Refused
 
 	@Test
@@ -2127,25 +2438,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenCallReceivesValueOnlyIfAvailableMockOverrides() async throws {
-		let (_, reports) = try await mockOfRoot(
-			feed: Self.screen(receivesSessionOnlyIfAvailable: true),
-			app: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
-
-			    @Instantiated let screen: Screen
-			}
-			""",
-		)
-		#expect(reports.map(\.refusal) == ["onlyIfAvailable"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_refusesCall_whenRootNamesApartLabelCalledMockReceives() async throws {
 		// `Root`’s mock promotes `session` as a `Session` and as a `Token` and names the two apart, so the walk binds the
 		// `Session` under its label in the call’s function before the call passes it, which no record of a call makes.
@@ -2415,6 +2707,20 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	    public init(_ servicing: any Servicing) {}
 	}
 	"""
+
+	/// `App`'s generated mock file, as the mock's walk writes it.
+	private mutating func walkMockOfRoot(feed: String, app: String) async throws -> String? {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		}
+		return output.modules["App"]?.generatedFiles.values.first
+	}
 
 	/// `App`'s generated mock file, and the report of each mock root of `App`.
 	private mutating func mockOfRoot(feed: String, app: String) async throws -> (String?, [NodeRecordsReport]) {
