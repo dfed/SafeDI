@@ -9988,7 +9988,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Each is listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		508, 991, 1_366, 1_857, 1_970, 2_013, 2_553, 2_669, 3_180, 3_577, 4_117, 4_428, 4_549, 4_781, 4_786, 4_795,
+		508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_180, 3_577, 4_117, 4_428, 4_549, 4_781, 4_786, 4_795,
 	]
 
 	/// Why the value-oracle fixture changes a laid-out mock: the root mocks the fixture adds make a configuration take the
