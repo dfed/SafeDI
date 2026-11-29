@@ -256,6 +256,48 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsOnlyTheCreationOrder_whenTwoSiblingsAreInitializedInTheOtherOrder() async throws {
+		func path(initializerBody: String) -> DifferentialValuePath {
+			DifferentialValuePath(
+				fixtureFiles: ["Root.swift": """
+				\(Self.stampCounter)
+				public final class A {
+				    public init() {}
+				    \(Self.stampProperty)
+				}
+				public final class B {
+				    public init() {}
+				    \(Self.stampProperty)
+				}
+				public final class Root {
+				    public init(a: A, b: B) {
+				        self.a = a
+				        self.b = b
+				    }
+				    public let a: A
+				    public let b: B
+				    \(Self.stampProperty)
+				}
+				"""],
+				generatedFiles: ["Root+Make.swift": "extension Root {\n    convenience init() {\n        \(initializerBody)\n        self.init(a: a, b: b)\n    }\n}\n"],
+			)
+		}
+
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: path(initializerBody: "let b = B()\n        let a = A()"),
+			knownRight: path(initializerBody: "let a = A()\n        let b = B()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		// Both paths hold equal values; only the order the siblings were initialized in tells them apart.
+		#expect(try #require(comparison).differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <3> <2> <1>", knownRight: "creation order: <2> <3> <1>"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_reportsOneDifference_whenAnInstantiatorTheProbeCallsReadsTheInstanceAClosureCapturedBeforeItsWrapper() async throws {
 		// The probe's own call of `cBuilder` reads the instance, as the builder SafeDI generates for a type that
 		// receives it by value does, before the wrapper is met and before its instance is read last.
@@ -1210,6 +1252,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  readEarly: <3> LazilyInstantiated<B> (instance read last)
 		<2>.instance: <4> B
 		<3>.instance: <5> B (built before the probe's value)
+		creation order: <5> <1> <4>
 
 		""")
 	}
@@ -1272,6 +1315,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		  lazyX: <6> LazilyInstantiated<X> (instance read last)
 		<6>.instance: <4> X (seen)
+		creation order: <1> <4> <3> <5>
 		probe RootBuilderFirst.readDuringConstruction()
 		<1> RootBuilderFirst
 		  cBuilder: <2> Instantiator<C>
@@ -1281,6 +1325,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		  lazyX: <6> LazilyInstantiated<X> (instance read last)
 		<6>.instance: <4> X (built before the probe's value) (seen)
+		creation order: <4> <1> <3> <5>
 		probe RootBuilderFirst.capturedPreBuilt()
 		<1> RootBuilderFirst
 		  cBuilder: <2> Instantiator<C>
@@ -1290,6 +1335,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		  lazyX: <6> LazilyInstantiated<X> (instance read last)
 		<6>.instance: <4> X (built before the probe's value) (seen)
+		creation order: <4> <1> <3> <5>
 		probe RootLazyFirst.lazy()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1299,6 +1345,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <6> C
 		      x: <5> X (seen)
 		<2>.instance: <5> X (seen)
+		creation order: <1> <5> <4> <6>
 		probe RootLazyFirst.readDuringConstruction()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1308,6 +1355,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <6> C
 		      x: <5> X (seen)
 		<2>.instance: <5> X (built before the probe's value) (seen)
+		creation order: <5> <1> <4> <6>
 		probe RootLazyFirst.capturedPreBuilt()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1317,6 +1365,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <6> C
 		      x: <5> X (seen)
 		<2>.instance: <5> X (built before the probe's value) (seen)
+		creation order: <5> <1> <4> <6>
 
 		""")
 	}
@@ -1361,6 +1410,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  x: <2> X
 		  lazyX: <3> LazilyInstantiated<X> (instance read last)
 		<3>.instance: <2> X (seen)
+		creation order: <2> <1>
 
 		""")
 	}
@@ -1415,6 +1465,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <5> B
 		      a: <4> A (seen)
 		  a: <4> A (seen)
+		creation order: <4> <1> <3> <5>
 
 		""")
 	}
@@ -1489,6 +1540,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<4>.instance: <9> B (built before the probe's value)
 		<5>.instance: <10> B (built before the probe's value)
 		<6>.instance: <11> B (built before the probe's value)
+		creation order: <7> <8> <9> <10> <11> <1>
 
 		""")
 	}
@@ -1536,6 +1588,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyB: <2> LazilyInstantiated<B> (instance read last)
 		<2>.instance: <3> B
 		  a: <4> A
+		creation order: <1> <4> <3>
 
 		""")
 	}
@@ -1587,6 +1640,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      lazyB: <6> LazilyInstantiated<B> (instance read last)
 		<4>.instance: <7> B
 		<6>.instance: <8> B
+		creation order: <1> <3> <5> <7> <8>
 
 		""")
 	}
