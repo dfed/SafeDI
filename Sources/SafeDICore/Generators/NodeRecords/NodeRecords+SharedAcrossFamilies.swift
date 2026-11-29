@@ -72,15 +72,8 @@ extension NodeRecords {
 			let sendableHolders = holders[Int(sharedVariant)].filter { buildsInSendableFunction(world.declaration(of: $0), in: world) }
 			// The `@Sendable` place's body is the shared variant's, its place of the shared variant where the shared
 			// variant's own closes the cycle on it.
-			let bodiesAgree = sendableHolders.count == 1 && entries[Int(sendableHolders[0])].count == entries[Int(sharedVariant)].count && zip(entries[Int(sendableHolders[0])], entries[Int(sharedVariant)]).allSatisfy { holderEntry, sharedEntry in
-				switch (holderEntry, sharedEntry) {
-				case let (.place(callee), .closer(closingOn: closedOnVariant)):
-					callee == sharedVariant && closedOnVariant == sharedVariant
-				case let (.place(holderCallee), .place(sharedCallee)):
-					holderCallee == sharedCallee
-				case (.closer, _), (.place, .closer):
-					false
-				}
+			let bodiesAgree = sendableHolders.count == 1 && entries[Int(sendableHolders[0])] == entries[Int(sharedVariant)].map { entry in
+				entry == .closer(closingOn: sharedVariant) ? .place(sharedVariant) : entry
 			}
 			guard !isInSeamTree,
 			      sharedVariants.count == 1,
