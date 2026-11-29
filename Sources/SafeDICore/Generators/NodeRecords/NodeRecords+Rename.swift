@@ -121,14 +121,13 @@ extension NodeRecords {
 	/// wrapper, as its variant's key says: the read (`alias` for a required rename, `optionalValue` for one only if
 	/// available) keys as the kind of the declaration that answers it, a value or one of the two lazy wrappers, which every
 	/// call of the variant shares. `nil` where the variant keys no such read.
+	/// The channels a rename reads its fulfilling label on: `alias` for a required rename, `optionalValue` for one only if
+	/// available (`TypeFactsGraph.ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`).
+	private static let channelsOfFulfillingRead: Set<ReadChannel> = [.alias, .optionalValue]
+
 	private static func fulfillingKeyIsLazyWrapper(_ declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool? {
 		zip(world.reads(of: declaration), world.keys(of: variant)).first { readID, _ in
-			switch world.read(readID).channel {
-			case .alias, .optionalValue:
-				true
-			case .value, .optional, .madeAgain, .mock, .carrier, .fill, .family, .override:
-				false
-			}
+			Self.channelsOfFulfillingRead.contains(world.read(readID).channel)
 		}.map { isLazyWrapperOfAValueRead($0.1) }
 	}
 
