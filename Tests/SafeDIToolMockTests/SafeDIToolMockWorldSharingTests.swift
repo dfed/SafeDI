@@ -270,6 +270,60 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsOverridesLocalBeforeSendableFunctionInRow_whenOneRootBuildsSharedSubtreeALevelDeeper() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable
+					public final class Worker: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(workerBuilder: SendableInstantiator<Worker>) {
+					        self.workerBuilder = workerBuilder
+					    }
+
+					    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(screen: Screen) {
+					        self.screen = screen
+					    }
+
+					    @Instantiated let screen: Screen
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `panel` is a row of both worlds: Screen builds it in its root's body, Home one level deeper, in `screen`'s
+		// function. In Home's world `panel`'s function binds `workerBuilder`'s override to a local before the `@Sendable`
+		// function that reads it, as the walk places it, so the row's record holds that binding too, and the world built
+		// from the rows hands `workerBuilder` its override.
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_sharesRecordOfDefaultValuedParameter_whenSharedSubtreeBuildsTypeWithDefaultValuedParameter() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
