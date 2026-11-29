@@ -595,8 +595,8 @@ struct TypeFactsGraph: Sendable {
 						case .alias,
 						     .hole:
 							// A hole is no builder, so only a rename's fulfilling member is found.
-							if let fulfillingPropertyID = nodes[target].aliasFulfillingPropertyID, let memberEdge = childEdges.first(where: { nodes[Int(graph.edgeTargets[$0])].key.leaf == .none && nodes[Int(graph.edgeTargets[$0])].propertyID == fulfillingPropertyID }) {
-								targets.append((property, LoopTarget(node: graph.edgeTargets[memberEdge], label: ids.labelID(of: propertyID), memberLabel: ids.labelID(of: fulfillingPropertyID), parentEdge: Int32(memberEdge), reboundDeclaration: Int32(target))))
+							if let fulfillingProperty = nodes[target].aliasFulfillingProperty, let memberEdge = childEdges.first(where: { nodes[Int(graph.edgeTargets[$0])].key.leaf == .none && nodes[Int(graph.edgeTargets[$0])].property == fulfillingProperty }) {
+								targets.append((property, LoopTarget(node: graph.edgeTargets[memberEdge], label: ids.labelID(of: propertyID), memberLabel: ids.labelID(of: fulfillingProperty), parentEdge: Int32(memberEdge), reboundDeclaration: Int32(target))))
 							}
 						}
 					}
@@ -912,7 +912,7 @@ struct TypeFactsGraph: Sendable {
 						answeredLabels.append(target.memberLabel)
 					}
 				}
-				if let ownLabel = nodes[Int(member)].propertyID.flatMap(ids.existingLabelID(of:)) {
+				if let ownLabel = nodes[Int(member)].propertyID.flatMap({ ids.existingLabelID(of: $0) }) {
 					answeredLabels.append(ownLabel)
 				}
 				return answeredLabels.flatMap { readsByLabel[Int($0)] }
@@ -1468,14 +1468,14 @@ struct TypeFactsGraph: Sendable {
 				var reboundByLabel = [Int32: (node: Int32, property: Int32, forms: String, kind: Property.PropertyType, isMembersOwnLabel: Bool)]()
 				for (((target, label), reboundDeclaration), memberLabel) in zip(zip(zip(madeAgain.targets(ofSet: set), madeAgain.labels(ofSet: set)), madeAgain.reboundDeclarations(ofSet: set)), madeAgain.memberLabels(ofSet: set)) {
 					// The property the member is rebound as: its own, or a rename's, which the parent declares too.
-					guard let property = graph.nodes[Int(reboundDeclaration)].propertyID.flatMap(ids.existingID(of:)) else { continue }
+					guard let property = graph.nodes[Int(reboundDeclaration)].propertyID.flatMap({ ids.existingID(of: $0) }) else { continue }
 					if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
 						let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
 						reboundByLabel[label] = (target, property, forms, declared.property.propertyType, false)
 					}
 					// Another member's rename calls that member's function, so the member's own label is answered as made
 					// again, by the property the parent builds the member as, wherever the set's node is not the member.
-					guard memberLabel != label, reboundByLabel[memberLabel] == nil, let memberProperty = graph.nodes[Int(target)].propertyID.flatMap(ids.existingID(of:)) else { continue }
+					guard memberLabel != label, reboundByLabel[memberLabel] == nil, let memberProperty = graph.nodes[Int(target)].propertyID.flatMap({ ids.existingID(of: $0) }) else { continue }
 					if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == memberProperty }) {
 						let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
 						reboundByLabel[memberLabel] = (target, memberProperty, forms, declared.property.propertyType, true)

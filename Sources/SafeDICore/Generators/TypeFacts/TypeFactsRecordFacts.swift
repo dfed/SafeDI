@@ -252,11 +252,6 @@ struct TypeFactsWorldIDs: Sendable {
 		return labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
 	}
 
-	/// The world's ID of `label`, when the world has given it one.
-	mutating func existingID(ofLabel label: String) -> Int32? {
-		labels.existingID(ofValue: label, hashed: &valuesHashed)
-	}
-
 	private(set) var properties = TypeFactsClassInterner<Property>()
 	private(set) var types = TypeFactsClassInterner<TypeDescription>()
 	private(set) var labels = TypeFactsClassInterner<String>()
