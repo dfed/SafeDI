@@ -849,12 +849,22 @@ jobs:
           sparse-checkout: |
             .github/scripts/switch-attack
             .github/actions/retry
+      # A commit whose long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS
+      # lays mocks out when the shards set it, and is built as it is, so
+      # that a saved build of the same commit is this one. An older commit
+      # is patched, which compiles every target of the package again.
       - name: Lay Mocks Out From Node Records
         run: |
-          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
+            echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
+          else
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          fi
           git rev-parse HEAD
-      # The release build verify.yml saves for main's newest commit, or for
-      # the branch the run is dispatched on: the build compiles again only
+      # The release build verify.yml saves: the commit under test's own
+      # (`on_commit` may be the start of its hash), which only a run
+      # dispatched on that commit's branch can read, or else the newest of
+      # the branch the run is dispatched on or of main: the build compiles again only
       # the targets whose files differ from that commit's and the targets
       # that depend on them, and never the packages this one depends on. It
       # reads the cache and never saves it. Keep the key and the arguments
@@ -866,6 +876,7 @@ jobs:
           path: .build
           key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ inputs.on_commit }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ inputs.on_commit }}
             verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
       - name: Resolve Package Dependencies
         uses: ./dispatch/.github/actions/retry
@@ -949,10 +960,15 @@ jobs:
             .github/scripts/switch-attack
             .github/actions/download-artifact
             .github/actions/retry
+      # As `slice-build` does, so that the sources are the bundle's.
       - name: Lay Mocks Out From Node Records
         run: |
           git config --global --add safe.directory "$PWD"
-          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
+            echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
+          else
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          fi
           git rev-parse HEAD
       - name: Download Test Bundle
         uses: ./dispatch/.github/actions/download-artifact
@@ -977,6 +993,8 @@ jobs:
           SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
           PLACE: values-${{ matrix.corpus }}
+          # Read by the long run of a commit that is built without the patch.
+          SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: '1'
           # The bundle counts coverage, which this job does not read.
           LLVM_PROFILE_FILE: /dev/null
         run: |
