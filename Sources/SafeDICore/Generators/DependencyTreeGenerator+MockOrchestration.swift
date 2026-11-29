@@ -376,6 +376,13 @@ extension DependencyTreeGenerator {
 		// The mock worlds' pre-pass, before any root is lowered, where a test turns sharing on and the module has two mock
 		// roots or more: each root left unbuilt is named once here, and its lowering reads those names; a root that keeps
 		// its tree is named here where its world names it, and its lowering reads its tree's names.
+		// Whether a type is declared in the module's own files (`EmittingModule.isOwnFile`), where an extension of this
+		// run's may declare its home; a run that names no emitting module reads every file as its own.
+		let isOwnFile = emittingModule?.isOwnFile
+		let isDeclaredInModule: (Instantiable) -> Bool = { instantiable in
+			guard let isOwnFile else { return true }
+			return instantiable.sourceFilePath.map(isOwnFile) ?? false
+		}
 		let sharing = Self.mockWorldsSharing(
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeWorldRootsByType: treeWorldRootsByType,
@@ -391,7 +398,7 @@ extension DependencyTreeGenerator {
 		// Which of the module's rows its types' extensions build once, and which each world keeps local, where a test observes
 		// it: a fact of the rows, before any world is lowered.
 		if let homesObserver = MockBuilderHomesObservation.observer, let sharing {
-			homesObserver(sharing.homesReport())
+			homesObserver(sharing.homesReport(isDeclaredInModule: isDeclaredInModule))
 		}
 		// The module's pass of rows, before any root is lowered, which each clean world's lowering reads in place of laying
 		// its rows out.
@@ -400,7 +407,7 @@ extension DependencyTreeGenerator {
 			TypeKeyBody.modulePassOfRows(sharing.prelaidRowInputs()).map { prelaid in
 				var prelaid = prelaid
 				if MockBuilderHomesObservation.writesHomes {
-					prelaid.homes = MockHomes(decisions: sharing.homes(), prelaid: prelaid)
+					prelaid.homes = MockHomes(decisions: sharing.homes(isDeclaredInModule: isDeclaredInModule), prelaid: prelaid)
 				}
 				return prelaid
 			}
@@ -638,10 +645,16 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
 		)
-		// Each home a mock calls, and each home a home calls, is declared once, in its type's extension in the file of the
-		// type's own mock (condition 0 of `MockHomes` makes the homed type a mock root of this module).
-		let homeTextsByType = prelaidRows?.homes.map { homes in
-			Dictionary(grouping: homes.declarations(calledFrom: laidOutUnbuiltMockRoots.flatMap(\.lowered.calledHomeRows)), by: \.type)
+		// Each home a mock calls, and each home a home calls, is declared once, in its type's extension: in the file of the
+		// type's own mock where this run mocks the type, else in the file of the mocked type that hosts it
+		// (`MockHomes.declarationsByHost(callers:selfHostedTypes:)`), chosen by source order so that no rename moves it.
+		let homeTextsByHost = prelaidRows?.homes.map { homes in
+			homes.declarationsByHost(
+				callers: laidOutUnbuiltMockRoots
+					.sorted { Dependency.DeclarationLocation.precedesInSourceOrder($0.instantiable.declarationLocation, $1.instantiable.declarationLocation) }
+					.map { (host: $0.instantiable.concreteInstantiable, calledRows: $0.lowered.calledHomeRows) },
+				selfHostedTypes: Set(loweredRoots.map(\.root.typeDescription)),
+			)
 		} ?? [:]
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
@@ -652,11 +665,12 @@ extension DependencyTreeGenerator {
 		}
 		let generatedRoots = zip(loweredRoots.map(\.root), mergedCodes).map { root, code in
 			var code = code
-			if let homeTexts = homeTextsByType[root.typeDescription] {
-				var extensionLines = ["extension \(root.typeDescription.asSource) {"]
-				extensionLines.append(homeTexts.map(\.text).joined(separator: "\n\n"))
-				extensionLines.append("}")
-				let extensionText = extensionLines.joined(separator: "\n")
+			if let homeTexts = homeTextsByHost[root.typeDescription] {
+				var extensions = [String]()
+				for (homedType, texts) in Dictionary(grouping: homeTexts, by: \.type).sorted(by: { $0.key < $1.key }) {
+					extensions.append(["extension \(homedType.asSource) {", texts.map(\.text).joined(separator: "\n\n"), "}"].joined(separator: "\n"))
+				}
+				let extensionText = extensions.joined(separator: "\n\n")
 				if let mockConditionalCompilation {
 					code += "\n\n#if \(mockConditionalCompilation)\n\(extensionText)\n#endif"
 				} else {

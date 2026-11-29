@@ -414,19 +414,64 @@ struct MockHomes: Sendable {
 		return MockHomeClaims(order: order, calls: callNames, homes: homes)
 	}
 
-	/// The declarations of the homes `calledRows` name and of every home they call, in turn, by type, each a member of its
-	/// type's extension.
-	func declarations(calledFrom calledRows: some Sequence<Int32>) -> [(type: TypeDescription, text: String)] {
-		var written = Set<Int32>()
-		var pending = Array(calledRows)
-		while let row = pending.popLast() {
-			guard written.insert(row).inserted, let declaration = declarationByRow[row] else { continue }
-			pending += declaration.calledRows
+	/// The declarations of the homes this module writes, grouped by the mocked type whose extension, in that type's own
+	/// file, declares them (its host), each host's by homed type in type order. Which homes are written is a fact of the
+	/// module's rows, never of which `mock()` calls them: every home of a type in `selfHostedTypes`, which this run mocks,
+	/// sits in its type's own extension, and every home such a home or a caller reaches through home calls is written too,
+	/// so a mock that calls a home, or stops calling it, changes no other mock's file. `callers` are the mocked types
+	/// whose `mock()`s call homes, each with the rows of the homes it calls, in source order (file path, then position),
+	/// so renaming a type moves no home.
+	///
+	/// A home of a type this run does not mock sits in the extension of its parent's host, the host of the first home in
+	/// that order that calls it, so it changes with the file that declares what calls it; one no written home calls sits
+	/// with the first caller in source order whose `mock()` calls it. Linear in the homes and their calls: each row is
+	/// hosted once, and each home's calls are read once per pass, of which there are two.
+	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: Set<TypeDescription>) -> [TypeDescription: [(type: TypeDescription, text: String)]] {
+		var hostByRow = [Int32: TypeDescription]()
+		var queue = [Int32]()
+		var next = 0
+		func host(_ row: Int32, by candidate: TypeDescription) {
+			guard hostByRow[row] == nil, let home = homeByRow[row], declarationByRow[row] != nil else { return }
+			hostByRow[row] = selfHostedTypes.contains(home.type) ? home.type : candidate
+			queue.append(row)
 		}
-		return written.compactMap { row in
-			guard let home = homeByRow[row], let declaration = declarationByRow[row] else { return nil }
-			return (type: home.type, text: declaration.text)
-		}.sorted { $0.type < $1.type }
+		func hostingCalls() {
+			while next < queue.count {
+				let row = queue[next]
+				next += 1
+				guard let parentHost = hostByRow[row], let declaration = declarationByRow[row] else { continue }
+				for called in declaration.calledRows {
+					host(called, by: parentHost)
+				}
+			}
+		}
+		for row in homeByRow.keys.sorted() {
+			guard let home = homeByRow[row], selfHostedTypes.contains(home.type) else { continue }
+			host(row, by: home.type)
+		}
+		hostingCalls()
+		var calledByHome = Set<Int32>()
+		for row in queue {
+			calledByHome.formUnion(declarationByRow[row]?.calledRows ?? [])
+		}
+		for caller in callers {
+			for row in caller.calledRows where !calledByHome.contains(row) {
+				host(row, by: caller.host)
+			}
+		}
+		hostingCalls()
+		for caller in callers {
+			for row in caller.calledRows {
+				host(row, by: caller.host)
+			}
+		}
+		hostingCalls()
+		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String)]]()
+		for row in queue {
+			guard let home = homeByRow[row], let declaration = declarationByRow[row], let host = hostByRow[row] else { continue }
+			textsByHost[host, default: []].append((type: home.type, text: declaration.text))
+		}
+		return textsByHost.mapValues { $0.sorted { $0.type < $1.type } }
 	}
 }
 
