@@ -141,95 +141,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	mutating func generate_projectsEveryKindOfParameterAndReceivePassedNil_whenRootForwardsDefaultsAndReceives() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
-				swiftFileContent: Array(Self.screensWhoseTickerReceivesLoggerOnlyIfAvailable[1...2]) + [
-					"""
-					@Instantiable(generateMock: true)
-					public struct GammaScreen: Instantiable {
-					    public init(id: Int, clock: Clock, panel: Panel, meter: Meter, dial: Dial, count: Int = 3) {
-					        self.id = id
-					        self.clock = clock
-					        self.panel = panel
-					        self.meter = meter
-					        self.dial = dial
-					    }
-
-					    @Forwarded let id: Int
-					    @Received let clock: Clock
-					    @Instantiated let panel: Panel
-					    @Instantiated let meter: Meter
-					    @Instantiated let dial: Dial
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Dial: Instantiable {
-					    public init(tracer: Tracer) {
-					        self.tracer = tracer
-					    }
-
-					    @Received let tracer: Tracer
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Meter: Instantiable {
-					    public init(tracer: Instantiator<Tracer>, probe: Probe) {
-					        self.tracer = tracer
-					        self.probe = probe
-					    }
-
-					    @Received let tracer: Instantiator<Tracer>
-					    @Instantiated let probe: Probe
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Probe: Instantiable {
-					    public init(tracer: Tracer?) {
-					        self.tracer = tracer
-					    }
-
-					    @Received(onlyIfAvailable: true) let tracer: Tracer?
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Tracer: Instantiable {
-					    public init() {}
-					}
-					""",
-					"""
-					public struct Clock {}
-					""",
-					"""
-					@Instantiable
-					public struct Ticker: Instantiable {
-					    public init(logger: Logger?, gauge: Gauge) {
-					        self.logger = logger
-					        self.gauge = gauge
-					    }
-
-					    @Received(onlyIfAvailable: true) let logger: Logger?
-					    @Instantiated let gauge: Gauge
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Gauge: Instantiable {
-					    public init(logger: Instantiator<Logger>) {
-					        self.logger = logger
-					    }
-
-					    @Received let logger: Instantiator<Logger>
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Logger: Instantiable {
-					    public init() {}
-					}
-					""",
-				],
+				swiftFileContent: Self.screensWithGammaTakingEveryKindOfParameter,
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
@@ -359,6 +271,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		}
 		#expect(reports[0].roots.map(\.mockedType) == ["AlphaScreen", "BetaScreen", "DeltaScreen", "EpsilonScreen", "GammaScreen", "ZetaScreen"])
 		#expect(reports[0] == reports[1])
+		#expect(reports[0].namesFromTopGraph == ["AlphaScreen", "BetaScreen", "DeltaScreen", "EpsilonScreen", "GammaScreen", "ZetaScreen"].map { "\($0): differences []" })
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -426,6 +339,10 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// Each root's one frontier call takes the row of `first`, which holds the rows beneath it: the facts read that one
 		// row's reads per root, however many roots share it.
 		#expect(report.receivedSets == (0..<rootCount).map { "Screen\($0): today [], from facts [], rows read 1, differences []" })
+		#expect(report.namesFromTopGraph == (0..<rootCount).map { "Screen\($0): differences []" })
+		// Each root's names from facts are read from its top graph: the root, its own child `shared`, and the frontier leaf
+		// `first`, never `second` or `third` beneath it, which the world built whole holds too, however many roots share them.
+		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [Int](repeating: 3, count: rootCount))
 	}
 
 	@Test
@@ -473,6 +390,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			"AlphaScreen: today [], from facts [], rows read 2, differences []",
 			"BetaScreen: today [], from facts [], rows read 2, differences []",
 		])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
 	@Test
@@ -520,6 +438,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			"AlphaScreen: today [], from facts [], rows read 1, differences []",
 			"BetaScreen: today [], from facts [], rows read 1, differences []",
 		])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
 	@Test
@@ -550,6 +469,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			"AlphaScreen: today [name: Name], from facts [name: <no type>, name: Name], rows read 1, differences [AlphaScreen receivedProperties: today [name: Name], from facts [name: <no type>, name: Name]]",
 			"BetaScreen: today [name: Name], from facts [name: <no type>, name: Name], rows read 1, differences [BetaScreen receivedProperties: today [name: Name], from facts [name: <no type>, name: Name]]",
 		])
+		// The top graph's row 0 folds the frontier's rows, which the root's own flat parameter types: named from it, the root
+		// receives what it receives today, so the rows' union above is redundant beside it.
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
 	@Test
@@ -578,6 +500,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			"AlphaScreen: today [name: Name?], from facts [name: Name?], rows read 1, differences []",
 			"BetaScreen: today [name: Name?], from facts [name: Name?], rows read 1, differences []",
 		])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
 	@Test
@@ -665,9 +588,313 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesRootBindingsField_whenRootBindingsNamedFromTopGraphAreReversed() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensWithGammaTakingEveryKindOfParameter,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let gamma = try #require(report.roots.first { $0.mockedType == "GammaScreen" })
+		let today = try #require(gamma.today)
+		var fromFacts = try #require(gamma.fromFacts)
+		#expect(fromFacts == today)
+		#expect(gamma.differences == [])
+		// The mutation the comparison of the names from the top graph fails on: their root bindings reversed.
+		fromFacts.rootBindings.reverse()
+		#expect(today.differences(from: fromFacts, ofMockedType: "GammaScreen") == [
+			"GammaScreen rootBindings: today [id: Int, count: Int, clock: Clock], from facts [clock: Clock, count: Int, id: Int]",
+		])
+	}
+
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesRootFromTopGraphWithMostExplicitSpelling_whenOnlyReceiverBeneathFrontierSpellsAny(panelReceivesBareSpelling: Bool) async throws {
+		let panel = panelReceivesBareSpelling
+			? """
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(service: Service, section: Section) {
+			        self.service = service
+			        self.section = section
+			    }
+
+			    @Received let service: Service
+			    @Instantiated let section: Section
+			}
+			"""
+			: """
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(section: Section) {
+			        self.section = section
+			    }
+
+			    @Instantiated let section: Section
+			}
+			"""
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					panel,
+					"""
+					@Instantiable
+					public struct Section: Instantiable {
+					    public init(service: any Service) {
+					        self.service = service
+					    }
+
+					    @Received let service: any Service
+					}
+					""",
+					"""
+					public protocol Service {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `section`, beneath each root's frontier, is the one receiver that spells `any`: the top graph's root reads its
+		// frontier's rows, and `mock()` takes the parameter in that spelling, as it does named from its world built whole.
+		#expect(report.roots.map { $0.today?.flatParameters } == [["received service: any Service named service"], ["received service: any Service named service"]])
+		#expect(report.roots.map { $0.fromFacts?.flatParameters } == [["received service: any Service named service"], ["received service: any Service named service"]])
+		#expect(report.roots.map(\.rowReadsVisited) == [1, 1])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesNoRootFromFacts_whenReceiveBeneathFrontierSharesLabelOfRootsDefaultValuedParameter() async throws {
+		let screens = ["Alpha", "Beta"].map { name in
+			"""
+			@Instantiable(generateMock: true)
+			public struct \(name)Screen: Instantiable {
+			    public init(panel: Panel, logger: Int = 0) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			"""
+		}
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: screens + Self.panelBuildingSectionBuildingConsumer + [
+					"""
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init(logger: Logger) {
+					        self.logger = logger
+					    }
+
+					    @Received let logger: Logger
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Logger: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `consumer`, beneath each root's frontier, receives `logger`, which the root promotes to its level beside its own
+		// default-valued `logger`, so the level binds it apart. The row of `consumer` reads that name, which a row cannot
+		// (`MockWorldsRows.NoRowReason.readsNameMockRootBindsApart`), so each world is built whole and no fact names its root.
+		#expect(report.printed == """
+		AlphaScreen: left unbuilt
+		  flatParameters: [default logger: Int = 0 named logger]
+		  childrenInBuildOrder: [logger: Logger, panel: Panel]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: [logger: Logger as logger_Logger]
+		  propertyNodeBindingNames: [logger_Logger, panel]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: [logger: Int]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: none
+		  differences: []
+		BetaScreen: left unbuilt
+		  flatParameters: [default logger: Int = 0 named logger]
+		  childrenInBuildOrder: [logger: Logger, panel: Panel]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: [logger: Logger as logger_Logger]
+		  propertyNodeBindingNames: [logger_Logger, panel]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: [logger: Int]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: none
+		  differences: []
+		""")
+		#expect(report.namesFromTopGraph == ["AlphaScreen: not named from facts (reachesSharedVariantThatIsNoRow)", "BetaScreen: not named from facts (reachesSharedVariantThatIsNoRow)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesRootLevelApartFromTopGraphAsToday_whenRootsOwnChildReceivesLabelOfRootsDefaultValuedParameter() async throws {
+		let screens = ["Alpha", "Beta"].map { name in
+			"""
+			@Instantiable(generateMock: true)
+			public struct \(name)Screen: Instantiable {
+			    public init(badge: Badge, panel: Panel, logger: Int = 0) {
+			        self.badge = badge
+			        self.panel = panel
+			    }
+
+			    @Instantiated let badge: Badge
+			    @Instantiated let panel: Panel
+			}
+			"""
+		}
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: screens + Self.panelBuildingSectionBuildingConsumer + [
+					"""
+					@Instantiable
+					public struct Badge: Instantiable {
+					    public init(logger: Logger) {
+					        self.logger = logger
+					    }
+
+					    @Received let logger: Logger
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Logger: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The root's own child `badge` receives `logger`, which the root promotes beside its default-valued `logger`, so its
+		// level binds it apart; nothing beneath the frontier reads it, so each world is clean, and its top graph names the
+		// level as its world built whole does.
+		#expect(report.roots.map { $0.fromFacts?.namesApart } == [["logger: Logger as logger_Logger"], ["logger: Logger as logger_Logger"]])
+		#expect(report.roots.map { $0.fromFacts?.childrenInBuildOrder } == [["logger: Logger", "badge: Badge", "panel: Panel"], ["logger: Logger", "badge: Badge", "panel: Panel"]])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `BetaScreen` beside `GammaScreen`, whose `mock()` takes a forwarded, a default-valued and a received parameter, and
+	/// whose tree pins `logger` wherever `Ticker` is built and `tracer` from above.
+	private static let screensWithGammaTakingEveryKindOfParameter = Array(Self.screensWhoseTickerReceivesLoggerOnlyIfAvailable[1...2]) + [
+		"""
+		@Instantiable(generateMock: true)
+		public struct GammaScreen: Instantiable {
+		    public init(id: Int, clock: Clock, panel: Panel, meter: Meter, dial: Dial, count: Int = 3) {
+		        self.id = id
+		        self.clock = clock
+		        self.panel = panel
+		        self.meter = meter
+		        self.dial = dial
+		    }
+
+		    @Forwarded let id: Int
+		    @Received let clock: Clock
+		    @Instantiated let panel: Panel
+		    @Instantiated let meter: Meter
+		    @Instantiated let dial: Dial
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Dial: Instantiable {
+		    public init(tracer: Tracer) {
+		        self.tracer = tracer
+		    }
+
+		    @Received let tracer: Tracer
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Meter: Instantiable {
+		    public init(tracer: Instantiator<Tracer>, probe: Probe) {
+		        self.tracer = tracer
+		        self.probe = probe
+		    }
+
+		    @Received let tracer: Instantiator<Tracer>
+		    @Instantiated let probe: Probe
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Probe: Instantiable {
+		    public init(tracer: Tracer?) {
+		        self.tracer = tracer
+		    }
+
+		    @Received(onlyIfAvailable: true) let tracer: Tracer?
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Tracer: Instantiable {
+		    public init() {}
+		}
+		""",
+		"""
+		public struct Clock {}
+		""",
+		"""
+		@Instantiable
+		public struct Ticker: Instantiable {
+		    public init(logger: Logger?, gauge: Gauge) {
+		        self.logger = logger
+		        self.gauge = gauge
+		    }
+
+		    @Received(onlyIfAvailable: true) let logger: Logger?
+		    @Instantiated let gauge: Gauge
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Gauge: Instantiable {
+		    public init(logger: Instantiator<Logger>) {
+		        self.logger = logger
+		    }
+
+		    @Received let logger: Instantiator<Logger>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Logger: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	private static let panelBuildingSectionBuildingConsumer = [
 		"""
@@ -833,12 +1060,25 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 }
 
 extension MockRootNamesFromFactsReport {
-	/// Each root named from facts, a line with its received set today and from facts, the rows the facts read, and the
-	/// differences.
+	/// Each root named from facts, a line with its received set today and read from the rows' reads, the rows the facts
+	/// read, and how the two sets differ.
 	fileprivate var receivedSets: [String] {
 		roots.compactMap { root in
-			guard let today = root.today, let fromFacts = root.fromFacts else { return nil }
-			return "\(root.mockedType): today [\(today.receivedProperties.joined(separator: ", "))], from facts [\(fromFacts.receivedProperties.joined(separator: ", "))], rows read \(root.rowReadsVisited), differences [\(root.differences.joined(separator: "; "))]"
+			guard let today = root.today, let rowsReceivedProperties = root.rowsReceivedProperties else { return nil }
+			var fromRows = today
+			fromRows.receivedProperties = rowsReceivedProperties
+			return "\(root.mockedType): today [\(today.receivedProperties.joined(separator: ", "))], from facts [\(rowsReceivedProperties.joined(separator: ", "))], rows read \(root.rowReadsVisited), differences [\(today.differences(from: fromRows, ofMockedType: root.mockedType).joined(separator: "; "))]"
+		}
+	}
+
+	/// Each root, a line naming it and, where facts name it, every difference between its names from its top graph and
+	/// today's, field by field.
+	fileprivate var namesFromTopGraph: [String] {
+		roots.map { root in
+			guard root.fromFacts != nil else {
+				return "\(root.mockedType): not named from facts (\(root.builtWholeReason ?? root.keepsTreeReason ?? "no reason"))"
+			}
+			return "\(root.mockedType): differences [\(root.differences.joined(separator: "; "))]"
 		}
 	}
 
@@ -855,8 +1095,8 @@ extension MockRootNamesFromFactsReport {
 			for field in today.fields {
 				lines.append("  \(field.name): [\(field.values.joined(separator: ", "))]")
 			}
-			if let fromFacts = root.fromFacts {
-				lines.append("  from facts: receivedProperties [\(fromFacts.receivedProperties.joined(separator: ", "))], rows read \(root.rowReadsVisited)")
+			if let rowsReceivedProperties = root.rowsReceivedProperties {
+				lines.append("  from facts: receivedProperties [\(rowsReceivedProperties.joined(separator: ", "))], rows read \(root.rowReadsVisited)")
 			} else {
 				lines.append("  from facts: none")
 			}
