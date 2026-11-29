@@ -265,8 +265,12 @@ extension TypeKeyLayout {
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
+			// `rename` is always `nil` here: the tree makes a rename closer only for a loop of builders, whose members are
+			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
+			// member that closed a loop would be a refusal, never a dropped rename.
 			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased))"
 		case .constant:
+			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
 			// returns (`BindingDeclaration.AnnotationRule.constant`), so no type is compared here.
 			let declaration = BindingDeclaration(
