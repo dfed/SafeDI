@@ -117,8 +117,10 @@ extension DependencyTreeGenerator {
 		var foldedFactsOfUnbuiltRoots = [TypeDescription: MockRootTreeFacts.Folded]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
 		// The root of each world whose mock root keeps its tree, by mocked type, which the mock worlds' pre-pass reads
-		// (`MockWorldsSharing`).
+		// (`MockWorldsSharing`): kept only where a test turns sharing on, since each holds its world's frozen table until
+		// the roots are lowered.
 		var treeWorldRootsByType = [TypeDescription: ConstructionScope]()
+		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
 		// What each mock root's world answers of its tree's checks, where a test compares them with the tree.
@@ -232,7 +234,9 @@ extension DependencyTreeGenerator {
 				}
 				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds)
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				treeWorldRootsByType[instantiable.concreteInstantiable] = mockRootTree.worldRoot
+				if keepsTreeWorldRoots {
+					treeWorldRootsByType[instantiable.concreteInstantiable] = mockRootTree.worldRoot
+				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
 				worldAnswersByMockedType[instantiable.concreteInstantiable] = mockRootTree.worldAnswers
 			} catch let error as DependencyTreeGeneratorError {

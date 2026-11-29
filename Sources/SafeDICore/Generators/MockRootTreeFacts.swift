@@ -29,8 +29,9 @@
 enum MockRootTreeFacts: Sendable {
 	/// Folded over the root's world, which is not kept.
 	case folded(Folded)
-	/// Read from the root's generator tree, whose world root is kept only for a test's comparison.
-	case readFromTree(worldRoot: ConstructionScope)
+	/// Read from the root's generator tree. Its world root is kept only where a test compares the two sources, and is
+	/// `nil` otherwise: each holds its world's frozen table until the roots are lowered.
+	case readFromTree(worldRoot: ConstructionScope?)
 
 	/// A mock root's imports and `Sendable` configuration types, folded over its world: what a root left with no tree
 	/// reads, whatever the switch says.
@@ -52,7 +53,7 @@ enum MockRootTreeFacts: Sendable {
 		self = if foldsWorld {
 			.folded(Folded(worldRoot: worldRoot, of: instantiable))
 		} else {
-			.readFromTree(worldRoot: worldRoot)
+			.readFromTree(worldRoot: TypeFactsImportsObservation.comparesWalk != nil || TypeFactsSendableConfigurationsObservation.comparesWalk != nil ? worldRoot : nil)
 		}
 	}
 
@@ -70,7 +71,7 @@ enum MockRootTreeFacts: Sendable {
 			return folded.sendableConfigurationTypeNames
 		case let .readFromTree(worldRoot):
 			let walkedTypeNames = tree.sendableConfigurationTypeNames(ofMockRootOf: instantiable)
-			if let observer = TypeFactsSendableConfigurationsObservation.comparesWalk {
+			if let observer = TypeFactsSendableConfigurationsObservation.comparesWalk, let worldRoot {
 				observer(TypeFactsSendableConfigurationsComparison(
 					root: "mock of " + instantiable.concreteInstantiable.asSource,
 					foldedTypeNames: GenerationWork.$observer.withValue(nil) {
@@ -97,7 +98,7 @@ enum MockRootTreeFacts: Sendable {
 			return foldedFulfillers
 		case let .readFromTree(worldRoot):
 			let walkedFulfillers = await tree.fulfillersOfTree(buildingMock: true)
-			if let observer = TypeFactsImportsObservation.comparesWalk {
+			if let observer = TypeFactsImportsObservation.comparesWalk, let worldRoot {
 				let foldedFulfillers = GenerationWork.$observer.withValue(nil) {
 					TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
 				}
