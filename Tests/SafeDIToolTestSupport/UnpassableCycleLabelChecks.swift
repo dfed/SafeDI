@@ -42,11 +42,22 @@ enum UnpassableCycleLabelChecks {
 				if factsLabels != todaysTreeLabels {
 					Issue.record(Comment(rawValue: "UNPASSABLE-FACTS The facts of \(root) find \(factsLabels) where its tree reports \(todaysTreeLabels)."))
 				}
-				CheckKnownIssues.judge(root, of: .unpassableCycleLabels, kind: "CYCLE-FUNCTION-PARAMETERS", fails: factsParameterLines != todaysTreeParameterLines, Comment(rawValue: "CYCLE-FUNCTION-PARAMETERS The facts of \(root) find \(factsParameterLines) where its tree declares \(todaysTreeParameterLines)."))
+				// A place's line names the members above it, which the facts keep only where a call beneath can close on them
+				// and the tree keeps on every path, so the lines are compared without them: what the diagnostic prints, the
+				// labels and the chain each is received in, is compared whole above.
+				CheckKnownIssues.judge(root, of: .unpassableCycleLabels, kind: "CYCLE-FUNCTION-PARAMETERS", fails: withoutMembersAbove(factsParameterLines) != withoutMembersAbove(todaysTreeParameterLines), Comment(rawValue: "CYCLE-FUNCTION-PARAMETERS The facts of \(root) find \(factsParameterLines) where its tree declares \(todaysTreeParameterLines)."))
 				enclosingFactsObserver?.function(root, factsLabels, todaysTreeLabels, factsParameterLines, todaysTreeParameterLines)
 			}) {
 				try await operation()
 			}
 		}
+	}
+
+	/// `lines` with the members above each place left out (` beneath [...]`), each distinct line once, sorted.
+	private static func withoutMembersAbove(_ lines: [String]) -> [String] {
+		Set(lines.map { line in
+			guard let start = line.range(of: " beneath ["), let end = line.range(of: "] takes ", range: start.upperBound..<line.endIndex) else { return line }
+			return String(line[..<start.lowerBound]) + " takes " + String(line[end.upperBound...])
+		}).sorted()
 	}
 }
