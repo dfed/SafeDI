@@ -23,9 +23,9 @@ import SafeDICore
 import Testing
 
 /// The oracle of the `Sendable` configurations fold: the concrete types whose configuration each mock root's tree reads in a
-/// `Sendable` scope, which mock generation takes from the fold over the root's world (`TypeFactsSendableConfigurations`), must
-/// equal those the walk of the root's generator tree finds (`TypeFactsSendableConfigurationsObservation.comparesWalk`), on
-/// every test and fuzzer graph.
+/// `Sendable` scope, folded over the root's world (`TypeFactsSendableConfigurations`), must equal those the walk of the
+/// root's generator tree finds (`TypeFactsSendableConfigurationsObservation.comparesWalk`), on every test and fuzzer graph:
+/// mock generation reads one or the other (`MockRootTreeFacts`), the fold where node records lay the root out.
 enum TypeFactsSendableConfigurationsChecks {
 	/// Runs `operation` while comparing the `Sendable` configurations of every mock root it lowers, handing each comparison
 	/// to `enclosingObserver` too, and records an issue for each mock root whose two sets differ.

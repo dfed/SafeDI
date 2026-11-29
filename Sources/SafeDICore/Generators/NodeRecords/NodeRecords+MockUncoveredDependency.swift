@@ -24,7 +24,7 @@ extension NodeRecords {
 	/// name (`uncoveredArgumentNames(of:in:)`) and every receive beneath reads as the walk routes it
 	/// (`mockNamesReadApart(in:)`). A dependency `mock()` takes as a `@Sendable` autoclosure, which the node binds
 	/// from it at the top of its function, keeps the refusal, as does a place a seam's own mock builds from its builder.
-	static func mockUncoveredDependencyDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Set<NodeRecordRefusal> {
+	static func mockUncoveredDependencyDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
 		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
 		guard !uncoveredDependencies.isEmpty else { return [] }
 		let placeBindings = mockPlaceBuilderBindings(of: declaration, in: world)
@@ -39,12 +39,14 @@ extension NodeRecords {
 	/// The binding of each place of a seam's own mock `declaration`'s type instantiates, from the builder `mock()` takes
 	/// for it, in the order the type declares them: the first statements of the node's function, after the receives it
 	/// binds again, as the walk writes them (`MockLowering.ConstantNode.receiverBindingLines(indent:)`). None for the
-	/// mocked type itself, whose places `mock()` binds before its nodes, and none in a world that builds a node in a
-	/// `@Sendable` function, where the builder is `@Sendable` and a record would have to keep its call inside the function.
-	static func mockPlaceBuilderBindings(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [MockPlaceBuilderBinding] {
+	/// mocked type itself, whose places `mock()` binds before its nodes, and none for a node built in a `@Sendable`
+	/// function or beneath one, where the builder is `@Sendable` and a record would have to keep its call inside the
+	/// function. A node beside such a function, as every node is in a world whose other branches build one, binds its
+	/// places from the plain builders `mock()` takes, as the walk does.
+	static func mockPlaceBuilderBindings(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [MockPlaceBuilderBinding] {
 		guard world.isMockWorld, declaration != world.rootDeclaration else { return [] }
 		let bindings = world.scope(of: declaration).instantiatedDependenciesNotGenerated.compactMap { world.mockRootNames.placeBuilderBinding(of: $0.property) }
-		guard !bindings.isEmpty, !worldBuildsNodeInSendableFunction(world) else { return [] }
+		guard !bindings.isEmpty, !isBuiltInOrBeneathSendableFunction(declaration, in: world) else { return [] }
 		return bindings
 	}
 
@@ -57,16 +59,19 @@ extension NodeRecords {
 			&& (dependency.property.propertyType.isConstant || world.declarationCount == 1)
 	}
 
-	/// Whether `world` builds any node in a `@Sendable` function of its own.
-	private static func worldBuildsNodeInSendableFunction(_ world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		(0..<Int32(world.declarationCount)).contains { declaration in
-			switch world.kind(of: declaration) {
-			case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
-				true
-			case .constant, .instantiator, .erasedInstantiator, .lazy, .alias, .hole:
-				false
+	/// Whether `declaration`, a node of a mock root's world, or a node on any path above it, is built in a `@Sendable`
+	/// function of its own (`isBuiltInSendableFunction(_:in:)`): every function a `@Sendable` one calls is `@Sendable`.
+	private static func isBuiltInOrBeneathSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		var visited = Set<DeclarationID>()
+		var pending = [declaration]
+		var isBeneath = false
+		while !isBeneath, let next = pending.popLast() {
+			if visited.insert(next).inserted {
+				isBeneath = isBuiltInSendableFunction(next, in: world)
+				pending.append(contentsOf: world.parents(of: next).map(\.parent))
 			}
 		}
+		return isBeneath
 	}
 
 	/// The name of the parameter of `mock()` each dependency `declaration`'s type instantiates that its scope does not build
