@@ -130,7 +130,7 @@ extension NodeRecords {
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots) -> PlaceRead? {
 		guard isBuiltInSendableFunction(declaration, in: world), !takesMockEnteredPlaces(parent, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world) else { return nil }
-		return mockOverridesLocal(ofNodeLabeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable), isConfigured: true)
+		return mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable), isConfigured: true, builtBy: parent, in: world)
 	}
 
 	/// Whether the overrides `declaration`'s function is handed stay outside `@Sendable` functions, as overrides do

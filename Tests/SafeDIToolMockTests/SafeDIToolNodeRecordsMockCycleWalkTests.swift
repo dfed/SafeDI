@@ -1525,57 +1525,57 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 
-	/// The root's body would bind the configuration it hands `A`'s `@Sendable` function to `__safeDI_aBuilder__overrides`,
-	/// the name of the function that builds the root's `aBuilder__overrides`: the walk, which names its local apart,
-	/// writes the mock.
+	/// The root's body binds the configuration it hands `A`'s `@Sendable` function to `__safeDI_aBuilder__overrides_`, named
+	/// apart from `__safeDI_aBuilder__overrides`, the function that builds the root's `aBuilder__overrides`, as the walk
+	/// names it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_isWrittenByTheWalk_whenFunctionTakesNameOfLocalRootBindsForSendableFunctionOnCycle() async throws {
-		let fixture = [
-			"Marked.swift": Self.markedFile,
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>, aBuilder__overrides: Leaf) {
-			        self.aBuilder = aBuilder
-			        self.aBuilder__overrides = aBuilder__overrides
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let aBuilder__overrides: Leaf
-			    public var marker = ""
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>) { self.bBuilder = bBuilder }
-			    @Instantiated let bBuilder: Instantiator<B>
-			    public var marker = ""
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>) { self.aBuilder = aBuilder }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    public var marker = ""
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable, Marked {
-			    public init() {}
-			    public var marker = ""
-			}
-			""",
-		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["sendable"]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	mutating func mock_buildsTheWalksValues_whenFunctionTakesNameOfLocalRootBindsForSendableFunctionOnCycle() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable, Marked {
+				    public init(aBuilder: SendableInstantiator<A>, aBuilder__overrides: Leaf) {
+				        self.aBuilder = aBuilder
+				        self.aBuilder__overrides = aBuilder__overrides
+				    }
+				    @Instantiated let aBuilder: SendableInstantiator<A>
+				    @Instantiated let aBuilder__overrides: Leaf
+				    public var marker = ""
+				}
+				""",
+				"A.swift": """
+				@Instantiable
+				public final class A: Instantiable, Marked {
+				    public init(bBuilder: Instantiator<B>) { self.bBuilder = bBuilder }
+				    @Instantiated let bBuilder: Instantiator<B>
+				    public var marker = ""
+				}
+				""",
+				"B.swift": """
+				@Instantiable
+				public final class B: Instantiable, Marked {
+				    public init(aBuilder: SendableInstantiator<A>) { self.aBuilder = aBuilder }
+				    @Instantiated let aBuilder: SendableInstantiator<A>
+				    public var marker = ""
+				}
+				""",
+				"Leaf.swift": """
+				@Instantiable
+				public final class Leaf: Instantiable, Marked {
+				    public init() {}
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: .init({ marked(B(aBuilder: $0), \"a.b\") }), { marked(A(bBuilder: $0), \"a\") }), aBuilder__overrides: { marked(Leaf(), \"leaf\") })).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden leaf", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init({ marked(A(bBuilder: $0), \"a\") }), aBuilder__overrides: { marked(Leaf(), \"leaf\") })).aBuilder__overrides"),
+			],
+			markers: ["a", "a.b", "leaf"],
+		)
 	}
 
 	/// `Node`, closed on through its own `Instantiator`, is a child of `Host`'s level named apart from the `node` its

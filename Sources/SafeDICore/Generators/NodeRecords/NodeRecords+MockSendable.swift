@@ -65,7 +65,10 @@ extension NodeRecords {
 	/// the places too, where the node's function hands it a field of the node's local.
 	static func mockSendableRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
 		guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
-		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, isConfigured: isConfigured(declaration, in: world), in: world) else { return [.sendable] }
+		// Each body that builds the node binds its local, named apart in that body as the walk names it. A node on a cycle
+		// is handed its configuration, which each body names for itself (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`);
+		// any other is read under its first parent's name, so every parent's body must name it alike.
+		guard world.isOnCycle(declaration) || mockOverridesLocalNamesAgree(of: declaration, labeled: label, in: world) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			guard !isBuiltInSendableFunction(child, in: world), !isWrapperSentToActor(child, in: world) else { return [.sendable] }
@@ -95,12 +98,27 @@ extension NodeRecords {
 
 	/// Whether a node's label or function takes the name of the local the override of the node labeled `label` is read
 	/// into: its configuration's where `isConfigured`, and otherwise its override closure's
-	/// (`mockOverridesLocal(ofNodeLabeled:typed:isConfigured:)`).
+	/// (`mockOverridesLocal(of:labeled:typed:isConfigured:builtBy:in:)`).
 	private static func overridesLocalNameIsTaken(ofNodeLabeled label: String, isConfigured: Bool, in world: some NodeRecordSources) -> Bool {
-		let localName = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
+		overridesLocalNameIsTaken(mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured), in: world)
+	}
+
+	/// Whether a node's label or function takes `localName`.
+	private static func overridesLocalNameIsTaken(_ localName: String, in world: some NodeRecordSources) -> Bool {
 		// Every node but the root is built as a property.
 		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
 		return labels.contains { $0 == localName || ScopeGenerator.functionName(toBuildPropertyNamed: $0) == localName }
+	}
+
+	/// Whether every body that builds `declaration`, the node labeled `label`, names the local its override is read into
+	/// alike (`mockOverridesLocalName(of:labeled:isConfigured:builtBy:in:)`), in the node's own form and in a
+	/// configuration's, which a body that hands it the places entered binds (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
+	private static func mockOverridesLocalNamesAgree(of declaration: DeclarationID, labeled label: String, in world: some NodeRecordSources) -> Bool {
+		Set([isConfigured(declaration, in: world), true]).allSatisfy { isConfigured in
+			let base = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
+			return !overridesLocalNameIsTaken(base, in: world)
+				|| Set(world.parents(of: declaration).map { mockOverridesLocalName(apartFrom: base, inBodyOf: $0.parent, in: world) }).count == 1
+		}
 	}
 
 	/// Where `declaration`, a mock root's node built in a `@Sendable` function as the property labeled `label`, reads its
@@ -115,7 +133,7 @@ extension NodeRecords {
 		typed type: TypeDescription,
 		in world: some NodeRecordSources,
 	) -> (value: ValuePath, passedArguments: [PassedArgument]) {
-		let local = ValuePath.read(mockOverridesLocal(ofNodeLabeled: label, typed: type, isConfigured: isConfigured(declaration, in: world)))
+		let local = ValuePath.read(mockOverridesLocal(of: declaration, labeled: label, typed: type, isConfigured: isConfigured(declaration, in: world), in: world))
 		if capturesOverridesLocal(declaration, in: world) {
 			return (local, [])
 		} else {
@@ -173,9 +191,11 @@ extension NodeRecords {
 			mockEnteredConfiguration
 		} else if parent != world.rootDeclaration, isBuiltInSendableFunction(parent, in: world), capturesOverridesLocal(parent, in: world), let property = world.property(of: parent) {
 			.read(mockOverridesLocal(
-				ofNodeLabeled: property.label,
+				of: parent,
+				labeled: property.label,
 				typed: mockConfigurationType(of: world.scope(of: parent).instantiable),
 				isConfigured: true,
+				in: world,
 			))
 		} else if parent != world.rootDeclaration, world.hasExactlyOneParent(parent), world.firstParentCapturesOverridesLocal(parent), let property = world.property(of: parent), let sendableParent = world.parents(of: parent).first?.parent {
 			// A child of a `@Sendable` function that captures its local hands its children its own field of that local, as
@@ -186,12 +206,42 @@ extension NodeRecords {
 		}
 	}
 
-	/// The local a node of a mock root's world built as the property labeled `label` in a `@Sendable` function of its own
-	/// reads its override into, a value of `type`: its configuration where `isConfigured`, and otherwise its override
-	/// closure.
-	static func mockOverridesLocal(ofNodeLabeled label: String, typed type: TypeDescription, isConfigured: Bool) -> PlaceRead {
-		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
+	/// The local `declaration`, a node of a mock root's world built as the property labeled `label` in a `@Sendable`
+	/// function of its own, reads its override into, a value of `type`: its configuration where `isConfigured`, and
+	/// otherwise its override closure. The body of `parent` binds it, or of the node's first parent where `parent` is
+	/// `nil` (every parent's body names it alike, or the node is refused: `mockSendableRefusals(of:in:)`).
+	static func mockOverridesLocal(of declaration: DeclarationID, labeled label: String, typed type: TypeDescription, isConfigured: Bool, builtBy parent: DeclarationID? = nil, in world: some NodeRecordSources) -> PlaceRead {
+		let name = mockOverridesLocalName(of: declaration, labeled: label, isConfigured: isConfigured, builtBy: parent, in: world)
 		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
+	}
+
+	/// The name of the local `mockOverridesLocal(of:labeled:typed:isConfigured:builtBy:in:)` reads: the walk's, the node's
+	/// function's name and its form, with `_` appended while the body that binds it takes the name. The walk's extractor
+	/// claims it from the names of the body's level, which hold the function of each node the body builds and of each
+	/// node those build (`MockLowering.Walk.enterLevel(of:boundAs:renamedFunctionNames:)`). The body's names are read only
+	/// where a label or function anywhere in the world takes the name, which nearly none does.
+	private static func mockOverridesLocalName(of declaration: DeclarationID, labeled label: String, isConfigured: Bool, builtBy parent: DeclarationID?, in world: some NodeRecordSources) -> String {
+		let base = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
+		guard overridesLocalNameIsTaken(base, in: world), let parent = parent ?? world.parents(of: declaration).first?.parent else { return base }
+		return mockOverridesLocalName(apartFrom: base, inBodyOf: parent, in: world)
+	}
+
+	/// `base`, with `_` appended while the function of a node `parent`'s body builds, or of a node one of those builds,
+	/// takes it.
+	private static func mockOverridesLocalName(apartFrom base: String, inBodyOf parent: DeclarationID, in world: some NodeRecordSources) -> String {
+		var functionNames = Set<String>()
+		for child in world.edges(from: parent) {
+			for node in [child] + world.edges(from: child) {
+				if let label = world.property(of: node)?.label {
+					functionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
+				}
+			}
+		}
+		var name = base
+		while functionNames.contains(name) {
+			name = "\(name)_".spelledAsJoinedIdentifier
+		}
+		return name
 	}
 
 	/// The place that binds `record`'s override before its `@Sendable` function, where `record` is the record of a mock
@@ -205,7 +255,7 @@ extension NodeRecords {
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
 		let type = mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
-		let local = mockOverridesLocal(ofNodeLabeled: built.property.label, typed: type, isConfigured: isConfigured)
+		let local = mockOverridesLocal(of: declaration, labeled: built.property.label, typed: type, isConfigured: isConfigured, in: world)
 		return mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
 	}
 
