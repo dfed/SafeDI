@@ -591,7 +591,7 @@ extension DependencyTreeGenerator {
 			// a test that observes node records builds the tree beside them, to compare the two.
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 			let constructionScope = ConstructionScope(table: table, record: record)
-			if let layout = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree) {
+			if let layout = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }) {
 				let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
 				// The work of building it is no run's, so the tests that count a run's work count none of it.
 				let comparisonTree: ScopeGenerator? = if NodeRecordsObservation.observer == nil {
