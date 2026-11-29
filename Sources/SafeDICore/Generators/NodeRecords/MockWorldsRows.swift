@@ -86,6 +86,12 @@ struct MockWorldsRows: Sendable {
 		/// `nil` where it is not. Asked of the world's names as the record is made, so it is an answer of the row's log
 		/// and two worlds that answer it otherwise take two rows.
 		let calleesLeftOut: [Bool]?
+		/// Whether the variant is built in the `@Sendable` family (`TypeFactsWorld.family(of:)`), a fact of the shared
+		/// variant.
+		let isInSendableFamily: Bool
+		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:)`), one entry per label, in the order
+		/// of the declaration's reads: none where the row has no record.
+		let reads: [RowRead]
 	}
 
 	/// `NoRowReason` as an error, so a row's content is a `Result`.
@@ -112,6 +118,7 @@ struct MockWorldsRows: Sendable {
 				.map { calls[$0.offset] }
 		}
 		let mockLoopLevels = NodeRecords.mockLoopLevels(in: graph)
+		let arrivals = TypeFactsReadArrivals(world: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
 		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
@@ -144,14 +151,14 @@ struct MockWorldsRows: Sendable {
 						let log = MockRootNamesLog()
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
-						let content = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels)
+						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels, arrivals: arrivals)
 						let calleesLeftOut: [Bool]? = if case .success = content {
 							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
 							nil
 						}
 						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut))
+						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant[Int(top.variant)] = id
 					}
@@ -178,7 +185,7 @@ struct MockWorldsRows: Sendable {
 		let renumbered = rows.indices.map { Int32(newID[$0] ?? Int32($0)) }
 		var ordered = rows
 		for (index, row) in rows.enumerated() {
-			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut)
+			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
 		}
 		self.rows = ordered
 		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
@@ -197,16 +204,17 @@ struct MockWorldsRows: Sendable {
 	/// order of `shared.worlds`; 0 for a world that takes no row. Read only by a test's report.
 	let walkStepCountByWorld: [Int]
 
-	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none.
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels) -> Result<PlaceRecord, NoRowError> {
+	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
+	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:)`).
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
-		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return .failure(NoRowError(reason: .readsNameMockRootBindsApart)) }
+		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
 		let kind: NodeRecordKind
 		do {
 			kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
 		} catch {
-			return .failure(NoRowError(reason: .refused(error)))
+			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
 		let onlyIfAvailableAnswers = Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
 		let maker = NodeRecords.VariantRecordMaker(
@@ -239,12 +247,79 @@ struct MockWorldsRows: Sendable {
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
 			)
-			return .success(made.record)
+			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers))
 		} catch let refusal as NodeRecordRefusal {
-			return .failure(NoRowError(reason: .refused(refusal)))
+			return (.failure(NoRowError(reason: .refused(refusal))), [])
 		} catch {
-			return .failure(NoRowError(reason: .refused(.recordsThrew)))
+			return (.failure(NoRowError(reason: .refused(.recordsThrew))), [])
 		}
+	}
+
+	/// What `variant`'s function reads from above, one entry per label in the order of its declaration's reads of a value
+	/// (the channels `TypeFactsWorld.parameterType(of:_:arrivals:)` asks of), taken from the variant alone: each read's
+	/// outcome (`TypeFactsWorld.outcomes(of:)`), which the seeds tell variants apart by (`TypeFactsGraph.Seed.Outcome`,
+	/// whose class a root statement or a parameter is), says whether it is passed (a parameter) or captured. A passed read
+	/// is typed as the function takes it; a captured one by the declaration its key names (`declaredProperty(ofKey:)`,
+	/// which a seed carries as `TypeFactsGraph.Seed.Answer.property`); a read nothing answers has no type. A read only if
+	/// available is keyed alike whatever answers it (rule 1), so its key names no declaration and the graph no type: it is
+	/// typed by the form the declaration's tree receives (`receivedForm(of:by:)`) where `answers` hands it a value (the
+	/// row's logged answers, or the records' of the world built whole) and has none where they pass it `nil`. Of one
+	/// label's reads, a passed one decides, then one with a type. The declaration's read of its own label, whether it is
+	/// being built, is no read from above.
+	static func reads(of variant: VariantID, in graph: TypeFactsGraph, arrivals: TypeFactsReadArrivals, answers: OnlyIfAvailableAnswers) -> [RowRead] {
+		let declaration = graph.declaration(of: variant)
+		let readIDs = Array(graph.reads(of: declaration))
+		let outcomes = Array(graph.outcomes(of: variant))
+		let keys = Array(graph.keys(of: variant))
+		let ownLabel = graph.property(of: declaration)?.label
+		var labelsPassedNil = Set(answers.unavailableProperties(of: variant).map(\.label))
+		if answers.renameBinding(of: variant) == .boundToNil {
+			// A rename bound to `nil` reads its fulfilling property's label, which its record is passed nothing of.
+			for dependency in graph.scope(of: declaration).instantiable.dependencies where dependency.property == graph.property(of: declaration) {
+				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
+					labelsPassedNil.insert(fulfillingProperty.label)
+				}
+			}
+		}
+		var labels = [String]()
+		var readByLabel = [String: RowRead]()
+		for (position, readID) in readIDs.enumerated() {
+			let read = graph.read(readID)
+			let isOnlyIfAvailable: Bool
+			switch read.channel {
+			case .value:
+				isOnlyIfAvailable = false
+			case .optional, .optionalValue:
+				isOnlyIfAvailable = true
+			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+				continue
+			}
+			let label = graph.text(ofLabel: read.label)
+			guard label != ownLabel else { continue }
+			let isPassed = outcomes[position] == .parameter
+			let type: TypeDescription? = if isOnlyIfAvailable {
+				labelsPassedNil.contains(label) ? nil : graph.receivedForm(of: readID, by: declaration)?.typeDescription
+			} else {
+				switch outcomes[position] {
+				case .parameter:
+					graph.parameterType(of: variant, readID, arrivals: arrivals)?.property.typeDescription
+				case .captured, .readBeforeSendableFunction:
+					graph.declaredProperty(ofKey: keys[position])?.typeDescription
+				case .none, .keysVariant:
+					nil
+				}
+			}
+			let entry = RowRead(label: label, isPassed: isPassed, type: type)
+			if let existing = readByLabel[label] {
+				if !existing.isPassed, entry.isPassed || existing.type == nil {
+					readByLabel[label] = entry
+				}
+			} else {
+				labels.append(label)
+				readByLabel[label] = entry
+			}
+		}
+		return labels.compactMap { readByLabel[$0] }
 	}
 
 	/// What the record of `variant`, of `declaration`, reads of the receives and renames only if available, answered for
@@ -602,6 +677,24 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 }
 
+extension TypeFactsGraph {
+	/// The form of `read`'s label that `declaration`'s tree receives, as a function taking it would take it
+	/// (`CycleParameter.property(passing:requiredForms:)`, as `parameterType(of:_:arrivals:)` types a parameter); `nil`
+	/// where no one form takes every receive.
+	func receivedForm(of read: ReadID, by declaration: DeclarationID) -> Property? {
+		let label = readTable[Int(read)].label
+		var forms = Set<Property>()
+		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
+			forms.insert(propertyTable[Int(received)])
+		}
+		var requiredForms = Set<Property>()
+		for required in receives.required.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(required)] == label {
+			requiredForms.insert(propertyTable[Int(required)])
+		}
+		return CycleParameter.property(passing: forms, requiredForms: requiredForms.intersection(forms))?.property ?? forms.sorted().first
+	}
+}
+
 extension MockWorldsRows {
 	/// Every way a row's record differs from the record its world built whole makes for the same variant, each line
 	/// starting with the world's mocked type, in the order of the worlds: for each shared variant the world's calls reach,
@@ -638,6 +731,17 @@ extension MockWorldsRows {
 					continue
 				}
 				pending.append((call.sharedVariant, wholeVariant))
+			}
+			// Each frontier row's reads from above, label, passed or captured, and type, beside what the world built whole's
+			// variant at that place reads, answered as its records answer it.
+			let wholeArrivals = TypeFactsReadArrivals(world: whole)
+			for (sharedVariant, wholeVariant) in pending {
+				guard let rowID = rowOfVariant[Int(sharedVariant)], case .success = rows[Int(rowID)].content else { continue }
+				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:))
+				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:))
+				if rowReads != wholeReads {
+					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
+				}
 			}
 			while let (sharedVariant, wholeVariant) = pending.popLast() {
 				guard !isPaired[Int(sharedVariant)] else { continue }
@@ -700,6 +804,11 @@ extension MockWorldsRows {
 		}
 	}
 
+	/// `read` as a test reads it: its label, `passed` or `captured`, and its type, or `nil` where nothing answers it.
+	static func spelling(of read: RowRead) -> String {
+		"\(read.label) \(read.isPassed ? "passed" : "captured") \(read.type?.asSource ?? "nil")"
+	}
+
 	/// What a test reads of the rows (`MockWorldsRowsObservation`), with `differences` from the worlds built whole.
 	func report(mockedTypes: [String], differences: [String]) -> MockWorldsRowsReport {
 		var rowCountByVariant = [Int](repeating: 0, count: shared.graph.variantCount)
@@ -717,6 +826,8 @@ extension MockWorldsRows {
 				content: content,
 				callees: row.callees.map(Int.init),
 				namesRead: row.namesLog.map { "\($0.question.name)(\($0.question.argument)): \($0.answer)" },
+				isInSendableFamily: row.isInSendableFamily,
+				reads: row.reads.map(Self.spelling(of:)),
 			)
 		}
 		let worlds = zip(mockedTypes, rowOfVariantByWorld).enumerated().map { index, world in
@@ -771,6 +882,11 @@ public struct MockWorldsRowsReport: Equatable, Sendable {
 		/// Each question the record's making asked of a world's names with the answer it read, in the order it asked them,
 		/// spelled `question(argument): answer`.
 		public let namesRead: [String]
+		/// Whether the row's variant is of the `Sendable` family (`TypeFactsWorld.family(of:)`), which `printed` leaves out.
+		public let isInSendableFamily: Bool
+		/// What the row's function reads from above (`MockWorldsRows.reads(of:in:arrivals:answers:)`), each spelled
+		/// `label passed|captured type`, `nil` for a read nothing answers, which `printed` leaves out.
+		public let reads: [String]
 	}
 
 	/// One world: the rows its calls into the shared graph take, in the order of its calls.

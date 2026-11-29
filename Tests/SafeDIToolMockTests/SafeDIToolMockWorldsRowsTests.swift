@@ -143,6 +143,9 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		AlphaScreen: [0]
 		BetaScreen: [0]
 		""")
+		// `store` reads what `ticker`, beneath it, receives only if available, which the mock root's override answers.
+		#expect(report.rows.map(\.reads) == [["logger captured Logger?"], [], [], [], ["logger captured Logger?"]])
+		#expect(report.rows.map(\.isInSendableFamily) == [false, false, true, false, false])
 		#expect(report.differences == [])
 	}
 
@@ -529,6 +532,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		AlphaScreen: [0]
 		BetaScreen: [1]
 		""")
+		// The two rows of `ticker` differ in its one read: `AlphaScreen` passes `nil` (its `logger` is still being built),
+		// `BetaScreen` hands the override its mock root binds.
+		#expect(report.rows.map(\.reads) == [["logger passed nil"], ["logger captured Logger?"]])
+		#expect(report.rows.map(\.isInSendableFamily) == [false, false])
 		#expect(report.differences == [])
 	}
 
@@ -1151,6 +1158,9 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		AlphaScreen: [0, 1, 1]
 		BetaScreen: [0, 1, 1]
 		""")
+		// `Panel` passes the `logger` it builds before `ticker`; `Dock`'s call passes `nil`, which the parameter takes.
+		#expect(report.rows.map(\.reads) == [[], ["logger passed Logger?"]])
+		#expect(report.rows.map(\.isInSendableFamily) == [false, false])
 		#expect(report.differences == [])
 	}
 
