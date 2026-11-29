@@ -7684,12 +7684,13 @@ struct SafeDIToolGraphFuzzerTests {
 			.builder: 4_523,
 			.configuration: 2_783,
 		],
-		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these six.
+		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
 		everyDepthOverridePairCount: 0,
 		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x0000000000000000),
 		everyDepthOverrideFieldCount: 0,
 		everyDepthOverrideNestedFieldCount: 0,
 		everyDepthOverrideInstantiatedFieldCount: 0,
+		everyDepthOverrideEveryLapFieldCount: 0,
 		everyDepthOverrideLeafPairCount: 0,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,

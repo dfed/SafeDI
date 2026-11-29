@@ -80,6 +80,9 @@ struct GraphFuzzerEveryDepthOverrideProbe: Equatable {
 	let paths: [String]
 	/// The paths of `paths` at or beneath an instantiator the probe calls, sorted.
 	var instantiatedPaths = [String]()
+	/// The paths of `paths` at or beneath a type that is built again beneath itself, sorted: the fields a lazy cycle may
+	/// build once per lap, which are judged by the instance the mock holds and not by how often their builder ran.
+	var everyLapPaths = [String]()
 	let pair: DifferentialValueProbePair
 
 	/// The fields the probe sets inside a nested configuration.
@@ -404,16 +407,21 @@ extension GraphFuzzerValueOraclePlan {
 		// Each instantiator on the way to a field is called once, by the feature expression, before it reads a record: the
 		// describer calls instantiators only after the expression has returned.
 		let featureCalls = walk.calls.map { "let \($0.name) = \($0.featureExpression); " }.joined()
+		// The known-right expression makes the same calls and reads nothing they return: a call builds a tree, which
+		// reads each lazily instantiated value that tree receives by value, and the describer then finds that wrapper
+		// already instantiated, on both sides or on neither.
+		let knownCalls = walk.calls.map { "let \($0.name) = \($0.knownExpression); _ = \($0.name); " }.joined()
 		return GraphFuzzerEveryDepthOverrideProbe(
 			mockedTypeName: mockedTypeName,
 			paths: sortedFields.map(\.path),
 			instantiatedPaths: sortedFields.filter(\.isInstantiated).map(\.path),
+			everyLapPaths: sortedFields.filter(\.isBuiltOnEveryLap).map(\.path),
 			pair: DifferentialValueProbePair(
 				name: leavingConfigurationsTheirBuilders
 					? "\(mockedTypeName).mock(safeDIOverrides: every leaf field, each configuration left its builder)"
 					: "\(mockedTypeName).mock(safeDIOverrides: every field at every depth)",
 				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); \(featureCalls)return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
-				knownRightExpression: "{ let known = \(knownRightConstruction); return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
+				knownRightExpression: "{ let known = \(knownRightConstruction); \(knownCalls)return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
 			),
 		)
 	}
@@ -421,6 +429,9 @@ extension GraphFuzzerValueOraclePlan {
 	/// Where the every-depth walk stands: the path of labels to the configuration whose fields it reads, the expression
 	/// that reads the value production built there, the expression that reads the mock's, `nil` where the mocked type's
 	/// value does not hold it, the types built on the way, and whether an instantiator the probe calls is on the way.
+	/// The paths at which a pair enters one instantiator declaration.
+	private static let pathsEnteredPerInstantiatorDeclaration = 2
+
 	private struct EveryDepthOverridePlace {
 		let path: [String]
 		let knownAccess: String
@@ -436,11 +447,12 @@ extension GraphFuzzerValueOraclePlan {
 	/// its path, and each instantiator call both expressions make, parents first.
 	private struct EveryDepthOverrideWalk {
 		var fields = [(path: String, knownAccess: String, featureAccess: String?, isInstantiated: Bool, isBuiltOnEveryLap: Bool)]()
-		var calls = [(name: String, path: String, featureExpression: String)]()
-		/// The instantiator declarations the walk has entered, each as its owner's type and its label: a declaration is
-		/// entered once per probe, at the first path that reaches it, so that the walk grows with a graph's declarations
-		/// and not with the paths of screens that open one another.
-		var enteredInstantiatorDeclarations = Set<String>()
+		var calls = [(name: String, path: String, featureExpression: String, knownExpression: String)]()
+		/// How often the walk has entered each instantiator declaration, as its owner's type and its label: a declaration
+		/// is entered at the first two paths that reach it and at no third, so that the walk grows with a graph's
+		/// declarations and not with the paths of screens that open one another, and a closure at one path that reads
+		/// the configuration of the other differs at both.
+		var entriesByInstantiatorDeclaration = [String: Int]()
 		/// Whether the walk left a configuration that holds a field it set without a builder of its own.
 		var leftConfigurationItsBuilder = false
 	}
@@ -475,10 +487,11 @@ extension GraphFuzzerValueOraclePlan {
 			if candidate.isBuiltByInstantiator {
 				guard let instantiatorAccess = featureAccess,
 				      let ownerTypeName = place.typeNamesOnPath.last,
-				      walk.enteredInstantiatorDeclarations.insert("\(ownerTypeName).\(candidate.label)").inserted
+				      walk.entriesByInstantiatorDeclaration["\(ownerTypeName).\(candidate.label)", default: 0] < Self.pathsEnteredPerInstantiatorDeclaration
 				else { continue }
+				walk.entriesByInstantiatorDeclaration["\(ownerTypeName).\(candidate.label)", default: 0] += 1
 				let name = "instantiated\(walk.calls.count)"
-				walk.calls.append((name: name, path: pathText, featureExpression: "\(instantiatorAccess).instantiate(\(candidate.instantiateArgument))"))
+				walk.calls.append((name: name, path: pathText, featureExpression: "\(instantiatorAccess).instantiate(\(candidate.instantiateArgument))", knownExpression: "\(knownAccess).instantiate(\(candidate.instantiateArgument))"))
 				knownAccess = name
 				featureAccess = name
 			}
