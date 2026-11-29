@@ -684,6 +684,7 @@ extension DependencyTreeGenerator {
 			observedPlaceLevels.placeCaseSiteComparisons = builders.placeCaseSiteComparisons
 			observedPlaceLevels.buildersFromCasesComparison = builders.buildersFromCasesComparison
 			observedPlaceLevels.placesAndCallsFromFacts = builders.placesAndCallsFromFacts
+			observedPlaceLevels.composedFromFacts = builders.composedFromFacts
 			observedPlaceLevels.storedPlaces = SeamPlaceLevels.StoredPlaces(places: places, caseIndexByHole: caseIndices(of: builders.holes))
 			SeamPlaceLevels.observer?(observedPlaceLevels)
 		}

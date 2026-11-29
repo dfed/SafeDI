@@ -107,6 +107,9 @@ extension DependencyTreeGenerator {
 		/// The places and calls the builders are shaped from, from the tree beside from the seam's facts (`SeamSiteWalk`), while
 		/// the tests observe the seam's places and the seam's facts graph is built.
 		var placesAndCallsFromFacts: SeamPlacesAndCallsComparison?
+		/// The builders shaped from the tree beside the same builders shaped from the seam's facts (`SeamFactsNode`), while the
+		/// tests observe the seam's places and the seam's facts graph is built.
+		var composedFromFacts: SeamComposedBuildersComparison?
 	}
 
 	/// What an inner seam whose enum an enum of this seam holds makes a builder that reaches that enum no wider than: the
@@ -839,6 +842,24 @@ extension DependencyTreeGenerator {
 		shaped.placesAndCallsFromFacts = placesAndCallsFromFacts
 		if comparesBuildersFromCases {
 			shaped.buildersFromCasesComparison = SeamBuildersFromCasesComparison(builderLabels: builders.map(\.label), builderByCase: builderByCase, placesOfCases: places, builders: builderComparisons, places: placeComparisons)
+		}
+		// The builders shaped again from the seam's facts, for the tests to compare with the tree's.
+		if comparesBuildersFromCases, let factsView {
+			let fromFacts = shapedBuilders(
+				of: seam,
+				generator: SeamFactsNode.root(of: factsView),
+				holesAndPlaces: holesAndPlaces,
+				parameters: parameters,
+				otherParameters: otherParameters,
+				treeFunctionNames: treeFunctionNames,
+				proof: proof,
+				instantiables: instantiables,
+				ownScopeEnums: ownScopeEnums,
+				scopeTypeNames: scopeTypeNames,
+				bindsReceivesAgain: bindsReceivesAgain,
+				namesApartAtRoot: namesApartAtRoot,
+			)
+			shaped.composedFromFacts = SeamComposedBuildersComparison(tree: SeamComposedBuildersComparison.Parts(of: shaped), facts: SeamComposedBuildersComparison.Parts(of: fromFacts))
 		}
 		return shaped
 	}

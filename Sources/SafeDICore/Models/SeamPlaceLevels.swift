@@ -79,6 +79,18 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The places and calls the seam's builders are shaped from, from the tree beside from its facts, where the seam's facts
 	/// graph is built (`DependencyTreeGenerator.placesAndCallsSpelled(fromFactsOf:)`).
 	public var placesAndCallsFromFacts: SeamPlacesAndCallsComparison?
+	/// The builders the seam's tree shapes beside those its facts shape, where the seam's facts graph is built. Held on the
+	/// heap, as `storedPlaces` is.
+	public var composedFromFacts: SeamComposedBuildersComparison? {
+		get {
+			composedFromFactsStorage.first
+		}
+		set {
+			composedFromFactsStorage = newValue.map { [$0] } ?? []
+		}
+	}
+
+	var composedFromFactsStorage = [SeamComposedBuildersComparison]()
 
 	/// A signature's places and the case of each of its holes (`SeamSignature.places`, `SeamSignature.caseIndexByHole`).
 	public struct StoredPlaces: Sendable {
@@ -245,4 +257,31 @@ public struct SeamBuildersFromCasesComparison: Sendable {
 public struct SeamPlacesAndCallsComparison: Sendable {
 	public let tree: [String]
 	public let facts: [String]
+}
+
+/// The builders a seam's tree shapes beside those its facts shape (`SeamFactsNode`), part by part, which the tests compare
+/// byte for byte: the composed gate of the signature shaped without the tree.
+public struct SeamComposedBuildersComparison: Sendable {
+	/// What shaping gives of the signature, each in the order the signature holds it.
+	public struct Parts: Sendable {
+		init(of shaped: DependencyTreeGenerator.ShapedBuilders) {
+			holes = shaped.holes
+			builders = shaped.builders
+			scopeEnums = shaped.scopeEnums
+			builderByCase = shaped.builderByCase
+			callRoutes = shaped.callRoutes
+			routeMembers = shaped.holes.map { shaped.routeMembersBySite[$0.site] }
+		}
+
+		public let holes: [SeamSignature.Hole]
+		public let builders: [SeamSignature.Builder]
+		public let scopeEnums: [SeamSignature.ScopeEnum]
+		public let builderByCase: [Int]
+		public let callRoutes: [SeamSignature.CallRoute]
+		/// The member each step of each hole's route calls, in `holes`' order.
+		public let routeMembers: [[SeamSignature.Hole.RouteStep.Member?]?]
+	}
+
+	public let tree: Parts
+	public let facts: Parts
 }

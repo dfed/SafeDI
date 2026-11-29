@@ -209,6 +209,7 @@ extension SeamPlaceLevels {
 			if let comparison = placeLevels.placesAndCallsFromFacts {
 				appendPlacesAndCallsReportLine(of: comparison, seamType: placeLevels.seamType)
 			}
+			placeLevels.composedFromFacts?.appendReportLine(seamType: placeLevels.seamType)
 			if let cursorReport = placeLevels.cursorReport {
 				// The cursor each site's construction stepped to must be the one the walk of the built tree steps to.
 				if cursorReport.carriedCursorMismatches > 0 {
