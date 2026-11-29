@@ -110,8 +110,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
 	/// variants and today's bodies may partition the cycle's places apart.
 	case cycleVariantsPartitionApart
-	/// A node on a cycle is built at two places whose trees close the cycle on different places above them, in a world
-	/// whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
+	/// A node on a cycle is built at two places whose trees close the cycle on different places above them, in a production
+	/// world whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
 	/// for both.
 	case cycleMemberBuiltTwoWays
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
@@ -673,7 +673,6 @@ struct NodeRecords: Sendable {
 		var entries = [[BodyEntry]](repeating: [], count: world.variantCount)
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
-		let variantsShareConcreteType = enteredSlots != nil && Self.variantsShareConcreteType(in: world)
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var cycleVariantsBuilt = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
@@ -789,13 +788,11 @@ struct NodeRecords: Sendable {
 					stack[stack.count - 1].variantsClosedOn.insert(callee)
 				} else if isWalked[Int(callee)] {
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
-					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`). Where two
-					// variants build one concrete type, the walk reads the override of the nearest place of that type on the
-					// path, which a slot per variant does not tell apart, so the walk writes the mock.
-					if !(enteredSlots != nil && !variantsShareConcreteType), !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
-						// A production world lays the member built two ways out from the per-type plan of its cycles; a
-						// mock world's writer has no such plan, so it keeps the walk.
-						guard !world.isMockWorld else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
+					// two variants build one concrete type, a new place reads the nearest place of that type from the
+					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A production world lays
+					// the member built two ways out from the per-type plan of its cycles.
+					if !world.isMockWorld, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
