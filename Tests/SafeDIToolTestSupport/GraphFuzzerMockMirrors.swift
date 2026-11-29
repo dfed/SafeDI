@@ -2284,7 +2284,7 @@ struct GraphFuzzerValueOracleRun {
 	let outcome: GraphFuzzerToolOutcome?
 	/// The tool's outcome over the same fixture with every mock built by the tree, run only where mock roots are laid out
 	/// from node records (`NodeRecordsChecks.laysOutMockRoots`), or `nil`.
-	var treeOutcome: GraphFuzzerToolOutcome? = nil
+	var treeOutcome: GraphFuzzerToolOutcome?
 
 	/// The graph that compares the mocks laid out from node records (the feature) with the tree's mocks of the same
 	/// fixture (the known right), which are 2.4.4's, by each of the value graph's mock expressions, judging every
