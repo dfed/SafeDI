@@ -32,7 +32,7 @@ extension NodeRecords {
 	/// which no call passes), and a refusal of its own for each shape of a call this stage does not make yet. `nil` for any
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
 	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
-	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard world.construction(of: declaration) == .publicMockCall else { return nil }
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall else { return nil }
@@ -108,7 +108,7 @@ extension NodeRecords {
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
 		guard let position = reads.indices.first(where: {
@@ -141,7 +141,7 @@ extension NodeRecords {
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,

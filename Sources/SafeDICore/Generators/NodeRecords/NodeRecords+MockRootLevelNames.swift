@@ -24,7 +24,7 @@ extension NodeRecords {
 	/// in the order the root builds them (`MockLowering.rootLevelNodes(ofWorld:)`), as the walk names the level when it
 	/// reaches it.
 	static func mockRootLevelNames(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts,
 		besideNamesTaken namesTaken: MockLowering.RootLevelNamesTaken,
 		renamesAbove: [String: [TypeDescription: String]],
 	) -> MockLowering.RootLevelNames {

@@ -191,10 +191,58 @@ protocol NodeRecordVariantFacts {
 	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal>
 }
 
+/// How many declarations and variants a world holds, for a walk that visits every one of them.
+protocol NodeRecordWorldCounts {
+	var declarationCount: Int { get }
+	var variantCount: Int { get }
+}
+
+/// What each call of a variant hands its callee, and which variant it calls: what the walk that orders the records and the
+/// checks that compare a variant's calls read, never a record (`NodeRecordVariantFacts`).
+protocol NodeRecordCallSources {
+	func calls(of variant: VariantID) -> ArraySlice<VariantID>
+	func sources(ofCall edgeIndex: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
+}
+
+/// The declarations whose bodies build a declaration: what the mock kinds, the loops and a seam's hole read of where a
+/// node is built.
+protocol NodeRecordParentFacts {
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
+}
+
+/// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
+protocol NodeRecordLoopFacts {
+	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
+	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
+	var loopMembersSharedApart: [Int32] { get }
+	func madeAgainCalls(of variant: VariantID) -> ArraySlice<VariantID>
+	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
+}
+
+/// The cycle identity of a declaration, which the cycle kinds read.
+protocol NodeRecordCycleFacts {
+	func cycle(of declaration: DeclarationID) -> CycleID
+}
+
+/// The route the root's body first reaches a declaration by.
+protocol NodeRecordRouteFacts {
+	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
+}
+
+/// The fills a world's seam calls pass, and the fields each binds: what a seam call's fill levels read.
+protocol NodeRecordFillFacts {
+	var fillCount: Int { get }
+	func fill(_ index: Int) -> TypeFactsFill
+	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
+}
+
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
-protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {}
+/// A kind's files take the world as only the protocols above whose asks they make, so a kind that would read more of it
+/// fails to compile rather than reaching past its facts; what takes the whole world (making the records, the cycle
+/// parameters the facts compute) takes this.
+protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {}
 
 extension NodeRecordSources {
 	var rootVariant: VariantID {

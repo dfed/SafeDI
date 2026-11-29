@@ -376,7 +376,7 @@ extension NodeRecords {
 	/// `configurations` rather than descending: `nil` where a record does not say it yet.
 	/// - Parameter rowByVariant: The row each variant of the top graph takes, `nil` for a variant of the world's own.
 	func mockConfigurationSurface(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		rowByVariant: [Int32?],
 		configurations: inout MockWorldsConfigurationRecords,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],

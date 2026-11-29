@@ -137,7 +137,7 @@ extension DependencyTreeGenerator {
 	/// every declaration's scope of the world: each scope's fill fact (`fillsAHole`, the fact node records refuse a fill
 	/// on), and, for a scope that holds a seam call, its omitted and no-tier parameters and `@Sendable` deferrals. Each
 	/// check is named where any scope of the world could make it fire, whether or not it does.
-	static func seamCallChecks(in world: some NodeRecordSources) -> [TreeForcer] {
+	static func seamCallChecks(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [TreeForcer] {
 		var passesFill = false
 		var omitsParameter = false
 		var defersSendableParameter = false
