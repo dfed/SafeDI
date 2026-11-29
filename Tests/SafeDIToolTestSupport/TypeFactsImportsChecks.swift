@@ -23,7 +23,7 @@ import SafeDICore
 import Testing
 
 /// The oracle of the imports fold: the imports of every root, which the generated file takes from the root's union fact
-/// (`TypeFactsImports`), must equal those the walk of the root's generator tree finds
+/// (`TypeFactsImports`), or for a mock root its node records do not lay out from the walk (`MockRootTreeFacts`), must equal those the walk of the root's generator tree finds
 /// (`TypeFactsImportsObservation.comparesWalk`), on every test and fuzzer graph. With the fills left out of the fold,
 /// `SafeDIToolTransitiveModuleInfoTests`' `generate_readsNoModuleOnARouteASeamFills_whenAnotherRouteReachesTheSameHole` fails
 /// here, as do over a thousand roots of the calling-mock and seam suites.
