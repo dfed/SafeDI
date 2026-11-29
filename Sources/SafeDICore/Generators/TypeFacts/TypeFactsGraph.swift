@@ -961,7 +961,9 @@ struct TypeFactsGraph: Sendable {
 			onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 			typesBeneath: typesBeneath,
 			typesDeclaredEscaping: typesDeclaredEscaping,
+			kinds: kinds,
 		)
+		frontierBuildsMockChildWithOverride = frontiers.contains { $0 != nil } ? frontiers.map { $0?.buildsMockChildWithOverride } : []
 		let edgeOpens = edgeFacts.map(\.opens)
 		let answers = Self.answers(
 			of: graph,
@@ -1046,7 +1048,8 @@ struct TypeFactsGraph: Sendable {
 	/// Each answer ID's key: the answer without what a parameter carries.
 	let answerKeys: [Int32]
 
-	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares.
+	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares. -1 for
+	/// the key of a twin being built, which stands for every twin of its cycle identity.
 	let answerProperties: [Int32]
 
 	/// Each answer ID's declared kind, by its position among `Property.PropertyType.allCases`, which is not `Sendable`,
@@ -1058,6 +1061,10 @@ struct TypeFactsGraph: Sendable {
 	/// Each node's rows by value where the graph is the mock worlds' shared graph, which a mock world's top graph copies
 	/// into a frontier of it (`FrontierRows`); empty for any other graph.
 	let frontierRowsByNode: [FrontierRows]
+	/// Whether each frontier of a mock world's top graph builds a child with an override of its own, as the shared graph's
+	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
+	/// frontier.
+	let frontierBuildsMockChildWithOverride: [Bool?]
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	let variants: TypeFactsVariants
@@ -1237,7 +1244,9 @@ struct TypeFactsGraph: Sendable {
 		var answerProperties = [Int32]()
 		// Whether a wrapper answering a read only if available is in the one form the callee's subtree reads the label in.
 		var isInReadForm = [Bool]()
-		func answer(text: String, beingBuilt: Bool, madeAgain: Bool = false, keyText: String, kind: Property.PropertyType, property: Int32, inReadForm: Bool = false) -> Int32 {
+		// A key stands for every twin of a cycle identity being built where `standsForTwins`: it then carries no payload of
+		// the answer that first met it, but the constant's kind, no property and no read form, alike for every twin.
+		func answer(text: String, beingBuilt: Bool, madeAgain: Bool = false, keyText: String, kind: Property.PropertyType, property: Int32, inReadForm: Bool = false, standsForTwins: Bool = false) -> Int32 {
 			let keyID: Int32
 			if let existing = answerIDByText[keyText] {
 				keyID = existing
@@ -1248,10 +1257,10 @@ struct TypeFactsGraph: Sendable {
 				// A constant's key text is its full text, so this entry is the answer itself where the texts are equal.
 				isBeingBuilt.append(text == keyText && beingBuilt)
 				isMadeAgain.append(text == keyText && madeAgain)
-				kinds.append(kind)
-				isInReadForm.append(inReadForm)
+				kinds.append(standsForTwins ? .constant : kind)
+				isInReadForm.append(standsForTwins ? false : inReadForm)
 				keys.append(keyID)
-				answerProperties.append(property)
+				answerProperties.append(standsForTwins ? -1 : property)
 			}
 			guard text != keyText else {
 				return keyID
@@ -1359,18 +1368,20 @@ struct TypeFactsGraph: Sendable {
 			}
 			let text = "\(read.channel.name) \(declarationForms)\(beingBuilt ? " being built" : "")\(inReadForm ? " in the form read" : "")"
 			// Rule 3, case 2: a value, `LazilyInstantiated` or `SendableLazilyInstantiated` being built is one cycle
-			// identity whichever twin the path entered, which 2.4.0 builds in one function and passes no parameter. The
-			// key names the label alone, not the type and label a cycle identity names elsewhere: a node declares a label
-			// once, and a being-built answer gives no parameter whose type could tell two keys apart.
-			let keyText: String = if beingBuilt, isTwin(kind) {
-				"\(read.channel.name) twin \(bound.label) being built"
+			// identity whichever twin the path entered, which 2.4.0 builds in one function. The key names that identity's
+			// property as cycle validation sees it, the wrapper mapped to its constant, so twins share it and two
+			// declarations of one label with other types do not. It carries no property: a key's property would be that of
+			// whichever twin met it first, and a production function's parameter reads it (`TypeFactsWorld.parameterType`).
+			let isTwinBeingBuilt = beingBuilt && isTwin(kind)
+			let keyText: String = if isTwinBeingBuilt {
+				"\(read.channel.name) twin \(declaration.property.asValidatedForDependencyCycles.asSource) being built"
 			} else if kind.isConstant {
 				text
 			} else {
 				// Rule 2: a wrapper still being built is passed and made again at the call, so it keys as the wrapper.
 				"\(read.channel.name) \(declarationForms)\(inReadForm ? " in the form read" : "")"
 			}
-			return VariantBinding(answer: answer(text: text, beingBuilt: beingBuilt, keyText: keyText, kind: kind, property: property, inReadForm: inReadForm), declaration: Int32(node))
+			return VariantBinding(answer: answer(text: text, beingBuilt: beingBuilt, keyText: keyText, kind: kind, property: property, inReadForm: inReadForm, standsForTwins: isTwinBeingBuilt), declaration: Int32(node))
 		}
 		// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 		// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the

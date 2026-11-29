@@ -24,9 +24,10 @@
 /// A world that cannot take rows is built whole, as it is with no sharing.
 ///
 /// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`), once per module's mock
-/// generation, after every mock root is lowered: each mock root is still laid out from its world built whole, so where
-/// `observer` is set, and only there, each clean world's records are made from its top graph and its rows and compared
-/// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
+/// generation, after every mock root is lowered: a root whose world the pre-pass decides clean is laid out from its top
+/// graph and its rows, and where `observer` is set its world is built whole too, by the oracle of its lowering
+/// (`CleanLoweringOracle`), so that each clean world's records, and its lowering, are compared with those of the same
+/// world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
 public enum MockWorldSharingObservation {
 	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldSharingReport) -> Void>?
@@ -65,8 +66,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.
 		case rootReachesHole
-		/// The root keeps its generator tree, which names the root inside its walk, after the mock worlds' pre-pass has made
-		/// the rows (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
+		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`):
+		/// the tree names the root inside its walk, after the mock worlds' pre-pass has made the rows
+		/// (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
 		case rootKeepsTree
 		/// The world reaches a variant of the shared graph that is no row.
 		case reachesSharedVariantThatIsNoRow
@@ -110,4 +112,17 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// mocked type but the last, of the first record of each construction in root order: empty where they agree. A test
 	/// fails on any.
 	public let configurationDifferences: [String]
+	/// How many clean worlds that lay out are laid out again whole, since the module's pass of rows or the world reading
+	/// what it read of the rows refused them (`TypeKeyBody.prelaidRowsComparison(of:)`): zero where every clean world reads
+	/// its rows from the pass.
+	public let worldsLaidOutAgainWholeCount: Int
+	/// How many mock roots left unbuilt were laid out from their clean world's top graph and rows, with no world built
+	/// whole (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+	public let cleanWorldsLoweredCount: Int
+	/// How many mock roots whose world the pre-pass decided clean were laid out from their world built whole after all,
+	/// since the records of their clean world refused them.
+	public let cleanWorldFallbackCount: Int
+	/// How many worlds the lowering of a root laid out from its clean world built whole, the oracle a test's observer runs
+	/// beside it aside (`CleanLoweringOracle`): zero, since a clean root builds none.
+	public let worldsBuiltWholeForCleanRootsCount: Int
 }

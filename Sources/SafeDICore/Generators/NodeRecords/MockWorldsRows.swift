@@ -86,6 +86,17 @@ struct MockWorldsRows: Sendable {
 		/// `nil` where it is not. Asked of the world's names as the record is made, so it is an answer of the row's log
 		/// and two worlds that answer it otherwise take two rows.
 		let calleesLeftOut: [Bool]?
+		/// Whether the variant is built in the `@Sendable` family (`TypeFactsWorld.family(of:)`), a fact of the shared
+		/// variant.
+		let isInSendableFamily: Bool
+		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:)`), one entry per label, in the order
+		/// of the declaration's reads: none where the row has no record. That order is the shared variant's, its reads' IDs
+		/// in the shared graph, which `TypeFactsGraph.init` interns where the shared graph's walk first meets each read
+		/// (`ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`, over the shared subtree alone), so it is the
+		/// same for every world that takes the row and is not any world's own order: a world built whole interns its root's
+		/// children first, each reading its own label, so it can order the same reads otherwise, and
+		/// `differences(fromWorldsBuiltWhole:)` compares the reads sorted.
+		let reads: [RowRead]
 	}
 
 	/// `NoRowReason` as an error, so a row's content is a `Result`.
@@ -112,12 +123,15 @@ struct MockWorldsRows: Sendable {
 				.map { calls[$0.offset] }
 		}
 		let mockLoopLevels = NodeRecords.mockLoopLevels(in: graph)
+		let arrivals = TypeFactsReadArrivals(world: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
+		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
 			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
 			defer { rowOfVariantByWorld.append(rowOfVariant) }
 			guard let names, world.builtWholeReason == nil else { continue }
 			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
+			walkStepCountByWorld[worldIndex] = parents.walkStepCount
 			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
 			// module has types.
 			for call in world.frontierCalls where rowOfVariant[Int(call.sharedVariant)] == nil {
@@ -142,14 +156,14 @@ struct MockWorldsRows: Sendable {
 						let log = MockRootNamesLog()
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
-						let content = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels)
+						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels, arrivals: arrivals)
 						let calleesLeftOut: [Bool]? = if case .success = content {
 							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
 							nil
 						}
 						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut))
+						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant[Int(top.variant)] = id
 					}
@@ -176,11 +190,12 @@ struct MockWorldsRows: Sendable {
 		let renumbered = rows.indices.map { Int32(newID[$0] ?? Int32($0)) }
 		var ordered = rows
 		for (index, row) in rows.enumerated() {
-			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut)
+			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
 		}
 		self.rows = ordered
 		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
 		self.rowOfVariantByWorld = rowOfVariantByWorld
+		self.walkStepCountByWorld = walkStepCountByWorld
 		self.shared = shared
 	}
 
@@ -190,19 +205,28 @@ struct MockWorldsRows: Sendable {
 	let rowOfVariantByWorld: [[Int32?]]
 	/// The shared graph the rows are of.
 	let shared: MockWorldsSharedGraph
+	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
+	/// order of `shared.worlds`; 0 for a world that takes no row. Read only by a test's report.
+	let walkStepCountByWorld: [Int]
 
-	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none.
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels) -> Result<PlaceRecord, NoRowError> {
+	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
+	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:)`).
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
-		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return .failure(NoRowError(reason: .readsNameMockRootBindsApart)) }
+		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
 		let kind: NodeRecordKind
 		do {
 			kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
 		} catch {
-			return .failure(NoRowError(reason: .refused(error)))
+			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
-		let onlyIfAvailableAnswers = Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
+		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
+		do {
+			onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
+		} catch {
+			return (.failure(NoRowError(reason: .refused(error))), [])
+		}
 		let maker = NodeRecords.VariantRecordMaker(
 			world: world,
 			seamCallRoutes: SeamCallRoutes(),
@@ -234,12 +258,79 @@ struct MockWorldsRows: Sendable {
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
 			)
-			return .success(made.record)
+			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers))
 		} catch let refusal as NodeRecordRefusal {
-			return .failure(NoRowError(reason: .refused(refusal)))
+			return (.failure(NoRowError(reason: .refused(refusal))), [])
 		} catch {
-			return .failure(NoRowError(reason: .refused(.recordsThrew)))
+			return (.failure(NoRowError(reason: .refused(.recordsThrew))), [])
 		}
+	}
+
+	/// What `variant`'s function reads from above, one entry per label in the order of its declaration's reads of a value
+	/// (the channels `TypeFactsWorld.parameterType(of:_:arrivals:)` asks of), taken from the variant alone: each read's
+	/// outcome (`TypeFactsWorld.outcomes(of:)`), which the seeds tell variants apart by (`TypeFactsGraph.Seed.Outcome`,
+	/// whose class a root statement or a parameter is), says whether it is passed (a parameter) or captured. A passed read
+	/// is typed as the function takes it; a captured one by the declaration its key names (`declaredProperty(ofKey:)`,
+	/// which a seed carries as `TypeFactsGraph.Seed.Answer.property`); a read nothing answers has no type. A read only if
+	/// available is keyed alike whatever answers it (rule 1), so its key names no declaration and the graph no type: it is
+	/// typed by the form the declaration's tree receives (`receivedForm(of:by:)`) where `answers` hands it a value (the
+	/// row's logged answers, or the records' of the world built whole) and has none where they pass it `nil`. Of one
+	/// label's reads, a passed one decides, then one with a type. The declaration's read of its own label, whether it is
+	/// being built, is no read from above.
+	static func reads(of variant: VariantID, in graph: TypeFactsGraph, arrivals: TypeFactsReadArrivals, answers: OnlyIfAvailableAnswers) -> [RowRead] {
+		let declaration = graph.declaration(of: variant)
+		let readIDs = Array(graph.reads(of: declaration))
+		let outcomes = Array(graph.outcomes(of: variant))
+		let keys = Array(graph.keys(of: variant))
+		let ownLabel = graph.property(of: declaration)?.label
+		var labelsPassedNil = Set(answers.unavailableProperties(of: variant).map(\.label))
+		if answers.renameBinding(of: variant) == .boundToNil {
+			// A rename bound to `nil` reads its fulfilling property's label, which its record is passed nothing of.
+			for dependency in graph.scope(of: declaration).instantiable.dependencies where dependency.property == graph.property(of: declaration) {
+				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
+					labelsPassedNil.insert(fulfillingProperty.label)
+				}
+			}
+		}
+		var labels = [String]()
+		var readByLabel = [String: RowRead]()
+		for (position, readID) in readIDs.enumerated() {
+			let read = graph.read(readID)
+			let isOnlyIfAvailable: Bool
+			switch read.channel {
+			case .value:
+				isOnlyIfAvailable = false
+			case .optional, .optionalValue:
+				isOnlyIfAvailable = true
+			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+				continue
+			}
+			let label = graph.text(ofLabel: read.label)
+			guard label != ownLabel else { continue }
+			let isPassed = outcomes[position] == .parameter
+			let type: TypeDescription? = if isOnlyIfAvailable {
+				labelsPassedNil.contains(label) ? nil : graph.receivedForm(of: readID, by: declaration)?.typeDescription
+			} else {
+				switch outcomes[position] {
+				case .parameter:
+					graph.parameterType(of: variant, readID, arrivals: arrivals)?.property.typeDescription
+				case .captured, .readBeforeSendableFunction:
+					graph.declaredProperty(ofKey: keys[position])?.typeDescription
+				case .none, .keysVariant:
+					nil
+				}
+			}
+			let entry = RowRead(label: label, isPassed: isPassed, type: type)
+			if let existing = readByLabel[label] {
+				if !existing.isPassed, entry.isPassed || existing.type == nil {
+					readByLabel[label] = entry
+				}
+			} else {
+				labels.append(label)
+				readByLabel[label] = entry
+			}
+		}
+		return labels.compactMap { readByLabel[$0] }
 	}
 
 	/// What the record of `variant`, of `declaration`, reads of the receives and renames only if available, answered for
@@ -248,23 +339,27 @@ struct MockWorldsRows: Sendable {
 	/// rename it declares that is bound to `nil`, and, for a rename only if available, how it is bound. The table shares no
 	/// declaration a mock root pins a receive of or that receives a label declared lazily (`MockWorldsTable`), so neither
 	/// pins nor lazy answers enter.
-	private static func onlyIfAvailableAnswers(of variant: VariantID, declaration: DeclarationID, in world: MockWorldsRowWorld) -> OnlyIfAvailableAnswers {
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the world's calls of the declaration see declarations of a label it
+	///   reads only if available that the world built whole refuses to pass one variant (`MockWorldAnswerAbove.answeredApart`).
+	private static func onlyIfAvailableAnswers(of variant: VariantID, declaration: DeclarationID, in world: MockWorldsRowWorld) throws(NodeRecordRefusal) -> OnlyIfAvailableAnswers {
 		let dependencies = world.scope(of: declaration).instantiable.dependencies
 		var unavailableProperties = Set<Property>()
 		var renameBinding: OnlyIfAvailableAnswers.RenameBinding?
 		if world.kind(of: declaration) == .alias {
 			for dependency in dependencies where dependency.property == world.property(of: declaration) {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
-					renameBinding = world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map { .bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional) } ?? .boundToNil
+					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map { .bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional) } ?? .boundToNil
 				}
 			}
 		} else {
-			for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) && !world.isAvailable(dependency.property, toReceiveOf: declaration, in: variant) {
-				unavailableProperties.insert(dependency.property)
+			for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) {
+				if try !world.isAvailable(dependency.property, toReceiveOf: declaration, in: variant) {
+					unavailableProperties.insert(dependency.property)
+				}
 			}
 			for rename in world.edges(from: declaration) where world.kind(of: rename) == .alias {
 				for dependency in dependencies where dependency.property == world.property(of: rename) {
-					if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source, world.renameBinding(of: rename, fulfilledBy: fulfillingProperty) == nil {
+					if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source, try world.renameBinding(of: rename, fulfilledBy: fulfillingProperty) == nil {
 						unavailableProperties.insert(fulfillingProperty)
 					}
 				}
@@ -342,12 +437,15 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// it is; otherwise the world answers what the read finds above the declaration (`MockWorldParents.answersAbove(_:reading:)`),
 	/// and, where a path reaches the mock root's level, what the root binds of the label before its nodes, which the shared
 	/// graph's facts do not see. Each answer is logged.
-	func isAvailable(_ property: Property, toReceiveOf declaration: DeclarationID, in variant: VariantID) -> Bool {
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the world's calls of the declaration see declarations of the label
+	///   that the world built whole refuses to pass one variant (`MockWorldAnswerAbove.answeredApart`). A read a statement
+	///   of the root body binds asks nothing of the world, so it refuses nothing.
+	func isAvailable(_ property: Property, toReceiveOf declaration: DeclarationID, in variant: VariantID) throws(NodeRecordRefusal) -> Bool {
 		let outcome = zip(reads(of: declaration), outcomes(of: variant)).first { readID, _ in
 			read(readID).channel == .optional && text(ofLabel: read(readID).label) == property.label
 		}?.1
 		guard outcome != .captured, outcome != .readBeforeSendableFunction else { return true }
-		return binding(readBy: property, among: parents.map { parents in
+		return try binding(readBy: property, among: parents.map { parents in
 			let answers = parents.answersAbove(declaration, reading: property)
 			names.log.record(.parents(.answersAbove(declaration, reading: property)), answer: MockWorldParentsQuestion.spelled(answers))
 			return answers
@@ -356,8 +454,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	/// The declaration the rename only if available `rename`, fulfilled by `property`, is bound from in the world, or
 	/// `nil` where it is bound to `nil` (`MockWorldParents.renameAnswers(_:fulfilledBy:)`), each answer logged.
-	func renameBinding(of rename: DeclarationID, fulfilledBy property: Property) -> Property? {
-		binding(readBy: property, among: parents.map { parents in
+	/// - Throws: `onlyIfAvailableAnsweredApart`, as `isAvailable(_:toReceiveOf:in:)` does.
+	func renameBinding(of rename: DeclarationID, fulfilledBy property: Property) throws(NodeRecordRefusal) -> Property? {
+		try binding(readBy: property, among: parents.map { parents in
 			let answers = parents.renameAnswers(rename, fulfilledBy: property)
 			names.log.record(.parents(.renameAnswers(rename, fulfilledBy: property)), answer: MockWorldParentsQuestion.spelled(answers))
 			return answers
@@ -367,7 +466,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The declaration a read of `property` is handed among `answers`, what it finds on each path: the first a nearer
 	/// declaration provides, else, where a path reaches the mock root's level, the first of the root's bindings of the
 	/// label that provides a form it reads, asked of the world and logged; `nil` where none does.
-	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) -> Property? {
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart.
+	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) throws(NodeRecordRefusal) -> Property? {
+		guard !answers.contains(.answeredApart) else { throw .onlyIfAvailableAnsweredApart }
 		for answer in answers {
 			if case let .value(declared) = answer {
 				return declared
@@ -601,6 +702,24 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 }
 
+extension TypeFactsGraph {
+	/// The form of `read`'s label that `declaration`'s tree receives, as a function taking it would take it
+	/// (`CycleParameter.property(passing:requiredForms:)`, as `parameterType(of:_:arrivals:)` types a parameter); `nil`
+	/// where no one form takes every receive.
+	func receivedForm(of read: ReadID, by declaration: DeclarationID) -> Property? {
+		let label = readTable[Int(read)].label
+		var forms = Set<Property>()
+		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
+			forms.insert(propertyTable[Int(received)])
+		}
+		var requiredForms = Set<Property>()
+		for required in receives.required.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(required)] == label {
+			requiredForms.insert(propertyTable[Int(required)])
+		}
+		return CycleParameter.property(passing: forms, requiredForms: requiredForms.intersection(forms))?.property ?? forms.sorted().first
+	}
+}
+
 extension MockWorldsRows {
 	/// Every way a row's record differs from the record its world built whole makes for the same variant, each line
 	/// starting with the world's mocked type, in the order of the worlds: for each shared variant the world's calls reach,
@@ -637,6 +756,20 @@ extension MockWorldsRows {
 					continue
 				}
 				pending.append((call.sharedVariant, wholeVariant))
+			}
+			// Each frontier row's reads from above, label, passed or captured, and type, beside what the world built whole's
+			// variant at that place reads, answered as its records answer it. Both are sorted by their spelling: the row's
+			// order is the shared graph's (`Row.reads`), which a row shared by worlds whose own orders differ cannot match
+			// in each, and the order is no difference of meaning
+			// (`generate_findsNoDifferenceInReads_whenTwoRootsBuildReadLabelsInOppositeOrders`).
+			let wholeArrivals = TypeFactsReadArrivals(world: whole)
+			for (sharedVariant, wholeVariant) in pending {
+				guard let rowID = rowOfVariant[Int(sharedVariant)], case .success = rows[Int(rowID)].content else { continue }
+				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
+				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:)).sorted()
+				if rowReads != wholeReads {
+					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
+				}
 			}
 			while let (sharedVariant, wholeVariant) = pending.popLast() {
 				guard !isPaired[Int(sharedVariant)] else { continue }
@@ -699,6 +832,31 @@ extension MockWorldsRows {
 		}
 	}
 
+	/// `read` as a test reads it: its label, `passed` or `captured`, and its type, or `nil` where nothing answers it.
+	static func spelling(of read: RowRead) -> String {
+		"\(read.label) \(read.isPassed ? "passed" : "captured") \(read.type?.asSource ?? "nil")"
+	}
+
+	/// Each row and world of these rows, the pre-pass's, made before any root is lowered from the names the pre-pass gave
+	/// each root (`MockWorldsSharing`), that is not the same of `afterLowering`, made from the names and bindings each world
+	/// built whole read once the roots were lowered, compared as a test reads them (`MockWorldsRowsReport`), each line
+	/// starting with the row or the world: empty where the two paths make the same rows.
+	func differences(fromRowsAfterLowering afterLowering: MockWorldsRows, mockedTypes: [String]) -> [String] {
+		let prePassReport = report(mockedTypes: mockedTypes, differences: [])
+		let afterLoweringReport = afterLowering.report(mockedTypes: mockedTypes, differences: [])
+		var differences = [String]()
+		if prePassReport.rows.count != afterLoweringReport.rows.count {
+			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringReport.rows.count) after the roots are lowered")
+		}
+		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringReport.rows) where prePassRow != afterLoweringRow {
+			differences.append("row \(prePassRow.id): \(prePassRow) in the pre-pass, \(afterLoweringRow) after the roots are lowered")
+		}
+		for (prePassWorld, afterLoweringWorld) in zip(prePassReport.worlds, afterLoweringReport.worlds) where prePassWorld != afterLoweringWorld {
+			differences.append("\(prePassWorld.mockedType): \(prePassWorld) in the pre-pass, \(afterLoweringWorld) after the roots are lowered")
+		}
+		return differences
+	}
+
 	/// What a test reads of the rows (`MockWorldsRowsObservation`), with `differences` from the worlds built whole.
 	func report(mockedTypes: [String], differences: [String]) -> MockWorldsRowsReport {
 		var rowCountByVariant = [Int](repeating: 0, count: shared.graph.variantCount)
@@ -716,12 +874,15 @@ extension MockWorldsRows {
 				content: content,
 				callees: row.callees.map(Int.init),
 				namesRead: row.namesLog.map { "\($0.question.name)(\($0.question.argument)): \($0.answer)" },
+				isInSendableFamily: row.isInSendableFamily,
+				reads: row.reads.map(Self.spelling(of:)),
 			)
 		}
 		let worlds = zip(mockedTypes, rowOfVariantByWorld).enumerated().map { index, world in
 			MockWorldsRowsReport.World(
 				mockedType: world.0,
 				rowsCalled: shared.worlds[index].frontierCalls.compactMap { world.1[Int($0.sharedVariant)].map(Int.init) },
+				onlyIfAvailableWalkSteps: walkStepCountByWorld[index],
 			)
 		}
 		return MockWorldsRowsReport(rows: reportedRows, rowCountsOfVariantsWithRows: rowCountByVariant.filter { $0 > 0 }, worlds: worlds, differences: differences)
@@ -769,12 +930,20 @@ public struct MockWorldsRowsReport: Equatable, Sendable {
 		/// Each question the record's making asked of a world's names with the answer it read, in the order it asked them,
 		/// spelled `question(argument): answer`.
 		public let namesRead: [String]
+		/// Whether the row's variant is of the `Sendable` family (`TypeFactsWorld.family(of:)`), which `printed` leaves out.
+		public let isInSendableFamily: Bool
+		/// What the row's function reads from above (`MockWorldsRows.reads(of:in:arrivals:answers:)`), each spelled
+		/// `label passed|captured type`, `nil` for a read nothing answers, which `printed` leaves out.
+		public let reads: [String]
 	}
 
 	/// One world: the rows its calls into the shared graph take, in the order of its calls.
 	public struct World: Equatable, Sendable {
 		public let mockedType: String
 		public let rowsCalled: [Int]
+		/// How many steps the world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), which
+		/// `printed` leaves out.
+		public let onlyIfAvailableWalkSteps: Int
 	}
 
 	public let rows: [Row]

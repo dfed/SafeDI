@@ -491,7 +491,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		for size in [10, 20, 30] {
 			let names = (0..<size).map { "Ring\($0)" }
 			let fixtureFiles = Self.ring(names)
-			let walk = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+			let walk = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
 				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
