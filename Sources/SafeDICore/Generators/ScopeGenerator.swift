@@ -1994,7 +1994,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// (`FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`):
 	/// its field is then that memo's, whose forms it binds in place of the place's field of the label, so a read of the
 	/// place's field that the memo does not provide is the caller's, as the tree's fill reads it.
-	static func structBindings(ofFillOf hole: SeamSignature.Hole, passedByPublicMockCall: Bool, innerScopeReaders: InnerScopeReaders?, handedMemoByLabel: [String: FillDispatcher.HandedMemo] = [:]) -> FillStructBindings {
+	/// `fillFields` are the fields the fill takes where they are not its place's: those of every place of its case, for the
+	/// fill of a case's first place (`caseFields(of:)`), which only `FillStructBindings.boundFields` reads.
+	static func structBindings(ofFillOf hole: SeamSignature.Hole, passedByPublicMockCall: Bool, innerScopeReaders: InnerScopeReaders?, handedMemoByLabel: [String: FillDispatcher.HandedMemo] = [:], fillFields: [SeamSignature.Hole.Field]? = nil) -> FillStructBindings {
 		let labelsSomeInnerRouteLacks = innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole) ?? []
 		let readsDeferredFieldsFromStruct = passedByPublicMockCall || hole.innerSeamType != nil
 		let fields = hole.fields.map { field in
@@ -2005,7 +2007,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return FillStructBindings(
 			bound: fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt),
 			hiddenFromCaller: fieldForms(of: fields, boundLabels: boundLabels.subtracting(labelsSomeInnerRouteLacks)).union(beingBuilt),
-			boundFields: fields.filter { boundLabels.contains($0.property.label) },
+			boundFields: fillFields.map { fillFields in
+				fillFields.map { field in handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field }.filter { field in
+					readsDeferredFieldsFromStruct || !field.isDeferredParameter || handedMemoByLabel[field.property.label] != nil
+				}
+			} ?? fields.filter { boundLabels.contains($0.property.label) },
 		)
 	}
 

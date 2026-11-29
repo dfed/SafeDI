@@ -2652,9 +2652,29 @@ struct FillsOfCall {
 		for (fill, edge, _) in emittedFills {
 			memoByLabelByEdge[edge] = handedMemosByKey[fill.key]?.memoByLabel
 		}
+		// The fill of a case's first place takes every field a place of the case carries, read from the case's holding cases
+		// where the called seam's place graph was built, as the tree selects them (`Scope`'s fills of a call); every other
+		// place of the case is filled by that fill, and keeps its place's fields.
+		var placesByCaseKey = [String: [SeamSignature.Hole]]()
+		for (_, hole) in fillEdges where hole.enumPlace != nil {
+			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+		}
+		let placesQuery = calledBuilders.flatMap { calledBuilders in
+			calledBuilders.places.cases.isEmpty ? nil : SeamSignature.Places.Query(of: calledBuilders.places, calledPlaces: { [placesOfSeamsBeneath = calledBuilders.placesOfSeamsBeneath] in placesOfSeamsBeneath($0)?.places })
+		}
+		var filledCaseKeys = Set<String>()
 		var bindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
 		for (edge, hole) in fillEdges {
-			bindingsByEdge[edge] = ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: isPublicMockCall, innerScopeReaders: innerScopeReaders, handedMemoByLabel: memoByLabelByEdge[edge] ?? [:])
+			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			var fillFields: [SeamSignature.Hole.Field]?
+			if hole.enumPlace != nil, filledCaseKeys.insert(caseKey).inserted, let places = placesByCaseKey[caseKey] {
+				fillFields = if let placesQuery, let holdingCases = calledBuilders?.holdingCases(ofSites: places.map(\.site), in: placesQuery) {
+					ScopeGenerator.caseFields(ofResolvedCases: holdingCases, hole: hole).fields
+				} else {
+					ScopeGenerator.caseFields(of: places).fields
+				}
+			}
+			bindingsByEdge[edge] = ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: isPublicMockCall, innerScopeReaders: innerScopeReaders, handedMemoByLabel: memoByLabelByEdge[edge] ?? [:], fillFields: fillFields)
 		}
 		return (bindingsByEdge, memoByLabelByEdge)
 	}
