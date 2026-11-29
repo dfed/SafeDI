@@ -86,6 +86,9 @@ KNOWN_WORDS = {
     "clean-subtree-skips",
     "per-type-plan",
     "parameter-facts",
+    # The seam graphs the places oracle compared, and those whose passed-up cases it capped, which
+    # combine-graph-fuzzer-reports.py checks and no pin counts.
+    "places-oracle",
 }
 
 NOT_DERIVED = [
@@ -802,7 +805,7 @@ def self_test(root):
     with open(os.path.join(reports, "graph-fuzzer-report-base-0", "report.txt"), "w") as file:
         file.write("seed 0\n")
     with open(os.path.join(root, "words.txt"), "w") as file:
-        file.write("seed 0\nclean-subtree-skips 5 base\nper-type-plan cyclic-roots=1 twin-roots=0 bodies=2\nseed zero\nunheard-of 1 base\n")
+        file.write("seed 0\nclean-subtree-skips 5 base\nper-type-plan cyclic-roots=1 twin-roots=0 bodies=2\nparameter-facts 1 1 0 0 0\nplaces-oracle 30 1526 generateDependencyTree\nseed zero\nunheard-of 1 base\n")
     expect("the lines a report leaves unparsed", Report(os.path.join(root, "words.txt"), "run/artifact/words.txt").unparsed, ["seed zero", "unheard-of 1 base"])
     environment = {"PINS_EVENT": "push", "PINS_HEAD_SHA": head, "PINS_RUN_ID": "12"}
     out = os.path.join(root, "out")

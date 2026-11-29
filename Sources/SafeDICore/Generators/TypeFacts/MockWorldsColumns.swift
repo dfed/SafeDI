@@ -33,15 +33,15 @@
 /// declares its label (`hiddenBelow`) and whether a type inside a `@Sendable` builder function instantiates it
 /// (`inSendable`); the properties bound to `nil` outside every `@Sendable` function; the creators in declaration order,
 /// each (property, type) once; the labels the subtree's types declare and the labels its properties are built as,
-/// interned; the fulfillers its declarations need imported, interned; whether it holds an erased instantiator; whether a
+/// interned; the fulfillers its declarations need imported, interned; whether it holds an erased instantiator whose first
+/// generic argument is not the forwarded properties of the type it builds (`isErasedInstantiatorForwardingOtherProperties`); whether a
 /// declaration it builds has a twin anywhere in the union of the worlds (`MockTreeNamesFromWorld.Refusal.twin`). A twin
 /// is a fact of the declarations a world holds together, which no subtree decides, so the column is conservative: it
 /// refuses wherever a declaration shares its cycle identity with one of any world, a superset of the world's own twins.
 ///
-/// Built by the mock worlds' pre-pass (`MockWorldsSharing`), on one task, after the shared graph; immutable and
-/// `Sendable`. Each mock root left unbuilt reads its imports from it, and a test compares every join with the worlds
-/// built whole (`MockWorldColumnsObservation`). It holds its columns and tables for as long as its owner keeps them: one
-/// module's mock generation.
+/// Built once per module with the shared graph, before any mock root decides whether it keeps its tree
+/// (`MockWorldsGraph`), on one task; immutable and `Sendable`. It holds its columns and tables for as long as its owner
+/// keeps them: one module's mock generation.
 struct MockWorldsColumns: Sendable {
 	/// An uncovered dependency a subtree lists, by its position in `dependencies`.
 	struct UncoveredEntry: Sendable {
@@ -65,12 +65,14 @@ struct MockWorldsColumns: Sendable {
 		let uncoveredInside: ArraySlice<UncoveredEntry>
 		let unavailable: ArraySlice<Int32>
 		let creators: ArraySlice<CreatorEntry>
-		/// The interned set of labels the subtree's types declare, which `namesDeclaredInBuilderFunctions` unions.
+		/// The interned set of labels the subtree's types declare, which `namesDeclaredInBuilderFunctions` asks in turn.
 		let declaredLabels: Int32
 		/// The interned set of labels the subtree's declarations are built as, whose builder functions it declares.
 		let builtLabels: Int32
 		/// The interned set of fulfillers the subtree's declarations need imported.
 		let fulfillers: Int32
+		/// Whether the subtree holds an erased instantiator whose first generic argument is not the forwarded properties of
+		/// the type it builds, the declaration included.
 		let holdsErased: Bool
 		/// Whether a declaration the subtree builds beneath this one has a twin in the union of the worlds.
 		let holdsTwinBeneath: Bool
@@ -86,8 +88,12 @@ struct MockWorldsColumns: Sendable {
 		let concreteType: Int32
 	}
 
-	/// - Parameter shared: The mock worlds' shared graph, whose worlds' top graphs the twin column reads too.
-	init(shared: MockWorldsSharedGraph) {
+	/// - Parameters:
+	///   - shared: The mock worlds' shared graph, whose worlds' top graphs the twin column reads too.
+	///   - declaredTypeNames: The names of the types the module sees, through which an erased instantiator's first generic
+	///     argument is compared with the forwarded properties of the type it builds.
+	init(shared: MockWorldsSharedGraph, declaredTypeNames: DeclaredTypeNames) {
+		self.declaredTypeNames = declaredTypeNames
 		let graph = shared.graph
 		let nodeCount = graph.declarationCount
 		// The cycle identities two declarations of the union of worlds share.
@@ -221,7 +227,7 @@ struct MockWorldsColumns: Sendable {
 
 			// The fulfillers and erased instantiators, over every declaration the subtree reaches.
 			var fulfillers = Self.ownFulfillers(of: graph.graph.nodes[node])
-			var holdsErased = Self.isErasedInstantiator(graph.kind(of: declaration))
+			var holdsErased = Self.isErasedInstantiatorForwardingOtherProperties(declaration, in: graph, declaredTypeNames: declaredTypeNames)
 			for child in graph.edges(from: declaration) {
 				fulfillers.formUnion(fulfillerSets.values[Int(fulfillerRows[Int(child)])])
 				holdsErased = holdsErased || holdsErasedRows[Int(child)]
@@ -307,11 +313,35 @@ struct MockWorldsColumns: Sendable {
 		)
 	}
 
-	static func isErasedInstantiator(_ kind: TypeFactsKind) -> Bool {
-		switch kind {
-		case .erasedInstantiator, .sendableErasedInstantiator: true
-		case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy: false
+	/// The names of the types the module sees, through which `holdsErased` compares an erased instantiator's first generic
+	/// argument with the forwarded properties of the type it builds.
+	let declaredTypeNames: DeclaredTypeNames
+
+	/// Whether `declaration` of `world` is an erased instantiator whose first generic argument is not the forwarded
+	/// properties of the type it builds, an error the tree's build reports, so that a root whose world holds one keeps its
+	/// tree to report it. The world's places are the tree's, each checked as the tree checks a child it builds, through no
+	/// other module's names (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree
+	/// checks through its hole's modules, is no place of a mock root's world.
+	static func isErasedInstantiatorForwardingOtherProperties(_ declaration: DeclarationID, in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> Bool {
+		switch world.kind(of: declaration) {
+		case .erasedInstantiator, .sendableErasedInstantiator:
+			!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
+		case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
+			false
 		}
+	}
+
+	/// Whether `world`, a mock root's world built whole, holds an erased instantiator whose first generic argument is not the
+	/// forwarded properties of the type it builds (`isErasedInstantiatorForwardingOtherProperties(_:in:declaredTypeNames:)`):
+	/// each declaration scanned counts (`GenerationWork.Step.scanningMockWorldForErased`).
+	static func holdsErasedInstantiatorForwardingOtherProperties(inWorld world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> Bool {
+		var declarationsScanned = 0
+		let holdsOne = (0..<Int32(world.declarationCount)).contains { declaration in
+			declarationsScanned += 1
+			return isErasedInstantiatorForwardingOtherProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
+		}
+		GenerationWork.record(declarationsScanned, by: .scanningMockWorldForErased)
+		return holdsOne
 	}
 }
 
@@ -347,9 +377,9 @@ struct MockWorldColumnsJoin: Sendable {
 
 	/// The names of `instantiable`'s mock's tree, as the world built whole answers them, but where a declaration has a twin
 	/// in another world.
-	func treeNames(of instantiable: Instantiable, passesNilToPinnedReceives: Bool) -> MockTreeNamesFromWorld.Answer {
+	func treeNames(of instantiable: Instantiable) -> MockTreeNamesFromWorld.Answer {
 		var declarationVisits = 0
-		return MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits, frontiers: self)
+		return MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &declarationVisits, frontiers: self)
 	}
 
 	/// The root's inputs: its top graph's row 0 already joins its frontiers' rows.
@@ -357,10 +387,21 @@ struct MockWorldColumnsJoin: Sendable {
 		MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: bound)
 	}
 
-	/// Whether the world holds an erased instantiator: a top declaration's kind, or a frontier's column.
-	var holdsErasedInstantiator: Bool {
-		(0..<Int32(topGraph.declarationCount)).contains { MockWorldsColumns.isErasedInstantiator(topGraph.kind(of: $0)) }
-			|| frontierNodes.contains { columns.nodes[Int($0.sharedNode)].holdsErased }
+	/// Whether the world holds an erased instantiator whose first generic argument is not the forwarded properties of the
+	/// type it builds: a top declaration's own, or a frontier's column, which stands for the frontier and its subtree. Each
+	/// top declaration scanned counts (`GenerationWork.Step.scanningMockWorldForErased`), never the subtree a frontier holds.
+	var holdsErasedInstantiatorForwardingOtherProperties: Bool {
+		var declarationsScanned = 0
+		let holdsOne = (0..<Int32(topGraph.declarationCount)).contains { declaration in
+			declarationsScanned += 1
+			return if let column = column(of: declaration) {
+				column.holdsErased
+			} else {
+				MockWorldsColumns.isErasedInstantiatorForwardingOtherProperties(declaration, in: topGraph, declaredTypeNames: columns.declaredTypeNames)
+			}
+		}
+		GenerationWork.record(declarationsScanned, by: .scanningMockWorldForErased)
+		return holdsOne
 	}
 
 	/// The fulfillers the world's declarations need imported (`TypeFactsImports`): the top declarations' own, then each
@@ -388,21 +429,20 @@ struct MockWorldColumnsJoin: Sendable {
 }
 
 /// The comparison of every mock world's joined answers (`MockWorldColumnsJoin`) with the answers of the world built
-/// whole, handed to `comparesWorldBuiltWhole`, which only a test sets. It runs where the mock worlds' pre-pass does
-/// (`MockWorldsSharing`), and reads the columns the pre-pass folded.
+/// whole, handed to `comparesWorldBuiltWhole`, which only a test sets. It runs
+/// where the mock worlds' pre-pass does (`MockWorldsSharing`).
 public enum MockWorldColumnsObservation {
 	@TaskLocal public static var comparesWorldBuiltWhole: TaskLocalFunction<@Sendable (MockWorldColumnsReport) -> Void>?
 
 	/// What a mock root's promotion decides that its tree's names read (`MockTreeNamesFromWorld`), by mocked type.
 	struct ComparedRoot: Sendable {
 		let instantiable: Instantiable
-		let passesNilToPinnedReceives: Bool
 		let received: Set<Property>
 	}
 
-	/// The report over the worlds of `sharing`, each compared where `comparedRoots` holds its root's promotion. The worlds
-	/// built whole are built here, and their work is no step of the run's (`GenerationWork`); the columns' fold, which the
-	/// pre-pass made, is.
+	/// The report over the worlds of `sharing`, each compared where `comparedRoots` holds its root's promotion, joined from
+	/// the columns the module folded once (`MockWorldsGraph`). The worlds built whole are built here, and their work is no
+	/// step of the run's (`GenerationWork`).
 	static func report(of sharing: MockWorldsSharing, comparedRoots: [TypeDescription: ComparedRoot]) -> MockWorldColumnsReport {
 		let columns = sharing.columns
 		var differences = [String]()
@@ -416,8 +456,8 @@ public enum MockWorldColumnsObservation {
 			GenerationWork.$observer.withValue(nil) {
 				let whole = TypeFactsGraph(root: world.root, forMockGeneration: true)
 				var declarationVisits = 0
-				let wholeAnswer = MockTreeNamesFromWorld.treeNames(of: root.instantiable, world: whole, passesNilToPinnedReceives: root.passesNilToPinnedReceives, declarationVisits: &declarationVisits)
-				let joinedAnswer = join.treeNames(of: root.instantiable, passesNilToPinnedReceives: root.passesNilToPinnedReceives)
+				let wholeAnswer = MockTreeNamesFromWorld.treeNames(of: root.instantiable, world: whole, declarationVisits: &declarationVisits)
+				let joinedAnswer = join.treeNames(of: root.instantiable)
 				// The union of the worlds' twins refuses where the world's own may not (`MockWorldsColumns`): no difference.
 				let refusesForUnionTwinAlone = refusal(of: joinedAnswer) == .twin && refusal(of: wholeAnswer) != .twin
 				unionTwinRefusals += refusesForUnionTwinAlone && refusal(of: wholeAnswer) == nil ? [name] : []
@@ -425,8 +465,15 @@ public enum MockWorldColumnsObservation {
 				let joinedInputs = lines(of: join.rootInputs(spelledAs: root.received))
 				let wholeInputs = lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: whole, spelledAs: root.received))
 				differences += difference(of: name, "inputs", joined: joinedInputs, builtWhole: wholeInputs)
-				let wholeHoldsErased = (0..<Int32(whole.declarationCount)).contains { MockWorldsColumns.isErasedInstantiator(whole.kind(of: $0)) }
-				differences += difference(of: name, "erased instantiator", joined: ["\(join.holdsErasedInstantiator)"], builtWhole: ["\(wholeHoldsErased)"])
+				let wholeHoldsErased = MockWorldsColumns.holdsErasedInstantiatorForwardingOtherProperties(inWorld: whole, declaredTypeNames: columns.declaredTypeNames)
+				differences += difference(of: name, "erased instantiator forwarding other properties", joined: ["\(join.holdsErasedInstantiatorForwardingOtherProperties)"], builtWhole: ["\(wholeHoldsErased)"])
+				differences += difference(of: name, "root level nodes", joined: MockLowering.rootLevelNodes(ofWorld: join.topGraph).map { "\($0)" }, builtWhole: MockLowering.rootLevelNodes(ofWorld: whole).map { "\($0)" })
+				differences += difference(
+					of: name,
+					"loop members bound nowhere",
+					joined: UnbuiltMockRoot.loopMembersBoundNowhere(of: root.instantiable, inRootLevelOf: join.topGraph).map(\.asSource).sorted(),
+					builtWhole: UnbuiltMockRoot.loopMembersBoundNowhere(of: root.instantiable, inRootLevelOf: whole).map(\.asSource).sorted(),
+				)
 				let wholeFulfillers = TypeFactsImports(root: world.root, buildingMock: true).fulfillers
 				differences += difference(of: name, "fulfillers", joined: join.fulfillers.map { "\($0)" }.sorted(), builtWhole: wholeFulfillers.map { "\($0)" }.sorted())
 			}

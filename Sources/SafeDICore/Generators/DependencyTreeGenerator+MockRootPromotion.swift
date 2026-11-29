@@ -606,7 +606,6 @@ extension DependencyTreeGenerator {
 		}
 		MockTreeNamesObservation.recordsMockRootPromotion?(MockRootPromotion(
 			mockedType: instantiable.concreteInstantiable,
-			passesNilToPinnedReceives: !receivesPassedNil.pinnedWhereverBuilt.isEmpty || !receivesPassedNil.labelsPinnedFromAbove.isEmpty,
 			received: allReceived,
 		))
 		// The world's capture check answers the tree's where the root's scopes ask it (`MockRootTreeChecks`), and is compared
@@ -790,11 +789,6 @@ extension DependencyTreeGenerator {
 		/// The root of the mock root's world.
 		var worldRoot: ConstructionScope {
 			ConstructionScope(table: mockRootTable, record: mockRootRecord)
-		}
-
-		/// Whether the mock passes `nil` to a receive a required receive pins (`MockReceivesPassedNil`).
-		var passesNilToPinnedReceives: Bool {
-			!receivesPassedNil.pinnedWhereverBuilt.isEmpty || !receivesPassedNil.labelsPinnedFromAbove.isEmpty
 		}
 	}
 

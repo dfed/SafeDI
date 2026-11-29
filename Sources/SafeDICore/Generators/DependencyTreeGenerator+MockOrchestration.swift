@@ -109,15 +109,12 @@ extension DependencyTreeGenerator {
 		// The types with another module's public mock that the worlds of those roots build inline, which the check of
 		// hand-written mocks named like such a mock reads beside the types the built trees reach.
 		var foreignPublicMockTypesUnbuiltRootsBuildInline = Set<TypeDescription>()
-		// The imports each mock root's file takes for the types its tree builds, folded over its world as soon as a mock
-		// root that keeps its tree is accepted, so no world's table is kept until the roots are lowered; a root left
-		// unbuilt takes them after the mock worlds' pre-pass, below.
+		// The imports each mock root's file takes for the types its tree builds, as soon as the mock root is accepted, so no
+		// world's table is kept until the roots are lowered: folded over its world, or, for a root left unbuilt where the
+		// module shares its mock worlds, joined from its world's columns (`importsOfUnbuiltMockRoot(of:worldRoot:join:)`).
 		var foldedMockImportsByType = [TypeDescription: Set<FulfillerImports.Fulfiller>]()
-		// The root of each world whose mock root keeps its tree, by mocked type, which the mock worlds' pre-pass reads
-		// (`MockWorldsSharing`).
-		var treeWorldRootsByType = [TypeDescription: ConstructionScope]()
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
-		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`): only where it runs.
+		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:join:)`): only where it runs.
 		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
@@ -159,6 +156,11 @@ extension DependencyTreeGenerator {
 				return instantiable.concreteInstantiable
 			})
 		}
+		// First every candidate is promoted, in candidate order, before any root decides whether it keeps its tree: the mock
+		// worlds' graph is built from every promoted root's world (`MockWorldsGraph`), and each root's decision reads it. A
+		// promotion's error is kept in its candidate's slot and read when the candidate's turn comes, so that the errors are
+		// collected in candidate order, each root's first, and an error that ends the run ends it at the root it did before.
+		var promotedCandidates = [(instantiable: Instantiable, isDeclaredInCurrentModule: Bool, promotion: Result<PromotedMockRoot, any Error>)]()
 		for instantiable in mockRootCandidates {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
 			// A public mock's tree is built from the scopes with holes.
@@ -189,7 +191,7 @@ extension DependencyTreeGenerator {
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 				)
 				if MockWorldColumnsObservation.comparesWorldBuiltWhole != nil {
-					columnsComparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, passesNilToPinnedReceives: promoted.passesNilToPinnedReceives, received: promoted.allReceived)
+					columnsComparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, received: promoted.allReceived)
 				}
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true), mockedTypes: typesMockedByThisRun) {
@@ -201,16 +203,45 @@ extension DependencyTreeGenerator {
 						))
 					}
 				}
+				promotedCandidates.append((instantiable: instantiable, isDeclaredInCurrentModule: isDeclaredInCurrentModule, promotion: .success(promoted)))
+			} catch {
+				promotedCandidates.append((instantiable: instantiable, isDeclaredInCurrentModule: isDeclaredInCurrentModule, promotion: .failure(error)))
+			}
+		}
+		// The mock worlds' table, shared graph and columns, built once from every promoted root's world, where the module
+		// shares its mock worlds.
+		let worldsGraph = MockWorldsGraph(worlds: promotedCandidates.compactMap { candidate in
+			switch candidate.promotion {
+			case let .success(promoted): (mockedType: candidate.instantiable.concreteInstantiable, root: promoted.worldRoot)
+			case .failure: nil
+			}
+		}, declaredTypeNames: declaredTypeNames)
+		// Then each promoted root decides whether it keeps its tree, and builds it where it does, in candidate order.
+		for (instantiable, isDeclaredInCurrentModule, promotion) in promotedCandidates {
+			let promoted: PromotedMockRoot
+			switch promotion {
+			case let .success(promotedRoot):
+				promoted = promotedRoot
+			case let .failure(error as DependencyTreeGeneratorError):
+				mockRootErrors.append(error)
+				continue
+			case let .failure(error):
+				throw error
+			}
+			do {
 				if leavesTreesUnbuilt {
+					let join = worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable)
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
 						worldAnswers: Self.worldAnswers(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						foreignPublicMockTypes: foreignPublicMockTypes,
+						join: join,
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot
+						foldedMockImportsByType[instantiable.concreteInstantiable] = Self.importsOfUnbuiltMockRoot(of: instantiable, worldRoot: worldRoot, join: join)
 						foldedSendableConfigurationTypeNamesByType[instantiable.concreteInstantiable] = TypeFactsSendableConfigurations(
 							root: worldRoot,
 							mockedTypeIsActor: instantiable.declarationType == .actorType,
@@ -248,8 +279,7 @@ extension DependencyTreeGenerator {
 					mockedTypeIsActor: instantiable.declarationType == .actorType,
 				).typeNames
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				treeWorldRootsByType[instantiable.concreteInstantiable] = mockRootTree.worldRoot
-				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
+				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes, join: worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable)) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
@@ -387,8 +417,8 @@ extension DependencyTreeGenerator {
 		// roots or more: each root left unbuilt is named once here, and its lowering reads those names; a root that keeps
 		// its tree is named here where its world names it, and its lowering reads its tree's names.
 		let sharing = Self.mockWorldsSharing(
+			graph: worldsGraph,
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
-			treeWorldRootsByType: treeWorldRootsByType,
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
@@ -397,23 +427,6 @@ extension DependencyTreeGenerator {
 		// world built whole, before any root is lowered.
 		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let sharing {
 			observer(MockWorldColumnsObservation.report(of: sharing, comparedRoots: columnsComparedRoots))
-		}
-		// The imports each root left unbuilt takes for the types its tree builds: joined from its world's top graph and its
-		// frontiers' columns where the pre-pass ran, so that no root walks the subtrees the worlds share
-		// (`MockWorldColumnsJoin.fulfillers`); otherwise folded over its world. A test compares the join with the fold.
-		for (instantiable, _, promoted) in unbuiltMockRoots {
-			let mockedType = instantiable.concreteInstantiable
-			if let joinedFulfillers = sharing?.fulfillers(ofMockedType: mockedType) {
-				foldedMockImportsByType[mockedType] = joinedFulfillers
-				if let observer = TypeFactsImportsObservation.comparesWalk {
-					let builtWholeFulfillers = GenerationWork.$observer.withValue(nil) {
-						TypeFactsImports(root: promoted.worldRoot, buildingMock: true).fulfillers
-					}
-					observer(TypeFactsImportsComparison(root: "mock of " + mockedType.asSource, foldedFulfillers: joinedFulfillers, walkedFulfillers: builtWholeFulfillers))
-				}
-			} else {
-				foldedMockImportsByType[mockedType] = TypeFactsImports(root: promoted.worldRoot, buildingMock: true).fulfillers
-			}
 		}
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
@@ -1756,5 +1769,25 @@ extension DependencyTreeGenerator {
 		}
 		guard !typesNoDeclarationCanFulfill.isEmpty else { return }
 		throw noInstantiableFoundErrors(of: typesNoDeclarationCanFulfill)
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// The imports the file of `instantiable`'s mock takes for the types its tree builds, where the root is left unbuilt:
+	/// joined from its world's top graph and its frontiers' columns where the module shares its mock worlds, so that no
+	/// root walks the subtrees the worlds share (`MockWorldColumnsJoin.fulfillers`); otherwise folded over its world
+	/// (`TypeFactsImports`). Where a test compares imports, the join is compared with the fold over the world built whole.
+	static func importsOfUnbuiltMockRoot(of instantiable: Instantiable, worldRoot: ConstructionScope, join: MockWorldColumnsJoin?) -> Set<FulfillerImports.Fulfiller> {
+		guard let join else {
+			return TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
+		}
+		let joinedFulfillers = join.fulfillers
+		if let observer = TypeFactsImportsObservation.comparesWalk {
+			let builtWholeFulfillers = GenerationWork.$observer.withValue(nil) {
+				TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
+			}
+			observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: joinedFulfillers, walkedFulfillers: builtWholeFulfillers))
+		}
+		return joinedFulfillers
 	}
 }

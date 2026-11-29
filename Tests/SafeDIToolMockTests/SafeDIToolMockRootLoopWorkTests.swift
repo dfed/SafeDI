@@ -68,10 +68,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesInDeclarationOrder: t - 2 + s,
 			// No dependency is uncovered, so nothing is hidden.
 			.readingMockTreeNamesHidden: 0,
-			// The root's own children, `Shared` and its own leaves: t − 2 already, and stays.
+			// The root's own children, `Shared` and its own leaves, read from the join's top graph: t − 2.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration of the world. Once the erased bit is a column: t.
-			.scanningMockWorldForErased: t - 1 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit: t (before the
+			// columns joined, every declaration of the world: t − 1 + S).
+			.scanningMockWorldForErased: t,
 			// Today: every declaration of the world, and each declaration but the root folded once. Once the module's union
 			// folds each shared declaration once per context: t.
 			.foldingMockSendableConfigurations: 2 * (t - 1 + s) - 1,
@@ -101,8 +102,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
-		// `DefaultThing`: t + 2 + S declarations. `Chain3`'s erased instantiator forwards what `LiveService` forwards, so it
-		// keeps no tree (acbd2b04c); every root is left unbuilt, and its records refuse it, so its tree is built after.
+		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
+		// tree; the records refuse each root, whose tree is then built.
 		#expect(work == [
 			// Today: the world `leavingTreeUnbuilt` builds, the one its capture check builds, and the one the capture check
 			// of the tree the root keeps builds. Once the columns join: 0 for the first two.
@@ -116,12 +117,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// Today: every node of the built graph, once, for the uncovered `engine` `Chain1`'s `engine` hides. Once the
 			// hidden bit is a column: t.
 			.readingMockTreeNamesHidden: t + 2 + s,
-			// The root's own children: t − 2 already, and stays.
+			// The root's own children, read from the join's top graph: t − 2.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration of the world, since no erased instantiator forwards other properties than its built
-			// type's (before acbd2b04c any erased instantiator stopped the scan at `Chain3`: t − 2 + S). Once the erased bit
-			// is a column: t.
-			.scanningMockWorldForErased: t + 2 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
+			// instantiators: t (before the columns joined, every declaration of the world: t + 2 + S).
+			.scanningMockWorldForErased: t,
 			// Today: every declaration of the world, and each declaration but the root folded once. Once the module's union
 			// folds each shared declaration once per context: t.
 			.foldingMockSendableConfigurations: 2 * (t + 2 + s) - 1,

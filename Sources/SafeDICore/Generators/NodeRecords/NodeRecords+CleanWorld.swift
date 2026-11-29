@@ -63,7 +63,7 @@ struct FrontierRowRecords: Sendable {
 			for callee in row.callees {
 				guard let child = expanded[callee] else { continue }
 				let calleeDeclaration = world.declaration(of: rows.rows[Int(callee)].sharedVariant)
-				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child, in: world, slots: nil)
+				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child, in: world, slots: nil, hasConfigurationByDeclaration: nil)
 				// No row holds a closer: the table shares no declaration on or reaching a cycle.
 				let place: GeneratedCode = if case let .alias(aliasRecord) = child {
 					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))

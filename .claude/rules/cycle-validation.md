@@ -11,7 +11,7 @@ paths:
 
 # Cycle mechanisms: validation
 
-This file holds the validation half of the table; the mechanisms generation uses are in `cycle-generation.md`.
+This file holds the validation half of the table; the mechanisms generation uses are in `cycle-generation.md` and `cycle-edges.md`.
 
 Multiple cycle-related mechanisms coexist — keep them distinct:
 

@@ -235,6 +235,7 @@ struct MockWorldsRows: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
+			hasConfigurationByDeclaration: nil,
 		)
 		do {
 			let made = try maker.record(
@@ -657,6 +658,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func parameterOrder(of declaration: DeclarationID) -> [WorldLabelID] {
 		graph.parameterOrder(of: declaration)
+	}
+
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
