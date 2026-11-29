@@ -104,6 +104,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
+		// Both roots are laid out from their clean worlds, and neither builds its world whole.
+		#expect(report.cleanWorldsLoweredCount == 2)
+		#expect(report.cleanWorldFallbackCount == 0)
+		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -1598,15 +1602,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 	}
 
-	/// The one sharing report the module's mock generation hands the observer while `body` runs.
+	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
+	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
+	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
+	/// rows, and builds no world whole but the oracle's.
 	private static func sharingReport(
 		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> some Any,
+		_ body: (inout [URL]) async throws -> TestOutput,
 	) async throws -> MockWorldSharingReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+		let sharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await body(&filesMade)
@@ -1622,6 +1629,22 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the sharing observer")
 		// Every clean world's configuration records, made from the rows' entries, are those of the world built whole.
 		#expect(report.configurationDifferences == [])
+		// Every world the report finds clean is laid out clean, and no clean root's lowering builds its world whole. A world
+		// the pre-pass decides clean whose clean records refuse it falls back to its world built whole, which the report
+		// finds refused too or whose clean records it finds refused.
+		#expect(report.cleanWorldsLoweredCount == report.worlds.count { $0.builtWholeReason == nil })
+		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
+		let unsharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+				try await body(&filesMade)
+			}
+		}
+		let sharedFiles = try #require(sharedOutput.generatedFiles)
+		let unsharedFiles = try #require(unsharedOutput.generatedFiles)
+		#expect(sharedFiles.keys.sorted() == unsharedFiles.keys.sorted())
+		for (name, unsharedFile) in unsharedFiles.sorted(by: { $0.key < $1.key }) {
+			#expect(sharedFiles[name] == unsharedFile, "\(name) is generated otherwise with sharing on")
+		}
 		return report
 	}
 }

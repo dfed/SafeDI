@@ -809,6 +809,26 @@ extension MockWorldsRows {
 		"\(read.label) \(read.isPassed ? "passed" : "captured") \(read.type?.asSource ?? "nil")"
 	}
 
+	/// Each row and world of these rows, the pre-pass's, made before any root is lowered from the names the pre-pass gave
+	/// each root (`MockWorldsSharing`), that is not the same of `afterLowering`, made from the names and bindings each world
+	/// built whole read once the roots were lowered, compared as a test reads them (`MockWorldsRowsReport`), each line
+	/// starting with the row or the world: empty where the two paths make the same rows.
+	func differences(fromRowsAfterLowering afterLowering: MockWorldsRows, mockedTypes: [String]) -> [String] {
+		let prePassReport = report(mockedTypes: mockedTypes, differences: [])
+		let afterLoweringReport = afterLowering.report(mockedTypes: mockedTypes, differences: [])
+		var differences = [String]()
+		if prePassReport.rows.count != afterLoweringReport.rows.count {
+			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringReport.rows.count) after the roots are lowered")
+		}
+		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringReport.rows) where prePassRow != afterLoweringRow {
+			differences.append("row \(prePassRow.id): \(prePassRow) in the pre-pass, \(afterLoweringRow) after the roots are lowered")
+		}
+		for (prePassWorld, afterLoweringWorld) in zip(prePassReport.worlds, afterLoweringReport.worlds) where prePassWorld != afterLoweringWorld {
+			differences.append("\(prePassWorld.mockedType): \(prePassWorld) in the pre-pass, \(afterLoweringWorld) after the roots are lowered")
+		}
+		return differences
+	}
+
 	/// What a test reads of the rows (`MockWorldsRowsObservation`), with `differences` from the worlds built whole.
 	func report(mockedTypes: [String], differences: [String]) -> MockWorldsRowsReport {
 		var rowCountByVariant = [Int](repeating: 0, count: shared.graph.variantCount)
