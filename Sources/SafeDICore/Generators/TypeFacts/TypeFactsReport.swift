@@ -150,6 +150,7 @@ public struct TypeFactsReport: Sendable {
 		dot = DOT(
 			drawnByTree: ScopeGenerator.drawnTree(of: tree),
 			unfolded: unfolding.unfolded,
+			unfoldedFromFacts: TypeFactsDOT(graph: graph).unfolded,
 			declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
 		)
 		self.graph = graph
@@ -500,6 +501,8 @@ public struct TypeFactsReport: Sendable {
 		public let drawnByTree: String
 		/// The text unfolded from each declaration's column.
 		public let unfolded: String
+		/// The text unfolded from each declaration's column as the graph's facts give it, no tree (`TypeFactsDOT(graph:)`).
+		public let unfoldedFromFacts: String
 		/// The declarations two of whose places draw otherwise.
 		public let declarationsDrawnPerPath: [String]
 	}

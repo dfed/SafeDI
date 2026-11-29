@@ -112,6 +112,60 @@ struct TypeFactsDOT {
 		self.declarationsDrawnPerPath = declarationsDrawnPerPath
 	}
 
+	/// Each declaration's column read from the facts of `graph` alone, no tree: its node, its children in the order it
+	/// builds them (`TypeFactsEdge.buildPosition`), an alias or a hole drawn as a leaf of its own, and what it forwards.
+	/// A child that declares a label a sibling before it declares is never built, so it is not drawn.
+	init(graph: TypeFactsGraph) {
+		self.graph = graph
+		let nodes = graph.graph.nodes
+		var columns = [Column?](repeating: nil, count: nodes.count)
+		var closingColumns = [ClosingColumn?](repeating: nil, count: nodes.count)
+		for node in nodes.indices where nodes[node].key.leaf == .none {
+			let declaration = nodes[node]
+			let dotNode = Self.dotNode(of: declaration, isRoot: node == 0)
+			let forwarded = node == 0 ? [] : declaration.scope.instantiable.dependencies
+				.filter { $0.source == .forwarded }
+				.map(\.property)
+				.sorted()
+				.map { "\"\($0.asSource)\"" }
+			closingColumns[node] = ClosingColumn(node: dotNode, forwarded: forwarded)
+			let edges = graph.graph.edges(from: node).map(Int.init)
+			let facts = Array(graph.edgeFacts(from: node))
+			var labelsBuilt = Set<String>()
+			var items = [Item]()
+			for position in edges.indices.filter({ !facts[$0].isFill }).sorted(by: { facts[$0].buildPosition < facts[$1].buildPosition }) {
+				let target = edges[position]
+				let child = nodes[target]
+				guard let property = child.property, labelsBuilt.insert(property.label).inserted else { continue }
+				switch child.key.leaf {
+				case .none:
+					items.append(.declaration(node: Self.dotNode(of: child, isRoot: false), target: target, isFill: false))
+				case .alias, .hole:
+					items.append(.leaf(node: Self.dotNode(of: child, isRoot: false), lines: nil))
+				}
+			}
+			// Fill edges, until the facts give their positions among the children: after the children, in edge order.
+			for position in edges.indices where facts[position].isFill {
+				items.append(.declaration(node: Self.dotNode(of: nodes[edges[position]], isRoot: false), target: edges[position], isFill: true))
+			}
+			columns[node] = Column(node: dotNode, items: items, forwarded: forwarded)
+		}
+		self.columns = columns
+		self.closingColumns = closingColumns
+		declarationsDrawnPerPath = []
+	}
+
+	/// The node a declaration draws as, as `ScopeGenerator.ScopeData.asDOTNode` spells a place's.
+	private static func dotNode(of declaration: TypeFactsDeclaration, isRoot: Bool) -> String {
+		if isRoot {
+			declaration.scope.instantiable.concreteInstantiable.asSource
+		} else if let alias = declaration.alias {
+			"\"\(alias.property.asSource) <- \(alias.fulfillingProperty.asSource)\""
+		} else {
+			"\"\(declaration.property.map(\.asSource) ?? "")\""
+		}
+	}
+
 	/// A fill edge on a path: the type of the call whose hole it fills, which any declaration of that type makes, and the
 	/// node of the fill.
 	private struct FillEdge: Equatable {
