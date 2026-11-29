@@ -393,6 +393,23 @@ struct SafeDIToolTypeFactsLoopTests: ~Copyable {
 		expectMadeAgainCallsNameTheParentsCalls(in: report)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsEachParentsMemberAgain_whenLoopTypeIsBuiltBesideRequiredAndOnlyIfAvailableRenames() async throws {
+		// `Strict` and `Lenient` each build `A` and `B`, a loop whose `A` receives `renamedBBuilder`, a rename of `bBuilder`
+		// that is required in one and only if available in the other. `A` has a variant per parent, and each makes again the
+		// `B` its own parent calls, so `B` is split by the parent of the member that makes it again.
+		let report = try await rootReport(of: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let strict: Strict", "@Instantiated let lenient: Lenient"]),
+			seamFixtureType(named: "Strict", isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self) let renamedBBuilder: Instantiator<B>", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "Lenient", isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self, onlyIfAvailable: true) let renamedBBuilder: Instantiator<B>?", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let renamedBBuilder: Instantiator<B>?"]),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+		])
+
+		expectMadeAgainCallsNameTheParentsCalls(in: report)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
