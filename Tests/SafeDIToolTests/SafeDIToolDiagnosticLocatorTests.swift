@@ -200,14 +200,16 @@ struct SafeDIToolDiagnosticLocatorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func queryGraph_exportsMovedLinesOfModuleInfoFilesDeclarations_whenLinesAreAddedAboveThemSinceItsRun() async throws {
-		let project = try makeProject(featureFiles: ["Shop.swift": Self.publicStore + "\n\n" + Self.publicCart])
+		// The file's configuration and `package` plain type declaration are ranked beside its instantiables.
+		let declarations = "#SafeDIConfiguration()\n\npackage struct Token {}\n\n" + Self.publicStore + "\n\n" + Self.publicCart
+		let project = try makeProject(featureFiles: ["Shop.swift": declarations])
 		try await project.runFeature()
-		try ("// Added since the run.\n\n" + Self.publicStore + "\n\n" + Self.publicCart).write(toFile: project.featurePath("Shop.swift"), atomically: true, encoding: .utf8)
+		try ("// Added since the run.\n\n" + declarations).write(toFile: project.featurePath("Shop.swift"), atomically: true, encoding: .utf8)
 
 		let report = try await QueryGraph.parse(["--module-info", project.moduleInfo(ofModule: "Feature").path]).graph()
 
 		#expect(report.declarations.map(\.id) == ["Feature.Cart", "Feature.Store"])
-		#expect(report.declarations.map(\.line) == [8, 3])
+		#expect(report.declarations.map(\.line) == [12, 7])
 	}
 
 	@Test
