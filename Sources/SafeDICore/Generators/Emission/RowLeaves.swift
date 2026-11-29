@@ -24,6 +24,8 @@
 struct PrelaidClass: Sendable {
 	/// The row the class's representative builds, `nil` for a class that is no row's.
 	let row: Int32?
+	/// The rows every member of the class builds, in member order: the representative's first.
+	let rows: [Int32]
 	/// The name the class's function is claimed under before the allocator names it apart.
 	let functionBaseName: String
 	/// The names of the parameters the representative's calls hand it, which every layout reserves.
@@ -59,6 +61,7 @@ extension TypeKeyLayout {
 			let firstMember = owner == 0 ? 0 : membersByClass[owner][0]
 			return PrelaidClass(
 				row: representative?.row,
+				rows: owner == 0 ? [] : membersByClass[owner].compactMap { bodies[$0].record?.row },
 				functionBaseName: representative.map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label) } ?? "",
 				reservedParameterNames: representative?.passedArguments.map(\.parameterName) ?? [],
 				isSendableOfItself: owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true },

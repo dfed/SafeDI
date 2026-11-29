@@ -752,7 +752,9 @@ extension DependencyTreeGenerator {
 				callers: laidOutUnbuiltMockRoots
 					.sorted { Dependency.DeclarationLocation.precedesInSourceOrder($0.instantiable.declarationLocation, $1.instantiable.declarationLocation) }
 					.map { (host: $0.instantiable.concreteInstantiable, calledRows: $0.lowered.calledHomeRows) },
-				selfHostedTypes: Set(loweredRoots.map(\.root.typeDescription)),
+				selfHostedTypes: loweredRoots.map(\.root.typeDescription).sorted { first, second in
+					Dependency.DeclarationLocation.precedesInSourceOrder(typeDescriptionToFulfillingInstantiableMap[first]?.declarationLocation, typeDescriptionToFulfillingInstantiableMap[second]?.declarationLocation)
+				},
 			)
 		} ?? [:]
 		if let claimsObserver = MockHomeClaimsObservation.observer {

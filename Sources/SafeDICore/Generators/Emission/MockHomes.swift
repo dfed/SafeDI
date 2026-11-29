@@ -60,8 +60,8 @@ struct MockHomes: Sendable {
 	}
 
 	/// The homes of `decisions`, the module's rows' (`MockWorldsSharing.homes()`), spelled from `prelaid`, the module's pass
-	/// of rows; `nil` where no row has a home, or a home cannot be spelled from the pass's text, where every world keeps
-	/// its rows' functions, as without homes. A type with more than one row that could have a home has none: which of its
+	/// of rows; `nil` where no row has a home that can be spelled from the pass's text, where every world keeps its rows'
+	/// functions, as without homes. A type with more than one row that could have a home has none: which of its
 	/// rows a name stood for would depend on the module's other rows.
 	init?(decisions: [MockBuilderHome.Decision], prelaid: PrelaidRows) {
 		var candidates = [Int32: Home]()
@@ -83,13 +83,30 @@ struct MockHomes: Sendable {
 				key: key,
 			)
 		}
-		let homeByRow = candidates.filter { rowCountByType[$0.value.type] == 1 }
-		guard !homeByRow.isEmpty else { return nil }
+		// A home that cannot be spelled from the pass's text is no home, and the homes that would call it are spelled again
+		// without it, until every home left is spelled: each home stands on its row and its callees, never on the module's
+		// other rows. A round spells again only the homes that called a home the last round removed, and each home is
+		// removed at most once.
+		var homeByRow = candidates.filter { rowCountByType[$0.value.type] == 1 }
 		var declarationByRow = [Int32: Declaration]()
-		for home in homeByRow.values {
-			guard let declaration = Self.declaration(of: home, among: homeByRow, prelaid: prelaid) else { return nil }
-			declarationByRow[home.row] = declaration
+		var toSpell = Array(homeByRow.keys)
+		while !toSpell.isEmpty {
+			var unspelled = Set<Int32>()
+			for row in toSpell {
+				guard let home = homeByRow[row] else { continue }
+				if let declaration = Self.declaration(of: home, among: homeByRow, prelaid: prelaid) {
+					declarationByRow[row] = declaration
+				} else {
+					unspelled.insert(row)
+				}
+			}
+			for row in unspelled {
+				homeByRow[row] = nil
+				declarationByRow[row] = nil
+			}
+			toSpell = declarationByRow.filter { !unspelled.isDisjoint(with: $0.value.calledRows) }.map(\.key)
 		}
+		guard !homeByRow.isEmpty else { return nil }
 		self.homeByRow = homeByRow
 		self.declarationByRow = declarationByRow
 		// Only a type with one row that could have a home has one, so no two homes share a type.
@@ -129,8 +146,11 @@ struct MockHomes: Sendable {
 		// A row is called through its home where its function would not be `@Sendable`, the home may call it, and the home
 		// takes every label it captures: a `@Sendable` caller makes its callees `@Sendable`, so which rows are local and
 		// which are `@Sendable` settle together, each pass only adding to the `@Sendable` set.
+		// A class's members build one text, so the class is called through the home of whichever member has one, never
+		// only its representative's, which is the first member in the module's row order.
 		func calledHome(ofClass passClass: Int, isSendable: Bool) -> Home? {
-			guard !isSendable, let row = classes[passClass].row, let callee = homes[row], callee.row != home.row, may(callFromAttributes: home.mockAttributes, callee), Set(callee.capturedLabels).isSubset(of: captured) else { return nil }
+			let homed = classes[passClass].rows.compactMap { homes[$0] }
+			guard !isSendable, homed.count == 1, let callee = homed.first, callee.row != home.row, may(callFromAttributes: home.mockAttributes, callee), Set(callee.capturedLabels).isSubset(of: captured) else { return nil }
 			return callee
 		}
 		var sendableClasses = Set<Int>()
@@ -438,13 +458,14 @@ struct MockHomes: Sendable {
 	/// that order that calls it, so it changes with the file that declares what calls it; one no written home calls sits
 	/// with the first caller in source order whose `mock()` calls it. Linear in the homes and their calls: each row is
 	/// hosted once, and each home's calls are read once per pass, of which there are two.
-	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: Set<TypeDescription>) -> [TypeDescription: [(type: TypeDescription, text: String)]] {
+	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) -> [TypeDescription: [(type: TypeDescription, text: String)]] {
+		let selfHosted = Set(selfHostedTypes)
 		var hostByRow = [Int32: TypeDescription]()
 		var queue = [Int32]()
 		var next = 0
 		func host(_ row: Int32, by candidate: TypeDescription) {
 			guard hostByRow[row] == nil, let home = homeByRow[row], declarationByRow[row] != nil else { return }
-			hostByRow[row] = selfHostedTypes.contains(home.type) ? home.type : candidate
+			hostByRow[row] = selfHosted.contains(home.type) ? home.type : candidate
 			queue.append(row)
 		}
 		func hostingCalls() {
@@ -457,9 +478,9 @@ struct MockHomes: Sendable {
 				}
 			}
 		}
-		for row in homeByRow.keys.sorted() {
-			guard let home = homeByRow[row], selfHostedTypes.contains(home.type) else { continue }
-			host(row, by: home.type)
+		for type in selfHostedTypes {
+			guard let home = homeByType[type] else { continue }
+			host(home.row, by: type)
 		}
 		hostingCalls()
 		var calledByHome = Set<Int32>()
