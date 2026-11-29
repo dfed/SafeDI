@@ -142,6 +142,10 @@ SafeDIInfo = provider(
         "transitive_module_infos": """A depset of this module's `.safedi`
 file and that of every module beneath it, collected through `deps` as
 rules_swift collects `SwiftInfo.transitive_modules`.""",
+        "transitive_module_types": """A depset of the index of declared
+types beside each file of `transitive_module_infos` (`<name>.safedi_types`),
+which a module above reads in place of the `.safedi` to choose which
+modules beneath it to read.""",
     },
 )
 
@@ -192,6 +196,12 @@ def _safedi_compile_impl(ctx):
     # module's run.
     module_info = ctx.actions.declare_file(ctx.label.name + ".safedi") if ctx.attr.is_depended_upon else None
 
+    # The index of the types the module declares, beside its `.safedi`,
+    # which SafeDITool finds at the `.safedi`'s path followed by `_types`.
+    # Most edits change the `.safedi` and not the index, so a module
+    # above that read only the index does not rerun.
+    module_types = ctx.actions.declare_file(ctx.label.name + ".safedi_types") if module_info else None
+
     combined = ctx.actions.declare_file(ctx.label.name + ".swift")
 
     # The files `--split-combined-output-mocks` spreads the mocks over,
@@ -218,12 +228,17 @@ def _safedi_compile_impl(ctx):
         dependency[SafeDIInfo].transitive_module_infos
         for dependency in ctx.attr.deps
     ]
+    module_types_of_dependencies = [
+        dependency[SafeDIInfo].transitive_module_types
+        for dependency in ctx.attr.deps
+    ]
 
     # Every module beneath this one, whichever of them `deps` lists. Which
     # of them SafeDITool reads depends on this module's sources, which
     # analysis cannot see, so every action gets them all as inputs, and
     # the run lists those it did not open in `unused_inputs`.
     module_infos_beneath = depset(transitive = module_infos_of_dependencies)
+    module_types_beneath = depset(transitive = module_types_of_dependencies)
 
     arguments = [
         input_csv.path,
@@ -248,7 +263,7 @@ def _safedi_compile_impl(ctx):
         "--warnings-may-be-replayed-from-cache",
     ]
     if module_info:
-        arguments += ["--module-info-output", module_info.path]
+        arguments += ["--module-info-output", module_info.path, "--module-types-output", module_types.path]
     if mock_files:
         arguments.append("--split-combined-output-mocks")
 
@@ -305,11 +320,16 @@ def _safedi_compile_impl(ctx):
         arguments += ["--transitive-module-info-file-path", module_infos_beneath_csv.path]
         extra_inputs.append(module_infos_beneath_csv)
 
+        # Every module beneath has its index beside its `.safedi`: the run
+        # chooses from the indices which `.safedi` files to open, and lists
+        # every file it did not open, indices included, in `unused_inputs`.
+        arguments.append("--module-types-beside-module-info")
+
     ctx.actions.run(
         executable = ctx.toolchains[_SAFEDITOOL_TOOLCHAIN_TYPE].safeditool,
         toolchain = _SAFEDITOOL_TOOLCHAIN_TYPE,
-        inputs = depset(ctx.files.srcs + [input_csv] + extra_inputs, transitive = [module_infos_beneath]),
-        outputs = [combined, unused_inputs] + mock_files + ([module_info] if module_info else []),
+        inputs = depset(ctx.files.srcs + [input_csv] + extra_inputs, transitive = [module_infos_beneath, module_types_beneath]),
+        outputs = [combined, unused_inputs] + mock_files + ([module_info, module_types] if module_info else []),
         unused_inputs_list = unused_inputs,
         arguments = arguments,
         mnemonic = "SafeDI",
@@ -325,6 +345,7 @@ def _safedi_compile_impl(ctx):
         SafeDIInfo(
             module_info = module_info,
             transitive_module_infos = depset([module_info] if module_info else [], transitive = module_infos_of_dependencies),
+            transitive_module_types = depset([module_types] if module_types else [], transitive = module_types_of_dependencies),
         ),
     ]
 
