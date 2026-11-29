@@ -48,6 +48,19 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 	public let carriedCursors: Int
 	/// The sites whose carried cursor is not the one this walk steps to: each is a defect of the cursor's construction.
 	public let carriedCursorMismatches: Int
+	/// The sites whose hole the stored signature the tree was built from gives by case, found from the site's carried
+	/// cursor: the own case at its owner declaration and hole edge in this pass's places, in the one family that has
+	/// one, then the stored case of the same spelling, then that case's first hole.
+	public let holesFoundByCase: Int
+	/// The sites with a carried cursor whose owner declaration and hole edge have an own case in both families, which the
+	/// cursor alone cannot tell apart.
+	public let holesInBothFamilies: Int
+	/// The sites with a carried cursor whose hole no stored case gives: no own case at the cursor, or none of the same
+	/// spelling among the stored cases, or a stored case with no hole.
+	public let holesNotFoundByCase: Int
+	/// The sites whose hole found by case emits otherwise than the hole the site's path gives: its builder label,
+	/// internal name, wrapper function name, family or case.
+	public let holesFoundByCaseEmittingOtherwise: Int
 
 	/// The answers of the tree rooted at `tree`, the tree a pass of the seam built, by the cursor `places`' drafts step.
 	init(tree: ScopeGenerator, places: SeamAssembledPlaces) {
@@ -61,6 +74,26 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 		var cursorMisses = 0
 		var carriedCursors = 0
 		var carriedCursorMismatches = 0
+		var holesFoundByCase = 0
+		var holesInBothFamilies = 0
+		var holesNotFoundByCase = 0
+		var holesFoundByCaseEmittingOtherwise = 0
+		// The stored signature the tree was built from, and each of this pass's assembled cases' stored case.
+		let storedSignature: SeamSignature? = if case let .root(_, seamRoot) = tree.scopeData { seamRoot?.signature } else { nil }
+		var storedCaseOfAssembledCase = [Int: Int]()
+		var storedHoleOfCase = [Int: SeamSignature.Hole]()
+		if let storedSignature {
+			for (storedIndex, assembledIndex) in places.replacing(storedSignature.places, ownCaseOfUnmatchedStoredCase: [:]).assembledIndexOfStoredCase.enumerated() {
+				guard let assembledIndex, storedCaseOfAssembledCase[assembledIndex] == nil else { continue }
+				storedCaseOfAssembledCase[assembledIndex] = storedIndex
+			}
+			for (hole, caseIndex) in zip(storedSignature.holes, storedSignature.caseIndexByHole) where storedHoleOfCase[caseIndex] == nil {
+				storedHoleOfCase[caseIndex] = hole
+			}
+		}
+		func emitted(_ hole: SeamSignature.Hole?) -> String {
+			String(reflecting: hole.map { [$0.builderLabel, $0.internalName, String(reflecting: $0.wrapperFunctionName), String(reflecting: $0.isSendable), String(reflecting: $0.enumPlace.map { [$0.enumTypeName, $0.caseName, String(reflecting: $0.memberValuesTypeName), String(reflecting: $0.values)] })] })
+		}
 		let root = places.drafts.world.rootVariant(0)
 		var stack: [(generator: ScopeGenerator, cursor: (level: SeamPlacesLevelID, variant: VariantID)?, isInSendableFamily: Bool)] = [(tree, (SeamPlacesLevelID(variant: root, edge: SeamPlacesLevelID.seamRootTop), root), false)]
 		while let (generator, cursor, isInSendableFamily) = stack.popLast() {
@@ -77,6 +110,18 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 				if let carried = generator.sitePlacesCursor {
 					carriedCursors += 1
 					carriedCursorMismatches += carried == SeamPlacesCursor(level: cursor.level, variant: cursor.variant) ? 0 : 1
+					let declaration = places.drafts.world.declaration(of: carried.level.variant)
+					let ownCases = [false, true].compactMap { isSendable in
+						places.ownCaseByKey[SeamPlacesCaseAssembly.OwnKey(declaration: declaration, edge: carried.level.edge, isSendable: isSendable)]
+					}
+					if ownCases.count > 1 {
+						holesInBothFamilies += 1
+					} else if let ownCase = ownCases.first, let storedCase = storedCaseOfAssembledCase[ownCase], let hole = storedHoleOfCase[storedCase] {
+						holesFoundByCase += 1
+						holesFoundByCaseEmittingOtherwise += emitted(hole) == emitted(site) ? 0 : 1
+					} else {
+						holesNotFoundByCase += 1
+					}
 				}
 				record("site.builderLabel", String(reflecting: site?.builderLabel))
 				record("site.internalName", String(reflecting: site?.internalName))
@@ -124,5 +169,9 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 		self.cursorMisses = cursorMisses
 		self.carriedCursors = carriedCursors
 		self.carriedCursorMismatches = carriedCursorMismatches
+		self.holesFoundByCase = holesFoundByCase
+		self.holesInBothFamilies = holesInBothFamilies
+		self.holesNotFoundByCase = holesNotFoundByCase
+		self.holesFoundByCaseEmittingOtherwise = holesFoundByCaseEmittingOtherwise
 	}
 }
