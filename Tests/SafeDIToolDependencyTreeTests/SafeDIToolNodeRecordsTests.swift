@@ -949,10 +949,243 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorld_whenTwoParentsLoopsMakeOneMemberAgainApart() async throws {
-		// The root's `A` and `B` are a loop. `Other` builds `A` as the same property without `B`, so one node would need a
-		// function per parent.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+	mutating func generate_laysOutRenameOfBuilder_whenNoLoopOfBuildersHoldsIt() async throws {
+		// `renamedABuilder` renames an instantiator, but nothing `A` builds receives a builder, so no loop holds the rename.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Received(fulfilledByDependencyNamed: \"aBuilder\", ofType: Instantiator<A>.self) let renamedABuilder: Instantiator<A>", "@Instantiated let child: Child"]),
+				seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Received let renamedABuilder: Instantiator<A>"]),
+				seamFixtureType(named: "A", isFinalClass: true, declarations: []),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            A()
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        let renamedABuilder: Instantiator<A> = aBuilder // Declared as Root.renamedABuilder
+			        let child = Child(renamedABuilder: renamedABuilder)
+			        self.init(aBuilder: aBuilder, renamedABuilder: renamedABuilder, child: child)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopOfBuildersAsTheTreeDoes_whenLoopOfBuildersHoldsRename() async throws {
+		// `aBuilder`'s tree receives `renamedBBuilder`, the root's rename of `bBuilder`, whose tree receives `aBuilder`:
+		// `aBuilder`'s function binds the rename, under its own label and type, to a wrapper of `bBuilder`'s function.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self) let renamedBBuilder: Instantiator<B>", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let renamedBBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let renamedBBuilder: Instantiator<B> = Instantiator<B>(__safeDI_bBuilder)
+			            return A(renamedBBuilder: renamedBBuilder)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        let renamedBBuilder: Instantiator<B> = bBuilder // Declared as Root.renamedBBuilder
+			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_annotatesEachRenameAsDeclared_whenLoopTypeIsBuiltBesideRequiredAndOnlyIfAvailableRenames() async throws {
+		// `A` is built in two loops, one beside a required rename of `bBuilder` and one beside a rename only if available,
+		// so its two bodies differ only in the rename they rebind. `A`'s node has a variant per loop, which differ only in
+		// what they make again, and the records write a record per variant, so each body is laid out from its own record,
+		// with its own rename's annotation, as the tree lays them out by type key.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let strict: Strict", "@Instantiated let lenient: Lenient"]),
+				seamFixtureType(named: "Strict", isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self) let renamedBBuilder: Instantiator<B>", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "Lenient", isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self, onlyIfAvailable: true) let renamedBBuilder: Instantiator<B>?", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let renamedBBuilder: Instantiator<B>?"]),
+				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_strict() -> Strict {
+			            func __safeDI_aBuilder() -> A {
+			                let renamedBBuilder: Instantiator<B> = Instantiator<B>(__safeDI_bBuilder)
+			                return A(renamedBBuilder: renamedBBuilder)
+			            }
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            func __safeDI_bBuilder() -> B {
+			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			                return B(aBuilder: aBuilder)
+			            }
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            let renamedBBuilder: Instantiator<B> = bBuilder // Declared as Strict.renamedBBuilder
+			            return Strict(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        let strict: Strict = __safeDI_strict()
+			        func __safeDI_lenient() -> Lenient {
+			            func __safeDI_aBuilder() -> A {
+			                let renamedBBuilder: Instantiator<B>? = Instantiator<B>(__safeDI_bBuilder)
+			                return A(renamedBBuilder: renamedBBuilder)
+			            }
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            func __safeDI_bBuilder() -> B {
+			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			                return B(aBuilder: aBuilder)
+			            }
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            let renamedBBuilder: Instantiator<B>? = bBuilder // Declared as Lenient.renamedBBuilder
+			            return Lenient(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        let lenient: Lenient = __safeDI_lenient()
+			        self.init(strict: strict, lenient: lenient)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopOfBuildersAsTheTreeDoes_whenLoopOfBuildersHoldsRenameOnlyIfAvailable() async throws {
+		// The rebinding of a rename only if available is annotated with the rename's optional type.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self, onlyIfAvailable: true) let renamedBBuilder: Instantiator<B>?", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let renamedBBuilder: Instantiator<B>?"]),
+				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let renamedBBuilder: Instantiator<B>? = Instantiator<B>(__safeDI_bBuilder)
+			            return A(renamedBBuilder: renamedBBuilder)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        let renamedBBuilder: Instantiator<B>? = bBuilder // Declared as Root.renamedBBuilder
+			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopOfBuildersAsTheTreeDoes_whenLoopOfSendableBuildersHoldsRename() async throws {
+		// The rename's rebinding wraps the fulfilling member's `@Sendable` function in the member's own wrapper kind.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: SendableInstantiator<B>.self) let renamedBBuilder: SendableInstantiator<B>", "@Instantiated let aBuilder: SendableInstantiator<A>", "@Instantiated let bBuilder: SendableInstantiator<B>"]),
+				seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let renamedBBuilder: SendableInstantiator<B>"]),
+				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: SendableInstantiator<A>"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+			            let renamedBBuilder: SendableInstantiator<B> = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(renamedBBuilder: renamedBBuilder)
+			        }
+			        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			        let renamedBBuilder: SendableInstantiator<B> = bBuilder // Declared as Root.renamedBBuilder
+			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopOfBuildersAsTheTreeDoes_whenMemberIsRebuiltAsItselfAndAsRename() async throws {
+		// `A` receives `bBuilder` and its rename `renamedBBuilder`, so `aBuilder`'s function makes `bBuilder` again under
+		// each label: one member, made again twice, which the facts call as one variant.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"bBuilder\", ofType: Instantiator<B>.self) let renamedBBuilder: Instantiator<B>", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let renamedBBuilder: Instantiator<B>", "@Received let bBuilder: Instantiator<B>"]),
+				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let renamedBBuilder: Instantiator<B> = Instantiator<B>(__safeDI_bBuilder)
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(renamedBBuilder: renamedBBuilder, bBuilder: bBuilder)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        let renamedBBuilder: Instantiator<B> = bBuilder // Declared as Root.renamedBBuilder
+			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutEachVariantInItsParentsBody_whenTwoParentsLoopsMakeOneMemberAgainApart(laysOutRoots: Bool) async throws {
+		// The root's `A` and `B` are a loop. `Other` builds `A` as the same property without `B`, so one node has a variant per
+		// parent, which differ only in the set each makes again: each is a record of its own, built in its parent's body,
+		// whose function keeps its label's name there, as the tree's does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: laysOutRoots) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
 				seamFixtureType(named: "Other", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
@@ -960,7 +1193,107 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["builderLoopSharedApart"])
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(bBuilder: bBuilder)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_other() -> Other {
+			            func __safeDI_aBuilder() -> A {
+			                A(bBuilder: bBuilder)
+			            }
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return Other(aBuilder: aBuilder)
+			        }
+			        let other: Other = __safeDI_other()
+			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, other: other)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutEachVariantInItsParentsBody_whenOnlyOneParentsLoopMakesInstantiatorItBuildsAgainThroughRename(laysOutRoots: Bool) async throws {
+		// Graph fuzzer seed 4724's production root: `Leaf` receives `leafBuilderAlias` only if available. The root's `Leaf` is
+		// passed `nil`; `Child`'s rename of its `leafBuilder` closes a loop of one, whose function makes the rename again for
+		// the `Leaf` it builds. The node `Leaf as leafBuilder` has a variant per parent, which differ only in that set.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: laysOutRoots) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.onlyOneParentsLoopMakingInstantiatorAgain(childIsDeclaredFirst: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_leafBuilder() -> Leaf {
+			            Leaf(leafBuilderAlias: nil)
+			        }
+			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			        func __safeDI_child() -> Child {
+			            func __safeDI_leafBuilder() -> Leaf {
+			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
+			                return Leaf(leafBuilderAlias: leafBuilderAlias)
+			            }
+			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias)
+			        }
+			        let child: Child = __safeDI_child()
+			        self.init(leafBuilder: leafBuilder, child: child)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutEachVariantInItsParentsBody_whenParentWhoseLoopMakesItAgainIsDeclaredFirst(laysOutRoots: Bool) async throws {
+		// The shape above with the root's `child` declared before its `leafBuilder`, so the walk meets `Child`'s variant of
+		// `Leaf` first. Each body is the one above, word for word, in the other order: no variant is named by the order the
+		// walk meets it in.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: laysOutRoots) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.onlyOneParentsLoopMakingInstantiatorAgain(childIsDeclaredFirst: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_child() -> Child {
+			            func __safeDI_leafBuilder() -> Leaf {
+			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
+			                return Leaf(leafBuilderAlias: leafBuilderAlias)
+			            }
+			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias)
+			        }
+			        let child: Child = __safeDI_child()
+			        func __safeDI_leafBuilder() -> Leaf {
+			            Leaf(leafBuilderAlias: nil)
+			        }
+			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			        self.init(child: child, leafBuilder: leafBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -1925,14 +2258,27 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	/// What `body` returns with every root node records accept laid out from them, and the report of each root of the run.
+	/// A root that builds `leafBuilder` beside `Child`, whose rename of its own `leafBuilder` is a loop of one that makes
+	/// the rename again for the `Leaf` it builds, which receives it only if available.
+	private static func onlyOneParentsLoopMakingInstantiatorAgain(childIsDeclaredFirst: Bool) -> [String] {
+		let leafBuilder = ["@Instantiated let leafBuilder: Instantiator<Leaf>"]
+		let child = ["@Instantiated let child: Child"]
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: childIsDeclaredFirst ? child + leafBuilder : leafBuilder + child),
+			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Instantiated let leafBuilder: Instantiator<Leaf>", "@Received(fulfilledByDependencyNamed: \"leafBuilder\", ofType: Instantiator<Leaf>.self, onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
+		]
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
+		laysOutRoots: Bool = true,
 		_ body: (inout [URL]) async throws -> Output,
 	) async throws -> (Output, [NodeRecordsReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}

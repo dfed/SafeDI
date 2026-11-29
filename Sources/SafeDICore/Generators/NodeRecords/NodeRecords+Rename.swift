@@ -40,21 +40,10 @@ extension NodeRecords {
 	/// scope that declares it, so each such refusal is of that scope, which its own node holds; `nil` for any other node.
 	static func renameClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .alias else { return nil }
-		// A rename of a builder that does not erase it can be a member of a loop of builders, which the tree rebinds where
-		// the loop holds only builders: a loop of builders, refused. One only if available is a member only where a sibling
-		// builds the builder it renames (`ScopeGenerator.isLoopBuilder(amongSiblings:)`); any other is bound from its
-		// fulfilling property, as a rename of a value is.
-		let isLoopBuilder = rename(of: declaration, in: world).map { rename in
-			guard !rename.erasedToConcreteExistential, ScopeGenerator.isBuilder(rename.property) else { return false }
-			guard rename.onlyIfAvailable else { return true }
-			return world.scope(of: declaration).propertiesToGenerate.contains { sibling in
-				guard case let .instantiated(siblingProperty, _, _, _) = sibling else { return false }
-				return siblingProperty.label == rename.fulfillingProperty.label
-					&& ScopeGenerator.isBuilder(siblingProperty)
-					&& ScopeGenerator.provides(siblingProperty, aFormReadBy: rename.fulfillingProperty)
-			}
-		} ?? false
-		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: isLoopBuilder ? [.builderLoop] : [])
+		// A rename is bound from its fulfilling property, as a rename of a value is, also where a loop of builders holds it:
+		// each member whose tree receives it rebinds it at its top as a wrapper made again of the member it renames
+		// (`loopRebindings(of:in:)`).
+		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: [])
 	}
 
 	/// The rename `declaration` is, as its scope declares it, under its property (`TypeFactsGraph`).
@@ -129,14 +118,13 @@ extension NodeRecords {
 	/// wrapper, as its variant's key says: the read (`alias` for a required rename, `optionalValue` for one only if
 	/// available) keys as the kind of the declaration that answers it, a value or one of the two lazy wrappers, which every
 	/// call of the variant shares. `nil` where the variant keys no such read.
+	/// The channels a rename reads its fulfilling label on: `alias` for a required rename, `optionalValue` for one only if
+	/// available (`TypeFactsGraph.ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`).
+	private static let channelsOfFulfillingRead: Set<ReadChannel> = [.alias, .optionalValue]
+
 	private static func fulfillingKeyIsLazyWrapper(_ declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool? {
 		zip(world.reads(of: declaration), world.keys(of: variant)).first { readID, _ in
-			switch world.read(readID).channel {
-			case .alias, .optionalValue:
-				true
-			case .value, .optional, .madeAgain, .mock, .carrier, .fill, .family, .override:
-				false
-			}
+			Self.channelsOfFulfillingRead.contains(world.read(readID).channel)
 		}.map { isLazyWrapperOfAValueRead($0.1) }
 	}
 

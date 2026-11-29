@@ -47,22 +47,49 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		var allocator = GeneratedNameAllocator(reserving: namesInScope)
 		// A function's parameters are declarations of its body, where a function or a local of a parameter's name would be
 		// hidden by it, or hide it: every name the layout claims is apart from every parameter a call hands.
+		var namesEveryBodyAvoids = namesInScope
 		for owner in membersByClass.indices {
-			allocator.reserve(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
+			namesEveryBodyAvoids.formUnion(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
+		}
+		// Each function is named by the body that declares it, as the tree names each body's functions: apart from the
+		// functions that body declares, and from each function declared further out that a call in or beneath the body
+		// refers to, which a function of its name there would hide. So two functions of one label declared in two bodies,
+		// such as a node's two variants built in their parents' bodies, keep their label's name, whichever the walk meets
+		// first. Bodies are named outermost first, so a function declared further out is named before the bodies beneath
+		// it reserve its name; a body's functions claim in class order. Every function is declared in the root's body but
+		// where the layout nests a loop's functions as the path key does (`computePlacement()`), so only that nesting walks
+		// a call's site up to the body declaring its callee.
+		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
+		var classesByDeclaringBody = [Int: [Int]]()
+		for owner in membersByClass.indices.dropFirst() {
+			classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
+		}
+		var namesHiddenInBody = [Int: Set<String>]()
+		for body in classesByDeclaringBody.keys.sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) {
+			var bodyAllocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []))
+			for owner in classesByDeclaringBody[body] ?? [] {
+				guard let representative = representative(of: owner) else { continue }
+				let name = bodyAllocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+				claimedFunctionNames[owner] = name
+				for site in callSitesByClass[owner] {
+					var current = site.owner
+					while current != body, current != 0 {
+						namesHiddenInBody[current, default: []].insert(name)
+						current = placementOwner[current]
+					}
+				}
+			}
 		}
 		// Each name is claimed here and spelled as its slot, which the root's text replaces once it is spelled (`NameSlots`).
-		let claimedFunctionNames = membersByClass.indices.map { owner in
-			representative(of: owner).map { allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label)) }
-		}
 		functionNames = []
 		functionNameSlots = []
 		for (owner, name) in claimedFunctionNames.enumerated() {
 			functionNames.append(name.map { slot(naming: $0, role: .functionName(ofClass: owner)) } ?? "")
 			functionNameSlots.append(name == nil ? -1 : slotNames.count - 1)
 		}
+		var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(claimedFunctionNames.compactMap(\.self)))
 		// Each call names its locals after the function it calls and the parameter, apart from every other call's.
 		for owner in membersByClass.indices {
 			for (index, statement) in statements(ofClass: owner).enumerated() {
@@ -327,7 +354,7 @@ extension TypeKeyLayout {
 			}
 			return spelledCall(of: classByBody[child], binding: record.property, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			return spelledCall(of: classByBody[target], binding: record.property, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
@@ -398,8 +425,9 @@ extension TypeKeyLayout {
 		}
 	}
 
-	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body.
-	func spelledCall(of callee: Int, binding property: Property, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
+	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		guard let representative = representative(of: callee) else { return nil }
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
@@ -422,7 +450,7 @@ extension TypeKeyLayout {
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
 		}
-		return bindings + spelledCall(of: callee, binding: property, isErased: isErased, isExtension: isExtension, handing: arguments, representative: representative)
+		return bindings + spelledCall(of: callee, binding: property, rebindingRenameAs: rename, isErased: isErased, isExtension: isExtension, handing: arguments, representative: representative)
 	}
 
 	/// The return of a place that returns what its wrapper would wrap (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`),
@@ -457,8 +485,9 @@ extension TypeKeyLayout {
 		}
 	}
 
-	/// The binding of `property` to a call of `callee`'s function that hands it `arguments`.
-	private func spelledCall(of callee: Int, binding property: Property, isErased: Bool, isExtension: Bool, handing arguments: [String], representative: BuiltPlaceRecord) -> String {
+	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
+	/// `arguments`.
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, isErased: Bool, isExtension: Bool, handing arguments: [String], representative: BuiltPlaceRecord) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
@@ -473,11 +502,16 @@ extension TypeKeyLayout {
 				handing: functionName,
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
 				onOneLine: representative.wrapsCallOnOneLine,
+				declaringRename: rename,
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
+			// `rename` is always `nil` here: the tree makes a rename closer only for a loop of builders, whose members are
+			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
+			// member that closed a loop would be a refusal, never a dropped rename.
 			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: representative.wrapsCallOnOneLine))"
 		case .constant:
+			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
 			// returns (`BindingDeclaration.AnnotationRule.constant`), so no type is compared here.
 			let declaration = BindingDeclaration(

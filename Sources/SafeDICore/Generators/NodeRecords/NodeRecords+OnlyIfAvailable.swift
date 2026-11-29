@@ -171,10 +171,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// A member of a loop of builders begins its builder function by binding each member it makes again
 			// (`NodeRecords.loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), so its construction and everything inside it read those bindings.
 			var context = callContext
-			for member in world.madeAgain(from: declaration) {
-				if let property = world.property(of: member), labels.contains(property.label) {
-					context[property.label] = [Binding(property: property, state: .available)]
-				}
+			for property in world.madeAgainProperties(of: variant) where labels.contains(property.label) {
+				context[property.label] = [Binding(property: property, state: .available)]
 			}
 			// Inside the node's builder function, its forwarded properties are the nearest declarations of their labels.
 			// A mock root binds its children on one level with what `mock()` takes and binds before them, each form of a label
@@ -403,7 +401,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// What a call sees of a label its caller's children declare as `bindings`, which are nearer than `shadowed`, what the
 	/// caller sees of the label: the children built before the call, and each `Instantiator` not built yet, which a loop
-	/// of builders may give the read (`binding(reading:in:)`). A child not built yet gives a read nothing, so it is left
+	/// of builders may give the read (`declaration(reading:in:)`). A child not built yet gives a read nothing, so it is left
 	/// out, and a call that sees only such children sees no declaration (`nil`), as a call does whose caller declares none;
 	/// where a declaration above is available, though, the children hide it, which the mark `hiddenAvailable` keeps.
 	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?) -> [Binding]? {
@@ -457,12 +455,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
 	/// A declaration still being built, or built after the branch, is passed nothing: where the tree passes a builder of
-	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(from:)`).
-	private static func binding(reading property: Property, in context: [String: [Binding]]) -> Property? {
-		declaration(reading: property, in: context)?.property
-	}
-
-	/// The declaration whose property `binding(reading:in:)` finds.
+	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(of:)`).
 	private static func declaration(reading property: Property, in context: [String: [Binding]]) -> Binding? {
 		(context[property.label] ?? []).first { binding in
 			binding.state == .available && ScopeGenerator.provides(binding.property, aFormReadBy: property)
