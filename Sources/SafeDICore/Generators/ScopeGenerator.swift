@@ -2163,7 +2163,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			/// The fill or dispatcher the case is handed to, or `nil` when every place it reaches is passed up: in a seam's call,
 			/// whose dispatcher then hands the case to `passUp`. A call of another module's public mock passes no place up by
 			/// route: it declares level functions only for the builders it fills, every place of each (`PublicMockLevelFunctions`).
-			let target: Target?
+			var target: Target?
 			/// What the case carries before the value it hands on, in an enum nested by type: the fields of its payload.
 			var values: [SeamSignature.Hole.Field]?
 			/// For a call's case for a builder it fills (`SeamSignature.ScopeEnum.Case.Kind.fill`), whether the case carries the
@@ -2201,7 +2201,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 
 			struct Target: Sendable {
-				let name: String
+				var name: String
 				let key: String
 				/// Whether the target is a dispatcher that takes `passUp`.
 				let takesPassUp: Bool
@@ -2213,7 +2213,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 
 		let key: String
-		let functionName: String
+		var functionName: String
 		/// What the call's allocator was asked to claim for `functionName`, which names the dispatcher apart from the call's
 		/// fills and the dispatchers claimed before it (`FillNames`).
 		let functionNameStem: String

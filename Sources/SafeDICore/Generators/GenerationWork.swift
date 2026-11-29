@@ -51,6 +51,12 @@ public struct GenerationWork: Sendable {
 		/// (`ScopeGenerator.FillDispatcher.dispatchers`): each builder of the call once each time its dispatchers are found,
 		/// and one element per lookup.
 		case findingRootEnumOfAFamily
+		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
+		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
+		case findingDispatchersOfAFilledCall
+		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
+		/// each time.
+		case makingRecordsOfAFilledCall
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
