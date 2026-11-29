@@ -864,7 +864,7 @@ struct TypeFactsGraph: Sendable {
 			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
 				readsByLabel[Int(binding.label)].forEach(insert)
 			}
-			if nodes[index].key.isFill, let property = nodes[index].property, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
+			if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
 				readsByLabel[Int(label)].forEach(insert)
 			}
 		}
