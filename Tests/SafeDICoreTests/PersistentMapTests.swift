@@ -27,7 +27,7 @@ struct PersistentMapTests {
 		var map = PersistentMap<String, Int>()
 		var dictionary = [String: Int]()
 		var random = SeededRandom(seed: 7)
-		for step in 0..<5000 {
+		for step in 0..<5_000 {
 			let key = "key\(random.next(below: 700))"
 			if random.next(below: 4) == 0 {
 				map[key] = nil
@@ -118,7 +118,7 @@ struct PersistentMapTests {
 
 		#expect(emptyBefore)
 		#expect(map.isEmpty)
-		#expect(map.count == 0)
+		#expect(map.isEmpty)
 		#expect(map["key0"] == nil)
 	}
 
