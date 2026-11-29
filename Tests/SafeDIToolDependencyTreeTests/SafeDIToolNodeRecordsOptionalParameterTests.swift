@@ -222,33 +222,33 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		// `Leaf` builds itself again through `leafBuilder`, which `A` builds where nothing declares `session` and `B` where it
 		// does. No read of `Leaf`’s tree reads `session`, so one function serves both calls, as in the tree.
 		let fixture = """
-			@Instantiable(isRoot: true) public final class Root: Instantiable {
-			    @Instantiated let a: A
-			    @Instantiated let b: B
-			    @Instantiated let reader: Reader
-			    public init(a: A, b: B, reader: Reader) { self.a = a; self.b = b; self.reader = reader }
-			}
-			@Instantiable public final class A: Instantiable {
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
-			    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-			}
-			@Instantiable public final class B: Instantiable {
-			    @Instantiated let session: Session
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
-			    public init(session: Session, leafBuilder: Instantiator<Leaf>) { self.session = session; self.leafBuilder = leafBuilder }
-			}
-			@Instantiable public final class Leaf: Instantiable {
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
-			    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-			}
-			@Instantiable public final class Session: Instantiable {
-			    public init() {}
-			}
-			@Instantiable public final class Reader: Instantiable {
-			    @Received(onlyIfAvailable: true) let session: Session?
-			    public init(session: Session?) { self.session = session }
-			}
-			"""
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let a: A
+		    @Instantiated let b: B
+		    @Instantiated let reader: Reader
+		    public init(a: A, b: B, reader: Reader) { self.a = a; self.b = b; self.reader = reader }
+		}
+		@Instantiable public final class A: Instantiable {
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
+		}
+		@Instantiable public final class B: Instantiable {
+		    @Instantiated let session: Session
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		    public init(session: Session, leafBuilder: Instantiator<Leaf>) { self.session = session; self.leafBuilder = leafBuilder }
+		}
+		@Instantiable public final class Leaf: Instantiable {
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
+		}
+		@Instantiable public final class Session: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Reader: Instantiable {
+		    @Received(onlyIfAvailable: true) let session: Session?
+		    public init(session: Session?) { self.session = session }
+		}
+		"""
 		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
