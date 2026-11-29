@@ -649,6 +649,7 @@ extension DependencyTreeGenerator {
 			caseIndexBySite[hole.site] = caseIndex
 		}
 		var holesAndPlaces = HolesAndPlaces(holes: sortedHoles, places: places, caseIndexBySite: caseIndexBySite, observedPlaceLevels: observedPlaceLevels)
+		holesAndPlaces.siteIDBySitePath = Dictionary(sites.enumerated().map { ($0.element.sitePath, SeamSiteID(ordinal: Int32($0.offset))) }, uniquingKeysWith: { first, _ in first })
 		if presentsAssembledPlacesBesideWalk, let assembledPlaces {
 			_ = presentPassedUpPlaces(in: assembledPlaces)
 			holesAndPlaces.assembledBesideWalk = (assembledPlaces.places(presentedWith: presentationByCase), assembledCaseIndexBySite)
@@ -668,6 +669,9 @@ extension DependencyTreeGenerator {
 		/// What the tests observe of the places, while they observe them (`SeamPlaceLevels.observer`), which the caller hands
 		/// on with the routes its builders compute (`handOnObservedPlaceLevels(with:isPublicMock:)`).
 		var observedPlaceLevels: SeamPlaceLevels?
+		/// Each own site's key (`SeamSiteID`), by its site path: its position among the seam's own sites in the order the tree's
+		/// walk reaches them, which the facts site walk reaches them in too, not the signature's order of holes.
+		var siteIDBySitePath = [[Property]: SeamSiteID]()
 
 		/// The case of each of `holes`, or `-1` for a place a call passes up.
 		func caseIndices(of holes: [SeamSignature.Hole]) -> [Int] {
