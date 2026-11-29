@@ -465,7 +465,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 					""",
 					"""
 					@Instantiable
-					public struct Ticker: Instantiable, Sendable {
+					public struct Ticker: Instantiable {
 					    public init(logger: Logger?) {
 					        self.logger = logger
 					    }
@@ -1213,7 +1213,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 					""",
 					"""
 					@Instantiable
-					public struct Ticker: Instantiable, Sendable {
+					public struct Ticker: Instantiable {
 					    public init(alphaBuilder: Instantiator<Alpha>) {
 					        self.alphaBuilder = alphaBuilder
 					    }
