@@ -344,7 +344,7 @@ public actor DependencyTreeGenerator {
 			&& seams.generatedSeams.isEmpty
 			&& seams.foreignSeams.isEmpty
 			&& seams.foreignPublicMocks.isEmpty
-			&& ProcessLifetime.endsWithGeneration && false
+			&& ProcessLifetime.endsWithGeneration
 		return try await ProcessLifetime.$endsWithGeneration.withValue(holdsFinishedWork) {
 			try await generateEachLayerOnce(request)
 		}
