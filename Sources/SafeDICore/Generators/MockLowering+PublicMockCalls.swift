@@ -229,18 +229,48 @@ extension MockLowering.Walk {
 	/// inside a `@Sendable` function of the fills' own trees where it is not `@Sendable` itself, stays where its fill wrote it.
 	mutating func declareFillBodies(of codes: [GeneratedCode], isInsideSendableFunction: Bool) -> Set<String> {
 		var names = Set<String>()
-		for record in RootFunctionHoisting.recordsDeclarableWhereReached(in: codes) where Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) {
+		let found = RootFunctionHoisting.recordsDeclarableWhereReached(in: codes)
+		for record in found.records where Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) {
 			if let key = fillBodyKeysByName[record.name] {
 				if key == record.key {
 					names.insert(record.name)
+					fillBodyCallCountByName[record.name, default: 0] += found.occurrenceCountByName[record.name, default: 0]
 				}
 			} else {
+				fillBodyCallCountByName[record.name, default: 0] += found.occurrenceCountByName[record.name, default: 0]
 				fillBodyKeysByName[record.name] = record.key
 				fillBodies.append(record)
 				names.insert(record.name)
 			}
 		}
 		return names
+	}
+
+	/// Leaves out of `fillBodies` each body only one fill calls, and writes that fill's statements in place of its call of the
+	/// body, in `lines`, the text of `mock()`'s tree: the call is the one line of its fill's function, and the statements are
+	/// the fill's as a fill that shares no body writes them (`FillBodyFunction.inPlace`), each line that is not empty after
+	/// the indentation the call's line has beyond its own.
+	mutating func writeFillBodiesCalledOnceInPlace(in lines: inout [String]) {
+		var calledOnce = [String: FillBodyFunction]()
+		for record in fillBodies where fillBodyCallCountByName[record.name, default: 0] < 2 {
+			calledOnce[record.name] = record.fillBodyFunction
+		}
+		guard !calledOnce.isEmpty else { return }
+		fillBodies.removeAll { calledOnce[$0.name] != nil }
+		for (name, function) in calledOnce {
+			let call = function.call.spelled()
+			let callIndentation = call.prefix { $0 == " " || $0 == "\t" }
+			let unindentedCall = call.dropFirst(callIndentation.count)
+			let inPlaceLines = GeneratedCodeText.lines(of: function.inPlace.spelled())
+			for index in lines.indices where lines[index].contains(name) {
+				lines[index] = GeneratedCodeText.lines(of: lines[index]).map { line in
+					let indentation = line.prefix { $0 == " " || $0 == "\t" }
+					guard line.dropFirst(indentation.count) == unindentedCall, indentation.hasSuffix(callIndentation) else { return String(line) }
+					let outer = String(indentation.dropLast(callIndentation.count))
+					return inPlaceLines.map { $0.isEmpty ? $0 : outer + $0 }.joined(separator: "\n")
+				}.joined(separator: "\n")
+			}
+		}
 	}
 
 	/// Whether `record` is a shared fill body `mock()` may declare once (`declareFillBodies(of:isInsideSendableFunction:)`):
