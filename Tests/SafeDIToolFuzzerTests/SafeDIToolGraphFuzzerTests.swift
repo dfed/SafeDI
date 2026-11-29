@@ -6870,6 +6870,19 @@ struct SafeDIToolGraphFuzzerTests {
 
 	// MARK: Long run
 
+	/// Binds the long run's sharing and homes switches around `body`. Swift 6.2.4's release builds on Linux abort in
+	/// `swift_task_dealloc` ("freed pointer was not the last allocation") when these two nested async `withValue` calls
+	/// are inlined into the long run's frame (graph-fuzzer.yml run 46279045661, every slice), so they stay out of line
+	/// and unoptimized here.
+	@inline(never) @_optimize(none)
+	private static func bindingMockWorldSwitches(_ body: () async throws -> Void) async throws {
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
+				try await body()
+			}
+		}
+	}
+
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
@@ -6881,10 +6894,8 @@ struct SafeDIToolGraphFuzzerTests {
 			planContinuation.yield((bodiesOfPlan.count, !twinValues.isEmpty))
 		}) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
-					try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
-						try await longRun()
-					}
+				try await Self.bindingMockWorldSwitches {
+					try await longRun()
 				}
 			}
 		}
