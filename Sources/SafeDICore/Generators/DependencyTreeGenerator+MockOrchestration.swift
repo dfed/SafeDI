@@ -114,11 +114,11 @@ extension DependencyTreeGenerator {
 		// out, and read from its tree otherwise (`MockRootTreeFacts`).
 		var treeFactsByMockedType = [TypeDescription: MockRootTreeFacts]()
 		// A root left with no tree folds them over its world, whatever the switch says, but where the module shares its mock
-		// worlds: there it folds only its `Sendable` configuration types, and its imports are read once the pre-pass has
-		// decided its world, from the shared graph where it is clean (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`)
-		// and folded over its world otherwise.
+		// worlds: there its `Sendable` configuration types are folded with every other world's once the roots are accepted
+		// (`TypeFactsSendableConfigurations.typeNames(ofWorlds:of:sharedDeclarationFolds:)`), and its imports are read once
+		// the pre-pass has decided its world, from the shared graph where it is clean
+		// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`) and folded over its world otherwise.
 		var foldedFactsOfUnbuiltRoots = [TypeDescription: MockRootTreeFacts.Folded]()
-		var sendableConfigurationTypeNamesOfUnbuiltRootsSharingWorlds = [TypeDescription: Set<String>]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
 		// The root of each world whose mock root keeps its tree, by mocked type, which the mock worlds' pre-pass reads
 		// (`MockWorldsSharing`): kept only where a test turns sharing on, since each holds its world's frozen table until
@@ -215,9 +215,7 @@ extension DependencyTreeGenerator {
 						foreignPublicMockTypes: foreignPublicMockTypes,
 					) {
 					case let .leftUnbuilt(unbuilt):
-						if keepsTreeWorldRoots {
-							sendableConfigurationTypeNamesOfUnbuiltRootsSharingWorlds[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: promoted.worldRoot, of: instantiable)
-						} else {
+						if !keepsTreeWorldRoots {
 							foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable)
 						}
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
@@ -353,10 +351,42 @@ extension DependencyTreeGenerator {
 		// The sendable configuration types are unioned across every root before any root is lowered: a struct is shared
 		// across every root that references the type, so the annotation has to agree, and each root's lowering reads the
 		// union. Each is read as `MockRootTreeFacts` says.
+		//
+		// Where the module shares its mock worlds, the worlds' table and shared graph are built first, from every world's
+		// root alone, and the roots left unbuilt fold their `Sendable` configuration types together from them, each world's
+		// own declarations and then the shared declarations once for the module, with no world folded whole; where the module
+		// has too few mock roots to share, each folds its world.
+		let mockWorldsGraphs = Self.mockWorldsGraphs(
+			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
+			treeWorldRootsByType: treeWorldRootsByType,
+		)
 		var sendableConfigurationTypeNames = Set<String>()
-		for (instantiable, _, _) in unbuiltMockRoots {
-			sendableConfigurationTypeNames.formUnion(foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames ?? sendableConfigurationTypeNamesOfUnbuiltRootsSharingWorlds[instantiable.concreteInstantiable] ?? [])
+		var sharedDeclarationFoldsForSendableConfigurations = 0
+		if let mockWorldsGraphs {
+			var isActorByMockedType = [TypeDescription: Bool]()
+			for (instantiable, _, _) in unbuiltMockRoots {
+				isActorByMockedType[instantiable.concreteInstantiable] = instantiable.declarationType == .actorType
+			}
+			let unbuiltWorlds = mockWorldsGraphs.worlds.enumerated().compactMap { index, world in
+				isActorByMockedType[world.mockedType].map { (index: index, mockedTypeIsActor: $0) }
+			}
+			sendableConfigurationTypeNames = TypeFactsSendableConfigurations.typeNames(ofWorlds: unbuiltWorlds, of: mockWorldsGraphs.table, sharedDeclarationFolds: &sharedDeclarationFoldsForSendableConfigurations)
+		} else {
+			for (instantiable, _, promoted) in unbuiltMockRoots {
+				sendableConfigurationTypeNames.formUnion(foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames ?? MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: promoted.worldRoot, of: instantiable))
+			}
 		}
+		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
+		// union of the folds of each root left unbuilt's world whole, as the module read them before.
+		let sendableConfigurations = MockRootNamesFromFactsReport.SendableConfigurations(
+			fromFacts: sendableConfigurationTypeNames,
+			foldedWhole: recordsTreeRootRefusals ? GenerationWork.$observer.withValue(nil) {
+				unbuiltMockRoots.reduce(into: Set<String>()) { typeNames, root in
+					typeNames.formUnion(MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: root.promoted.worldRoot, of: root.instantiable))
+				}
+			} : [],
+			sharedDeclarationFolds: sharedDeclarationFoldsForSendableConfigurations,
+		)
 		for (instantiable, mockRoot) in mockRoots {
 			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
 		}
@@ -385,8 +415,8 @@ extension DependencyTreeGenerator {
 		// roots or more: each root left unbuilt is named once here, and its lowering reads those names; a root that keeps
 		// its tree is named here where its world names it, and its lowering reads its tree's names.
 		let sharing = Self.mockWorldsSharing(
+			graphs: mockWorldsGraphs,
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
-			treeWorldRootsByType: treeWorldRootsByType,
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			treeRootRefusals: treeRootRefusals,
 			// What promotion binds of each root left unbuilt, which the names from its top graph are spelled by, only where a test
@@ -395,6 +425,7 @@ extension DependencyTreeGenerator {
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
+			sendableConfigurations: sendableConfigurations,
 		)
 		// The module's pass of rows, before any root is lowered, which each clean world's lowering reads in place of laying
 		// its rows out.

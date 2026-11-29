@@ -50,10 +50,30 @@ struct MockWorldsSharing: Sendable {
 		}
 	}
 
-	/// - Parameter worlds: Every mock root's world, in the order the module lowers its mock roots.
-	init(worlds: [World]) {
-		let table = MockWorldsTable(worlds: worlds.map { (mockedType: $0.mockedType, root: $0.root) })
-		let shared = MockWorldsSharedGraph(table: table)
+	/// What the pre-pass builds from the roots of the module's mock worlds alone, before any root is named: the worlds'
+	/// table and their shared graph, with each world's top graph. The module's `Sendable` configuration names are folded from
+	/// them (`TypeFactsSendableConfigurations.typeNames(ofWorlds:of:sharedDeclarationFolds:)`), and the pre-pass is made
+	/// from them once the roots are named. Held for as long as `generateMockCode` keeps the pre-pass.
+	struct Graphs: Sendable {
+		/// Every world's mocked type and root, in the order the module lowers its mock roots, the table's order of worlds.
+		let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
+		let table: MockWorldsTable
+		let shared: MockWorldsSharedGraph
+
+		/// - Parameter worlds: Every mock root's mocked type and the root of its world, in the order the module lowers its
+		///   mock roots.
+		init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
+			self.worlds = worlds
+			table = MockWorldsTable(worlds: worlds)
+			shared = MockWorldsSharedGraph(table: table)
+		}
+	}
+
+	/// - Parameter graphs: The table and shared graph of the module's mock worlds.
+	/// - Parameter worlds: Every mock root's world, in the order of `graphs.worlds`.
+	init(graphs: Graphs, worlds: [World]) {
+		let table = graphs.table
+		let shared = graphs.shared
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		self.worlds = worlds
 		self.shared = shared
@@ -234,43 +254,67 @@ struct MockWorldsSharing: Sendable {
 }
 
 extension DependencyTreeGenerator {
-	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), or `nil` where `NodeRecordsObservation.sharesMockWorlds`
-	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
-	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
-	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in type order, the order
-	/// the module lowers its mock roots. `treeRootRefusals` holds why each root that keeps its tree does, and
-	/// `promotedReceivedByType` what each root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`),
-	/// both only where a test observes the roots' names from facts (`MockRootNamesFromFactsObservation`), whose report is
-	/// made here, naming each clean root again from its top graph with `flatParameterMockDefaults`.
-	static func mockWorldsSharing(
+	/// The table and shared graph of the module's mock worlds (`MockWorldsSharing.Graphs`), or `nil` where
+	/// `NodeRecordsObservation.sharesMockWorlds` is off or the module has fewer than two mock roots: the worlds of the roots
+	/// left unbuilt and of the roots that keep their trees, each by its world's root, in type order, the order the module
+	/// lowers its mock roots.
+	static func mockWorldsGraphs(
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeWorldRootsByType: [TypeDescription: ConstructionScope],
+	) -> MockWorldsSharing.Graphs? {
+		guard NodeRecordsObservation.sharesMockWorlds, unbuiltMockRoots.count + treeWorldRootsByType.count >= 2 else { return nil }
+		var worlds = unbuiltMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.unbuilt.worldRoot.scope) }
+		for (mockedType, root) in treeWorldRootsByType {
+			worlds.append((mockedType: mockedType, root: root))
+		}
+		return MockWorldsSharing.Graphs(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
+	}
+
+	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), made from `graphs`, or `nil` where there are none
+	/// (`mockWorldsGraphs(unbuiltMockRoots:treeWorldRootsByType:)`). Each root left unbuilt among `unbuiltMockRoots` is named
+	/// here, and each root that keeps its tree where `treeMockRootsNamedFromWorld` holds the root its world names
+	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in the
+	/// graphs' order. `treeRootRefusals` holds why each root that keeps its tree does, `promotedReceivedByType` what each
+	/// root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`), and `sendableConfigurations` how
+	/// the module's `Sendable` configuration names were folded, all three only where a test observes the roots' names from
+	/// facts (`MockRootNamesFromFactsObservation`), whose report is made here, naming each clean root again from its top
+	/// graph with `flatParameterMockDefaults`.
+	static func mockWorldsSharing(
+		graphs: MockWorldsSharing.Graphs?,
+		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
 		treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal],
 		promotedReceivedByType: [TypeDescription: Set<Property>],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
+		sendableConfigurations: MockRootNamesFromFactsReport.SendableConfigurations,
 	) -> MockWorldsSharing? {
-		guard NodeRecordsObservation.sharesMockWorlds, unbuiltMockRoots.count + treeWorldRootsByType.count >= 2 else { return nil }
-		var worlds = unbuiltMockRoots.map { instantiable, unbuilt in
-			MockWorldsSharing.World(
-				mockedType: instantiable.concreteInstantiable,
-				root: unbuilt.worldRoot.scope,
-				names: unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames),
-				level: MockWorldsSharing.World.Level(instantiable: instantiable, signature: unbuilt.signature),
-			)
+		guard let graphs else { return nil }
+		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
+		for root in unbuiltMockRoots {
+			unbuiltByType[root.instantiable.concreteInstantiable] = root
 		}
-		for (mockedType, root) in treeWorldRootsByType {
+		// Each world in the graphs' order: a root left unbuilt named here, and a root that keeps its tree named where its
+		// world names it.
+		let worlds = graphs.worlds.map { mockedType, root in
+			if let (instantiable, unbuilt) = unbuiltByType[mockedType] {
+				return MockWorldsSharing.World(
+					mockedType: mockedType,
+					root: root,
+					names: unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames),
+					level: MockWorldsSharing.World.Level(instantiable: instantiable, signature: unbuilt.signature),
+				)
+			}
 			let named = treeMockRootsNamedFromWorld[mockedType]
-			worlds.append(MockWorldsSharing.World(
+			return MockWorldsSharing.World(
 				mockedType: mockedType,
 				root: root,
 				names: named.map { $0.named.completeNames(of: $0.instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) },
 				level: named.map { MockWorldsSharing.World.Level(instantiable: $0.instantiable, signature: $0.named.signature) },
-			))
+			)
 		}
-		let sharing = MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
+		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
 			observer(MockRootNamesFromFactsReport(
@@ -283,6 +327,7 @@ extension DependencyTreeGenerator {
 					cycleEdges: cycleEdges,
 					sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 				),
+				sendableConfigurations: sendableConfigurations,
 			))
 		}
 		return sharing
