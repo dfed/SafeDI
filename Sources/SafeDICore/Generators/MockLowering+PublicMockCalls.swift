@@ -480,7 +480,7 @@ extension MockLowering.Walk {
 		}
 		// A call held in an instantiator is made in the builder function the instantiator holds.
 		let isInstantiator = !property.propertyType.isConstant
-		guard let filledCall else {
+		guard filledCall != nil else {
 			lines.append("\(indent)\(publicMockCall.guardLine(for: instantiable.concreteInstantiable))")
 			lines.append(contentsOf: extractionLines)
 			// A call on a loop of builders first rebinds the members its tree receives, and its level
