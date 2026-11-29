@@ -2698,7 +2698,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				guard let scopeEnum = enumsByKey[key] else { return nil }
 				let cases = scopeEnum.cases.compactMap { enumCase -> Case? in
 					switch enumCase.kind {
-					case let .place(sites):
+					case let .place(_, sites):
 						let rootKey = decidesPerRoute ? family.flatMap { rootKey(ofFamily: $0, holeType: key.holeType) } : nil
 						let sitesOnRoutes = rootKey.map { CalledBuilders.sites(Set(sites), onRoutesOf: $0, holeBySite: holesBySite) } ?? Set(sites)
 						// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
@@ -2880,7 +2880,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 							dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 							dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, count: enumCase.values?.fields.count ?? 0)
 							// A place's site path ends at its property.
-							if case let .place(sites) = enumCase.kind {
+							if case let .place(_, sites) = enumCase.kind {
 								dispatcherCase.returnsWrapperBuilder = sites.first?.path.last?.propertyType.isAnyInstantiator ?? false
 							}
 							return dispatcherCase
@@ -9975,7 +9975,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			for enumCase in ([scopeEnum] + nestedEnums).flatMap(\.cases) {
 				namedTypes += enumCase.values?.fields.filter { $0.access == .public }.map(\.property.typeDescription) ?? []
 				switch enumCase.kind {
-				case let .place(sites):
+				case let .place(_, sites):
 					if namesForwardedTypes, let forwardedType = sites.first.flatMap({ holesBySite[$0] })?.forwardedType {
 						namedTypes.append(forwardedType)
 					}
@@ -10156,7 +10156,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				var places = [PlaceSpelling: Property]()
 				for enumCase in scopeEnum.cases {
 					switch enumCase.kind {
-					case let .place(sites):
+					case let .place(_, sites):
 						// Every place of a case spells alike: its spelling is its property's, which one owner level fixes for every
 						// place of a case of the place graph, and one case of the enum for every site it lists.
 						if let place = sites.first?.path.last {

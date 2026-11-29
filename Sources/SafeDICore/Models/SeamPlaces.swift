@@ -28,7 +28,7 @@ extension SeamSignature {
 	/// `LevelKey`.
 	///
 	/// A `Case` is the places of one owner level in one family (built in plain code, or inside a `@Sendable` function): the
-	/// places of one `.place(sites:)` case of the seam's enums nested by type, which one emitted fill fills. Every list the
+	/// places of one `.place(cases:sites:)` case of the seam's enums nested by type, which one emitted fill fills. Every list the
 	/// per-place walk gave a place – its fields, the declarations it carries no field of, what a cycle hands it again, what a
 	/// fill's field hides, its owner's stack – is answered for a case over the routes to its owner level in its family
 	/// (`Query`), so the record grows with the seam's types and cases, never with its paths.

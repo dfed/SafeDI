@@ -80,7 +80,7 @@ struct SeamPlacesSiteDraft: Equatable, Sendable {
 	let fields: [SeamPlacesFieldDraft]
 }
 
-/// The places of one owner level in one family: one `.place(sites:)` case.
+/// The places of one owner level in one family: one `.place(cases:sites:)` case.
 struct SeamPlacesCaseDraft: Equatable, Sendable {
 	/// The owner level of the site that names the case; an own case holds the sites of one type's hole on every route.
 	let owner: SeamPlacesLevelID

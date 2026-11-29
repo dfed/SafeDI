@@ -202,7 +202,7 @@ extension SeamPlaceLevels {
 					routeAnswerMismatches = placeLevels.placeVariantMismatches
 				}
 			}
-			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches {
+			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches + placeLevels.placeCaseSiteMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
 			enclosingObserver?(placeLevels)
