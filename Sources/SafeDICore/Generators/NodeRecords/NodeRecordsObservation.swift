@@ -51,6 +51,12 @@ public enum NodeRecordsObservation {
 	/// captures the root's.
 	@TaskLocal public static var laysOutMockRoots = false
 
+	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
+	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
+	/// the complete names of each mock root left unbuilt, which its lowering reads. The driver reads it once per module.
+	/// Off unless a test turns it on, so that no run's output can move while the pre-pass is built.
+	@TaskLocal public static var sharesMockWorlds = false
+
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
 	@TaskLocal public static var joinsMockWorldTermsInReverse = false
@@ -102,12 +108,10 @@ public enum NodeRecordsObservation {
 				case let .alias(record): record.property.label
 				}
 				let placePath = "\(path).\(label)"
+				// The tree keeps a call that fills a place as its text (`ScopeGenerator.seamCallRecord`), where node records
+				// hold the call the engine spells: the root's text, which the engine lays out from it, is compared instead.
+				guard !fillsAPlace(nodeRecordsRecord) else { continue }
 				guard case let .place(treePlan) = treeInner.node, let treeRecord = treePlan.record else {
-					// The tree plans no call that fills a place (`ScopeGenerator.seamCallRecord`), whose record node records make
-					// alone: the root's text, which the engine lays out from it, is compared instead.
-					if fillsAPlace(nodeRecordsRecord) {
-						continue
-					}
 					differences.append("\(placePath): the tree writes no place’s record")
 					continue
 				}
@@ -173,7 +177,7 @@ public enum NodeRecordsObservation {
 	}
 
 	/// The fields of `nodeRecords`, a rename or a hole's place, that differ from `tree`'s.
-	private static func fieldDifferences(between tree: AliasPlaceRecord, and nodeRecords: AliasPlaceRecord) -> [String] {
+	static func fieldDifferences(between tree: AliasPlaceRecord, and nodeRecords: AliasPlaceRecord) -> [String] {
 		var differences = [String]()
 		func compare<Value: Equatable>(_ name: String, _ treeValue: Value, _ nodeRecordsValue: Value) {
 			guard treeValue != nodeRecordsValue else { return }
@@ -200,19 +204,27 @@ public enum NodeRecordsObservation {
 		return differences
 	}
 
-	/// Whether each argument of `nodeRecords` is `tree`'s, or reads the nearest declaration of its label where `tree`'s,
-	/// the same argument otherwise, reads `nil`.
+	/// Whether each argument of `nodeRecords` is `tree`'s, or reads the optional parameter of one function that serves a
+	/// call that answers a read only if available and a call that does not: the nearest declaration of its label where
+	/// `tree`'s, the same argument otherwise, reads `nil`, by value or, where the declaration is a lazily instantiated
+	/// wrapper, as its instance (a wrapper still being built where `tree` reads `nil`, which the facts key as the wrapper);
+	/// or, where the parameter is a lazily instantiated wrapper some call passes `nil` (rule 3), the wrapper's instance
+	/// through the optional where `tree`'s reads `nil` or the instance.
 	static func differOnlyWhereTreeReadsNilOfLabel(_ tree: [PlaceRead], _ nodeRecords: [PlaceRead]) -> Bool {
 		guard tree.count == nodeRecords.count else { return false }
 		for (treeRead, nodeRecordsRead) in zip(tree, nodeRecords) where treeRead != nodeRecordsRead {
-			let treeReadWithRecordsSource = PlaceRead(argumentLabel: treeRead.argumentLabel, label: treeRead.label, property: treeRead.property, source: .binding(label: treeRead.label), staysOutsideSendableFunctions: treeRead.staysOutsideSendableFunctions)
-			guard treeRead.source == .nil, treeReadWithRecordsSource == nodeRecordsRead else { return false }
+			let readsValue = treeRead.source == .nil
+				&& (nodeRecordsRead.source == .binding(label: treeRead.label) || nodeRecordsRead.source == .lazyInstance(label: treeRead.label, throughOptional: false))
+			let readsWrappersInstance = (treeRead.source == .nil || treeRead.source == .lazyInstance(label: treeRead.label, throughOptional: false))
+				&& nodeRecordsRead.source == .lazyInstance(label: treeRead.label, throughOptional: true)
+			let treeReadWithRecordsSource = PlaceRead(argumentLabel: treeRead.argumentLabel, label: treeRead.label, property: treeRead.property, source: nodeRecordsRead.source, staysOutsideSendableFunctions: treeRead.staysOutsideSendableFunctions)
+			guard readsValue || readsWrappersInstance, treeReadWithRecordsSource == nodeRecordsRead else { return false }
 		}
 		return true
 	}
 
 	/// The fields of `nodeRecords` that differ from `tree`'s, children aside.
-	private static func fieldDifferences(between tree: BuiltPlaceRecord, and nodeRecords: BuiltPlaceRecord) -> [String] {
+	static func fieldDifferences(between tree: BuiltPlaceRecord, and nodeRecords: BuiltPlaceRecord) -> [String] {
 		var differences = [String]()
 		func compare<Value: Equatable>(_ name: String, _ treeValue: Value, _ nodeRecordsValue: Value) {
 			guard treeValue != nodeRecordsValue else { return }

@@ -217,7 +217,7 @@ extension FilledCallRecords {
 				),
 				name: dispatcherNames[dispatcher.key] ?? "",
 				// The declaration after its indentation and the attributes it is spelled with (`RootFunctionRecord.spelled`).
-				textWithoutAttributes: String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count)),
+				declaration: .text(String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count))),
 				isSendable: dispatcher.isSendable,
 				calls: dispatcher.dispatcher.cases.compactMap { dispatcherCase in
 					dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }

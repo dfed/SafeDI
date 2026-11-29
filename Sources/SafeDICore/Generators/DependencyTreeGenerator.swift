@@ -60,7 +60,6 @@ public actor DependencyTreeGenerator {
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
 		typeDescriptionToFulfillingInstantiableMap: [TypeDescription: Instantiable],
-		aliasDeclarationReferences: AliasDeclarationReferences,
 		compilesGeneratedMocks: Bool,
 		emittingModule: EmittingModule? = nil,
 		seams: SeamResolution = .none,
@@ -96,7 +95,6 @@ public actor DependencyTreeGenerator {
 		// What the declarations spell is interned first, in the order of their keys, which no arrival order decides. The
 		// order assigns the IDs, which only an `==` reads, never output: the tests intern in other orders to show it.
 		internerSpace = ConstructionInternerSpace(declarationsOf: Self.declarationsInInterningOrder(of: typeDescriptionToFulfillingInstantiableMap))
-		self.aliasDeclarationReferences = aliasDeclarationReferences
 		self.compilesGeneratedMocks = compilesGeneratedMocks
 		self.emittingModule = emittingModule
 		self.seams = seams
@@ -477,36 +475,14 @@ public actor DependencyTreeGenerator {
 						// The imports are the root's union fact, read from its declarations where its tree was built, not from
 						// its generator tree.
 						let fulfillers = rootInfo.fulfillers
+						let code = try await Self.plannedRootCode(of: rootInfo, declaredTypeNames: declaredTypeNames)
 						switch rootInfo.built {
-						case .tree, .nodeRecords:
-							let code = try await Self.plannedRootCode(of: rootInfo, declaredTypeNames: declaredTypeNames)
-							if let observer = TypeFactsImportsObservation.comparesWalk, let tree = rootInfo.observedTree {
-								let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-									await tree.fulfillersOfTree(buildingMock: false)
-								}
-								observer(TypeFactsImportsComparison(root: rootInfo.typeDescription.asSource, foldedFulfillers: fulfillers, walkedFulfillers: walkedFulfillers))
-							}
-							if let observer = TypeFactsReceivedValueSuppliesObservation.comparesWalk, let tree = rootInfo.observedTree, let folded = rootInfo.receivedValueSupplies {
-								await GenerationWork.$observer.withValue(nil) {
-									// A tree `generate` plans is built around no receive nothing provides, which the walk always judges.
-									let walked = await tree.receivedValueSupplies(
-										ofTreeRootedAt: rootInfo.instantiable,
-										unfulfilledReceives: ScopeGenerator.UnfulfilledReceives(locations: [], labels: []),
-									)
-									observer(TypeFactsReceivedValueSuppliesComparison(
-										root: rootInfo.typeDescription.asSource,
-										folded: folded,
-										walked: walked.map { ReceivedValueSupplies(supplies: $0.supplies.uniqued(), constructedTypes: $0.constructedTypes.uniqued()) },
-									))
-								}
-							}
-							return PlannedRoot(
-								typeDescription: rootInfo.typeDescription,
-								sourceFilePath: rootInfo.sourceFilePath,
-								code: code,
-								fulfillers: fulfillers,
-							)
-						case let .perType(code, bodies):
+						case let .tree(tree):
+							return await Self.plannedRoot(of: rootInfo, code: code, comparingWalkOf: tree)
+						case let .nodeRecords(_, comparisonTree):
+							// A root laid out from its node records has a tree only beside them, for a test that compares them.
+							return await Self.plannedRoot(of: rootInfo, code: code, comparingWalkOf: comparisonTree)
+						case let .perType(_, bodies):
 							if let observer = TypeFactsImportsObservation.comparesWalk {
 								// Each body's generator is the tree of one function, so the bodies together build what the root's tree
 								// builds. No tree per path is built here, so the received values are not compared with a walk's.
@@ -594,6 +570,41 @@ public actor DependencyTreeGenerator {
 			.sorted(by: SourceDiagnostic.precedesInSourceOrder)
 	}
 
+	/// The planned root of `rootInfo`, whose code is `code`, a root built from its place tree or from its node records,
+	/// comparing what the module folds of the root with a walk of `tree`, the root's place tree where this run built one,
+	/// where a test observes them.
+	private static func plannedRoot(of rootInfo: RootScopeInfo, code: GeneratedCode, comparingWalkOf tree: ScopeGenerator?) async -> PlannedRoot {
+		// The imports are the root's union fact, read from its declarations where its tree was built, not from its generator
+		// tree.
+		let fulfillers = rootInfo.fulfillers
+		if let observer = TypeFactsImportsObservation.comparesWalk, let tree {
+			let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
+				await tree.fulfillersOfTree(buildingMock: false)
+			}
+			observer(TypeFactsImportsComparison(root: rootInfo.typeDescription.asSource, foldedFulfillers: fulfillers, walkedFulfillers: walkedFulfillers))
+		}
+		if let observer = TypeFactsReceivedValueSuppliesObservation.comparesWalk, let tree, let folded = rootInfo.receivedValueSupplies {
+			await GenerationWork.$observer.withValue(nil) {
+				// A tree `generate` plans is built around no receive nothing provides, which the walk always judges.
+				let walked = await tree.receivedValueSupplies(
+					ofTreeRootedAt: rootInfo.instantiable,
+					unfulfilledReceives: ScopeGenerator.UnfulfilledReceives(locations: [], labels: []),
+				)
+				observer(TypeFactsReceivedValueSuppliesComparison(
+					root: rootInfo.typeDescription.asSource,
+					folded: folded,
+					walked: walked.map { ReceivedValueSupplies(supplies: $0.supplies.uniqued(), constructedTypes: $0.constructedTypes.uniqued()) },
+				))
+			}
+		}
+		return PlannedRoot(
+			typeDescription: rootInfo.typeDescription,
+			sourceFilePath: rootInfo.sourceFilePath,
+			code: code,
+			fulfillers: fulfillers,
+		)
+	}
+
 	/// The DOT graph of the trees `rootScopeGenerators` root.
 	private func generateDOTTree(of rootScopeGenerators: [ScopeGenerator]) async -> String {
 		let dependencyTree = await withTaskGroup(
@@ -644,7 +655,6 @@ public actor DependencyTreeGenerator {
 		return declarationOrder(declarations.count).map { declarations[$0] }
 	}
 
-	let aliasDeclarationReferences: AliasDeclarationReferences
 	/// See `init`.
 	let compilesGeneratedMocks: Bool
 	let emittingModule: EmittingModule?
@@ -770,6 +780,19 @@ public actor DependencyTreeGenerator {
 			ownSeamRoot.map { SeamTree(seam: instantiable, seamRoot: $0, namesBoundForBuilders: observedTree?.namesBoundForBuilders ?? []) }
 		}
 
+		/// The root's place tree, where this run built one: for its code, or beside its node records for a test that
+		/// compares them.
+		private var observedTree: ScopeGenerator? {
+			switch built {
+			case let .tree(scopeGenerator):
+				scopeGenerator
+			case let .nodeRecords(_, comparisonTree):
+				comparisonTree
+			case .perType:
+				nil
+			}
+		}
+
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
 		var treeForcers: [TreeForcer] = [.seamWorld]
 		/// The root's tree per path where its code is laid out from its plan by type and the caller draws the trees.
@@ -797,19 +820,6 @@ public actor DependencyTreeGenerator {
 			case let .tree(scopeGenerator):
 				scopeGenerator
 			case .nodeRecords, .perType:
-				nil
-			}
-		}
-
-		/// The root's place tree, where this run built one: for its code, or beside its node records for a test that
-		/// compares them.
-		var observedTree: ScopeGenerator? {
-			switch built {
-			case let .tree(scopeGenerator):
-				scopeGenerator
-			case let .nodeRecords(_, comparisonTree):
-				comparisonTree
-			case .perType:
 				nil
 			}
 		}
@@ -1252,6 +1262,9 @@ public actor DependencyTreeGenerator {
 					Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache),
 					!todaysTree.unpassableCycleLabelsInTree.isEmpty,
 				)
+			}
+			if let observer = UnpassableCycleLabelObservation.factsObserver, let todaysTree {
+				TypeFactsGraph(root: constructionScope, forMockGeneration: false).compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
 			}
 		}
 		return roots

@@ -121,7 +121,7 @@ enum FillPrototype {
 			// Row 2 (piece A): the fills' facts and their caller sources, from the world.
 			switch FillFacts.of(call: declaration, in: world) {
 			case let .facts(allFacts):
-				let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? 0
+				let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
 				// Rows 1 and 3 (seam calls lane), then row 4 (hole records lane), on placeholder names.
 				let innerScopes: FillInnerScopes
 				do {
@@ -180,8 +180,8 @@ enum FillPrototype {
 				enclosingCarriedInnerScopes: [:],
 				seamHoles: SeamHoles(),
 				childNearestDeclarations: NearestDeclarations(),
-				fillLabelsReadOnlyAsPlaceField: { _ in [] },
-				fillSendableWrapperReads: { _ in [:] },
+				fillLabelsReadOnlyAsPlaceField: [:],
+				fillSendableWrapperReads: [:],
 				log: &log,
 			)
 			// The fill nodes the call passes, in the order of its fill arguments.

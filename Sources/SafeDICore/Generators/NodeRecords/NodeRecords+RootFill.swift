@@ -37,6 +37,10 @@ struct FillFacts: Sendable {
 	let functionNameStem: String
 	/// The place the fill fills, its case's first.
 	let hole: SeamSignature.Hole
+	/// The labels whose fields differ, between the places of the fill's case, in forms one value cannot carry, as
+	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
+	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
+	var irreconcilableLabels: Set<String> = []
 	/// How a member of the seam's carrier takes the case's values, where it does.
 	let carrierUse: SeamCarrierValues.Use?
 	/// Whether the fill takes each field of its payload by itself: one that returns its wrapper's builder.
@@ -147,8 +151,8 @@ struct FillFacts: Sendable {
 			enclosingCarriedInnerScopes: [:],
 			seamHoles: SeamHoles(),
 			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: { _ in [] },
-			fillSendableWrapperReads: { _ in [:] },
+			fillLabelsReadOnlyAsPlaceField: [:],
+			fillSendableWrapperReads: [:],
 			log: &log,
 		)
 		let handsMemo = callFills.dispatchers.contains { dispatcher in
@@ -175,13 +179,13 @@ struct FillFacts: Sendable {
 		var allFacts = [FillFacts]()
 		for (fill, _, _) in callFills.fills where fill.emitsCode {
 			guard let fillNode = fillNodeByKey[fill.key] else { return .refused(.fill) }
-			allFacts.append(facts(of: fill, node: fillNode, in: world, log: &log))
+			allFacts.append(facts(of: fill, node: fillNode, call: call, in: world, log: &log))
 		}
 		return .facts(allFacts)
 	}
 
-	/// The facts of `fill`, whose node is `node`.
-	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, in world: TypeFactsGraph, log: inout ConstructionLog) -> FillFacts {
+	/// The facts of `fill`, a fill `call` passes, whose node is `node`.
+	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, in world: TypeFactsGraph, log: inout ConstructionLog) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
 		var requiredLabels = Set<String>()
@@ -233,7 +237,7 @@ struct FillFacts: Sendable {
 			|| !filledScope.propertiesToGenerate.isEmpty
 			|| filledScope.seamCall != nil
 			|| filledScope.publicMockCall != nil
-		return FillFacts(
+		var facts = FillFacts(
 			key: fill.key,
 			declaration: node,
 			functionNameStem: fill.functionNameStem,
@@ -253,6 +257,15 @@ struct FillFacts: Sendable {
 			returnsBoundValue: filledProperty?.propertyType.isConstant ?? false,
 			readsInnerScopes: treeReads.readsInnerScopes,
 		)
+		let calledBuilders = world.scope(of: call).calledBuilders
+		let holdingCases = calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.holdingCases(ofSites: fill.caseHoles.map(\.site), in: $0.placesQuery) }
+		let irreconcilableFields = if let holdingCases {
+			ScopeGenerator.irreconcilableFields(ofResolvedCases: holdingCases, hole: fill.hole)
+		} else {
+			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
+		}
+		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		return facts
 	}
 }
 
@@ -412,7 +425,7 @@ public struct FillFactsObservation: Sendable {
 			} else {
 				switch FillFacts.of(call: declaration, in: world) {
 				case let .facts(allFacts):
-					let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? 0
+					let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
 					for facts in allFacts {
 						let sources = callerSources.of(facts: facts, call: declaration, variant: variant)
 						fromRecords[facts.key] = facts.projection + "; sources: " + zip(facts.callerReads, sources).map { "\($0.label) \($1.spelled)" }.joined(separator: ", ")
@@ -462,7 +475,9 @@ extension NodeRecords {
 			case let .success(records):
 				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
 				// spells yet.
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+				// Nor does a record spell a fill the root declares once for every call, whose bindings call the body it shares
+				// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`).
+				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) || !records.decisions.rootFunctionFillKeys.isEmpty ? [.fill] : []
 			case let .failure(refusal):
 				[refusal]
 			}

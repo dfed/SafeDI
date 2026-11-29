@@ -66,7 +66,7 @@ extension NodeRecords {
 	/// What the override of `declaration`, a node of a mock root's world, discharges of stage 1's refusals, and the
 	/// refusals of shapes it does not make yet, which `refusals(in:)` lists as it lists a kind's: a hand-written mock builds
 	/// the type with or without an initializer (a fake has none); a receive only if available is passed what the mock's
-	/// walk passes it (`mockOnlyIfAvailableDischarges(of:)`); a rename the type declares is a node of its own
+	/// walk passes it (`mockOnlyIfAvailableDischarges(of:in:)`); a rename the type declares is a node of its own
 	/// (`mockRenameDischargesAndRefusals(of:in:)`); a node built in a `@Sendable` function of its own reads its override
 	/// from a local bound before the function (`NodeRecords+MockSendable.swift`); a dependency the mock cannot build is a
 	/// parameter of `mock()` (`NodeRecords+MockUncoveredDependency.swift`); a node on a cycle finds its place among those
@@ -74,7 +74,7 @@ extension NodeRecords {
 	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
 		let rename = mockRenameDischargesAndRefusals(of: declaration, in: world)
 		var discharges: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction, .noInitializer] : []
-		discharges.formUnion(mockOnlyIfAvailableDischarges(of: declaration))
+		discharges.formUnion(mockOnlyIfAvailableDischarges(of: declaration, in: world))
 		discharges.formUnion(rename.discharges)
 		discharges.formUnion(mockSendableDischarges(of: declaration, in: world))
 		// A dependency the mock cannot build is a parameter of `mock()`, which the node's construction reads
@@ -94,7 +94,7 @@ extension NodeRecords {
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`).
-		if declaration != 0, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
+		if declaration != world.rootDeclaration, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
 			refusals.append(.mockDefaultValuedParameter)
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one

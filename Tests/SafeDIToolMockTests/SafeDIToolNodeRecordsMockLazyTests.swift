@@ -448,9 +448,7 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		    ) -> Root {
 		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
 		        func __safeDI_holder() -> Holder {
-		            #sourceLocation(file: "\(output.fixtures["Holder.swift"])", line: 9)
-		            let y: X = x
-		            #sourceLocation()
+		            let y: X = x // Declared as Holder.y
 		            return if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(x, y) } else { Holder(x: x, y: y) }
 		        }
 		        let holder = LazilyInstantiated<Holder>(__safeDI_holder)
@@ -569,16 +567,12 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		        }
 		        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
 		        func __safeDI_reader() -> Reader {
-		            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 9)
-		            let named: Leaf = leaf.instance
-		            #sourceLocation()
+		            let named: Leaf = leaf.instance // Declared as Reader.named
 		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(leaf.instance, named) } else { Reader(leaf: leaf.instance, named: named) }
 		        }
 		        let reader: Reader = __safeDI_reader()
 		        func __safeDI_keeper() -> Keeper {
-		            #sourceLocation(file: "\(output.fixtures["Keeper.swift"])", line: 7)
-		            let lazyLeaf: LazilyInstantiated<Leaf> = leaf
-		            #sourceLocation()
+		            let lazyLeaf: LazilyInstantiated<Leaf> = leaf // Declared as Keeper.lazyLeaf
 		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(lazyLeaf) } else { Keeper(lazyLeaf: lazyLeaf) }
 		        }
 		        let keeper: Keeper = __safeDI_keeper()

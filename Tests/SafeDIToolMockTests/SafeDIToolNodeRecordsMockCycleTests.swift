@@ -1693,6 +1693,38 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents() async throws {
+		// `Api`'s function binds again only `mock()`'s `draft` and reads no configuration, so node records declare it once at
+		// `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s functions, and both parents read it: the values
+		// and the markers each parent's override sets are the walk's (approved difference 30).
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// One function of `Api`, declared at `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s.
+		let functionsOfApi = { (mock: String?) in mock?.split(separator: "\n").filter { $0.contains("func __safeDI_apiBuilder(") }.count }
+		#expect(functionsOfApi(output.mockFiles["Hub+SafeDIMock.swift"]) == 1)
+		#expect(functionsOfApi(walkOutput.mockFiles["Hub+SafeDIMock.swift"]) == 2)
+		let overrides = #".init(x: .init(bBuilder: .init(apiBuilder: { marked(Api(draft: $0), "b") }), cBuilder: .init(apiBuilder: { marked(Api(draft: $0), "c") })))"#
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "through B", expression: "Hub.mock(draft: Draft()).x.bBuilder.instantiate().apiBuilder.instantiate()"),
+				DifferentialValueProbe(name: "through C", expression: "Hub.mock(draft: Draft()).x.cBuilder.instantiate().apiBuilder.instantiate()"),
+				DifferentialValueProbe(name: "through B, overridden", expression: "Hub.mock(draft: Draft(), safeDIOverrides: \(overrides)).x.bBuilder.instantiate().apiBuilder.instantiate().marker"),
+				DifferentialValueProbe(name: "through C, overridden", expression: "Hub.mock(draft: Draft(), safeDIOverrides: \(overrides)).x.cBuilder.instantiate().apiBuilder.instantiate().marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1728,6 +1760,69 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 
 		    public let value: Screen
+		}
+		""",
+	]
+
+	private static let functionOfMockParameterFixture: [String: String] = [
+		"Marked.swift": markedFile,
+		"Hub.swift": """
+		public final class Draft {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Hub: Instantiable {
+		    public init(x: X) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: X
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+		        self.bBuilder = bBuilder
+		        self.cBuilder = cBuilder
+		    }
+
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let cBuilder: Instantiator<C>
+		}
+
+		@Instantiable
+		public final class B: Instantiable, Marked {
+		    public init(apiBuilder: Instantiator<Api>, draft: Draft) {
+		        self.apiBuilder = apiBuilder
+		        self.draft = draft
+		    }
+
+		    @Instantiated let apiBuilder: Instantiator<Api>
+		    @Received let draft: Draft
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class C: Instantiable, Marked {
+		    public init(apiBuilder: Instantiator<Api>, draft: Draft) {
+		        self.apiBuilder = apiBuilder
+		        self.draft = draft
+		    }
+
+		    @Instantiated let apiBuilder: Instantiator<Api>
+		    @Received let draft: Draft
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class Api: Instantiable, Marked {
+		    public init(draft: Draft) {
+		        self.draft = draft
+		    }
+
+		    @Received let draft: Draft
+		    public var marker = ""
 		}
 		""",
 	]

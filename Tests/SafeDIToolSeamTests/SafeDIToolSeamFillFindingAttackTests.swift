@@ -194,7 +194,9 @@ struct SafeDIToolSeamFillFindingAttackTests: ~Copyable {
 			return (nil, [])
 		} catch let error as SafeDIToolMultiModuleTestError {
 			var kinds = Set<String>()
-			if case let .fillFindings(findings) = error.underlyingError as? DependencyTreeGenerator.DependencyTreeGeneratorError {
+			// A diagnostic a module info's file locates again wraps the error it locates (`LocatedDiagnosticsError`).
+			let underlyingError = (error.underlyingError as? LocatedDiagnosticsError)?.underlyingError ?? error.underlyingError
+			if case let .fillFindings(findings) = underlyingError as? DependencyTreeGenerator.DependencyTreeGeneratorError {
 				kinds = Set(findings.map(\.kindName))
 			}
 			let diagnostics = "\(error)".replacing(#/\/[^\s:]*\/[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\//#, with: "/")

@@ -30,7 +30,7 @@ enum FillFindingFacts {
 	/// tree receives of its label, a lazy wrapper read beside a memo the fill binds of its label, or a label whose
 	/// fields differ in form between the places of one case.
 	static func mayBeReported(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
-		let rootModuleName = world.scope(of: 0).instantiable.moduleName
+		let rootModuleName = world.scope(of: world.rootDeclaration).instantiable.moduleName
 		var fieldFormsByCaseAndLabel = [String: Set<TypeDescription>]()
 		for fill in facts {
 			let hole = fill.hole
@@ -42,6 +42,8 @@ enum FillFindingFacts {
 			guard readLabels.isDisjoint(with: unreadableLabels) else { return true }
 			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: readLabels, in: world)
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			// A label the routes to the case's places declare in forms one value cannot carry.
+			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
 			for field in hole.fields where readLabels.contains(field.property.label) {
 				let label = field.property.label
 				fieldFormsByCaseAndLabel["\(caseKey)\u{0}\(label)", default: []].insert(field.property.typeDescription.unwrapped)

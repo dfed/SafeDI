@@ -102,8 +102,8 @@ struct FillInnerScopes: Sendable {
 	/// The nodes that build each node of `world`, by node.
 	private static func callers(in world: some NodeRecordSources) -> [DeclarationID: [DeclarationID]] {
 		var callers = [DeclarationID: [DeclarationID]]()
-		var visited: Set<DeclarationID> = [0]
-		var stack: [DeclarationID] = [0]
+		var visited: Set<DeclarationID> = [world.rootDeclaration]
+		var stack: [DeclarationID] = [world.rootDeclaration]
 		while let caller = stack.popLast() {
 			for callee in world.edges(from: caller) {
 				callers[callee, default: []].append(caller)
@@ -133,10 +133,10 @@ struct FillInnerScopes: Sendable {
 	private static func onlyPath(to declaration: DeclarationID, callers: [DeclarationID: [DeclarationID]], in world: some NodeRecordSources) -> [Property]? {
 		var path = [Property]()
 		var current = declaration
-		while current != 0 {
-			guard let parents = callers[current], parents.count == 1, let property = world.property(of: current) else { return nil }
+		while current != world.rootDeclaration {
+			guard let parents = callers[current], parents.count == 1, let parent = parents.first, let property = world.property(of: current) else { return nil }
 			path.append(property)
-			current = parents[0]
+			current = parent
 		}
 		return path.reversed()
 	}

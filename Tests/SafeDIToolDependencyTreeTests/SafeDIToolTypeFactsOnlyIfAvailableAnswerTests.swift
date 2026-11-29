@@ -26,7 +26,7 @@ import Testing
 
 /// The facts' answer to a read only if available (`TypeFactsGraph`'s `binding` of the `optional` and `optionalValue`
 /// channels): none wherever the tree passes the receive `nil` (`NearestDeclarations.resolvingBinding(of:)` and the
-/// `propertiesGeneratedLater` a scope's children are generated with), as type facts check 37 compares at every place.
+/// `propertiesGeneratedLater` a scope's children are generated with), as type facts check 41 compares at every place.
 struct SafeDIToolTypeFactsOnlyIfAvailableAnswerTests: ~Copyable {
 	// MARK: Initialization
 

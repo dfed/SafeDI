@@ -50,11 +50,11 @@ extension NodeRecords {
 	private static func routeFacts(of declaration: DeclarationID, in world: some NodeRecordSources) -> (isOnePath: Bool, passesAWrapper: Bool) {
 		var passesAWrapper = world.property(of: declaration).map { !isPlain($0.propertyType) } ?? false
 		var node = declaration
-		while node != 0 {
+		while node != world.rootDeclaration {
 			let parents = world.parents(of: node)
 			guard parents.count == 1, let parent = parents.first else { return (false, passesAWrapper) }
 			node = parent.parent
-			if node != 0, world.isErased(node) || !isPlain(world.kind(of: node)) {
+			if node != world.rootDeclaration, world.isErased(node) || !isPlain(world.kind(of: node)) {
 				passesAWrapper = true
 			}
 		}
@@ -135,7 +135,7 @@ extension NodeRecords {
 		var path = [Property]()
 		var scopesAbove = [DeclarationID]()
 		var node = declaration
-		while node != 0, let property = world.property(of: node), let parent = world.parents(of: node).first {
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
 			path.append(property)
 			node = parent.parent
 			scopesAbove.append(node)

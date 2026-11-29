@@ -29,6 +29,9 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	let sendableKeys: Set<String>
 	/// The fills a dispatcher's case holds in place of calling the fill's function.
 	let inlinedFillKeys: Set<String>
+	/// The fills the root may declare once for every call: those whose text is a function of what they are handed alone
+	/// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`).
+	let rootFunctionFillKeys: Set<String>
 	/// The dispatchers the root may declare once for every call: those that capture nothing of the call.
 	let rootFunctionDispatcherKeys: Set<String>
 	/// The dispatchers that hand a target a declaration of the caller's scope, which the root function's text would not.
@@ -57,6 +60,9 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		let declaresFunction: Bool
 		/// The labels the fill's tree reads from outside the fill.
 		let readLabels: Set<String>
+		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it. No fill of a
+		/// root's call that node records lay out does (`FillFacts.readsInnerScopes`), so only the tree's own decisions set it.
+		var holdsPlace = false
 	}
 
 	/// The decisions of a call whose fills are `fills`, whose dispatchers are `dispatchers` (each with what it takes,
@@ -88,8 +94,17 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
 		}.map(\.key))
 		let inlinedFillKeys = Set(inlinedFills.map(\.key))
+		// A fill no case holds in place whose tree reads nothing but what its case and parameters hand it, builds no place and
+		// passes no builder up, and reads no struct of a carried level, is a function of what it is handed alone, which the root declares once for every call
+		// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`).
+		let rootFunctionFillKeys = Set(fills.filter { fill in
+			!inlinedFillKeys.contains(fill.key)
+				&& !fill.holdsPlace
+				&& fill.innerScopeParameters.isEmpty
+				&& fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
+		}.map(\.key))
 		let fillsTakingPayloadFields = Set(fills.filter(\.takesPayloadFields).map(\.key))
-		let capturingKeys = callerArguments.isEmpty && callerMemoArguments.isEmpty ? [] : Set(dispatchers.filter { dispatcher in
+		let capturingKeys = Set(dispatchers.filter { dispatcher in
 			handsCallersDeclaration(
 				dispatcher,
 				parametersByKey: parametersByKey,
@@ -102,7 +117,8 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		return FillEmissionDecisions(
 			sendableKeys: sendableKeys,
 			inlinedFillKeys: inlinedFillKeys,
-			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, capturingKeys: capturingKeys),
+			rootFunctionFillKeys: rootFunctionFillKeys,
+			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, capturingKeys: capturingKeys),
 			capturingDispatcherKeys: capturingKeys,
 		)
 	}
@@ -182,9 +198,10 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	) -> Bool {
 		let dispatcher = record.dispatcher
 		// A level that takes the values of outer types hands its own parameters, under their names.
+		// The root dispatcher hands the caller's declaration of every other value, which its function captures, whatever the
+		// declaration is spelled (`FillDispatcher.declarationAndCaptures`).
 		func handsCallersDeclaration(of parameter: SeamSignature.Hole.Field) -> Bool {
-			guard !dispatcher.takesValuesOfOuterTypes, let argument = callerArguments[parameter.property] else { return false }
-			return argument.spelled != parameter.property.label
+			!dispatcher.takesValuesOfOuterTypes
 		}
 		let carriedNames = Set(dispatcher.carriedInnerScopes.map(\.name))
 		for dispatcherCase in dispatcher.cases {
@@ -214,9 +231,9 @@ struct FillEmissionDecisions: Sendable, Equatable {
 
 	/// The dispatchers that capture nothing of the call, so the root may declare them once for every call: each that takes
 	/// no `passUp`, carries no level's struct, and hands no target the caller's declaration, and whose every case leads to a
-	/// fill held in place that reads nothing of the caller, or to such a dispatcher. Found as a fixed point, since a
-	/// dispatcher's cases lead to others.
-	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, capturingKeys: Set<String>) -> Set<String> {
+	/// fill held in place that reads nothing of the caller, to a fill the root declares once for every call
+	/// (`rootFunctionFillKeys`), or to such a dispatcher. Found as a fixed point, since a dispatcher's cases lead to others.
+	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, capturingKeys: Set<String>) -> Set<String> {
 		var keys = Set(dispatchers.filter { !$0.dispatcher.takesPassUp && $0.dispatcher.carriedInnerScopes.isEmpty && !capturingKeys.contains($0.key) }.map(\.key))
 		var changed = true
 		while changed {
@@ -224,7 +241,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			for dispatcher in dispatchers where keys.contains(dispatcher.key) {
 				let capturesNothing = dispatcher.dispatcher.cases.allSatisfy { dispatcherCase in
 					guard let target = dispatcherCase.target else { return false }
-					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || keys.contains(target.key))
+					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key))
 				}
 				if !capturesNothing {
 					keys.remove(dispatcher.key)
@@ -251,6 +268,7 @@ extension FillEmissionDecisions: CustomStringConvertible {
 		[
 			("sendable", sendableKeys),
 			("inlined", inlinedFillKeys),
+			("root function fills", rootFunctionFillKeys),
 			("root functions", rootFunctionDispatcherKeys),
 			("capturing", capturingDispatcherKeys),
 		].map { "\($0): \($1.sorted().joined(separator: ", "))" }.joined(separator: "\n")
