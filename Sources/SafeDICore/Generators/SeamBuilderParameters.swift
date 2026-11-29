@@ -624,6 +624,18 @@ extension DependencyTreeGenerator {
 				factsSitesOpenSendableFunction: factsSites.map(\.opensSendableFunction),
 				factsCaseIndices: factsSites.map(\.caseIndex),
 				factsTakeDifferentCycleParametersAtSomePlace: assembledPlaces.takesDifferentCycleParametersAtSomePlace,
+				factsHoleContents: factsSites.map { site in
+					site.contents.map { contents in
+						SeamSignature.Places.Observation.SiteWalk.HoleContents(
+							declaredPathToOwner: contents.declaredPathToOwner,
+							typesToOwner: contents.typesToOwner,
+							stack: contents.stack,
+							fields: contents.fields,
+							uncarriedDeclarations: contents.uncarriedDeclarations,
+							declarationsHiddenByFields: contents.declarationsHiddenByFields,
+						)
+					}
+				},
 				factsPlaces: assembledPlaces.places,
 			)
 		}

@@ -109,6 +109,20 @@ extension SeamSignature.Places {
 			/// parameters at every route to it until the facts core's per-variant cycle fold lands, so the fields along its
 			/// routes are not yet the walk's.
 			public let factsTakeDifferentCycleParametersAtSomePlace: Bool
+			/// Beside each of `factsSitePaths`, what its hole holds read off `factsPlaces` along its route: `nil` where the
+			/// route or the case was not assembled.
+			public let factsHoleContents: [HoleContents?]
+
+			/// What of a hole of the seam's own tree the graph from facts gives along the site's route.
+			public struct HoleContents: Sendable {
+				public let declaredPathToOwner: [SeamSignature.Hole.DeclaredProperty]
+				public let typesToOwner: [SeamSignature.Hole.PathType]
+				public let stack: [SeamSignature.Places.StackEntry]
+				public let fields: [SeamSignature.Hole.Field]
+				public let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+				public let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+			}
+
 			/// The graph the seam's facts assemble, without the walk's presentation additions.
 			public let factsPlaces: SeamSignature.Places
 		}
