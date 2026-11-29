@@ -31,7 +31,7 @@ struct ValuePathReleaseTests {
 			let thread = Thread {
 				var path = ValuePath.rootDeclaration("safeDIOverrides")
 				for index in 0..<depth {
-					path = index.isMultiple(of: 2) ? .member("feature\(index)", of: path) : .optionalMember("feature\(index)", of: path)
+					path = .member("feature\(index)", of: path)
 				}
 				// Replacing the path releases all of it on this thread.
 				path = .rootDeclaration("safeDIOverrides")

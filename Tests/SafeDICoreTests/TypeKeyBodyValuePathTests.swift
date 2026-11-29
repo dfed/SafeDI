@@ -232,12 +232,12 @@ struct TypeKeyBodyValuePathTests {
 	@Test
 	func statements_requiresEachAbsentValueNil_whenAnAlternativeRequiresAValueAbsent() throws {
 		let statements = try #require(TypeKeyBody.statements(ofRootBody: Self.rootBody { built in
-			built.alternatives = [ConstructionAlternative(closure: .member("make", of: .rootDeclaration("overrides")), bindingName: "make", requiresAbsent: [.optionalMember("other", of: .rootDeclaration("overrides"))], use: .calledWithNoArguments, resultWrapper: nil)]
+			built.alternatives = [ConstructionAlternative(closure: .member("make", of: .rootDeclaration("overrides")), bindingName: "make", requiresAbsent: [.member("other", of: .rootDeclaration("overrides"))], use: .calledWithNoArguments, resultWrapper: nil)]
 		}))
 		#expect(GeneratedCode.lines(statements).spelled() == """
 		        let id = 1
 		        func __safeDI_b() -> B {
-		            if let make = overrides.make, overrides?.other == nil { make() } else { B() }
+		            if let make = overrides.make, overrides.other == nil { make() } else { B() }
 		        }
 		        let b: B = __safeDI_b()
 		""")
@@ -619,7 +619,6 @@ struct TypeKeyBodyValuePathTests {
 		case constructionValueWrapper
 		// A value path's key (`ValuePath.shape`) and a read's (`PlaceRead.shape`).
 		case memberName
-		case memberOfOptional
 		case callArgumentsWrapper
 		case callArguments
 		case newValuesType
@@ -663,8 +662,6 @@ struct TypeKeyBodyValuePathTests {
 				c.constructionValue = ConstructionValue(value: .member("made", of: cfg), resultWrapper: isSecond ? .simple(name: "Box") : nil)
 			case .memberName:
 				c.constructionValue = make(of: .member(isSecond ? "factory" : "maker", of: cfg))
-			case .memberOfOptional:
-				c.constructionValue = make(of: isSecond ? .optionalMember("maker", of: cfg) : .member("maker", of: cfg))
 			case .callArgumentsWrapper:
 				c.constructionValue = make(of: .member("maker", of: cfg), argumentsWrapper: isSecond ? .simple(name: "Values") : nil)
 			case .callArguments:
