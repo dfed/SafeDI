@@ -72,7 +72,10 @@ struct MockWorldsSharing: Sendable {
 	/// - Parameter graphs: The table and shared graph of the module's mock worlds.
 	/// - Parameter worlds: Every mock root's world, in the order of `graphs.worlds`.
 	/// - Parameter actorScan: The module's actor scan of the shared graph, with its `Sendable` configuration names.
-	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan) {
+	/// - Parameter isCandidate: Whether each world, in the order of `worlds`, may be left out of the rows where its type has
+	///   a home of its own (`worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`); `nil` lays out every world.
+	/// - Parameter isDeclaredInModule: Whether a type is declared in the module's own files, which the homes read.
+	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan, isCandidate: [Bool]? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) {
 		let table = graphs.table
 		let shared = graphs.shared
 		self.actorScan = actorScan
@@ -111,8 +114,19 @@ struct MockWorldsSharing: Sendable {
 				rootBindingsByWorld.append([])
 			}
 		}
-		let rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
+		// The one site that decides which worlds take rows: each round walks only the worlds it adds into one set of rows.
+		let isCandidate = isCandidate ?? [Bool](repeating: false, count: worlds.count)
+		var layout = (builder: MockWorldsRows.Builder(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld), rounds: [[Int]]())
+		isLaidOut = Self.worldsLaidOut(startingFrom: isCandidate.map { !$0 }, isCandidate: isCandidate, state: &layout, adding: { layout, added in
+			layout.builder.addWorlds(added)
+			layout.rounds.append(added)
+		}, ownHomes: { layout, leftOut in
+			Self.ownHomes(of: leftOut, rows: layout.builder.finished(), worlds: worlds, shared: shared, indexByMockedType: indexByMockedType, isDeclaredInModule: isDeclaredInModule)
+		})
+		layoutRounds = layout.rounds
+		let rows = layout.builder.finished()
 		self.rows = rows
+		self.rootBindingsByWorld = rootBindingsByWorld
 		configurations = MockWorldsConfigurationRecords(rows: rows)
 		self.namesByMockedType = namesByMockedType
 		self.indexByMockedType = indexByMockedType
@@ -138,6 +152,8 @@ struct MockWorldsSharing: Sendable {
 		/// Whether a type built beneath an actor's argument in the world reads a field of a configuration of the `Sendable`
 		/// form, read from the top graph and the shared graph's bits (`MockWorldsActorScan`), with no world built whole.
 		let readsSendableFieldBeneathActor: Bool
+		/// Whether the world takes no rows (`MockWorldsSharing.isLaidOut`), so that its root is one call of its own type's home.
+		let isLeftOutOfRows: Bool
 
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
@@ -151,9 +167,12 @@ struct MockWorldsSharing: Sendable {
 
 	/// The world of `mockedType`'s root where the pre-pass decides it clean (`reasonWorldIsBuiltWhole(ofWorld:)` is `nil`),
 	/// else `nil`: its lowering lays it out from its top graph and its rows, and builds no world whole.
-	func cleanWorld(ofMockedType mockedType: TypeDescription) -> CleanWorld? {
-		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
-		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorld: shared.worlds[index]))
+	///
+	/// A world left out of the rows takes none (`isLaidOut`), so its root is lowered from its clean world only as one call
+	/// of its own type's home, where `homes` gives that type one, and otherwise from its world built whole.
+	func cleanWorld(ofMockedType mockedType: TypeDescription, homes: MockHomes? = nil) -> CleanWorld? {
+		guard let index = indexByMockedType[mockedType], isLaidOut[index] || homes?.homeByType[mockedType] != nil, reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
+		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorld: shared.worlds[index]), isLeftOutOfRows: !isLaidOut[index])
 	}
 
 	/// What the root of `mockedType` needs imported for the types its world builds where the pre-pass decides its world clean,
@@ -205,6 +224,8 @@ struct MockWorldsSharing: Sendable {
 		if let reason = sharedWorld.builtWholeReason {
 			return reason
 		}
+		// A world left out of the rows is one call of its own type's home, which reads no row of the world's.
+		guard isLaidOut[index] else { return nil }
 		// Every row the world takes, its frontier's and those they call, holds a record.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
@@ -233,6 +254,13 @@ struct MockWorldsSharing: Sendable {
 
 	/// Every world, in the order the module lowers its mock roots.
 	let worlds: [World]
+	/// Whether each world takes rows, in the order of `worlds`: every world but those whose roots are one call of their own
+	/// type's home (`worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`).
+	let isLaidOut: [Bool]
+	/// The worlds each round of that loop walked, in order; read only by a test's report.
+	let layoutRounds: [[Int]]
+	/// What each world's mock root binds before its nodes, in the order of `worlds`, which its rows read.
+	let rootBindingsByWorld: [[Property]]
 	/// The module's actor scan of the shared graph, which answers each clean world's scan (`CleanWorld.readsSendableFieldBeneathActor`).
 	let actorScan: MockWorldsActorScan
 	/// The worlds' shared graph.
@@ -300,6 +328,7 @@ extension DependencyTreeGenerator {
 		sendableConfigurationTypeNames: Set<String>,
 		actorScan: MockWorldsActorScan?,
 		sendableConfigurations: MockRootNamesFromFactsReport.SendableConfigurations,
+		isDeclaredInModule: (Instantiable) -> Bool,
 	) -> MockWorldsSharing? {
 		guard let graphs, let actorScan else { return nil }
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
@@ -325,7 +354,22 @@ extension DependencyTreeGenerator {
 				level: named.map { MockWorldsSharing.World.Level(instantiable: $0.instantiable, signature: $0.named.signature) },
 			)
 		}
-		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan)
+		// Where the mocks call their types' homes, a root left unbuilt that would be one call of its own type's home is a
+		// candidate to take no rows, where a shared declaration builds its type, which a home's row needs, and where its world
+		// is clean but for its rows: what its lowering reads to call its home (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+		let isCandidate: [Bool]? = if MockBuilderHomesObservation.writesHomes, !MockWorldsLayoutObservation.laysOutEveryWorld {
+			{
+				let sharedGraph = graphs.shared.graph
+				let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
+				return zip(worlds, graphs.shared.worlds).map { world, sharedWorld in
+					guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return false }
+					return ScopeGenerator.mayBeOneCallOfOwnHome(unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+				}
+			}()
+		} else {
+			nil
+		}
+		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, isDeclaredInModule: isDeclaredInModule)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
 			observer(MockRootNamesFromFactsReport(

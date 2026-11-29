@@ -477,6 +477,7 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 			actorScan: mockWorldsActorScan,
 			sendableConfigurations: sendableConfigurations,
+			isDeclaredInModule: isDeclaredInModule,
 		)
 		// Which of the module's rows its types' extensions build once, and which each world keeps local, where a test observes
 		// it: a fact of the rows, before any world is lowered.
@@ -495,6 +496,10 @@ extension DependencyTreeGenerator {
 				return prelaid
 			}
 		}
+		// Which worlds took rows, with the oracle's differences, where a test observes it.
+		if let layoutObserver = MockWorldsLayoutObservation.observer, let sharing {
+			layoutObserver(GenerationWork.$observer.withValue(nil) { sharing.layoutReport(isDeclaredInModule: isDeclaredInModule, homes: prelaidRows?.homes) })
+		}
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole, isOracles: Bool).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
 		let recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {
@@ -508,13 +513,13 @@ extension DependencyTreeGenerator {
 		let cleanLoweringOracle: CleanLoweringOracle? = if NodeRecordsObservation.observer == nil, recordsWorldBuiltWhole == nil {
 			nil
 		} else {
-			CleanLoweringOracle(recordsWorldBuiltWhole: recordsWorldBuiltWhole == nil ? nil : TaskLocalFunction { builtWholeContinuation.yield(($0, $1, true)) })
+			CleanLoweringOracle(recordsWorldBuiltWhole: recordsWorldBuiltWhole == nil ? nil : TaskLocalFunction { builtWholeContinuation.yield(($0, $1, true)) }, everyWorldLaidOut: MockWorldsSharing.everyWorldLaidOut(of: sharing, graphs: mockWorldsGraphs, actorScan: mockWorldsActorScan))
 		}
 		var unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
 				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
-				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, context: mockContext, oracle: cleanLoweringOracle)
+				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: mockContext, oracle: cleanLoweringOracle)
 			}
 		}
 		// The module's one set of configuration records, which the pre-pass made with the rows and no entry: once every root

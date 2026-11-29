@@ -175,6 +175,10 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Walking a mock world to make the rows it takes (`MockWorldsRows.Builder.addWorlds(_:)`), where the mock worlds'
+		/// pre-pass runs: each world walked. Where homes are written, a world whose root is one call of its own type's home is
+		/// walked only where it has no home without it (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:adding:)`).
+		case walkingMockWorldsForRows
 	}
 
 	/// The step that did the work.

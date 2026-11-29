@@ -478,7 +478,7 @@ extension ScopeGenerator {
 		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
 		// root's body, so the call builds what that body would, in the same order, from the same overrides' members.
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
-		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], home.capturedLabels.isEmpty, MockHomes.may(callFromAttributes: instantiable.mockAttributes, home), signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, builders.isEmpty, unavailableProperties.isEmpty, !context.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) {
+		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], mayCallOwnHome(capturing: home.capturedLabels.count, homeAttributes: home.mockAttributes, of: instantiable), mayBeOneCallOfOwnHome(root, of: instantiable, names: names, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) {
 			home
 		} else {
 			nil
@@ -568,6 +568,10 @@ public struct MockRootTreeSkipReport: Sendable, Equatable {
 /// oracle's. Holds that function only.
 struct CleanLoweringOracle: Sendable {
 	let recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
+	/// Where the pre-pass leaves worlds out of the rows, the pre-pass made with every world laid out and its pass of rows
+	/// without homes, from which the oracle lays out a root left out without homes, as the module did before any world was
+	/// left out.
+	let everyWorldLaidOut: (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)?
 }
 
 /// How a mock root left unbuilt was lowered (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:prelaidRows:context:oracle:)`).
@@ -633,6 +637,10 @@ extension DependencyTreeGenerator {
 		// built whole with the clean lowering that calls none.
 		let codeWithoutHomes: String?? = if oraclesLowering != nil, var prelaidWithoutHomes = prelaidRows, prelaidWithoutHomes.homes != nil {
 			{
+				// A root whose world takes no rows is laid out without homes from the rows of every world.
+				if cleanWorld.isLeftOutOfRows, let everyWorldLaidOut = oracle?.everyWorldLaidOut {
+					return ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: everyWorldLaidOut.sharing.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: everyWorldLaidOut.prelaidRows).map(\.result.code)
+				}
 				prelaidWithoutHomes.homes = nil
 				return ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidWithoutHomes).map(\.result.code)
 			}()
