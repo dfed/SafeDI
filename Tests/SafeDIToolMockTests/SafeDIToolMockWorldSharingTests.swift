@@ -300,6 +300,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
 		#expect(report.worlds.map(\.recordCountBuiltWhole).reduce(0, +) == 4 * rootCount)
 		#expect(report.differences == [])
+		// Each root's naming builds its world whole: one world per root.
+		#expect(report.worldsBuiltWholeForNames == rootCount)
 	}
 
 	@Test

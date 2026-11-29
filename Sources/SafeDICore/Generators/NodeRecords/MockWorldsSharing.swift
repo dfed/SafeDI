@@ -25,7 +25,7 @@
 /// columns the module folds once, `MockWorldsPinColumns`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), though its lowering still reads the names its walk
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
@@ -255,25 +255,18 @@ struct MockWorldsSharing: Sendable {
 
 extension DependencyTreeGenerator {
 	/// The table and shared graph of the module's mock worlds (`MockWorldsSharing.Graphs`), or `nil` where
-	/// `NodeRecordsObservation.sharesMockWorlds` is off or the module has fewer than two mock roots: the worlds of the roots
-	/// left unbuilt and of the roots that keep their trees, each by its world's root, in type order, the order the module
-	/// lowers its mock roots.
-	static func mockWorldsGraphs(
-		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
-		treeWorldRootsByType: [TypeDescription: ConstructionScope],
-	) -> MockWorldsSharing.Graphs? {
-		guard NodeRecordsObservation.sharesMockWorlds, unbuiltMockRoots.count + treeWorldRootsByType.count >= 2 else { return nil }
-		var worlds = unbuiltMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.unbuilt.worldRoot.scope) }
-		for (mockedType, root) in treeWorldRootsByType {
-			worlds.append((mockedType: mockedType, root: root))
-		}
+	/// `NodeRecordsObservation.sharesMockWorlds` is off or the module has fewer than two mock roots: `worlds`, every
+	/// promoted mock root's mocked type and world root, in type order, the order the module lowers its mock roots. Made
+	/// before any root is named, so no root's world is built whole to make them.
+	static func mockWorldsGraphs(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) -> MockWorldsSharing.Graphs? {
+		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		return MockWorldsSharing.Graphs(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
 	}
 
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), made from `graphs`, or `nil` where there are none
-	/// (`mockWorldsGraphs(unbuiltMockRoots:treeWorldRootsByType:)`). Each root left unbuilt among `unbuiltMockRoots` is named
+	/// (`mockWorldsGraphs(worlds:)`). Each root left unbuilt among `unbuiltMockRoots` is named
 	/// here, and each root that keeps its tree where `treeMockRootsNamedFromWorld` holds the root its world names
-	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in the
+	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`), in the
 	/// graphs' order. `treeRootRefusals` holds why each root that keeps its tree does, `promotedReceivedByType` what each
 	/// root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`), and `sendableConfigurations` how
 	/// the module's `Sendable` configuration names were folded, all three only where a test observes the roots' names from

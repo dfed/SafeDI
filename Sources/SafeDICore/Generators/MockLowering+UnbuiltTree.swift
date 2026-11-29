@@ -62,7 +62,7 @@ struct UnbuiltMockRoot: Sendable {
 		case erasedInstantiator
 	}
 
-	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`).
+	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
 		case keepsTree(Refusal)
@@ -73,26 +73,30 @@ struct UnbuiltMockRoot: Sendable {
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
 	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
-	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, foreignPublicMockTypes: Set<TypeDescription>) -> Outcome {
+	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, worldsBuiltWhole: inout Int) -> Outcome {
 		let instantiable = promoted.instantiable
 		guard instantiable.generateMock != .public else { return .keepsTree(.publicMock) }
 		let treeChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
-		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes)
+		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, worldsBuiltWhole: &worldsBuiltWhole)
 	}
 
 	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root
 	/// keeps its tree but a public mock, a call of another module's public mock in the module, and a check of its tree
-	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`, whose
+	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`, whose
 	/// `foreignPublicMockTypes` it takes for the types the world builds inline). The mock worlds' pre-pass names a
 	/// root that keeps its tree with it (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:cycleEdges:sendableConfigurationTypeNames:)`),
 	/// since those reasons are the tree's own, not the world's names': the world names a public mock or a root that
 	/// calls one no more than it does unbuilt (`MockTreeNamesFromWorld.Refusal`).
-	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, foreignPublicMockTypes: Set<TypeDescription>) -> Outcome {
+	/// `scansForErasedInstantiators` is `false` where one pass over the module's mock worlds' graphs found no such erased
+	/// instantiator in any world (`holdsErasedInstantiatorForwardingOtherProperties(in:declaredTypeNames:)`), and
+	/// `worldsBuiltWhole` counts the world this builds whole.
+	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, worldsBuiltWhole: inout Int) -> Outcome {
 		let instantiable = promoted.instantiable
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
+		worldsBuiltWhole += 1
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits),
 		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: promoted.allReceived)
 		else { return .keepsTree(.treeNames) }
@@ -101,15 +105,7 @@ struct UnbuiltMockRoot: Sendable {
 		// each checked as the tree checks a child it builds, through no other module's names
 		// (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree checks through
 		// its hole's modules, is no place of a mock root's world.
-		let holdsErasedInstantiatorForwardingOtherProperties = (0..<Int32(world.declarationCount)).contains { declaration in
-			switch world.kind(of: declaration) {
-			case .erasedInstantiator, .sendableErasedInstantiator:
-				!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
-			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
-				false
-			}
-		}
-		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
+		guard !scansForErasedInstantiators || !(0..<Int32(world.declarationCount)).contains(where: { forwardsOtherProperties($0, in: world, declaredTypeNames: declaredTypeNames) }) else { return .keepsTree(.erasedInstantiator) }
 		return .leftUnbuilt(UnbuiltMockRoot(
 			worldRoot: MockWorldRoot(scope: worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			world: world,
@@ -126,6 +122,32 @@ struct UnbuiltMockRoot: Sendable {
 				return foreignPublicMockTypes.contains(type) ? type : nil
 			}),
 		))
+	}
+
+	/// Whether `declaration` of `world` is an erased instantiator whose first generic argument is not the forwarded
+	/// properties of the type it builds, as the tree checks a child it builds (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`).
+	private static func forwardsOtherProperties(_ declaration: DeclarationID, in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> Bool {
+		switch world.kind(of: declaration) {
+		case .erasedInstantiator, .sendableErasedInstantiator:
+			!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
+		case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
+			false
+		}
+	}
+
+	/// Whether any world of the module's mock worlds holds an erased instantiator whose first generic argument is not the
+	/// forwarded properties of the type it builds: one pass over the shared graph's declarations and each top graph's own,
+	/// every declaration of every world once. Which root keeps its tree for it, and so which tree reports it first, is left
+	/// to each root's own scan, which runs wherever this finds one.
+	static func holdsErasedInstantiatorForwardingOtherProperties(in shared: MockWorldsSharedGraph, declaredTypeNames: DeclaredTypeNames) -> Bool {
+		(0..<Int32(shared.graph.declarationCount)).contains { forwardsOtherProperties($0, in: shared.graph, declaredTypeNames: declaredTypeNames) }
+			|| shared.worlds.contains { world in
+				var isFrontier = [Bool](repeating: false, count: world.topGraph.declarationCount)
+				for (topNode, _) in world.frontierNodes {
+					isFrontier[Int(topNode)] = true
+				}
+				return (0..<Int32(world.topGraph.declarationCount)).contains { !isFrontier[Int($0)] && forwardsOtherProperties($0, in: world.topGraph, declaredTypeNames: declaredTypeNames) }
+			}
 	}
 
 	/// The members of the root's loops of builders read only inside their loop that the construction does not read, which

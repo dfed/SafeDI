@@ -1530,6 +1530,95 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(MockRootNamesFromFactsReport.actorScanDifference(wholeWorld: true, fromFacts: false, ofMockedType: "AlphaScreen") == "AlphaScreen reads a Sendable field beneath an actor: world built whole true, from facts false")
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsErrorOfFirstRootsTree_whenErasedInstantiatorWithIncorrectFirstGenericIsTwoDeclarationsBeneathFrontier(sharesMockWorlds: Bool) async {
+		// `holder`'s `childBuilder` is two declarations beneath `section`, each world's frontier, so the shared graph holds it:
+		// sharing on or off, `AlphaScreen`'s tree reports it first, and alone.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Holder.swift"]):7:5: error: The first generic argument of `childBuilder: ErasedInstantiator<Int, AnyChild>` on `Holder` must be the @Forwarded properties of `Child`, which it builds. Declare it as `ErasedInstantiator<String, AnyChild>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(generateMock: true)
+							public struct AlphaScreen: Instantiable {
+							    public init(panel: Panel) {
+							        self.panel = panel
+							    }
+
+							    @Instantiated let panel: Panel
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public struct BetaScreen: Instantiable {
+							    public init(panel: Panel) {
+							        self.panel = panel
+							    }
+
+							    @Instantiated let panel: Panel
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Panel: Instantiable {
+							    public init(section: Section) {
+							        self.section = section
+							    }
+
+							    @Instantiated let section: Section
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Section: Instantiable {
+							    public init(holder: Holder) {
+							        self.holder = holder
+							    }
+
+							    @Instantiated let holder: Holder
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Holder: Instantiable {
+							    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
+							}
+							""",
+							"""
+							public final class AnyChild {
+							    public init(_ child: Child) {}
+							}
+
+							@Instantiable
+							public final class Child: Instantiable {
+							    public init(name: String) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Forwarded let name: String
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
