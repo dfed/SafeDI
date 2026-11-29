@@ -821,9 +821,8 @@ jobs:
     if: ${{ inputs.targeted && inputs.targeted_mocks && inputs.targeted_slice }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Not yet measured here: "Build for Coverage on Linux" has taken 23 to 26
-    # minutes from nothing.
-    timeout-minutes: 50
+    # "Build the Tests" took 36.6 minutes from nothing (run 46214239859).
+    timeout-minutes: 75
     permissions:
       contents: read
     defaults:
@@ -878,8 +877,9 @@ jobs:
     if: ${{ inputs.targeted && inputs.targeted_mocks && inputs.targeted_slice }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Not yet measured; set to twice the slowest shard after the first runs.
-    timeout-minutes: 30
+    # The corpus took 6 to 13 minutes in seven shards of run 46214239859 and
+    # more than 26 in the eighth (generateDependencyTree 300+100).
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -913,6 +913,7 @@ jobs:
           sparse-checkout: |
             .github/scripts/switch-attack
             .github/actions/download-artifact
+            .github/actions/retry
       - name: Lay Mocks Out From Node Records
         run: |
           git config --global --add safe.directory "$PWD"
@@ -922,6 +923,13 @@ jobs:
         uses: ./dispatch/.github/actions/download-artifact
         with:
           name: slice-test-bundle
+      # The image has no Python, which the check against the list of known
+      # issues is written in. Retried for the reason "Install curl for
+      # Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./dispatch/.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Keep the Scripts Outside the Commit Under Test
         run: |
           cp -R dispatch/.github/scripts/switch-attack "$RUNNER_TEMP/switch-attack"
@@ -943,6 +951,8 @@ jobs:
             "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
             "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
           unlisted=0; other=0
+          # A check that cannot run is not a seed's issue.
+          command -v python3 >/dev/null || { echo "::error::python3 is missing, so the issues were not checked against the list."; exit 1; }
           python3 -I "$scripts/slice-known-issues.py" classify "$scripts/slice-known-issues.txt" "$PLACE" "$RUNNER_TEMP/new-issues.txt" "$RUNNER_TEMP/slice-counts/counts.txt" > "$RUNNER_TEMP/classified.txt" 2>&1 || unlisted=$?
           python3 -I "$scripts/slice-known-issues.py" other-issues "$RUNNER_TEMP/long-run.txt" > "$RUNNER_TEMP/other-issues.txt" 2>&1 || other=$?
           { echo "#### Against the list of known issues"; echo '```'; cat "$RUNNER_TEMP/classified.txt" "$RUNNER_TEMP/other-issues.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
