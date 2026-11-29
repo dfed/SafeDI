@@ -1581,6 +1581,47 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	/// A rename is a leaf whose scope is the scope that declares it, but its tree receives only its fulfilling property: a
+	/// rename beside a promoted tree its declarer receives, which receives the rename, is no loop of builders.
+	@Test
+	mutating func mock_laysOutRoot_whenPromotedTreeReceivesRenameItsDeclarerDeclares() async throws {
+		let fixture = [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(leaf: Leaf, leafAlias: Leaf, promoted: Promoted) {
+			        self.leaf = leaf
+			        self.leafAlias = leafAlias
+			        self.promoted = promoted
+			    }
+			    @Instantiated let leaf: Leaf
+			    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let leafAlias: Leaf
+			    @Received let promoted: Promoted
+			}
+			""",
+			"Promoted.swift": """
+			@Instantiable
+			public final class Promoted: Instantiable {
+			    public init(leafAlias: Leaf?) { self.leafAlias = leafAlias }
+			    @Received let leafAlias: Leaf?
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == walkOutput.mockFiles["Screen+SafeDIMock.swift"])
+	}
+
 	/// A member erased to another type is rebound through its erased wrapper, as the walk rebinds it.
 	@Test
 	mutating func mock_laysOutLoop_whenMemberIsErasedToAnotherType() async throws {
