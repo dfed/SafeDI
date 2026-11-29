@@ -2012,6 +2012,114 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesDeclarationOfOneTypeInTwoScopeMaps_whenPublicMockAndInternalMocksBuildItAsValue() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), entryHasPublicMock: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `Entry`'s public mock builds its world over a scope map of its own, so its `clock` is another record of the
+		// declaration the internal mocks build, of one cycle identity and one property: no twins, so the two internal
+		// worlds share `clock`'s row (each root builds `panel` itself, which stays in its own graph).
+		#expect(report.printed == """
+		rows:
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
+		Entry: built whole (rootKeepsTree), own 2, shared 0, built whole 2
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesDeclarationOfOneTypeInTwoScopeMaps_whenPublicMockAndInternalMocksBuildItLazily() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "LazilyInstantiated<Clock>"), entryHasPublicMock: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// As with a value: `Entry`'s record of the lazy `clock` builds the property the internal mocks' record builds, so
+		// they are no twins, and the internal worlds share `clock`'s row.
+		#expect(report.printed == """
+		rows:
+		0: clock: LazilyInstantiated<Clock>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
+		Entry: built whole (rootKeepsTree), own 2, shared 0, built whole 2
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesNothingReachingTwins_whenOneWorldBuildsValueAndAnotherBuildsItLazily() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), holderBuilds: ("clock", "LazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `panel`'s `clock` and `holder`'s lazy `clock` are twins in the union of the worlds, so the table shares neither,
+		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, so it cannot name its root
+		// (`MockTreeNamesFromWorld.Refusal.twin`).
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: clean, own 2, shared 0, built whole 2
+		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesNothingReachingTwins_whenOneWorldBuildsValueAndAnotherBuildsItSendablyLazily() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), holderBuilds: ("clock", "SendableLazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// A `SendableLazilyInstantiated` is a lazy wrapper too, a twin of the value.
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: clean, own 2, shared 0, built whole 2
+		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesNothingReachingTwins_whenWorldsBuildBothKindsOfLazyWrapper() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "LazilyInstantiated<Clock>"), holderBuilds: ("clock", "SendableLazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// Both kinds of lazy wrapper of one label and type are of one cycle identity and build different properties: twins.
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: clean, own 2, shared 0, built whole 2
+		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesDeclaration_whenWorldsBuildOneTypeUnderTwoLabels() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), holderBuilds: ("timer", "LazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `clock` and the lazy `timer` are of other cycle identities, so they are no twins: both worlds share `clock`'s row,
+		// and `BetaScreen`'s world takes `timer`'s.
+		#expect(report.printed == """
+		rows:
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
+		1: timer: LazilyInstantiated<Clock>, reading isSentToActor(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 2, shared 2, built whole 4
+		differences:
+		""")
+	}
+
 	/// `Root` and `Store` are mock roots, and `Root`'s world builds the actor `Store` beneath its root, so the shared graph
 	/// holds `Store`'s subtree and `workerBuilder`, a wrapper the actor is sent, is a frontier of `Root`'s clean world: a
 	/// leaf of its top graph. Its override is read into a local before the actor's function, named and typed as a
@@ -3485,6 +3593,94 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			}
 		}
 		return work
+	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panel`, which builds `panelBuilds`, a property of `Clock`;
+	/// `BetaScreen` also builds `holder`, which builds `holderBuilds`, where it is given; and where `entryHasPublicMock`,
+	/// `Entry`, whose public mock builds `panel` too.
+	private static func screensReachingClock(panelBuilds: (label: String, type: String), holderBuilds: (label: String, type: String)? = nil, entryHasPublicMock: Bool = false) -> [String] {
+		var files = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct AlphaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(\(panelBuilds.label): \(panelBuilds.type)) {
+			        self.\(panelBuilds.label) = \(panelBuilds.label)
+			    }
+
+			    @Instantiated let \(panelBuilds.label): \(panelBuilds.type)
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Clock: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		if let holderBuilds {
+			files += [
+				"""
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(panel: Panel, holder: Holder) {
+				        self.panel = panel
+				        self.holder = holder
+				    }
+
+				    @Instantiated let panel: Panel
+				    @Instantiated let holder: Holder
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Holder: Instantiable {
+				    public init(\(holderBuilds.label): \(holderBuilds.type)) {
+				        self.\(holderBuilds.label) = \(holderBuilds.label)
+				    }
+
+				    @Instantiated let \(holderBuilds.label): \(holderBuilds.type)
+				}
+				""",
+			]
+		} else {
+			files.append(
+				"""
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+				""",
+			)
+		}
+		if entryHasPublicMock {
+			files.append(
+				"""
+				@Instantiable(generateMock: .public)
+				public struct Entry: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+				""",
+			)
+		}
+		return files
 	}
 
 	/// `AlphaScreen` and `BetaScreen`, each building `x: Clock` and `panel`, whose `section` builds `holder`, which builds `x`
