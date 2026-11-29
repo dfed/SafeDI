@@ -115,26 +115,6 @@ struct ReadsFromAboveTests {
 	}
 
 	@Test
-	func reads_takesEveryReadOfMadeAgainCall_whenCallerDeclaresWhatMemberReads() {
-		// The root builds members 1 and 2; 1 makes 2 again, rebinding 2's label, read 0, which the root's edge to 1 answers
-		// rather than 1 hiding it. 2 reads 0 and 1; 1 declares both for its children, but its made-again call is at its
-		// top, before those declarations, so 1 reaches both through the call.
-		let graph = OrderedGraph(root: 0) { node in
-			[0: [1, 2]][node, default: []]
-		}
-		let own = BitRows(rowCount: 3, columnCount: 2) { row, insert in
-			[[], [], [0, 1]][row].forEach(insert)
-		}
-		let hidden = BitRows(rowCount: 3, columnCount: 2) { row, insert in
-			[[], [0, 1], []][row].forEach(insert)
-		}
-		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 2, label: 0, parentEdge: 1, reboundDeclaration: 2, memberLabel: 0)], []], readCount: 2) { _, _ in [] }
-		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, madeAgain: madeAgain)
-
-		#expect(graph.nodes.indices.map { reads.reads(of: $0) } == [[0, 1], [0, 1], [0, 1]])
-	}
-
-	@Test
 	func reads_settlesRingOfMadeAgainCalls_whenNoGraphEdgeClosesACycle() {
 		// The root builds 1, 2 and 3, a ring: each makes the next again and rebinds its label (reads 0, 1, 2 are the
 		// labels of 1, 2, 3), and each reads the next one's label. Only the made-again calls close the ring, so the graph

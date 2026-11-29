@@ -276,16 +276,8 @@ struct ReadsFromAbove: Sendable {
 					}
 				}
 				mask.drain { _, _ in }
-				if let madeAgain {
-					// A member made again reads from above its caller's top, where none of the caller's own declarations is
-					// bound yet, but for what its own parent answers at its edge to it.
-					for (target, answered) in zip(madeAgain.targets(of: index), madeAgain.answeredRows(of: index)) {
-						mask.load(row: Int(answered), of: madeAgain.answered)
-						work += rows.wordCount(ofRow: Int(target))
-						_ = rows.add(row: Int(target), to: &accumulator, excluding: mask)
-						mask.drain { _, _ in }
-					}
-				}
+				// A node off every read cycle makes nothing again (`MadeAgainEdges.isOnReadCycle`): a member makes again
+				// only a member of its own loop, whose way back to the maker is an edge of the reads closure.
 				rows.appendWords(ofRow: index, from: &accumulator)
 			} else {
 				memberRows.reserveRows(members.count)

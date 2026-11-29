@@ -353,6 +353,46 @@ struct SafeDIToolTypeFactsLoopTests: ~Copyable {
 		expectMadeAgainCallsNameTheParentsCalls(in: report)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_pointsMadeAgainEdgeAtTheRenamedBuilder_whenMemberReceivesOnlyARenameOfASiblingBuilder() async throws {
+		// `B` receives `otherBuilder`, which `Holder` renames from `aBuilder` without erasing it. The edge `B` makes again
+		// points at `A`, the builder the rename names, never at the rename, so `A` and `B` share a read cycle and neither
+		// is a member off every read cycle.
+		let report = try await rootReport(of: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let holder: Holder"]),
+			seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Received(fulfilledByDependencyNamed: \"aBuilder\", ofType: Instantiator<A>.self) let otherBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let otherBuilder: Instantiator<A>"]),
+		])
+		let a = try node(declaring: "A as aBuilder: Instantiator<A>", in: report)
+		let b = try node(declaring: "B as bBuilder: Instantiator<B>", in: report)
+
+		#expect(report.nodes[a].madeAgain == [b], "\(report.world)")
+		#expect(report.nodes[b].madeAgain == [a], "\(report.world)")
+		expectMadeAgainCallsNameTheParentsCalls(in: report)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesMemberItselfAgain_whenTheWayBackToTheMakerRunsThroughACycleClosingCall() async throws {
+		// `A` receives the root's `bBuilder`, so `A` makes nothing again. `B`'s only way back to `A` is `C`'s `aBuilder`,
+		// whose `A` receives the `bBuilder` being built: `B` makes itself again, so it is on a read cycle, never a member
+		// off every read cycle with a way back only through a call that closes a cycle.
+		let report = try await rootReport(of: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let cBuilder: Instantiator<C>"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+		])
+		let a = try node(declaring: "A as aBuilder: Instantiator<A>", in: report)
+		let b = try node(declaring: "B as bBuilder: Instantiator<B>", in: report)
+
+		#expect(report.nodes[a].madeAgain.isEmpty, "\(report.world)")
+		#expect(report.nodes[b].madeAgain == [b], "\(report.world)")
+		expectMadeAgainCallsNameTheParentsCalls(in: report)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
