@@ -216,6 +216,13 @@ extension NodeRecords {
 		return namesRead
 	}
 
+	/// What a mock root binds before its nodes, which a receive only if available of a label reads where no nearer
+	/// declaration answers it (`OnlyIfAvailableAnswers`): `outerDeclarations`, what its body is declared inside, then the
+	/// wrappers it binds and the parameters and overrides it names apart. Empty for any other root.
+	static func mockRootBindings(outerDeclarations: [Property], in world: some NodeRecordSources) -> [Property] {
+		outerDeclarations + mockWrapperDeclarations(in: world) + mockNamesApartDeclarations(in: world)
+	}
+
 	/// The wrappers a mock root binds around the instances it takes, each under the label of the receives that read it, in
 	/// label and then type order: a receive only if available of that label finds the wrapper available from the root, as
 	/// the walk finds it, beside any value the root binds under the label.

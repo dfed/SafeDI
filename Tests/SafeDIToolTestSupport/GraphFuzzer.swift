@@ -1363,6 +1363,31 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	case holeLevelOfNineValues
 	/// The same, with 12 values.
 	case holeLevelOfTwelveValues
+	/// `HoleCallTab`, a type of the roots' module that calls the seam the root calls and fills its builder, which the root
+	/// builds through an instantiator and beneath `HoleCallShelf`, so that a root laid out by type key builds it, call and
+	/// fills, in one function both paths call.
+	case holeSeamCallReachedOnTwoPaths
+	/// `HoleKeptWidgetImpl`, a type of the roots' module, fills a place of `HoleKeptInner`, which `HoleKeptShell` builds in a
+	/// `SendableInstantiator`, reading the root's `holeKeptToken`, so its fill is `@Sendable` and stays in its call, and builds
+	/// `HoleKeptPart`, whose place `HoleKeptGearImpl` fills reading nothing, so that fill's dispatcher is declared at the
+	/// root's top, `@Sendable`.
+	case holeSendableFillKeptInItsCallCallsSeamItFills
+	/// `HolePaneSeam`, a seam whose places `HolePaneUserImpl` fills reading `holePaneSession`, which one route's level carries
+	/// (`HolePaneHome`) and the other's does not (`HolePaneSettings`), so the call's root dispatcher hands the fill the
+	/// caller's value. `HolePaneScreenA` and `HolePaneScreenB`, beside the roots, each declare the value and make the call, and
+	/// the root declares it too, so a dispatcher declared at the root's top would hand every fill the root's value.
+	case holeRootDispatcherHandsCallersValue
+	/// `HoleShareSeam`, a seam that binds `holeShareFirst` and `holeShareSecond`, two values of one type, before its place of
+	/// `HoleShareApi`, which `HoleShareLive` fills from the roots' module reading both and building `HoleSharePart`. The root
+	/// calls the seam, and `HoleShareScreen`, beneath `HoleShareShelf`, calls it again, so the two calls' fills build one
+	/// tree, which the root declares once and each call's adapter calls with its own seam's values.
+	case holeFillBodySharedByCallsAtTwoDepths
+	/// The same, with a second place of `HoleShareApi` on `HoleShareRow`, a type the seam builds after its own place: two
+	/// cases at two levels of one seam whose fills share the body.
+	case holeFillBodySharedByPlacesAtTwoLevels
+	/// The same, with `HoleShareRow` declaring `holeShareSecond` again before its place, so the two levels' adapters hand
+	/// the shared body other values under one label.
+	case holeFillBodySharedReadsValueLevelBindsAgain
 	/// One of those values `package` on a `public` seam: narrower than the carrier's members, so it travels in a run struct.
 	case holeLevelWithPackageValueOnPublicSeam
 	/// Every one of those values `package` on a `package` seam: as visible as the carrier's members, so they stay positional.
@@ -2192,6 +2217,30 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 		rawValue.hasPrefix("holeLazyRoute")
 	}
 
+	/// Whether `addingHoleShapes` draws this type that calls the seam on two paths of a root, whose count in accepted graphs
+	/// the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isSeamCallReachedOnTwoPathsShape: Bool {
+		self == .holeSeamCallReachedOnTwoPaths
+	}
+
+	/// Whether `addingHoleShapes` draws this `@Sendable` fill that stays in its call and calls a seam it fills itself, whose
+	/// count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isSendableFillKeptInItsCallShape: Bool {
+		self == .holeSendableFillKeptInItsCallCallsSeamItFills
+	}
+
+	/// Whether `addingHoleShapes` draws this call whose root dispatcher hands a fill the caller's value, whose count in accepted
+	/// graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isRootDispatcherHandingCallersValueShape: Bool {
+		self == .holeRootDispatcherHandsCallersValue
+	}
+
+	/// Whether `addingHoleShapes` draws this fill body that calls of a seam, or places at two levels of it, share, whose count
+	/// in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isSharedFillBodyShape: Bool {
+		[.holeFillBodySharedByCallsAtTwoDepths, .holeFillBodySharedByPlacesAtTwoLevels, .holeFillBodySharedReadsValueLevelBindsAgain].contains(self)
+	}
+
 	static func < (lhs: GraphFuzzerSeamDrawFeature, rhs: GraphFuzzerSeamDrawFeature) -> Bool {
 		lhs.rawValue < rhs.rawValue
 	}
@@ -3008,6 +3057,7 @@ enum GraphFuzzerGenerator {
 			guardedMockParameterRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.guardedMockParameterRandomSeedMask)
 			differingPinsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.differingPinsRandomSeedMask)
 			wrapperKindsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsRandomSeedMask)
+			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsWorkerRandomSeedMask)
 			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorArgumentRandomSeedMask)
 			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorClassWrapperRandomSeedMask)
 			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
@@ -3608,6 +3658,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingLabelReceivedAsBothWrapperKinds`' choices: whether a graph gains `WrapKindsHost`'s tree, and
 		/// every shape of that tree.
 		private var wrapperKindsRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only whether `addingLabelReceivedAsBothWrapperKinds` gives `WrapKindsHost` the builder of
+		/// `WrapKindsWorker`, a by-value reader of the label inside a `@Sendable` builder function.
+		private var wrapperKindsWorkerRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingActorArgumentShapes`' choices: whether a graph gains `ActorStore`'s tree, and every shape of
 		/// that tree.
 		private var actorArgumentRandom: GraphFuzzerRandomNumberGenerator
@@ -6050,6 +6103,12 @@ enum GraphFuzzerGenerator {
 			let crossPackageRoll = holeRolls.crossPackage.integer(in: 0...9)
 			let drawsNarrowerField = holeRolls.narrowerField.percentChance(15)
 			let drawsWideLevel = holeRolls.wideLevel.percentChance(40)
+			let drawsSeamCallOnTwoPaths = holeRolls.seamCallOnTwoPaths.percentChance(40)
+			let drawsKeptSendableFill = holeRolls.keptSendableFill.percentChance(40) && sendability != .nonSendable
+			let drawsPaneCalls = holeRolls.paneCalls.percentChance(40)
+			let drawsSharedFillBody = holeRolls.sharedFillBody.percentChance(40)
+			let sharedFillBodyRowHoldsPlace = holeRolls.sharedFillBody.percentChance(50)
+			let sharedFillBodyRowDeclaresValueAgain = holeRolls.sharedFillBody.percentChance(50)
 			let wideLevelValueCount = holeRolls.wideLevel.element(of: [7, 8, 9, 12])
 			let wideLevelNarrowsOneValue = holeRolls.wideLevel.percentChance(50)
 			let wideLevelNarrowedIndex = holeRolls.wideLevel.integer(in: 0...(wideLevelValueCount - 1))
@@ -6306,6 +6365,135 @@ enum GraphFuzzerGenerator {
 				wideImpl.fillsHole = true
 				wideSeamDeclarations.append(wideImpl)
 				wideRootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeWideSeam", type: wideSeam.name))
+			}
+			// A `@Sendable` fill that stays in its call and calls a seam it fills itself: `HoleKeptShell`, a seam the root
+			// builds, builds `HoleKeptInner`, a seam, in a `SendableInstantiator`, so it takes the builder of
+			// `HoleKeptInner`'s place `@Sendable`, and the root's fill of it is `@Sendable`. `HoleKeptWidgetImpl` fills the
+			// place reading the root's `holeKeptToken`, so the fill captures the caller's value and stays in its call, and
+			// builds `HoleKeptPart`, a seam whose place `HoleKeptGearImpl` fills reading nothing, so that fill's dispatcher is
+			// declared once, at the root's top, where the `@Sendable` fill calls it from outside: it must be `@Sendable` too.
+			var keptSeamDeclarations = [TypeDeclaration]()
+			var keptRootProperties = [PropertyDeclaration]()
+			if drawsKeptSendableFill {
+				let gearName = name("HoleKeptGear")
+				let widgetName = name("HoleKeptWidget")
+				let token = instantiable("HoleKeptToken", module: .seamModule)
+				var part = instantiable("HoleKeptPart", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptGear", type: "any \(gearName)")])
+				part.instantiableArguments = ["generateDependencyTree: true"]
+				part.additionalDeclarations.append("public protocol \(gearName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var inner = instantiable("HoleKeptInner", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptWidget", type: "any \(widgetName)")])
+				inner.instantiableArguments = ["generateDependencyTree: true"]
+				inner.additionalDeclarations.append("public protocol \(widgetName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var shell = instantiable("HoleKeptShell", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptInnerBuilder", type: "SendableInstantiator<\(inner.name)>")])
+				shell.instantiableArguments = ["generateDependencyTree: true"]
+				var widgetImpl = instantiable("HoleKeptWidgetImpl", module: fillerModule, properties: [
+					PropertyDeclaration(attribute: "@Received", label: "holeKeptToken", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptPart", type: part.name),
+				])
+				widgetImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(widgetName).self]"]
+				widgetImpl.additionalConformances.append(widgetName)
+				widgetImpl.fillsHole = true
+				var gearImpl = instantiable("HoleKeptGearImpl", module: fillerModule)
+				gearImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(gearName).self]"]
+				gearImpl.additionalConformances.append(gearName)
+				gearImpl.fillsHole = true
+				keptSeamDeclarations = [token, part, inner, shell, widgetImpl, gearImpl]
+				keptRootProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptToken", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptShell", type: shell.name),
+				]
+			}
+			// A root dispatcher that hands a fill the caller's value: `HolePaneSeam` builds `HolePaneSettings`, whose
+			// `HolePaneAvatar` builds the place `holePaneUser`, and `HolePaneHome`, which declares `holePaneSession` and builds
+			// another `HolePaneAvatar`. `HolePaneUserImpl` fills the place reading `holePaneSession`, which the route through
+			// `HolePaneHome` carries and the route through `HolePaneSettings` does not, so the call's root dispatcher hands the
+			// fill the caller's value. `HolePaneScreenA` and `HolePaneScreenB`, beside the roots, each declare `holePaneSession`
+			// and make the call, and the root declares it too: the dispatcher captures the screen's value and stays in its call,
+			// and the value comparator checks that each fill reads its own screen's.
+			var paneDeclarations = [TypeDeclaration]()
+			var paneRootProperties = [PropertyDeclaration]()
+			if drawsPaneCalls {
+				let userName = name("HolePaneUser")
+				let session = instantiable("HolePaneSession", module: .seamModule)
+				var avatar = instantiable("HolePaneAvatar", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holePaneUser", type: "any \(userName)")])
+				avatar.additionalDeclarations.append("public protocol \(userName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				let settings = instantiable("HolePaneSettings", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holePaneAvatar", type: avatar.name)])
+				let home = instantiable("HolePaneHome", module: .seamModule, properties: [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSession", type: session.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneAvatar", type: avatar.name),
+				])
+				var paneSeam = instantiable("HolePaneSeam", module: .seamModule, properties: [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSettings", type: settings.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneHome", type: home.name),
+				])
+				paneSeam.instantiableArguments = ["generateDependencyTree: true"]
+				var userImpl = instantiable("HolePaneUserImpl", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Received", label: "holePaneSession", type: session.name)])
+				userImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(userName).self]"]
+				userImpl.additionalConformances.append(userName)
+				userImpl.fillsHole = true
+				let screenProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSession", type: session.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSeam", type: paneSeam.name),
+				]
+				let screenA = instantiable("HolePaneScreenA", module: fillerModule, properties: screenProperties)
+				let screenB = instantiable("HolePaneScreenB", module: fillerModule, properties: screenProperties)
+				paneDeclarations = [session, avatar, settings, home, paneSeam, userImpl, screenA, screenB]
+				paneRootProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSession", type: session.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneScreenA", type: screenA.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneScreenB", type: screenB.name),
+				]
+			}
+			// A fill body shared by calls at two depths: `HoleShareSeam` binds `holeShareFirst` and `holeShareSecond`, two
+			// `HoleShareToken`s, before its place of `HoleShareApi`, which `HoleShareLive` fills from the roots' module reading
+			// both and building `HoleSharePart`. The root calls the seam, and `HoleShareScreen`, which the root builds beneath
+			// `HoleShareShelf`, calls it again: both calls' fills build one tree, so the root declares its body once and each
+			// call's adapter hands it that call's values. Half the time `HoleShareRow`, which the seam builds after its own
+			// place, holds a second place, a case of another level whose fill shares the body too, and half of those declare
+			// `holeShareSecond` again before it, so the two levels hand the body other values under one label. No instantiator
+			// holds a call or a place, so no `@Sendable` function keeps a body in its fill. The value comparator checks that
+			// each fill reads its own level's tokens, which an adapter handing the body its reads in another order fails.
+			var shareDeclarations = [TypeDeclaration]()
+			var shareRootProperties = [PropertyDeclaration]()
+			if drawsSharedFillBody {
+				let apiName = name("HoleShareApi")
+				let token = instantiable("HoleShareToken", module: .seamModule)
+				var shareSeamProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareFirst", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSecond", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareApi", type: "any \(apiName)"),
+				]
+				var shareSeamDeclarations = [token]
+				if sharedFillBodyRowHoldsPlace {
+					var rowProperties = [PropertyDeclaration]()
+					if sharedFillBodyRowDeclaresValueAgain {
+						rowProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSecond", type: token.name))
+					}
+					rowProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeShareApi", type: "any \(apiName)"))
+					let row = instantiable("HoleShareRow", module: .seamModule, properties: rowProperties)
+					shareSeamDeclarations.append(row)
+					shareSeamProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeShareRow", type: row.name))
+				}
+				var shareSeam = instantiable("HoleShareSeam", module: .seamModule, properties: shareSeamProperties)
+				shareSeam.instantiableArguments = ["generateDependencyTree: true"]
+				shareSeam.additionalDeclarations.append("public protocol \(apiName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var part = instantiable("HoleSharePart", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Received", label: "holeShareSecond", type: token.name)])
+				part.fillsHole = true
+				var live = instantiable("HoleShareLive", module: fillerModule, properties: [
+					PropertyDeclaration(attribute: "@Received", label: "holeShareFirst", type: token.name),
+					PropertyDeclaration(attribute: "@Received", label: "holeShareSecond", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeSharePart", type: part.name),
+				])
+				live.instantiableArguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+				live.additionalConformances.append(apiName)
+				live.fillsHole = true
+				let screen = instantiable("HoleShareScreen", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSeam", type: shareSeam.name)])
+				let shelf = instantiable("HoleShareShelf", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeShareScreen", type: screen.name)])
+				shareDeclarations = shareSeamDeclarations + [shareSeam, part, live, screen, shelf]
+				shareRootProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSeam", type: shareSeam.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareShelf", type: shelf.name),
+				]
 			}
 			var impl = instantiable("HoleImpl", module: fillerModule)
 			impl.instantiableArguments = ["fulfillingAdditionalTypes: [\(serviceName).self]"]
@@ -7268,6 +7456,21 @@ enum GraphFuzzerGenerator {
 			rootProperties.append(rootCall)
 			rootProperties += nestedRootProperties
 			rootProperties += wideRootProperties
+			rootProperties += keptRootProperties
+			rootProperties += paneRootProperties
+			rootProperties += shareRootProperties
+			// A second path to a call of the seam: `HoleCallTab`, beside the roots, makes the root's call again, and the root
+			// builds it through an instantiator and beneath `HoleCallShelf`, which builds it so too. Its fills read what the
+			// root's own do, all declared before it, so a root laid out by type key builds `HoleCallTab`, with its call and
+			// fills, in one function both paths call, and the value comparator calls both instantiators.
+			if drawsSeamCallOnTwoPaths {
+				let tab = instantiable("HoleCallTab", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeCallSeam", type: rootCall.type)])
+				let tabBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "holeCallTabBuilder", type: "\(instantiators[0])<\(tab.name)>")
+				let shelf = instantiable("HoleCallShelf", module: fillerModule, properties: [tabBuilder])
+				rootProperties.append(tabBuilder)
+				rootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeCallShelf", type: shelf.name))
+				callerDeclarations += [tab, shelf]
+			}
 			if fillsFromOtherPackage {
 				var otherRoot = instantiable("HoleOtherRoot", module: .otherPackageCaller, properties: rootProperties)
 				otherRoot.instantiableArguments = ["isRoot: true"]
@@ -7275,7 +7478,7 @@ enum GraphFuzzerGenerator {
 			} else {
 				declarations[0].properties += rootProperties
 			}
-			return declarations + [seam] + seamModuleDeclarations + [impl] + callerDeclarations + wideSeamDeclarations
+			return declarations + [seam] + seamModuleDeclarations + [impl] + callerDeclarations + wideSeamDeclarations + keptSeamDeclarations + paneDeclarations + shareDeclarations
 		}
 
 		/// The generators of `addingHoleShapes`' further rolls, one apiece, each seeded from the graph's seed.
@@ -7313,6 +7516,10 @@ enum GraphFuzzerGenerator {
 				screenPlace = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6553637265)
 				valueOutsideSendableFunction = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6553746174)
 				lazyRouteSecondForm = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C654C527366)
+				seamCallOnTwoPaths = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6554775061)
+				keptSendableFill = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C654B657074)
+				paneCalls = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6550616E65)
+				sharedFillBody = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6546426479)
 			}
 
 			var crossPackage: GraphFuzzerRandomNumberGenerator
@@ -7373,6 +7580,24 @@ enum GraphFuzzerGenerator {
 			/// A second place of the lazy route's hole type whose fill takes `holeRouteToken` by value where the first's takes
 			/// the wrapper (`holeLazyRouteSecondFormPlace`).
 			var lazyRouteSecondForm: GraphFuzzerRandomNumberGenerator
+			/// A type of the roots' module that calls the seam, reached on two paths of the root
+			/// (`holeSeamCallReachedOnTwoPaths`).
+			var seamCallOnTwoPaths: GraphFuzzerRandomNumberGenerator
+			/// A `@Sendable` fill that stays in its call and calls a seam it fills itself
+			/// (`holeSendableFillKeptInItsCallCallsSeamItFills`). With the fill's body left out of `.sendableFunction`
+			/// (`ScopeGenerator.fillFunction`), seed 19 of the `generateDependencyTree` corpus does not compile: Swift 6.2
+			/// rejects the plain dispatcher the root declares, which the `@Sendable` fill captures.
+			var keptSendableFill: GraphFuzzerRandomNumberGenerator
+			/// Two calls of a seam, each beneath a type that declares the value the fill reads, whose root dispatcher hands the
+			/// fill the caller's value (`holeRootDispatcherHandsCallersValue`). With the dispatcher judged by its text, so a
+			/// caller's value spelled by its label looks like none (`FillDispatcher.handsCallerDeclarations` before the walk),
+			/// seeds 19 and 21 of the `generateDependencyTree` corpus build other values than the visible build: the root
+			/// declares the dispatcher at its top, which hands each fill the root's `holePaneSession`, not its screen's.
+			var paneCalls: GraphFuzzerRandomNumberGenerator
+			/// A fill body two calls of a seam share, and the places at two levels of it that share it too
+			/// (`holeFillBodySharedByCallsAtTwoDepths`, `holeFillBodySharedByPlacesAtTwoLevels`,
+			/// `holeFillBodySharedReadsValueLevelBindsAgain`).
+			var sharedFillBody: GraphFuzzerRandomNumberGenerator
 		}
 
 		private static let holeRandomSeedMask: UInt64 = 0x686F6C655F726E64
@@ -8280,6 +8505,11 @@ enum GraphFuzzerGenerator {
 		/// is the oracle. Where the leaf's receive is only if available, the pinner's wrapper provides the source's instance,
 		/// so the mock promotes no wrapper of the leaf's kind and passes the leaf `nil` where the pinner pins it, as
 		/// production does: a mock that promoted it fails the mirror model's count (seeds 9, 175 and 195).
+		/// Where the leaf requires its wrapper, half the time, on a stream of its own (`wrapperKindsWorkerRandom`), the host
+		/// also instantiates `wrapKindsWorkerBuilder: SendableInstantiator<WrapKindsWorker>`, whose `WrapKindsWorker`
+		/// receives the label by value inside that `@Sendable` builder function, where the mock must read the instance
+		/// through the `SendableLazilyInstantiated` it promotes: 2.4.2 read it through whichever kind its order met first, so
+		/// its mock read the `LazilyInstantiated` there, which does not compile (seed 0), or its tree check rejected the graph.
 		/// `wrapperKindsRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingLabelReceivedAsBothWrapperKinds(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, wrapperKindsRandom.percentChance(16), sendability == .mixed else { return declarations }
@@ -8322,11 +8552,18 @@ enum GraphFuzzerGenerator {
 				pinnerProperties.append(source)
 			}
 			append(pinnerName, pinnerProperties)
-			append("\(prefix)WrapKindsHost", generatesMock: true, sourceComesFirst ? [source, pinner] : [pinner, source])
+			var hostProperties = sourceComesFirst ? [source, pinner] : [pinner, source]
+			if leafRequiresWrapper, wrapperKindsWorkerRandom.percentChance(50) {
+				let workerName = "\(prefix)WrapKindsWorker"
+				append(workerName, [PropertyDeclaration(attribute: "@Received", label: "wrapKindsToken", type: tokenName)])
+				hostProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "wrapKindsWorkerBuilder", type: "SendableInstantiator<\(workerName)>"))
+			}
+			append("\(prefix)WrapKindsHost", generatesMock: true, hostProperties)
 			return declarations
 		}
 
 		private static let wrapperKindsRandomSeedMask: UInt64 = 0x7772704B696E6473
+		private static let wrapperKindsWorkerRandomSeedMask: UInt64 = 0x77726B576F726B72
 
 		// MARK: An actor's argument holding a lazy builder
 
@@ -8843,9 +9080,9 @@ enum GraphFuzzerGenerator {
 		/// the instance under every one of them, in an order drawn apart from the labels'. So creating `RenamedLazyTop`
 		/// creates the value, and the warning that says so names the reader's receive declared first
 		/// (`InstantiationAnalysis`' `recordReads(whileCreating:)`), never the first label. The multi-module partition
-		/// puts the reader in a module beneath the root's when it splits the tree, where a run over module info files that
-		/// store positions apart reads the receives' places by their order in the reader's file alone, and must name the
-		/// same one (`SplitPositionsRun`). `renamedLazyReaderRandom` draws only for this pass, after every other, and only
+		/// puts the reader in a module beneath the root's when it splits the tree, where a run over module info files, which
+		/// store no line or column, reads the receives' places by their rank in the reader's file alone, and must name the
+		/// same one. `renamedLazyReaderRandom` draws only for this pass, after every other, and only
 		/// in the base corpus.
 		private mutating func addingReadersOfRenamedLazyInstance(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, renamedLazyReaderRandom.percentChance(12) else { return declarations }
@@ -10517,16 +10754,15 @@ enum GraphFuzzerGenerator {
 
 		// MARK: Places of one case beneath several parents
 
-		/// Adds a seam whose one case nested by type has a place beneath each of several parents, so that the call judges
-		/// the places after the first with fills that emit no code, of which one stands for every place that hands its fill
-		/// the same values (`seam-hole-fills.md`): `SameCaseHome`, a seam of the seam's module, builds `SameCaseFirst` to
+		/// Adds a seam whose one case nested by type has a place beneath each of several parents, which the call fills with
+		/// one fill for the case and judges on every route of its place graph (`seam-hole-fills.md`): `SameCaseHome`, a seam of the seam's module, builds `SameCaseFirst` to
 		/// `SameCaseThird`, and half the time `SameCaseFourth`, which each build `SameCasePanel`, the holder of a place of
 		/// `SameCaseApi`; `SameCaseLive` fills it from the roots' module reading `sameCaseToken`, required or only if
 		/// available, which `SameCaseRoot` declares above the seam and each parent, on a roll of its own, declares again
 		/// before its panel. A place beneath a parent that declares it hands its fill that parent's token, and one beneath
 		/// a parent that does not hands it none, so its fill reads the root's, or nothing where the root declares none
-		/// and the read is only if available: the two kinds are judged by fills of their own, which
-		/// `GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure` counts.
+		/// and the read is only if available: the call is handed the case's first place alone and builds one fill for every
+		/// kind, which `GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure` counts.
 		///
 		/// `placesOfOneCaseRandom` draws only for this pass, which runs after every other pass and only in a graph another
 		/// pass split, so that every graph in one module, and every other draw of a graph it draws in, draws as before.
@@ -13302,18 +13538,14 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// Each type's properties, in declaration order, and the types declared with `generateMock: true`, by name, read from
 	/// every file of `fixture`.
 	/// What `SameCaseHome`'s call builds to fill its places in a graph that draws `addingPlacesOfOneCaseShapes`' tree, or
-	/// `nil` in any other graph: the fill of the first place, which generates code, and of the places after it one fill
-	/// for those beneath a parent that declares `sameCaseToken` and one for those beneath a parent that does not, each of
-	/// which stands for the later places of its kind.
+	/// `nil` in any other graph: one fill, of the case's first place, which the call alone is handed, and which stands for
+	/// no other place, whatever kinds of places beneath the parents the case holds. Its place graph hands each route its
+	/// values, which the value oracles compare, and the graph judge judges each route.
 	static func fillsOfPlacesOfOneCase(in fixture: GraphFuzzerFixture) -> (calledType: String, builtFillCount: Int, placeStoodForCount: Int)? {
 		let prefix = fixture.typeNamePrefix
 		let (propertiesByType, _) = declaredProperties(of: fixture)
 		guard propertiesByType[prefix + "SameCaseLive"] != nil else { return nil }
-		let parentsDeclaringToken = ["First", "Second", "Third", "Fourth"].compactMap { propertiesByType[prefix + "SameCase" + $0] }.map { properties in
-			properties.contains { $0.label == "sameCaseToken" }
-		}
-		let kindsAfterFirstPlace = Set(parentsDeclaringToken.dropFirst()).count
-		return (prefix + "SameCaseHome", 1 + kindsAfterFirstPlace, parentsDeclaringToken.count - 1 - kindsAfterFirstPlace)
+		return (prefix + "SameCaseHome", 1, 0)
 	}
 
 	private static func declaredProperties(of fixture: GraphFuzzerFixture) -> (propertiesByType: [String: [(attribute: String, label: String, type: String)]], mockedTypeNames: Set<String>) {
@@ -13583,6 +13815,24 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		}
 		if fixture.swiftFileContent.contains(where: { $0.contains("package final class \(prefix)HoleAnalytics: ") }) {
 			features.insert(.holeNarrowerField)
+		}
+		if declares("HoleCallShelf") {
+			features.insert(.holeSeamCallReachedOnTwoPaths)
+		}
+		if declares("HoleKeptWidgetImpl") {
+			features.insert(.holeSendableFillKeptInItsCallCallsSeamItFills)
+		}
+		if declares("HolePaneUserImpl") {
+			features.insert(.holeRootDispatcherHandsCallersValue)
+		}
+		if declares("HoleShareLive") {
+			features.insert(.holeFillBodySharedByCallsAtTwoDepths)
+			if declares("HoleShareRow") {
+				features.insert(.holeFillBodySharedByPlacesAtTwoLevels)
+				if properties(of: "HoleShareRow").contains(where: { $0.label == "holeShareSecond" }) {
+					features.insert(.holeFillBodySharedReadsValueLevelBindsAgain)
+				}
+			}
 		}
 		let wideValueCount = properties(of: "HoleWideSeam").count { $0.label.hasPrefix("holeWide") && $0.label != "holeWideService" }
 		switch wideValueCount {
@@ -14672,8 +14922,7 @@ struct GraphFuzzerOutcomeDifference: Equatable {
 	/// `code` with the items of each of its lists and blocks in sorted order: each balanced `(…)`, `[…]` and generic `<…>`
 	/// group split at its own top-level commas, and each `{…}` block split at its own newlines and semicolons into its
 	/// declarations and statements (a multi-line one, whose other lines are inside a nested group or block, stays one
-	/// item, as does an `#if` region with everything up to its `#endif` and a `#sourceLocation(file:…)` run up to its
-	/// `#sourceLocation()`), each item put in this form itself and trimmed,
+	/// item, as does an `#if` region with everything up to its `#endif`), each item put in this form itself and trimmed,
 	/// and the items sorted, while everything outside the groups and blocks keeps its order. So two files compare equal
 	/// when they differ only in the order of siblings within one list or one block, recursively: an item moved to
 	/// another list or block, a value swapped between two calls, a changed nesting, a respelled type or a value moved to
@@ -14838,15 +15087,13 @@ private struct GraphFuzzerListOrderCanonicalizer {
 		return names.sorted().joined(separator: ", ") + item[inRange.lowerBound...]
 	}
 
-	/// `items` with each `#if` item and those after it up to its `#endif`, and each `#sourceLocation(file:…)` item and those
-	/// after it up to the `#sourceLocation()` that ends it, joined into one, in their order.
+	/// `items` with each `#if` item and those after it up to its `#endif` joined into one, in their order.
 	private static func joiningRegions(of items: [String]) -> [String] {
 		var joined = [String]()
 		var region = [String]()
 		var depth = 0
 		for item in items {
-			let opensRegion = item.hasPrefix("#if") || (item.hasPrefix("#sourceLocation(") && item != "#sourceLocation()")
-			if opensRegion {
+			if item.hasPrefix("#if") {
 				depth += 1
 			}
 			if depth > 0 {
@@ -14854,7 +15101,7 @@ private struct GraphFuzzerListOrderCanonicalizer {
 			} else {
 				joined.append(item)
 			}
-			if item.hasPrefix("#endif") || item == "#sourceLocation()", depth > 0 {
+			if item.hasPrefix("#endif"), depth > 0 {
 				depth -= 1
 				if depth == 0 {
 					joined.append(region.joined(separator: "; "))
@@ -15213,6 +15460,7 @@ struct GraphFuzzerFailure: Equatable {
 		/// which declares that type `public` where SafeDI reads it, gets another verdict, other diagnostics, or other
 		/// generated code: SafeDI counts the type otherwise than as `public` (decision 54).
 		case readTwinDiffers = "the graph with each type SafeDI reads no declaration of declared public where SafeDI reads it gives other results"
+		case lineShiftChangesOutput = "the graph with every declaration moved down and to the right gives other results than its positions in diagnostics"
 		/// The tool accepts a graph with a hole and the same graph without its second place of a hole
 		/// (`GraphFuzzerGenerator.fixtureWithoutSecondHolePlace`), and a builder label, scope type or case name it generates
 		/// for the graph without the place is gone from what it generates for the graph with it: a hand-written caller that
@@ -15256,9 +15504,9 @@ struct GraphFuzzerFailure: Equatable {
 		/// the levels a scope enum would nest by type would depend on the path.
 		case placeLevelsDifferBetweenBuildsOfType = "two builds of one type in a seam's tree bind other values before the same property"
 		case rootFunctionTextDiffersForOneKey = "two root functions of one root with one key have different text"
-		/// A seam call judged the places of one case with other fills than one for each kind of place
+		/// A seam call built other fills for the places of one case than the one fill of the case
 		/// (`GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure`). No known issue lists it.
-		case placesJudgedByAnotherPlacesFill = "a seam call judges places of one case by another fill than one per kind of place"
+		case placesJudgedByAnotherPlacesFill = "a seam call builds other fills for the places of one case than one fill"
 		/// A place's path in a seam's tree repeats a declaration (`GraphFuzzerPlaceFacts.chainRepeats`): a scope value's
 		/// chain would repeat one, which a build that closes a cycle, being the first build, never makes.
 		case placeChainRepeatsDeclaration = "a place's path in a seam's tree repeats a declaration"
@@ -16084,6 +16332,8 @@ struct GraphFuzzerToolRuns {
 	///     run, with its rename undone, when the graph names a type no declaration SafeDI reads declares.
 	///   - readTwinPluginOutcome: The outcome of the read twin as `pluginOutcome` was run, with its rename undone, when the
 	///     graph has both.
+	///   - lineShiftRuns: The run `firstOutcome` is of, with the module info it wrote, and the run of the graph with every
+	///     line shifted (`GraphFuzzerLineShift.shifted(_:)`), for a graph of the seam or public mock corpus.
 	///   - valueOracle: The value oracle's run of a base corpus graph the tool accepts.
 	///   - withoutSecondHolePlaceOutcome: The outcome of the graph without its second place of a hole
 	///     (`GraphFuzzerGenerator.fixtureWithoutSecondHolePlace`), when it has one, with the place it leaves out.
@@ -16122,6 +16372,7 @@ struct GraphFuzzerToolRuns {
 		recomputedSignaturesOutcome: GraphFuzzerToolOutcome? = nil,
 		readTwinOutcome: GraphFuzzerToolOutcome? = nil,
 		readTwinPluginOutcome: GraphFuzzerToolOutcome? = nil,
+		lineShiftRuns: (run: GraphFuzzerToolRun, shiftedRun: GraphFuzzerToolRun)? = nil,
 		valueOracle: GraphFuzzerValueOracleRun? = nil,
 		withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)? = nil,
 		placeLevelDisagreements: [String] = [],
@@ -16165,8 +16416,11 @@ struct GraphFuzzerToolRuns {
 		self.recomputedSignaturesOutcome = recomputedSignaturesOutcome
 		self.readTwinOutcome = readTwinOutcome
 		self.readTwinPluginOutcome = readTwinPluginOutcome
+		self.lineShiftRuns = lineShiftRuns
 		self.valueOracle = valueOracle
 	}
+
+	let lineShiftRuns: (run: GraphFuzzerToolRun, shiftedRun: GraphFuzzerToolRun)?
 
 	let fixture: GraphFuzzerFixture
 	let firstOutcome: GraphFuzzerToolOutcome
@@ -16286,10 +16540,10 @@ struct GraphFuzzerToolRuns {
 
 	/// The failure of an accepted graph that draws `addingPlacesOfOneCaseShapes`' tree whose call of `SameCaseHome` built
 	/// other fills in the first run than the draw's own count (`GraphFuzzerFeature.fillsOfPlacesOfOneCase(in:)`), or `nil`:
-	/// a fill that generates no code judges only the places that hand their fills the values its own place does, and
-	/// every such place after the first. Which fill judges a place reaches no output where the fills' judgments agree,
-	/// so the two runs' comparison does not show a fill standing for a place of another kind; this count does. With
-	/// `Scope.FillVariant` leaving out the fields a fill's tree receives, seeds 26 and 38 of the seam corpus fail.
+	/// the call is handed one place per case and builds the one fill of its case, which stands for no other place. A
+	/// call handed every place again builds a fill per kind of place, which no output shows while the fills' judgments
+	/// agree; this count does. With `SeamSignature.placesHandedToCallers` handing every place, the 11 accepted draws of
+	/// this tree among the seam smoke seeds fail, seeds 68 and 1890 among them.
 	var placesJudgedByAnotherPlacesFillFailure: GraphFuzzerFailure? {
 		guard case .accepted = firstOutcome, let expected = GraphFuzzerFeature.fillsOfPlacesOfOneCase(in: fixture) else { return nil }
 		let fills = fillsOfCalls.last { $0.calledType == expected.calledType }
@@ -16432,6 +16686,18 @@ struct GraphFuzzerToolRuns {
 			)
 		}
 		return nil
+	}
+
+	/// The failure of a graph whose run with every line shifted differs from its run as drawn beyond the diagnostics'
+	/// positions (`GraphFuzzerLineShift.difference(between:and:)`), or `nil`; a graph of the base corpus is judged by
+	/// `GraphFuzzerMultiModuleRuns.lineShiftFailure`.
+	var lineShiftFailure: GraphFuzzerFailure? {
+		guard let lineShiftRuns, let difference = GraphFuzzerLineShift.difference(between: lineShiftRuns.run, and: lineShiftRuns.shiftedRun) else { return nil }
+		return GraphFuzzerFailure(
+			seed: fixture.seed,
+			kind: .lineShiftChangesOutput,
+			details: "With every declaration moved down and to the right, the graph changes \(difference).\nAs drawn:\n\(lineShiftRuns.run.outcome.description)\nShifted:\n\(lineShiftRuns.shiftedRun.outcome.description)",
+		)
 	}
 
 	/// The failure of a graph whose seam takes a builder for a hole that the tool accepts while it rejects the graph's
@@ -17034,7 +17300,7 @@ enum GraphFuzzerOracle {
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])
-			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.placeLevelsFailure, runs.rootFunctionKeyFailure, runs.placesJudgedByAnotherPlacesFillFailure, runs.placeChainFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
+			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.placeLevelsFailure, runs.rootFunctionKeyFailure, runs.placesJudgedByAnotherPlacesFillFailure, runs.placeChainFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
 			failures.append(contentsOf: runs.scopeCaseFailures)
 			// Whether a closure a level function returns keeps a level's values, read from the generated text, so it judges
 			// with compiles and without.
@@ -17865,24 +18131,25 @@ enum GraphFuzzerOracle {
 		// first run skipped one is run again with no skip, which must give the same outcome (`cleanSubtreeSkipFailure`).
 		let (skippedSubtrees, skippedSubtreesContinuation) = AsyncStream.makeStream(of: Void.self)
 		// Every root's root functions with one key must have one text (`rootFunctionKeyFailure`).
-		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill per kind of place
+		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill for its case
 		// (`placesJudgedByAnotherPlacesFillFailure`).
 		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
-		let (((firstOutcome, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
+		let (((firstRun, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
 			try await collectingPlaceFacts(during: {
 				try await collectingPlaceLevelDisagreements(during: {
-					try await ValidationWalkObservation.$observer.withValue({ observation in
+					try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
 						if case .skippedCleanSubtree = observation {
 							skippedSubtreesContinuation.yield()
 						}
 					}) {
-						try await SeamFillSharing.$observer.withValue({ fillsOfCallsContinuation.yield($0) }) {
-							try await toolOutcome(of: fixture)
+						try await SeamFillSharing.$observer.withValue(TaskLocalFunction { fillsOfCallsContinuation.yield($0) }) {
+							try await toolRun(of: fixture)
 						}
 					}
 				})
 			})
 		})
+		let firstOutcome = firstRun.outcome
 		fillsOfCallsContinuation.finish()
 		var fillsOfCalls = [SeamFillSharing.FillsOfCall]()
 		for await fills in fillsOfCallsStream {
@@ -17924,6 +18191,12 @@ enum GraphFuzzerOracle {
 		let recomputedSignaturesOutcome: GraphFuzzerToolOutcome? = fixture.modules != nil && (fixture.declaresSeam || GraphFuzzerGeneratorFeature.features(drawnIn: fixture).contains(.generateMockPublic))
 			? try await toolOutcome(of: fixture, discardingStoredSeamSignatures: true)
 			: nil
+		// A graph of the seam or public mock corpus is run again with every line of every file shifted, which must change
+		// nothing but the diagnostics' positions (`lineShiftFailure`). The base corpus's graphs are shifted where they are
+		// split across modules (`GraphFuzzerMultiModuleRuns.lineShiftFailure`), whose run writes `.safedi` files.
+		let lineShiftedRun: GraphFuzzerToolRun? = GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty
+			? nil
+			: try await toolRun(of: fixture, shiftingLines: true)
 		// A graph that names a type no declaration SafeDI reads declares is run again as its read twin, which declares that
 		// type `public` where SafeDI reads it, under each flow the graph is run under: SafeDI counts the type as `public`, so
 		// the two must agree but for the comment naming it (`readTwinFailure`).
@@ -18041,6 +18314,7 @@ enum GraphFuzzerOracle {
 			recomputedSignaturesOutcome: recomputedSignaturesOutcome,
 			readTwinOutcome: readTwinOutcome,
 			readTwinPluginOutcome: readTwinPluginOutcome,
+			lineShiftRuns: lineShiftedRun.map { (run: firstRun, shiftedRun: $0) },
 			valueOracle: valueOracle,
 			withoutSecondHolePlaceOutcome: withoutSecondHolePlaceOutcome,
 			placeLevelDisagreements: placeLevelDisagreements,
@@ -18076,17 +18350,22 @@ enum GraphFuzzerOracle {
 	/// The tool's outcome for `fixture`, as `toolOutcome(of:fileNames:integration:listsTransitiveDependencies:)` gives it,
 	/// with the name of the module whose `generate` rejected a graph split across modules: `nil` where the tool accepts the
 	/// graph, or where the graph is in one module, which is then the module that rejects it.
-	static func toolRun(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false) async throws -> (outcome: GraphFuzzerToolOutcome, rejectingModuleName: String?) {
+	///
+	/// - Parameter shiftingLines: Whether the files the tool reads hold the fixture's content with every line shifted
+	///   (`GraphFuzzerLineShift.shifted(_:)`), while the files' names, modules, and the callers the oracle adds stay the
+	///   fixture's.
+	static func toolRun(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, shiftingLines: Bool = false) async throws -> GraphFuzzerToolRun {
 		// A stored block that does not read back is reported by the run's harness, which knows no seed (`StoredBlockDecodeChecks`).
 		try await StoredBlockDecodeChecks.$runDescription.withValue("graph fuzzer seed \(fixture.seed)") {
-			try await toolRunOfGraph(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures)
+			try await toolRunOfGraph(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, shiftingLines: shiftingLines)
 		}
 	}
 
-	/// See `toolRun(of:fileNames:integration:listsTransitiveDependencies:discardingStoredSeamSignatures:)`.
-	private static func toolRunOfGraph(of fixture: GraphFuzzerFixture, fileNames: [String]?, integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool) async throws -> (outcome: GraphFuzzerToolOutcome, rejectingModuleName: String?) {
+	/// See `toolRun(of:fileNames:integration:listsTransitiveDependencies:discardingStoredSeamSignatures:shiftingLines:)`.
+	private static func toolRunOfGraph(of fixture: GraphFuzzerFixture, fileNames: [String]?, integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, shiftingLines: Bool) async throws -> GraphFuzzerToolRun {
+		let swiftFileContent = shiftingLines ? fixture.swiftFileContent.map(GraphFuzzerLineShift.shifted(_:)) : fixture.swiftFileContent
 		if let modules = fixture.modules {
-			return try await splitToolRun(of: fixture, modules: modules, fileNames: fileNames ?? fixture.fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures)
+			return try await splitToolRun(of: fixture, swiftFileContent: swiftFileContent, modules: modules, fileNames: fileNames ?? fixture.fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures)
 		}
 		var filesToDelete = [URL]()
 		defer {
@@ -18096,8 +18375,8 @@ enum GraphFuzzerOracle {
 		}
 		do {
 			let output = try await executeSafeDIToolTest(
-				swiftFileContent: fileNames == nil ? fixture.swiftFileContent : [],
-				swiftFileContentByFilePath: fileNames.map { Dictionary(uniqueKeysWithValues: zip($0, fixture.swiftFileContent)) } ?? [:],
+				swiftFileContent: fileNames == nil ? swiftFileContent : [],
+				swiftFileContentByFilePath: fileNames.map { Dictionary(uniqueKeysWithValues: zip($0, swiftFileContent)) } ?? [:],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,
@@ -18106,15 +18385,15 @@ enum GraphFuzzerOracle {
 				recordDirectory: nil,
 			)
 			let normalize = try normalizer(fixtureDirectory: fixtureDirectory(of: fileNames ?? fixture.fileNames, in: output.fixtures, seed: fixture.seed).path)
-			return (.accepted(
+			return GraphFuzzerToolRun(outcome: .accepted(
 				generatedFiles: addingSeamCallers(to: (output.generatedFiles ?? [:]).mapValues(normalize), seamTypeAccess: fixture.seamTypeAccess),
 				warnings: output.warnings.map { normalize("\($0)") },
-			), nil)
+			), rejectingModuleName: nil)
 		} catch let error as SafeDIToolTestError {
 			let directory = try fixtureDirectory(of: fileNames ?? fixture.fileNames, in: error.fixtures, seed: fixture.seed)
 			// `executeSafeDIToolTest` schedules the fixture directory for deletion only when `generate` succeeds.
 			filesToDelete.append(directory)
-			return (.rejected(diagnostics: normalizer(fixtureDirectory: directory.path)("\(error.underlyingError)")), nil)
+			return GraphFuzzerToolRun(outcome: .rejected(diagnostics: normalizer(fixtureDirectory: directory.path)("\(error.underlyingError)")), rejectingModuleName: nil)
 		} catch {
 			// `executeSafeDIToolTest` wraps every error `generate` throws, so this is the harness failing, such as a
 			// fixture it could not write: not the tool rejecting the graph.
@@ -18133,7 +18412,8 @@ enum GraphFuzzerOracle {
 	/// reaches a place through a seam beneath the seam's module (`GraphFuzzerFixture.modulesListingEveryModuleBeneath`).
 	/// Each generated file is keyed by its module's name and its own (`FuzzFeature/Type+SafeDI.swift`), and the outcome is
 	/// the first module's error, if any, with that module's name.
-	private static func splitToolRun(of fixture: GraphFuzzerFixture, modules: [GraphFuzzerModule], fileNames: [String], integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool) async throws -> (outcome: GraphFuzzerToolOutcome, rejectingModuleName: String?) {
+	/// The files hold `swiftFileContent`, the fixture's content or its shifted content, in the fixture's order.
+	private static func splitToolRun(of fixture: GraphFuzzerFixture, swiftFileContent: [String], modules: [GraphFuzzerModule], fileNames: [String], integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool) async throws -> GraphFuzzerToolRun {
 		var filesToDelete = [URL]()
 		defer {
 			for fileToDelete in filesToDelete {
@@ -18146,7 +18426,7 @@ enum GraphFuzzerOracle {
 			ModuleFixture(
 				name: module.name,
 				packageName: module.packageName,
-				swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: modules.indices.filter { modules[$0] == module }.map { (fileNames[$0], fixture.swiftFileContent[$0]) }),
+				swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: modules.indices.filter { modules[$0] == module }.map { (fileNames[$0], swiftFileContent[$0]) }),
 				dependencies: (dependencyLists[module] ?? []).map(\.name),
 				omitsPackageName: fixture.modulesOmittingPackageName.contains(module),
 			)
@@ -18171,20 +18451,24 @@ enum GraphFuzzerOracle {
 				}
 				warnings += moduleOutput.warnings.map { normalize("\($0)") }
 			}
-			return (.accepted(
-				generatedFiles: addingOverrideClosureCallers(
-					to: addingPublicMockCallers(
-						to: addingSeamCallers(to: generatedFiles, seamTypeAccess: fixture.seamTypeAccess, modules: presentModules),
+			return GraphFuzzerToolRun(
+				outcome: .accepted(
+					generatedFiles: addingOverrideClosureCallers(
+						to: addingPublicMockCallers(
+							to: addingSeamCallers(to: generatedFiles, seamTypeAccess: fixture.seamTypeAccess, modules: presentModules),
+							of: fixture,
+						),
 						of: fixture,
 					),
-					of: fixture,
+					warnings: warnings,
 				),
-				warnings: warnings,
-			), nil)
+				rejectingModuleName: nil,
+				moduleInfoTexts: GraphFuzzerLineShift.moduleInfoTexts(of: output.modules),
+			)
 		} catch let error as SafeDIToolMultiModuleTestError {
 			// The harness registers the fixture root for deletion before it writes anything.
 			let normalize = normalizer(fixtureDirectory: filesToDelete.first?.path ?? "")
-			return (.rejected(diagnostics: normalize("\(error.underlyingError)")), error.moduleName)
+			return GraphFuzzerToolRun(outcome: .rejected(diagnostics: normalize("\(error.underlyingError)")), rejectingModuleName: error.moduleName, moduleInfoTexts: GraphFuzzerLineShift.moduleInfoTexts(of: error.outputs))
 		} catch {
 			throw GraphFuzzerInfrastructureError(description: "The test harness failed for seed \(fixture.seed) before or after SafeDITool ran: \(error)")
 		}
@@ -18244,8 +18528,7 @@ enum GraphFuzzerOracle {
 	/// The top-level declarations each module of a split graph generates, by module name, on which the SwiftPM plugin
 	/// flow and the module-info flow must agree: every generated file but the oracle's own callers, in blocks that begin
 	/// where a line begins as `integrationComparedBlockStarts` say. What the flows spell differently is dropped first:
-	/// `#sourceLocation` directives, which only a flow that knows the compiler's spelling of a path emits, the header
-	/// lines every generated file opens with, the lines `integrationSpecificCommentLines` begin, and the comments of
+	/// the header lines every generated file opens with, the lines `integrationSpecificCommentLines` begin, and the comments of
 	/// `integrationSpecificTrailingComments`. The blocks are
 	/// a set, since the plugin repeats a module's imports in every file it writes, where a combined output states them
 	/// once.
@@ -18263,8 +18546,7 @@ enum GraphFuzzerOracle {
 			}
 			for line in contents.split(separator: "\n", omittingEmptySubsequences: false) {
 				let trimmedLine = line.trimmingCharacters(in: .whitespaces)
-				guard !trimmedLine.hasPrefix("#sourceLocation"),
-				      !generatedFileHeaderLines.contains(trimmedLine),
+				guard !generatedFileHeaderLines.contains(trimmedLine),
 				      !integrationSpecificCommentLines.contains(where: { trimmedLine.hasPrefix($0) })
 				else { continue }
 				let code = integrationSpecificTrailingComments.reduce(line) { code, comment in
@@ -18358,11 +18640,9 @@ enum GraphFuzzerOracle {
 	/// How the comment naming the types SafeDI counts as `public` because it reads no declaration of them begins.
 	static let unreadTypeCommentPrefix = "// SafeDI counts `"
 
-	/// The trailing comments generated code carries in one flow and not the other: `// Declared at …`, which refers to an
-	/// alias's declaration where a flow does not know the compiler's spelling of its path for a `#sourceLocation`
-	/// directive, and the comment a seam call carries saying what to do when it does not compile, which each flow words
-	/// for its own integration.
-	static let integrationSpecificTrailingComments = [" // Declared at ", " // If this line does not compile, add the SafeDI plugin", " // If this line does not compile, compile the code SafeDI generates"]
+	/// The trailing comments generated code carries in one flow and not the other: the comment a seam call carries saying
+	/// what to do when it does not compile, which each flow words for its own integration.
+	static let integrationSpecificTrailingComments = [" // If this line does not compile, add the SafeDI plugin", " // If this line does not compile, compile the code SafeDI generates"]
 
 	/// The failure of a graph whose `SafeDITool generate` output differs between two processes, which seed their
 	/// hashing differently, or `nil` when both processes give the same output.
@@ -18874,12 +19154,12 @@ enum GraphFuzzerOracle {
 	/// without a leading `/private`, since every spelling ends in that component. The directories above it are no part of
 	/// what the oracle compares, and a renaming must not rewrite them when it is undone: a macOS runner's temporary
 	/// directory, `/var/folders/h5/t85nd…/T`, holds `t8`, which undoing a label reversal reads as a label.
-	/// The path appears in generated code only in `#sourceLocation` paths and comments, so the code still compiles.
+	/// The path appears in generated code only in comments, so the code still compiles.
 	static func normalizer(fixtureDirectory: String) -> (String) -> String {
 		let uniqueComponent = (fixtureDirectory as NSString).lastPathComponent
 		guard !uniqueComponent.isEmpty else { return { $0 } }
-		// A path starts after whitespace, a quote, a backtick or an opening parenthesis, as the tool's diagnostics and
-		// `#sourceLocation` directives spell it.
+		// A path starts after whitespace, a quote, a backtick or an opening parenthesis, as the tool's diagnostics spell
+		// it, and as an older release's `#sourceLocation` directives do, which release acceptance compares.
 		let pattern = #"(?:[^\s"'`(]*/)?"# + NSRegularExpression.escapedPattern(for: uniqueComponent)
 		return { text in
 			guard text.contains(uniqueComponent) else { return text }
@@ -19107,7 +19387,7 @@ enum GraphFuzzerOracle {
 		}
 
 		/// Whether `fileName` belongs to this unit: a fixture staged as `input_<index>_<prefix>…`, a generated file
-		/// named `<prefix>…`, or a fixture named in a `#sourceLocation` directive.
+		/// named `<prefix>…`, or a fixture named in an older release's `#sourceLocation` directive.
 		func contains(fileName: Substring) -> Bool {
 			let typeNamePrefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			return fileName.hasPrefix(typeNamePrefix) || fileName.contains("_\(typeNamePrefix)")
@@ -19148,9 +19428,9 @@ enum GraphFuzzerOracle {
 
 		/// Records the warnings `unit`'s generated code draws in `compilerOutput`, the output of a compile that
 		/// `unit` passed, which reports every warning in `unit`'s files, and those its fixture draws.
-		mutating func recordGeneratedCodeWarnings(of unit: CompilationUnit, inCompilerOutput compilerOutput: String) throws {
+		mutating func recordGeneratedCodeWarnings(of unit: CompilationUnit, inCompilerOutput compilerOutput: String) {
 			inputWarningMessages[unit.seed, default: []].formUnion(warningMessagesInputsDraw(inCompilerOutput: compilerOutput, inputFiles: unit.inputFiles))
-			let warnings = try warningsOnlyGeneratedCodeDraws(
+			let warnings = warningsOnlyGeneratedCodeDraws(
 				inCompilerOutput: compilerOutput,
 				generatedFiles: unit.generatedFiles,
 				inputFiles: unit.inputFiles,
@@ -19192,7 +19472,7 @@ enum GraphFuzzerOracle {
 			let result = try await compile(remainingUnits)
 			guard result.exitCode != 0 else {
 				for unit in remainingUnits {
-					try compilation.recordGeneratedCodeWarnings(of: unit, inCompilerOutput: result.stderr)
+					compilation.recordGeneratedCodeWarnings(of: unit, inCompilerOutput: result.stderr)
 				}
 				break
 			}
@@ -19230,7 +19510,7 @@ enum GraphFuzzerOracle {
 					if unitResult.exitCode != 0 {
 						compilation.failures[unit.seed] = UnitDiagnostics(standardError: unitResult.stderr)
 					} else {
-						try compilation.recordGeneratedCodeWarnings(of: unit, inCompilerOutput: unitResult.stderr)
+						compilation.recordGeneratedCodeWarnings(of: unit, inCompilerOutput: unitResult.stderr)
 						compilingUnits.append(unit)
 					}
 				}

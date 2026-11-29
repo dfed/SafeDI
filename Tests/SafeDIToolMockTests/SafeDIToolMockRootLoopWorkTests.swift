@@ -99,7 +99,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
-		// `DefaultThing`: t + 2 + S declarations. The erased instantiator keeps every root's tree.
+		// `DefaultThing`: t + 2 + S declarations. `Chain3`'s erased instantiator forwards what `LiveService` forwards, so it
+		// keeps no tree (acbd2b04c); every root is left unbuilt, and its records refuse it, so its tree is built after.
 		#expect(work == [
 			// Today: the world `leavingTreeUnbuilt` builds, the one its capture check builds, and the one the capture check
 			// of the tree the root keeps builds. Once the columns join: 0 for the first two.
@@ -115,9 +116,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesHidden: t + 2 + s,
 			// The root's own children: t − 2 already, and stays.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration up to `Chain3`'s `ErasedInstantiator` in the world's order. Once the erased bit is a
-			// column: t.
-			.scanningMockWorldForErased: t - 2 + s,
+			// Today: every declaration of the world, since no erased instantiator forwards other properties than its built
+			// type's (before acbd2b04c any erased instantiator stopped the scan at `Chain3`: t − 2 + S). Once the erased bit
+			// is a column: t.
+			.scanningMockWorldForErased: t + 2 + s,
 			// Today: every declaration of the world, and each declaration but the root folded once. Once the module's union
 			// folds each shared declaration once per context: t.
 			.foldingMockSendableConfigurations: 2 * (t + 2 + s) - 1,
@@ -133,7 +135,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.foldingMockRootPinColumns: 0,
 			.findingMockRootPins: 0,
 		])
-		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: "erasedInstantiator") })
+		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused) })
 		#expect(sharingDifferences == [])
 	}
 
@@ -374,8 +376,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-					try await MockWorldSharingObservation.$observer.withValue({ sharingContinuation.yield($0) }) {
-						try await GenerationWork.$observer.withValue({ workContinuation.yield($0) }) {
+					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { sharingContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
 							if isFeatured {
 								_ = try await executeSafeDIToolMultiModuleTest(
 									modules: [

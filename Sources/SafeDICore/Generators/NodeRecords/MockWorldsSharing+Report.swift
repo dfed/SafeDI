@@ -61,6 +61,7 @@ extension MockWorldsSharing {
 				}
 				reportedWorlds.append(MockWorldSharingReport.World(mockedType: world.mockedType.asSource, builtWholeReason: nil, ownRecordCount: ownRecordCount, sharedRecordCount: frontierVariants.count, recordCountBuiltWhole: recordCountBuiltWhole))
 				differences += Self.differences(ofClean: records, in: topGraph, frontierVariants: frontierVariants, from: comparedWith, wholeRecords: wholeRecords)
+				differences += Self.layoutDifferences(ofClean: records, from: comparedWith, wholeRecords: wholeRecords)
 				cleanWorldsBuiltWhole.append(comparedWith)
 				cleanWorlds.append((records, topGraph))
 			case let .builtWhole(reason):
@@ -69,6 +70,13 @@ extension MockWorldsSharing {
 				cleanWorlds.append(nil)
 			}
 		}
+		// The module's pass of rows, and each clean world read from what it read of its rows, against the world built whole.
+		let prelaidWorlds = zip(worlds, zip(cleanWorlds, cleanWorldsBuiltWhole)).compactMap { world, clean -> PrelaidRowsWorld? in
+			guard let records = clean.0?.records, let builtWhole = clean.1, let wholeRecords = builtWhole.records else { return nil }
+			return PrelaidRowsWorld(mockedType: world.mockedType.asSource, rootBody: records.rootBody, wholeRootBody: wholeRecords.rootBody, outerDeclarations: builtWhole.outerDeclarations)
+		}
+		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, rows: rows.rows.map { ($0.isInSendableFamily, $0.reads) })
+		differences += prelaidRowsComparison.differences
 		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
 		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
 		for (world, pins) in zip(worlds, pinsByWorld) {
@@ -103,7 +111,7 @@ extension MockWorldsSharing {
 				configurationEntryCount: entryCountByRow[id],
 			)
 		}
-		return MockWorldSharingReport(rows: reportedRows, worlds: reportedWorlds, differences: differences, configurationEntryCount: configurations.entries.count, configurationDifferences: configurationDifferences)
+		return MockWorldSharingReport(rows: reportedRows, worlds: reportedWorlds, differences: differences, configurationEntryCount: configurations.entries.count, configurationDifferences: configurationDifferences, worldsLaidOutAgainWholeCount: prelaidRowsComparison.laidOutAgainWholeCount)
 	}
 
 	/// Every way the configuration records of the clean worlds, made from the rows' entries, differ from those of the
@@ -180,7 +188,7 @@ extension MockWorldsSharing {
 	/// Whether the world at `index` is clean, and its records where it is. Where several reasons apply, the first in this
 	/// order is the world's: what its own graph holds first, a hole and then a cycle through its root, since either keeps
 	/// the table from sharing anything of the world whatever names it has (`MockWorldsTable`), a hole before a root that
-	/// keeps its tree by ruling; then a root that keeps its tree, which holds no names to take rows with; then the table's
+	/// keeps its tree by ruling; then a root that keeps its tree and its world does not name, which holds no names to take rows with; then the table's
 	/// reason (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; then
 	/// records refused built whole, beside which no clean records can be compared; then a shared variant the world reaches
 	/// that has no row; and last a refusal of the clean records themselves.
@@ -209,6 +217,14 @@ extension MockWorldsSharing {
 		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, outerDeclarations: builtWhole.outerDeclarations) }
 		guard case let .success(records) = made else { return .builtWhole(.cleanRecordsRefused) }
 		return .clean(records, topGraph: cleanWorld, builtWhole: builtWhole, wholeRecords: wholeRecords)
+	}
+
+	/// A line where the clean world's records lay out otherwise than the records of the world built whole
+	/// (`TypeKeyBody.statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)`, as the
+	/// mock root's lowering lays them out), starting with the mocked type; none where both lay out alike.
+	private static func layoutDifferences(ofClean records: NodeRecords, from builtWhole: MockWorldBuiltWhole, wholeRecords: NodeRecords) -> [String] {
+		let laysOutAlike = TypeKeyBody.laysOutAlike(records.rootBody, wholeRecords.rootBody, outerDeclarations: builtWhole.outerDeclarations, namesInScope: Set(builtWhole.outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName])
+		return laysOutAlike ? [] : ["\(builtWhole.mockedType): the clean world lays out otherwise than the world built whole"]
 	}
 
 	/// Every way the records of a clean world's top graph, its frontier's rows' records included, differ from the

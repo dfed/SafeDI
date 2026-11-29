@@ -38,12 +38,18 @@
 /// decided after its world is built (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:mockDefaults:)`),
 /// and reach the world with the mock root tree checks' move of the capture check off the tree.
 ///
-/// Each variant is resolved once, from the first call a walk from the root meets: a second call's capture is found only
-/// where its key differs, which makes a variant of its own. The check goes when the facts fold captures per variant
-/// (`TypeFactsOutcome`), the per-type facts' form of `nonSendableWrapperCaptures`.
+/// Each variant is resolved from the first call a walk from the root meets, and read again where a later call answers a
+/// read only if available that it left unanswered, as rule 1 keys such a read alike either way: a variant built where a
+/// wrapper is not yet available and again where it is captures it at the second. The check goes when the facts fold
+/// captures per variant (`TypeFactsOutcome`), the per-type facts' form of `nonSendableWrapperCaptures`.
 ///
-/// Memory: the declaration that answers each read, one ID per key of every variant, while the check runs; none in a world
-/// that opens no `@Sendable` function.
+/// It also folds the by-value properties each variant's whole tree reads as the instance of a wrapper declared above it
+/// (`lazilyInstantiatedInstanceProperties(readBy:)`), which a call that closes a cycle passes its function's parameters;
+/// a record reads its own type's from its key instead (`NodeRecords.lazilyInstantiatedInstanceProperties(of:variant:in:)`).
+///
+/// Memory: a set per variant, each empty unless the variant's tree reads a wrapper's instance, for as long as the records
+/// are made, and the declaration that answers each read, one ID per key of every variant, while the walk runs; none in a
+/// world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable` function.
 struct DeclarationsAnsweringReads: Sendable {
 	/// A declaration a receive resolves to, as `ScopeGenerator.nonSendableWrapperCaptures` looks it up: the property, and
 	/// the by-value property with which a receive reads its instance where it is a lazy wrapper that offers one.
@@ -77,19 +83,26 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
 	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a `@Sendable`
-	///     function, and each variant it visits; `nil` where it counts none.
-	init(world: some NodeRecordSources, rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+	///     function or a lazily instantiated property, and each variant it visits; `nil` where it counts none.
+	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+		// A world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable`
+		// function reads no wrapper's instance and captures nothing.
 		var declarationsScanned = 0
-		guard (0..<Int32(world.declarationCount)).contains(where: { declaration in
+		guard !rootLazilyInstantiatedInstanceProperties.isEmpty || (0..<Int32(world.declarationCount)).contains(where: { declaration in
 			declarationsScanned += 1
-			return world.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
+			return !world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
+				|| world.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
 		}) else {
 			GenerationWork.record(declarationsScanned, by: step)
 			sendableFunctionCapturesWrapper = false
+			lazilyInstantiatedInstancePropertiesByVariant = []
 			return
 		}
 		var variantsVisited = 0
 		defer { GenerationWork.record(declarationsScanned + variantsVisited, by: step) }
+		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		// The root's own body reads what it is handed.
+		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
 		var sendableFunctionCapturesWrapper = false
 		let receiveTypes = mockRoot == nil ? [] : Self.receiveTypesReadFromAbove(in: world)
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot?.wrapperParameters ?? [], by: \.property.label)
@@ -108,11 +121,11 @@ struct DeclarationsAnsweringReads: Sendable {
 			variantsVisited += 1
 			let callerAnsweringDeclarations = answeringDeclarations[Int(caller)] ?? []
 			let edgeFacts = world.edgeFacts(from: world.declaration(of: caller))
-			for (edgeIndex, callee) in world.calls(of: caller).enumerated() where answeringDeclarations[Int(callee)] == nil {
+			for (edgeIndex, callee) in world.calls(of: caller).enumerated() {
 				let opensSendableFunction = Self.opensSendableFunction(edgeFacts[edgeFacts.startIndex + edgeIndex])
+				let calleeReads = world.reads(of: world.declaration(of: callee))
 				var calleeAnsweringDeclarations = [DeclarationID]()
-				callerByVariant[Int(callee)] = caller
-				for (source, readID) in zip(world.sources(ofCall: edgeIndex, of: caller), world.reads(of: world.declaration(of: callee))) {
+				for source in world.sources(ofCall: edgeIndex, of: caller).prefix(calleeReads.count) {
 					let answeringDeclaration: DeclarationID = switch source.kind {
 					case .none:
 						-1
@@ -122,9 +135,45 @@ struct DeclarationsAnsweringReads: Sendable {
 						callerAnsweringDeclarations[Int(source.payload)]
 					}
 					calleeAnsweringDeclarations.append(answeringDeclaration)
+				}
+				// Every call into a variant answers a read by value alike, since the variant's key holds the forms its
+				// declaration provides, and crosses the one edge from its type to it, which opens a `@Sendable` function at
+				// every call or at none. A read only if available is the exception: rule 1 keys it alike whether a call answers
+				// it or not, so the variant is resolved as a call that answers it does, and read again, with everything it
+				// calls, whichever call comes first. A capture is only ever added, so the order the calls are met in never
+				// changes what is found. Its first caller stays its caller, so a capture judged through a filled answer may refuse
+				// where the later path passes `nil` (`isPassedNil`).
+				var calleeAnswers = calleeAnsweringDeclarations
+				if let resolved = answeringDeclarations[Int(callee)] {
+					var merged = resolved
+					for (index, readID) in calleeReads.enumerated() where merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
+						switch world.read(readID).channel {
+						case .optional, .optionalValue:
+							merged[index] = calleeAnsweringDeclarations[index]
+						case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+							break
+						}
+					}
+					guard merged != resolved else { continue }
+					calleeAnswers = merged
+				} else {
+					callerByVariant[Int(callee)] = caller
+				}
+				answeringDeclarations[Int(callee)] = calleeAnswers
+				stack.append(callee)
+				for (answeringDeclaration, readID) in zip(calleeAnswers, calleeReads) {
 					let read = world.read(readID)
-					guard opensSendableFunction, read.channel.asksAboutLabel else { continue }
+					guard read.channel.asksAboutLabel else { continue }
 					let label = world.text(ofLabel: read.label)
+					// A read handed the nearest declaration of its label reads a wrapper's instance where that declaration's
+					// scope declares one, or where what the root is handed offers one.
+					if Self.isHandedNearestDeclaration(read.channel) {
+						let instanceProperties = answeringDeclaration >= 0 ? world.scope(of: answeringDeclaration).declaredLazilyInstantiatedInstanceProperties : rootLazilyInstantiatedInstanceProperties
+						for property in instanceProperties where property.label == label {
+							lazilyInstantiatedInstancePropertiesByVariant[Int(callee)].insert(property)
+						}
+					}
+					guard opensSendableFunction else { continue }
 					let readsNonSendableWrapper: Bool
 					if let mockRoot {
 						// The root's declarations of the label replace what `mock()` declares above the tree, as any scope's
@@ -155,15 +204,25 @@ struct DeclarationsAnsweringReads: Sendable {
 						sendableFunctionCapturesWrapper = true
 					}
 				}
-				answeringDeclarations[Int(callee)] = calleeAnsweringDeclarations
-				stack.append(callee)
 			}
 		}
 		self.sendableFunctionCapturesWrapper = sendableFunctionCapturesWrapper
+		self.lazilyInstantiatedInstancePropertiesByVariant = lazilyInstantiatedInstancePropertiesByVariant
+	}
+
+	/// The by-value properties `variant`'s body reads as a wrapper's instance, of the labels its whole tree reads from
+	/// above: what a call that closes a cycle on its function passes as a wrapper's instance (`NodeRecords`' cycle
+	/// arguments), which its key, holding only its own type's reads, does not show.
+	func lazilyInstantiatedInstanceProperties(readBy variant: VariantID) -> Set<Property> {
+		lazilyInstantiatedInstancePropertiesByVariant.isEmpty ? [] : lazilyInstantiatedInstancePropertiesByVariant[Int(variant)]
 	}
 
 	/// Whether a `@Sendable` function of the world reads, from outside it, a wrapper that is not `Sendable`.
 	let sendableFunctionCapturesWrapper: Bool
+
+	/// By variant; empty in a world that declares no lazily instantiated property, whose root is handed none, and that
+	/// opens no `@Sendable` function.
+	private let lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]
 
 	/// Whether every read of `label` through `channel` that `callee`'s tree makes is passed `nil` where `answeringDeclaration`,
 	/// the scope that declares the label, answers it: a read only if available (`optional`, `optionalValue`) of the
@@ -175,6 +234,12 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// (`MockReceivesPassedNil`) is passed `nil` by the tree, but not judged here, so the world finds a capture the tree does
 	/// not and keeps the tree, which is safe. `MockRootTreeChecksOracle` counts such roots in its log, and
 	/// `SafeDIToolMockSendableCaptureCheckTests` holds the tree's code for the shape.
+	///
+	/// The walk above `caller` follows each variant's first caller. Where a later call's answer filled a read only if
+	/// available that the first caller's chain left unanswered, no declaration of the label is on that chain (every hop
+	/// passes a read of the label through, or binds it), so the walk finds none and the read counts as a capture: a
+	/// refusal where the later path passes `nil`, never a capture missed. A deliberate over-refusal, kept until each answer
+	/// carries whether it is read across a `@Sendable` function (above).
 	private static func isPassedNil(
 		_ channel: ReadChannel,
 		of label: String,
@@ -195,6 +260,17 @@ struct DeclarationsAnsweringReads: Sendable {
 			return parent >= 0 && world.property(of: world.declaration(of: child))?.label == label
 		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
 			return false
+		}
+	}
+
+	/// Whether a read of `channel` is handed the nearest declaration of its label, in the form that declaration has: a
+	/// required receive, and a receive only if available where it is handed a value.
+	private static func isHandedNearestDeclaration(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .value, .optionalValue:
+			true
+		case .optional, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
 		}
 	}
 
