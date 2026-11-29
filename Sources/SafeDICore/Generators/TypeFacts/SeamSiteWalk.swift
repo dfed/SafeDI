@@ -158,6 +158,9 @@ struct SeamSiteWalk {
 		let opensSendableFunction: Bool
 		/// Its own case in the graph, `nil` where none was assembled.
 		let caseIndex: Int?
+		/// The labels each level of its route takes as cycle parameters at its place
+		/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`).
+		let cycleParameterLabelsAtPosition: [[String]]?
 	}
 
 	/// The seam's own sites, in the order the walk reaches them, placed in `places`.
@@ -167,7 +170,7 @@ struct SeamSiteWalk {
 		while let event = walk.next() {
 			if case let .place(_, hole) = event {
 				let key = SeamPlacesCaseAssembly.OwnKey(declaration: places.drafts.world.declaration(of: hole.level.variant), edge: hole.level.edge, isSendable: hole.isInSendableFunction)
-				sites.append(PlacedSite(path: walk.sitePath(to: hole), route: places.route(of: walk, to: hole), opensSendableFunction: hole.opensSendableFunction, caseIndex: places.ownCaseByKey[key]))
+				sites.append(PlacedSite(path: walk.sitePath(to: hole), route: places.route(of: walk, to: hole), opensSendableFunction: hole.opensSendableFunction, caseIndex: places.ownCaseByKey[key], cycleParameterLabelsAtPosition: places.cycleParameterLabelsAtPosition(of: walk, to: hole)))
 			}
 		}
 		return sites
