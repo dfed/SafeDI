@@ -1818,7 +1818,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// The property IDs of the fields the fill at `fillIndex` of `fills` binds from its site's scope struct, in field order.
 	func fillBoundFields(ofFillAt fillIndex: Int) -> ArraySlice<Int32> {
-		fillBoundFields[Int(fillBoundFieldOffsets[fillIndex]) ..< Int(fillBoundFieldOffsets[fillIndex + 1])]
+		fillBoundFields[Int(fillBoundFieldOffsets[fillIndex])..<Int(fillBoundFieldOffsets[fillIndex + 1])]
 	}
 
 	/// Each read ID's read.
