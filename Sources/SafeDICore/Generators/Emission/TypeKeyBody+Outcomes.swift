@@ -129,9 +129,10 @@ extension TypeKeyLayout {
 				// other one.
 				let capturedPositions = Set(membersByClass[owner].map { rootStatementsCapturedByVariant[$0]?[label] })
 				if !bodies[variant].cycleParameterLabels.contains(label) {
-					// A read every edge resolves to one root statement is captured where the function sees it. The class key
-					// holds the statement (`structuralKey`), so every member captures the same one. A function declared before
-					// it would read `nil` where the path key reads the statement, which `checkEveryRead` refuses.
+					// A read every edge resolves to one root statement is captured where the function sees it. Every other
+					// member of the class, a variant or a body that is no variant, is checked to read the same statement, and a
+					// function declared before it would read `nil` where the path key reads the statement: `checkEveryRead`
+					// refuses either.
 					if let position = rootStatementsCapturedByVariantRead[variant]?[label],
 					   typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
 					{

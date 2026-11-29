@@ -3065,6 +3065,7 @@ enum GraphFuzzerGenerator {
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
+			captureVariantRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.captureVariantRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
 			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
@@ -3164,6 +3165,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRenameFulfilledByValueAndWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingCycleVariantCapturingRootValue(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3680,6 +3683,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCycleVariantCapturingRootValue`'s choices: whether a graph gains `CaptureHome`'s tree, and
+		/// every shape of that tree.
+		private var captureVariantRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only whether `addingScreensLaidOutFromPerTypePlan`'s tree gains `PlanJob`, and where.
 		private var perTypePlanJobRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingTwinsOverSharedScreen`'s choices: whether a graph gains `TwinRoot`'s tree, and every shape of
@@ -8710,6 +8716,59 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let actorClassWrapperRandomSeedMask: UInt64 = 0x6163744373577270
+
+		// MARK: A cycle variant capturing a root's value
+
+		/// The base corpus's draw, outside `Sendable` graphs, of a lazy cycle whose variant reads a value only the root
+		/// declares: `CaptureHome`, a root, instantiates `captureToken` and then `CaptureFirst` and, half the time,
+		/// `CaptureSecond`, each building one to three screens, `CaptureScreen0`… (the same screens, so the cycle is built
+		/// two ways), each of which builds `CaptureLeaf`, which receives the token, and closes the cycle through
+		/// `Instantiator<CaptureFirst>`. Three draws in ten `CaptureFirst` receives the token too. The variant the cycle
+		/// closes on takes no cycle parameter of the token, so the per-type layout captures the root's declaration, which
+		/// every call of the variant resolves the read to (`capturesEveryVariantReadFromAbove`); with that capture refused the
+		/// root keeps today's tree. `captureVariantRandom` draws only for this pass, after every other, and only in the base
+		/// corpus.
+		private mutating func addingCycleVariantCapturingRootValue(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// A `Sendable` type cannot store an `Instantiator`, and a `SendableInstantiator`'s `@Sendable` function keeps the
+			// variant on today's tree.
+			guard features.isEmpty,
+			      sendability != .sendable,
+			      captureVariantRandom.percentChance(5)
+			else { return declarations }
+			var declarations = declarations
+			func append(_ name: String, isRoot: Bool = false, _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+				))
+			}
+			let token = PropertyDeclaration(attribute: "@Instantiated", label: "captureToken", type: "\(prefix)CaptureToken")
+			let receivedToken = PropertyDeclaration(attribute: "@Received", label: token.label, type: token.type)
+			let screenCount = captureVariantRandom.integer(in: 1...3)
+			let screens = (0..<screenCount).map { PropertyDeclaration(attribute: "@Instantiated", label: "captureScreen\($0)", type: "\(prefix)CaptureScreen\($0)") }
+			let buildsSecond = captureVariantRandom.percentChance(50)
+			let firstReceivesToken = captureVariantRandom.percentChance(30)
+			append("CaptureToken", [])
+			append("CaptureLeaf", [receivedToken])
+			for screen in screens.indices {
+				append("CaptureScreen\(screen)", [
+					PropertyDeclaration(attribute: "@Instantiated", label: "captureLeaf", type: "\(prefix)CaptureLeaf"),
+					PropertyDeclaration(attribute: "@Instantiated", label: "captureFirstBuilder", type: "Instantiator<\(prefix)CaptureFirst>"),
+				])
+			}
+			append("CaptureFirst", (firstReceivesToken ? [receivedToken] : []) + screens)
+			var homeProperties = [token, PropertyDeclaration(attribute: "@Instantiated", label: "captureFirst", type: "\(prefix)CaptureFirst")]
+			if buildsSecond {
+				append("CaptureSecond", screens)
+				homeProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "captureSecond", type: "\(prefix)CaptureSecond"))
+			}
+			append("CaptureHome", isRoot: true, homeProperties)
+			return declarations
+		}
+
+		private static let captureVariantRandomSeedMask: UInt64 = 0x4361707456617269
 
 		// MARK: A dependency instantiated only if available
 

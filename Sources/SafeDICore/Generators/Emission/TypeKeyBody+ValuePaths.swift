@@ -444,8 +444,6 @@ struct StructuralKeyParts {
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
-		/// A root statement a variant of the per-type plan captures for a label it takes no parameter of.
-		case variantCapture(label: String, rootIndex: Int)
 		/// A call of a built place's function or a closer's.
 		case call(property: String, isErased: Bool, isExtension: Bool)
 		case passedArgumentCount(Int)

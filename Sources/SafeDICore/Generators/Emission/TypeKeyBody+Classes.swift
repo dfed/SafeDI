@@ -138,11 +138,10 @@ extension TypeKeyLayout {
 			for parameter in bodies[body].cycleParameters {
 				key.append(parts.id(of: .variantParameter(parameter.asSource)))
 			}
-			// The root statements its function captures, held absolutely, so two variants that capture other statements are
-			// no class of one.
-			for (label, position) in (rootStatementsCapturedByVariantRead[body] ?? [:]).sorted(by: { $0.key < $1.key }) {
-				key.append(parts.id(of: .variantCapture(label: label, rootIndex: position)))
-			}
+			// The root statements its function captures are not in the key: a body that is no variant reads the same
+			// statement without one, and the tree writes the two as one function (`SafeDIToolTreeForcerTests`' cycle whose
+			// closed-on type reads the root's value). A class whose members capture other statements is refused read by read
+			// (`checkEveryRead`).
 		}
 		for (index, statement) in bodies[body].statements.enumerated() {
 			key.append(parts.id(of: statementPart(statement, parts: &parts)))

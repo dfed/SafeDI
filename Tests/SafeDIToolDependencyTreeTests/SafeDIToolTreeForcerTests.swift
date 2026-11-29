@@ -166,6 +166,18 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeForRoot_whenTypeCycleClosesOnReadsValueRootDeclaresOnce() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.linkBackReadingToken(isSeam: false, tokenDeclaredBy: .home, firstReceivesToken: true))
+		// `First`, which the cycles close on, receives `token` itself, beside the `Leaf`s beneath it.
+		#expect(forcers == """
+		Home\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreeForSeamsOwnRoot_whenCallsOfCycleVariantResolveItsReadToOtherDeclarations() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.linkBackReadingToken(isSeam: true, tokenDeclaredBy: .homeAndSecond), moduleMembershipArguments: ["--module-name", "Feature"])
 		// The calls from `First`'s body resolve `token` to `Home`'s declaration and those from `Second`'s to `Second`'s own, so
@@ -676,12 +688,12 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	/// `seamWithLinkBack(leafReceivesOnlyIfAvailable: false)`'s cycles, with a `Leaf` that receives a `token` declared as
 	/// `tokenDeclaredBy` says, beneath `Home`, a seam or a root.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func linkBackReadingToken(isSeam: Bool, tokenDeclaredBy: TokenDeclarer) -> [String] {
+	private static func linkBackReadingToken(isSeam: Bool, tokenDeclaredBy: TokenDeclarer, firstReceivesToken: Bool = false) -> [String] {
 		let screens = ["@Instantiated let first: First", "@Instantiated let second: Second"]
 		var files = [
 			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
 			seamFixtureType(named: "Home", isSeam: isSeam, isRoot: !isSeam, isFinalClass: true, declarations: tokenDeclaredBy == .middle ? ["@Instantiated let middle: Middle"] : ["@Instantiated let token: Token"] + screens),
-			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			seamFixtureType(named: "First", isFinalClass: true, declarations: (firstReceivesToken ? ["@Received let token: Token"] : []) + ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
 			seamFixtureType(named: "Second", isFinalClass: true, declarations: (tokenDeclaredBy == .homeAndSecond ? ["@Instantiated let token: Token"] : []) + ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
 			seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
 			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
