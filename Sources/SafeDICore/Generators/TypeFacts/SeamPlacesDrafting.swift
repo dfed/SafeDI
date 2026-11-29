@@ -39,6 +39,8 @@ struct SeamPlacesFillDraft: Equatable, Sendable {
 	let isPublicMock: Bool
 	/// The hole's position among the called signature's holes.
 	let holeIndex: Int32
+	/// Whether the fill builds its tree in a `@Sendable` function of its own (`TypeFactsFill.buildsInSendableFunction`).
+	let buildsInSendableFunction: Bool
 }
 
 /// The body of one variant before one of its edges, with what a place beneath reads of it.
@@ -239,7 +241,7 @@ struct SeamPlacesDrafts: Sendable {
 					nextLoop: edge.loop,
 					opens: edge.opens,
 					fill: edge.isFill ? fillByEdge[world.graph.edgeOffset(of: Int(declaration)) + edgeIndex - facts.startIndex].map {
-						SeamPlacesFillDraft(calledType: $0.calledType, isPublicMock: $0.isPublicMock, holeIndex: $0.holeIndex)
+						SeamPlacesFillDraft(calledType: $0.calledType, isPublicMock: $0.isPublicMock, holeIndex: $0.holeIndex, buildsInSendableFunction: $0.buildsInSendableFunction)
 					} : nil,
 					closesOn: nil,
 				)
@@ -287,8 +289,14 @@ struct SeamPlacesDrafts: Sendable {
 		while let variant = familyWork.popLast() {
 			let declaration = world.declaration(of: variant)
 			let callOffset = world.variants.callOffset(of: Int(variant))
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
 			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] && holdsPlace[Int(callee)] {
-				let reached = edge.opens.opensSendableFunction ? SeamPlacesFamilies.sendable : families[Int(variant)]
+				// A `@Sendable` function is opened by the edge's wrapper, by a fill that builds its tree in one, or by the callee's
+				// own builder function where a cycle makes it `@Sendable`.
+				let opensSendableFunction = edge.opens.opensSendableFunction
+					|| (edge.isFill && fillByEdge[edgeOffset + index]?.buildsInSendableFunction == true)
+					|| world.isMadeSendableByCycle[Int(world.declaration(of: callee))]
+				let reached = opensSendableFunction ? SeamPlacesFamilies.sendable : families[Int(variant)]
 				guard !families[Int(callee)].isSuperset(of: reached) else { continue }
 				families[Int(callee)].formUnion(reached)
 				familyWork.append(callee)

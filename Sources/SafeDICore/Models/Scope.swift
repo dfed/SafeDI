@@ -1659,7 +1659,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 	mutating func fillJudgementTreeToBuild() -> (fill: Fill, context: ScopeRecord.FillContext)? {
 		guard treeClosesCycleOnFillPath, let builtFrom = fillBuiltFrom, builtFrom.fill.emitsCode else { return nil }
 		fillBuiltFrom = nil
-		return (builtFrom.fill, ScopeRecord.FillContext(propertyID: builtFrom.context.propertyID, contextStack: builtFrom.context.contextStack.closingNoCycleOnItsEntries))
+		return (builtFrom.fill, ScopeRecord.FillContext(propertyID: builtFrom.context.propertyID, contextStack: builtFrom.context.contextStack.closingNoCycleOnItsEntries, fillPathIDs: builtFrom.context.fillPathIDs, ownerTypeID: builtFrom.context.ownerTypeID))
 	}
 
 	/// Keeps `judgementTree`, the judgement tree of this fill, for its generator. What the tree read of the context above

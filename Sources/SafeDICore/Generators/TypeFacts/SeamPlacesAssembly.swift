@@ -37,6 +37,9 @@ struct SeamPlacesLevelAssembly {
 	let passingUpLevelByCall: [SeamPlacesLevelID: Int]
 	/// For each drafted level whose next edge is a fill, the fill's entry level for the hole that edge fills.
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
+	/// Whether some variant's function takes different cycle parameters at different places
+	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
+	let takesDifferentCycleParametersAtSomePlace: Bool
 }
 
 extension SeamPlacesDrafts {
@@ -61,13 +64,15 @@ extension SeamPlacesDrafts {
 			let targets = world.edges(from: world.declaration(of: level.variant))
 			return targets[targets.startIndex + Int(level.edge)]
 		}
-		// The `@Sendable` function a level's scope is built in, which the edge of its first parent that builds it in line opens.
+		// The `@Sendable` function a level's scope is built in, which the edge of its first parent that builds it in line opens,
+		// or its own builder function, where a cycle closes on it from inside a `@Sendable` function.
 		func opensSendableFunction(into draft: SeamPlacesLevelDraft) -> SeamSignature.Places.SendableFunctionOpened? {
 			guard let parent = draft.parents.first(where: buildsInLine), let parentDraft = draftByLevel[parent], let property = node(of: draft.id.variant).property else { return nil }
 			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
 			switch parentDraft.opens {
 			case .none, .instantiatorBuilder:
-				return nil
+				guard world.isMadeSendableByCycle[Int(world.declaration(of: draft.id.variant))] else { return nil }
+				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
 			case .sendableInstantiatorBuilder:
 				return .init(property: property, function: .instantiator(builtType: builtType))
 			case .sendableLazyWrapper:
@@ -255,13 +260,14 @@ extension SeamPlacesDrafts {
 			lists.append(declarations)
 			return lists.count - 1
 		}
-		// Each fill's entry level: no type of its own, its next property the hole's, built beneath the filled seam's path.
+		// Each fill's entry level: no type of its own, its next property the hole's, built beneath the filled seam's path, in a
+		// `@Sendable` function of its own where the fill builds its tree in one (`TypeFactsFill.buildsInSendableFunction`).
 		var entryLevelsByFillVariant = [VariantID: [Int]]()
 		var entryLevelByCall = [SeamPlacesLevelID: Int]()
 		for (variant, entry) in fillEntriesByVariant.sorted(by: { $0.key < $1.key }).flatMap({ variant, entries in entries.map { (variant, $0) } }) {
 			guard let callDraft = draftByLevel[entry.call] else { continue }
 			let hole = entry.hole
-			let opened: SeamSignature.Places.SendableFunctionOpened? = hole.isSendable ? .init(property: hole.property, function: .other) : nil
+			let opened: SeamSignature.Places.SendableFunctionOpened? = entry.fill.buildsInSendableFunction ? .init(property: hole.property, function: .other) : nil
 			let pathSegment = hole.pathBeforePropertyInItsFill
 			let list = indexOfList(entryDeclarations(of: entry), builtType: nil, opensSendableFunction: opened, pathSegment: pathSegment)
 			let key = SeamSignature.Places.LevelKey(builtType: nil, nextProperty: hole.property, isSeamRoot: false, isInFill: true, filledType: world.typeTable[Int(entry.fill.calledType)], filledCase: entry.calledCase)
@@ -456,6 +462,7 @@ extension SeamPlacesDrafts {
 			inLineLevelByDraft: inLineLevelByDraft,
 			passingUpLevelByCall: passingUpLevelByCall,
 			entryLevelByCall: entryLevelByCall,
+			takesDifferentCycleParametersAtSomePlace: cycleParameters.takesDifferentParametersAtSomePlace,
 		)
 	}
 }

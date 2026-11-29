@@ -69,8 +69,9 @@ enum TypeFactsFillSendability {
 		let dispatchers: [Dispatcher]
 	}
 
-	/// Whether each edge's fill builds its tree in a `@Sendable` function, by edge position; `false` for an edge that is no
-	/// fill.
+	/// Whether each edge's fill builds its tree in a `@Sendable` function, by edge position, `false` for an edge that is no
+	/// fill; and whether each node's builder function is `@Sendable` because a cycle closes on it from inside a `@Sendable`
+	/// function its subtree opens (`ScopeGenerator.buildsInSendableFunction`'s second cause), by node.
 	/// - Parameters:
 	///   - opensSendableFunction: Whether each node builds in a `@Sendable` function of its own by the kind of its property:
 	///     a `Sendable` wrapper's.
@@ -81,7 +82,7 @@ enum TypeFactsFillSendability {
 		opensSendableFunction: [Bool],
 		calls: [Call],
 		keyCount: Int,
-	) -> [Bool] {
+	) -> (fillColumn: [Bool], isMadeSendableByCycle: [Bool]) {
 		let nodeCount = graph.nodes.count
 		var callByNode = [Int32](repeating: -1, count: nodeCount)
 		for (index, call) in calls.enumerated() {
@@ -285,6 +286,6 @@ enum TypeFactsFillSendability {
 			}
 		}
 		GenerationWork.record(work, by: .foldingFillSendability)
-		return column
+		return (column, isMadeSendableByCycle)
 	}
 }

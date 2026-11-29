@@ -34,9 +34,10 @@
 enum SeamTierOmissionsFromPlaces {
 	/// Why the walk of a seam's tree judges its omissions instead of its graph.
 	enum Fallback: String, Sendable {
-		/// A level that lists a parameter of a builder function a lazy cycle closes on is reached along several routes,
-		/// whose functions can take different parameters, while the graph holds one list for them
-		/// (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`). A stand-in until the per-variant cycle fold.
+		/// A level that lists a parameter of a builder function a lazy cycle closes on is reached along several routes, and
+		/// some variant's function takes different parameters at different places, while the graph holds one list for each
+		/// level (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`,
+		/// `SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
 		case cycleParameterReachedAlongSeveralRoutes
 		/// A call reads a value from a parameter of a builder function a lazy cycle closes on, which is judged at the calls of
 		/// the function (`OmissionFindings`), which the graph does not read yet.
@@ -77,7 +78,7 @@ enum SeamTierOmissionsFromPlaces {
 		guard !drafts.levels.isEmpty else { return .omissions([]) }
 		let assembly = drafts.assembledLevels(parameters: signature.parameters, solvesCycleFunctionParameters: true)
 		let places = SeamSignature.Places(levels: assembly.levels, cases: [], declarationLists: assembly.declarationLists)
-		guard !places.holdsCycleParameterReachedAlongSeveralRoutes else { return .fallback(.cycleParameterReachedAlongSeveralRoutes) }
+		guard !(assembly.takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes) else { return .fallback(.cycleParameterReachedAlongSeveralRoutes) }
 		var children = [[Int]](repeating: [], count: places.levels.count)
 		for (index, level) in places.levels.enumerated() {
 			for parent in level.parents {
