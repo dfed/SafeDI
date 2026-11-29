@@ -385,6 +385,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// Each root's names from facts are read from its top graph: the root, its own child `shared`, and the frontier leaf
 		// `first`, never `second` or `third` beneath it, which the world built whole holds too, however many roots share them.
 		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [Int](repeating: 3, count: rootCount))
+		// The imports beneath a frontier are folded once per declaration of the shared graph, `first`, `second` and `third`,
+		// however many roots share them.
+		#expect(report.sharedDeclarationsImportsAreFoldedFor == 3)
 	}
 
 	@Test
@@ -1080,9 +1083,478 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_projectsUnavailableDependencyOverrideNames_whenChildInstantiatesOnlyIfAvailablePropertyNothingFulfills() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screenInstantiatingRoot + Self.rootWhoseChildInstantiatesMissingOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `missing`, which nothing fulfills, is an override each `mock()` binds before its nodes under its label: `Root`'s,
+		// whose own child builds it, and `Screen`'s, beneath whose frontier `child` is built. Each root's top graph names it
+		// as its world built whole does.
+		#expect(report.printed == """
+		Root: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [child: Child]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: []
+		  propertyNodeBindingNames: [child]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: [missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  treeRootProperties: [child: Child]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [missing]
+		  builderFunctionNames: [__safeDI_child]
+		  unavailableDependencyProperties: [missing: Missing?]
+		  rootHoleSiteProperties: []
+		  from facts: receivedProperties [], rows read 1
+		  differences: []
+		Screen: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [root: Root]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: []
+		  propertyNodeBindingNames: [root]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: [missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  treeRootProperties: [root: Root]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [child, missing]
+		  builderFunctionNames: [__safeDI_child, __safeDI_root]
+		  unavailableDependencyProperties: [missing: Missing?]
+		  rootHoleSiteProperties: []
+		  from facts: receivedProperties [], rows read 1
+		  differences: []
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_projectsUnavailableDependencyOverrideNamesApart_whenTwoChildrenInstantiateOnlyIfAvailablePropertiesOfOneLabelThatNothingFulfills() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screenInstantiatingRoot + Self.rootWhoseChildrenInstantiateMissingOfTwoTypesOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The two overrides of `missing`, which nothing fulfills, are named apart by type at each root's level, and each child
+		// reads its own under the label through the renames, in `Root`'s mock and in `Screen`'s, beneath whose frontier both
+		// children are built. Each root's top graph names them as its world built whole does.
+		#expect(report.printed == """
+		Root: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [child: Child, other: OtherChild]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  propertyNodeBindingNames: [child, other]
+		  aliasBindingNamesApart: []
+		  renames: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  rootBindings: [missing_Absent: Absent?, missing_Missing: Missing?, missing: Absent?, missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  treeRootProperties: [child: Child, other: OtherChild]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [missing]
+		  builderFunctionNames: [__safeDI_child, __safeDI_other]
+		  unavailableDependencyProperties: [missing: Missing?, missing: Absent?]
+		  rootHoleSiteProperties: []
+		  from facts: receivedProperties [], rows read 2
+		  differences: []
+		Screen: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [root: Root]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  propertyNodeBindingNames: [root]
+		  aliasBindingNamesApart: []
+		  renames: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  rootBindings: [missing_Absent: Absent?, missing_Missing: Missing?, missing: Absent?, missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  treeRootProperties: [root: Root]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [child, missing, other]
+		  builderFunctionNames: [__safeDI_child, __safeDI_other, __safeDI_root]
+		  unavailableDependencyProperties: [missing: Missing?, missing: Absent?]
+		  rootHoleSiteProperties: []
+		  from facts: receivedProperties [], rows read 2
+		  differences: []
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsMismatchBeforeAnyRootIsNamed_whenErasedInstantiatorBeneathSharedSubtreeForwardsOtherProperties() async {
+		let fixture = [
+			"AlphaScreen.swift": """
+			@Instantiable(generateMock: true)
+			public struct AlphaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"BetaScreen.swift": """
+			@Instantiable(generateMock: true)
+			public struct BetaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(section: Section) {
+			        self.section = section
+			    }
+
+			    @Instantiated let section: Section
+			}
+			""",
+			"Section.swift": """
+			@Instantiable
+			public struct Section: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public struct Holder: Instantiable {
+			    public init(workerBuilder: ErasedInstantiator<Int, Worker>) {
+			        self.workerBuilder = workerBuilder
+			    }
+
+			    @Instantiated let workerBuilder: ErasedInstantiator<Int, Worker>
+			}
+			""",
+			"Worker.swift": """
+			@Instantiable
+			public struct Worker: Instantiable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    @Forwarded let name: String
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
+		// `section`, built by `panel`, which each root builds itself, would be each world's frontier, since the table excludes
+		// no erased instantiator from sharing, and `holder`'s erased instantiator sits two declarations beneath it. Each root
+		// keeps its tree, whose build reports the mismatch, and the error ends the module's mock generation before its mock
+		// worlds' pre-pass, so no root is named, from its world or from facts, in a module that holds the shape.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Holder.swift"]):7:5: error: The first generic argument of `workerBuilder: ErasedInstantiator<Int, Worker>` on `Holder` must be the @Forwarded properties of `Worker`, which it builds. Declare it as `ErasedInstantiator<String, Worker>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockRootNamesFromFactsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.isEmpty)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsImportsFromFrontiersRowsAsToday_whenOnlyTypeThatNeedsImportIsTwoDeclarationsBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// `section`, which `panel` builds, is each world's frontier, and `holder` beneath it builds `worker` as `any Working`,
+		// so the mock needs `Core` imported for `CoreWorker`: each root reads it from its frontier's imports beneath.
+		#expect(report.roots.map { "\($0.mockedType): today \($0.importsToday), from facts \($0.importsFromFacts ?? [])" } == [
+			#"AlphaScreen: today ["Core for CoreWorker"], from facts ["Core for CoreWorker"]"#,
+			#"BetaScreen: today ["Core for CoreWorker"], from facts ["Core for CoreWorker"]"#,
+		])
+		// The top graph holds each root, `panel` and the frontier leaf `section`, never `holder` or `worker` beneath it.
+		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [3, 3])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesRootsImports_whenImportsFromFactsLeaveOutTheImportBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let alpha = try #require(report.roots.first)
+		let importsFromFacts = try #require(alpha.importsFromFacts)
+		#expect(MockRootNamesFromFactsReport.importsDifference(today: alpha.importsToday, fromFacts: importsFromFacts, ofMockedType: alpha.mockedType) == nil)
+		#expect(MockRootNamesFromFactsReport.importsDifference(today: alpha.importsToday, fromFacts: importsFromFacts.filter { !$0.hasPrefix("Core ") }, ofMockedType: alpha.mockedType) == "AlphaScreen imports: today [Core for CoreWorker], from facts []")
+	}
+
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachSharedDeclarationsOwnImportsOnce_whenEveryLevelOfSharedChainNeedsImport(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.screensWhoseChainBuildsWorkersOfAnotherModule(depth: depth), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// Each level builds a worker of `Core` as `any Working<level>`, so every root needs `Core` for every worker, and the
+		// shared graph holds each worker's one fulfiller once: as many as there are levels, never their union beneath each.
+		let imports = (1...depth).map { "Core for CoreWorker\($0)" }.sorted()
+		#expect(report.roots.map { "\($0.mockedType): today \($0.importsToday), from facts \($0.importsFromFacts ?? [])" } == [
+			"AlphaScreen: today \(imports), from facts \(imports)",
+			"BetaScreen: today \(imports), from facts \(imports)",
+		])
+		#expect(report.sharedImportsHeld == depth)
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `panel`, whose `section` builds `holder`, which builds
+	/// `worker` as `any Working`, fulfilled by `CoreWorker` of `Core`.
+	private static let screensWhoseHolderBuildsWorkerOfAnotherModule = [
+		ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+			"CoreWorker.swift": """
+			import SafeDI
+
+			public protocol Working {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Working.self])
+			public struct CoreWorker: Working, Instantiable {
+			    public init() {}
+			}
+			""",
+		]),
+		ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: [
+			"AlphaScreen.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct AlphaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"BetaScreen.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct BetaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			import SafeDI
+
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(section: Section) {
+			        self.section = section
+			    }
+
+			    @Instantiated let section: Section
+			}
+			""",
+			"Section.swift": """
+			import SafeDI
+
+			@Instantiable
+			public struct Section: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Holder: Instantiable {
+			    public init(worker: any Working) {
+			        self.worker = worker
+			    }
+
+			    @Instantiated(fulfilledByType: "CoreWorker") let worker: any Working
+			}
+			""",
+		], dependencies: ["Core"]),
+	]
+
+	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `level1`, the first of `depth` levels, each of which builds
+	/// the next and `worker`, a worker of `Core` built as `any Working<level>`, fulfilled by `CoreWorker<level>`.
+	private static func screensWhoseChainBuildsWorkersOfAnotherModule(depth: Int) -> [ModuleFixture] {
+		var core = [String: String]()
+		var feature = [String: String]()
+		for level in 1...depth {
+			core["CoreWorker\(level).swift"] = """
+			import SafeDI
+
+			public protocol Working\(level) {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Working\(level).self])
+			public struct CoreWorker\(level): Working\(level), Instantiable {
+			    public init() {}
+			}
+			"""
+			let next = level < depth ? [(label: "next", type: "Level\(level + 1)")] : []
+			let parameters = ([(label: "worker", type: "any Working\(level)")] + next).map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+			let assignments = (["worker"] + next.map(\.label)).map { "        self.\($0) = \($0)" }.joined(separator: "\n")
+			let nextDeclaration = next.map { "\n    @Instantiated let \($0.label): \($0.type)" }.joined()
+			feature["Level\(level).swift"] = """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Level\(level): Instantiable {
+			    public init(\(parameters)) {
+			\(assignments)
+			    }
+
+			    @Instantiated(fulfilledByType: "CoreWorker\(level)") let worker: any Working\(level)\(nextDeclaration)
+			}
+			"""
+		}
+		for screen in ["AlphaScreen", "BetaScreen"] {
+			feature["\(screen).swift"] = """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct \(screen): Instantiable {
+			    public init(level1: Level1) {
+			        self.level1 = level1
+			    }
+
+			    @Instantiated let level1: Level1
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: core),
+			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: feature, dependencies: ["Core"]),
+		]
+	}
+
+	/// `Screen`, a second mock root, which builds `Root`, so that the module's mock worlds' pre-pass runs and `Root`'s
+	/// children are built beneath `Screen`'s frontier.
+	private static let screenInstantiatingRoot = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Screen: Instantiable {
+		    public init(root: Root) {
+		        self.root = root
+		    }
+
+		    @Instantiated let root: Root
+		}
+		""",
+	]
+
+	/// `Root`, whose `child` instantiates `missing` only if available, which nothing fulfills.
+	private static let rootWhoseChildInstantiatesMissingOnlyIfAvailable = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(child: Child) {
+		        self.child = child
+		    }
+
+		    @Instantiated let child: Child
+		}
+		""",
+		"""
+		public protocol Missing {}
+
+		@Instantiable
+		public struct Child: Instantiable {
+		    public init(missing: Missing?) {
+		        self.missing = missing
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let missing: Missing?
+		}
+		""",
+	]
+
+	/// `Root`, whose `child` and `other` each instantiate `missing` only if available, of two types nothing fulfills.
+	private static let rootWhoseChildrenInstantiateMissingOfTwoTypesOnlyIfAvailable = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(child: Child, other: OtherChild) {
+		        self.child = child
+		        self.other = other
+		    }
+
+		    @Instantiated let child: Child
+		    @Instantiated let other: OtherChild
+		}
+		""",
+		rootWhoseChildInstantiatesMissingOnlyIfAvailable[1],
+		"""
+		public protocol Absent {}
+
+		@Instantiable
+		public struct OtherChild: Instantiable {
+		    public init(missing: Absent?) {
+		        self.missing = missing
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let missing: Absent?
+		}
+		""",
+	]
 
 	/// `BetaScreen` beside `GammaScreen`, whose `mock()` takes a forwarded, a default-valued and a received parameter, and
 	/// whose tree pins `logger` wherever `Ticker` is built and `tracer` from above.
@@ -1319,7 +1791,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	/// from their records and sharing on.
 	private static func namesReport(
 		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> TestOutput,
+		_ body: (inout [URL]) async throws -> some Sendable,
 	) async throws -> MockRootNamesFromFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {

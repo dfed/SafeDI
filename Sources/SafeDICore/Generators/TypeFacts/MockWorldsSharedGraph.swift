@@ -334,6 +334,7 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds)
 		self.graph = graph
+		ownImports = MockWorldsOwnImports(graph: graph.graph)
 		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
 			let (builtTopGraph, top) = topAndSet
 			let (isFrontier, calls) = frontierAndCalls
@@ -563,6 +564,9 @@ struct MockWorldsSharedGraph: Sendable {
 	/// How many declarations the one pass that computes what a root's tree names read beneath each shared declaration
 	/// visited (`TypeFactsGraph.FrontierRows.TreeNames`): one per shared declaration, however many worlds reach it.
 	let treeNamesDeclarationVisits: Int
+	/// What each shared declaration needs imported itself, by node of `graph`, held once per module: a clean root's imports
+	/// read it beneath each of its frontiers.
+	let ownImports: MockWorldsOwnImports
 }
 
 extension MockWorldsSharedGraph {
