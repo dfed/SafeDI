@@ -1076,6 +1076,7 @@ struct TypeFactsGraph: Sendable {
 	func frontierRequiredSetsBeneath(of node: Int) -> [MockWorldsPinColumns.RequiredSet] {
 		frontierRequiredSetsBeneath.isEmpty ? [] : frontierRequiredSetsBeneath[node]
 	}
+
 	/// What a mock world's top graph answers of the parents of each of its declarations the world also reaches through a
 	/// parent of the mock worlds' shared graph (`MockWorldsSharedGraph.ParentsAcrossSharedGraph`), which its own
 	/// `parents(of:)` lacks: a frontier a shared declaration builds too, or a declaration the world keeps top that a shared
