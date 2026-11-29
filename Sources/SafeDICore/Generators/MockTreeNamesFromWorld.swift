@@ -31,7 +31,8 @@
 /// is refused: the tree closes on it where the world holds no edge back. Field by field:
 /// - Which declarations the tree builds: those the root reaches, since the shortest path to one repeats nothing.
 ///   `builderFunctionNames` and `namesDeclaredInBuilderFunctions` are what the built declarations and the closers
-///   declare, and a closer repeats a built declaration, so each is one visit per reached declaration.
+///   declare, and a closer repeats a built declaration, so each is one visit per reached declaration. Only a comparison
+///   reads `builderFunctionNames`, which is empty where none compares.
 /// - "First met in a walk of the tree in generation order" (the uncovered dependencies, and the `nil`-bound ones outside
 ///   every `@Sendable` function) is the order a depth-first walk in generation order with a visited set first visits each
 ///   declaration: the tree's walk meets a declaration again either as a closer, which the walk skips as visited, or
@@ -249,6 +250,9 @@ enum MockTreeNamesFromWorld {
 		var namesDeclaredInBuilderFunctions = Set<String>()
 		// The label sets of the frontiers' subtrees, each asked whole beside the top's own labels, never joined.
 		var frontierDeclaredLabelSets = Set<Int32>()
+		// Only a comparison reads the builder functions' names (`MockTreeNamesObservation`, `MockWorldColumnsObservation`),
+		// so a world names them only where one compares: a frontier's would copy every label built beneath it.
+		let namesBuilderFunctions = MockTreeNamesObservation.observer != nil || MockWorldColumnsObservation.comparesWorldBuiltWhole != nil
 		var builderFunctionNames = Set<String>()
 		var unavailableProperties = rootChildren.unavailable
 		var visitedOutside = [Bool](repeating: false, count: declarationCount)
@@ -275,8 +279,10 @@ enum MockTreeNamesFromWorld {
 						unavailableProperties.append(frontiers.columns.properties[Int(id)])
 					}
 				}
-				for label in frontiers.columns.labelSetValues[Int(column.builtLabels)] {
-					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
+				if namesBuilderFunctions {
+					for label in frontiers.columns.labelSetValues[Int(column.builtLabels)] {
+						builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
+					}
 				}
 				frontierDeclaredLabelSets.insert(column.declaredLabels)
 				for entry in column.uncovered(inside: visit.isInside) {
@@ -290,7 +296,7 @@ enum MockTreeNamesFromWorld {
 					}
 				}
 			} else {
-				if let property = world.property(of: visit.declaration) {
+				if namesBuilderFunctions, let property = world.property(of: visit.declaration) {
 					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
 				}
 				for dependency in dependencies(of: visit.declaration) {

@@ -11601,7 +11601,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// they are in and asked of each in turn, since a mock world's frontiers each hand theirs whole
 		/// (`MockWorldColumnsJoin`), and a union per mock root would copy every label beneath its frontiers.
 		let namesDeclaredInBuilderFunctions: NamesConsultedInTurn
-		/// The names of the builder functions of every node of the tree.
+		/// The names of the builder functions of every node of the tree. Names read from a mock root's world
+		/// (`MockTreeNamesFromWorld`) hold them only where a comparison reads them, and are empty otherwise.
 		let builderFunctionNames: Set<String>
 		/// The properties the mocked type and the types of its tree instantiate only if available that nothing fulfills, each
 		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
