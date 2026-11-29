@@ -357,6 +357,34 @@ struct MockWorldsConfigurationRecords: Sendable {
 		return id
 	}
 
+	/// The surface of a mock root that is one call of its own type's home, whose row is `row`
+	/// (`MockHomes.ownHomeCall(of:fields:indent:)`), read from the module's rows with no world of the root's: its overrides'
+	/// members are the child fields of the row's node reached from the root, and each callee the node enters is a frontier
+	/// position beneath the root, as the walk of the root's clean world would reach it
+	/// (`NodeRecords.mockConfigurationWalk(in:frontier:handWrittenMockDefaultParameters:)`). `nil` where a child field says
+	/// no member yet.
+	func ownHomeSurface(ofRow row: Int32) -> MockLowering.RootSurface? {
+		let world = Self.world(of: rows)
+		let rowRecord = rows.rows[Int(row)]
+		let rootPair = Pair(requiresSendable: false, childrenAreBuiltForActorArgument: NodeRecords.childrenAreBuiltForActorArgument(of: world.declaration(of: rowRecord.sharedVariant), isBuiltForActorArgument: false, in: world))
+		guard let fieldSources = NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: rootPair.requiresSendable, childrenAreBuiltForActorArgument: rootPair.childrenAreBuiltForActorArgument, in: world) else { return nil }
+		var items = [NodeRecords.MockConfigurationItem]()
+		var walkOrder = 0
+		for callee in enteredCalleesByRow[Int(row)] {
+			items.append(.frontier(row: callee, pair: Self.pair(ofCallee: callee, carriedInto: rootPair, in: rows, world: world), parentConcreteType: nil, walkOrder: walkOrder))
+			walkOrder += enteredCountByRow[Int(callee)]
+		}
+		let builtCallees = rowRecord.callees.map { Self.builtRecord(of: rows.rows[Int($0)]) }
+		var surface = MockLowering.RootSurface(
+			hasNodes: !rowRecord.callees.isEmpty,
+			buildsPropertyNode: builtCallees.contains { $0 != nil },
+			overridesFields: fieldSources.map(\.overridesField),
+			configurations: [],
+		)
+		surface.cleanConfigurationWalk = MockConfigurationWalk(overridesFields: surface.overridesFields, items: items, pairsByFrontierVariant: [:])
+		return surface
+	}
+
 	/// The shared graph, read with names that answer nothing: a configuration record reads no name of a mock root's but
 	/// the edges the module's configurations leave out, which each row asked as it was made (`MockWorldsRows.Row.calleesLeftOut`).
 	private static func world(of rows: MockWorldsRows) -> MockWorldsRowWorld {

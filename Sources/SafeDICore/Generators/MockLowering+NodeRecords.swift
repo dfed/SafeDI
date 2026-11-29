@@ -84,6 +84,14 @@ extension ScopeGenerator {
 			report.isMockRoot = true
 			NodeRecordsObservation.observer?(report)
 		}
+		// A root whose own type's home builds what its body would, and which binds nothing before its nodes, is one call of
+		// that home, handed a configuration of its overrides' members. Its overrides and the walk of its configured nodes are
+		// the home's row's (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`), so no records of its world are made.
+		// The row enters no cycle, since the rows share nothing a cycle reaches, so the root declares no entered places and
+		// hands none.
+		if let ownHome, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.row) {
+			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.row], homeClaims: nil, callsOwnHome: true)
+		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
 		let laidOutWorld = world
@@ -137,12 +145,6 @@ extension ScopeGenerator {
 			nodeRecords.mockRootSurface(inCleanWorld: laidOutWorld, cleanWorld, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		} else {
 			nodeRecords.mockRootSurface(in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
-		}
-		// A root whose own type's home builds what its body would, and which binds nothing before its nodes, is one call of
-		// that home, handed a configuration of its overrides' members: no world of it is read.
-		if let ownHome, let surface, enteredPlaces.isEmpty, bindings.receiverBindingLines.isEmpty {
-			report(refusal: nil, everyRefusal: { [] }, isLaidOut: true, recordCount: nodeRecords.recordCount)
-			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.row], homeClaims: nil, callsOwnHome: true)
 		}
 		// A clean world reads each row the module's pass laid out (`TypeKeyBody.modulePassOfRows(_:)`), and lays its
 		// records out whole where that read refuses.
