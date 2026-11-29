@@ -8355,6 +8355,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		      cycleClosedOnDeclarations.isEmpty,
 		      fillCallerReads.innerScopeParameters.isEmpty
 		else { return false }
+		return receivesOnlyWhatItIsHanded(handedParameterFields: handedParameterFields)
+	}
+
+	/// Whether every receive of this fill's tree reads a field the fill binds or `handedParameterFields` in the form it
+	/// reads, or a memo the fill binds that serves it, rather than the caller's declaration.
+	nonisolated func receivesOnlyWhatItIsHanded(handedParameterFields: [SeamSignature.Hole.Field]) -> Bool {
 		// A receive is handed when a field the fill binds gives the form it reads, as `reads(_:)` matches them, or the memo
 		// the fill binds serves it. A receive of another form under a handed field's label (a deferred parameter's wrapper
 		// beside its value) reads the caller's declaration, as does a receive only if available of a label no field gives.
@@ -8468,6 +8474,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				declaresFunction: fill.fillDeclaresFunction(fillPlaceBindings: fillPlaceBindings),
 				readLabels: Set(fill.receivedProperties.map(\.label)),
 				holdsPlace: fill.containsBuildSite || fill.passesUpBuilder,
+				readsCallersFormOfHandedLabel: !fill.receivesOnlyWhatItIsHanded(handedParameterFields: body.parametersByKey[key] ?? []),
 			)
 		}
 		let ownKeys = Set(fills.map(\.key) + body.callDispatchers.map(\.key))

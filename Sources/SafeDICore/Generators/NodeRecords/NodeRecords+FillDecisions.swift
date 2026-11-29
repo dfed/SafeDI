@@ -63,6 +63,12 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it. No fill of a
 		/// root's call that node records lay out does (`FillFacts.readsInnerScopes`), so only the tree's own decisions set it.
 		var holdsPlace = false
+		/// Whether the fill's tree receives a label it is handed in a form no field it is handed gives (a deferred parameter's
+		/// wrapper beside its value), which reads the caller's declaration (`ScopeGenerator.receivesOnlyWhatItIsHanded(handedParameterFields:)`).
+		/// The labels alone (`readLabels`) do not show it. No fill of a root's call that node records lay out does: they
+		/// refuse a fill whose field does not give every form its tree receives (`FillFindingFacts.mayBeReported(_:in:)`),
+		/// so only the tree's own decisions set it.
+		var readsCallersFormOfHandedLabel = false
 	}
 
 	/// The decisions of a call whose fills are `fills`, whose dispatchers are `dispatchers` (each with what it takes,
@@ -94,12 +100,13 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
 		}.map(\.key))
 		let inlinedFillKeys = Set(inlinedFills.map(\.key))
-		// A fill no case holds in place whose tree reads nothing but what its case and parameters hand it, builds no place and
-		// passes no builder up, and reads no struct of a carried level, is a function of what it is handed alone, which the root declares once for every call
-		// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`).
+		// A fill no case holds in place whose tree reads nothing but what its case and parameters hand it, in the forms they
+		// give it, builds no place and passes no builder up, and reads no struct of a carried level, is a function of what it
+		// is handed alone, which the root declares once for every call (`ScopeGenerator.sharesFillBody(handedParameterFields:)`).
 		let rootFunctionFillKeys = Set(fills.filter { fill in
 			!inlinedFillKeys.contains(fill.key)
 				&& !fill.holdsPlace
+				&& !fill.readsCallersFormOfHandedLabel
 				&& fill.innerScopeParameters.isEmpty
 				&& fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
 		}.map(\.key))
