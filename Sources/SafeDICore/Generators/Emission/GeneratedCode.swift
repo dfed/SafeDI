@@ -333,6 +333,9 @@ private struct GeneratedCodeWriter {
 				case let .rootFunction(record, inPlace):
 					if !omittedRootFunctionNames.contains(where: { $0.contains(record.name) }) {
 						work.append(.code(inPlace))
+					} else if case let .fillBody(function, _) = record.declaration {
+						// The root declares the body at its top, which the fill calls.
+						work.append(.code(function.call))
 					}
 				case let .sendableFunction(code):
 					work.append(.code(code))

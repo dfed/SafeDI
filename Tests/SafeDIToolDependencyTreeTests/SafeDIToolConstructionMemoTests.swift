@@ -371,9 +371,10 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 				}))
 			}
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			// Today's tree's look-ups: a plan's bodies share a memo of their own.
+			// Today's tree's look-ups: a plan's bodies share a memo of their own. Every screen is built beneath several, so
+			// node records would lay the root out by variant and build no tree; the run draws trees, which keeps it.
 			_ = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(.max) { try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			} }
 			continuation.finish()
 			var candidatesAsked = [Int]()

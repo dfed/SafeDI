@@ -30,6 +30,84 @@ import Testing
 /// around a ring").
 enum SeamPlaceTreeRoutes {
 	@TaskLocal static var areCompared = true
+
+	/// Whether the test helpers compare the place graph with the per-site walk on every pass that settles a seam's
+	/// signature, where they compare only each seam's last (`PlaceGraphComparison`). Only the tests that carry
+	/// `comparingPlaceGraphOnEveryPass` turn it on.
+	@TaskLocal static var areComparedOnEveryPass = false
+}
+
+/// Compares the place graph with the per-site walk on every pass that settles a seam's signature while the test runs
+/// (`SeamPlaceTreeRoutes.areComparedOnEveryPass`). The named set of tests that carry it keeps the earlier passes'
+/// graphs compared outside the graph fuzzer, whose smoke seeds compare every pass too: every other test compares each
+/// seam's last pass once, because comparing every pass was about half the time of a seam test's tool run.
+struct PlaceGraphComparedOnEveryPassTrait: TestTrait, TestScoping {
+	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+		try await SeamPlaceTreeRoutes.$areComparedOnEveryPass.withValue(true) {
+			try await function()
+		}
+	}
+}
+
+extension Trait where Self == PlaceGraphComparedOnEveryPassTrait {
+	/// The trait of the tests that compare the place graph on every settling pass (`PlaceGraphComparedOnEveryPassTrait`).
+	static var comparingPlaceGraphOnEveryPass: Self {
+		Self()
+	}
+}
+
+/// When a test helper's tool run compares each seam's place graph with its per-site walk (`placesOracleMismatches`).
+enum PlaceGraphComparison: Sendable {
+	/// Never: the graph fuzzer's runs, whose oracle compares it on the graph's first run
+	/// (`collectingPlaceLevelDisagreements`), and the largest shape of a test of growth, whose smaller shapes compare
+	/// the same graph.
+	case none
+	/// After the run, for the last computation of each seam's places and each public mock's
+	/// (`LastSettlingPassPlaces`), or on every pass in a test that turns `SeamPlaceTreeRoutes.areComparedOnEveryPass` on.
+	case lastSettlingPass
+}
+
+/// The last computation of each seam's places and each public mock's in a tool run, which alone is compared with the
+/// per-site walk when the run ends: each pass that settles a seam's signature computes its places again, and a later
+/// pass of a seam always follows the earlier in one task. A task reads the computations as they arrive and keeps the
+/// last of each, so a run holds one computation per seam and not one per pass.
+struct LastSettlingPassPlaces: Sendable {
+	init() {
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamPlaceLevels.self)
+		self.continuation = continuation
+		lastPlaceLevels = Task {
+			var lastPlaceLevelsByKey = [PlacesComputationKey: SeamPlaceLevels]()
+			var keysInOrder = [PlacesComputationKey]()
+			for await placeLevels in stream {
+				let key = PlacesComputationKey(seamType: placeLevels.seamType, isPublicMock: placeLevels.isPublicMock)
+				if lastPlaceLevelsByKey.updateValue(placeLevels, forKey: key) == nil {
+					keysInOrder.append(key)
+				}
+			}
+			return keysInOrder.compactMap { lastPlaceLevelsByKey[$0] }
+		}
+	}
+
+	/// Keeps `placeLevels`, one computation of places, in place of the one before of the same seam or public mock.
+	func keep(_ placeLevels: SeamPlaceLevels) {
+		continuation.yield(placeLevels)
+	}
+
+	/// Records an issue for each way the place graph of the last computation of each seam's places and each public
+	/// mock's answers otherwise than the per-site walk, in the order the run first computed each. Called once, after the
+	/// run, in the task that ran it, so that what the test set for the comparison (`SeamPlacesOracle.cappedGraphObserver`)
+	/// holds.
+	func recordMismatches() async {
+		continuation.finish()
+		for placeLevels in await lastPlaceLevels.value {
+			for mismatch in placeLevels.placesOracleMismatches {
+				Issue.record(Comment(rawValue: mismatch))
+			}
+		}
+	}
+
+	private let continuation: AsyncStream<SeamPlaceLevels>.Continuation
+	private let lastPlaceLevels: Task<[SeamPlaceLevels], Never>
 }
 
 extension SeamPlaceLevels {
@@ -100,14 +178,30 @@ extension SeamPlaceLevels {
 		placesObservation.map(SeamPlacesOracle.mismatches(of:)) ?? []
 	}
 
-	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), then
-	/// hands the levels to `enclosingObserver`, the observer the caller set, if any.
-	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
+	/// An observer that records an issue for each place whose levels do not hold its fields (`pathStructMismatches`), and
+	/// each way the place graph's variants and route steps differ, then hands the levels to `enclosingObserver`, the
+	/// observer the caller set, if any. The place graph's answers are compared with the per-site walk's
+	/// (`placesOracleMismatches`) as `comparison` says: for each seam's last settling pass only, which `lastSettlingPassPlaces`
+	/// compares after the run, or here on every pass in a test of the named set
+	/// (`SeamPlaceTreeRoutes.areComparedOnEveryPass`). Comparing every pass here was 53% of the test process's time on the
+	/// seam corpus's seeds, and a seam settles over five or six passes.
+	static func checkingPathStructs(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?, comparison: PlaceGraphComparison, lastSettlingPassPlaces: LastSettlingPassPlaces) -> TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void> {
 		TaskLocalFunction { placeLevels in
-			// The place graph must answer as the per-site walk (`SeamPlacesOracle`) until places come from facts, on every pass
-			// unless only the last settling pass is compared, which the graph's oracle does then.
-			let placesOracleMismatches = SeamPlacesOracle.comparesLastSettlingPassOnly ? [] : placeLevels.placesOracleMismatches
-			let routeAnswerMismatches = SeamPlaceTreeRoutes.areCompared ? placesOracleMismatches + placeLevels.placeVariantMismatches : []
+			// The place graph must answer as the per-site walk (`SeamPlacesOracle`) until places come from facts.
+			let routeAnswerMismatches: [String]
+			switch comparison {
+			case .none:
+				routeAnswerMismatches = []
+			case .lastSettlingPass:
+				if !SeamPlaceTreeRoutes.areCompared {
+					routeAnswerMismatches = []
+				} else if SeamPlaceTreeRoutes.areComparedOnEveryPass {
+					routeAnswerMismatches = placeLevels.placesOracleMismatches + placeLevels.placeVariantMismatches
+				} else {
+					lastSettlingPassPlaces.keep(placeLevels)
+					routeAnswerMismatches = placeLevels.placeVariantMismatches
+				}
+			}
 			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
@@ -125,18 +219,18 @@ extension SeamPlaceLevels {
 }
 
 /// One computation of places: a seam's, which each pass that settles its signature computes again, or a public mock's.
-private struct PlacesComputationKey: Hashable {
+struct PlacesComputationKey: Hashable {
 	let seamType: TypeDescription
 	let isPublicMock: Bool
 }
 
 /// What `operation` returns, with each distinct level disagreement (`SeamPlaceLevels.levelDisagreements`) of the holes
-/// of every seam the tool computes while it runs, in the order the tool first computes them. Where only the last settling
-/// pass is compared (`SeamPlacesOracle.comparesLastSettlingPassOnly`), the places oracle's follow, for the last computation
-/// of each seam's places and each public mock's, in the order the tool first computes each: one run settles each seam in
-/// one place, its own module's generation, and a later pass of a seam always follows the earlier in one task.
-func collectingPlaceLevelDisagreements<Result>(during operation: () async throws -> Result) async rethrows -> (result: Result, disagreements: [String]) {
-	let comparesLastSettlingPassOnly = SeamPlacesOracle.comparesLastSettlingPassOnly
+/// of every seam the tool computes while it runs, in the order the tool first computes them, and each way the place graph
+/// answers otherwise than the per-site walk (`placesOracleMismatches`). Where it `comparesLastSettlingPassOnly`, as the
+/// long run does, those follow, for the last computation of each seam's places and each public mock's only, in the order
+/// the tool first computes each: one run settles each seam in one place, its own module's generation, and a later pass of
+/// a seam always follows the earlier in one task.
+func collectingPlaceLevelDisagreements<Result>(comparesLastSettlingPassOnly: Bool = false, during operation: () async throws -> Result) async rethrows -> (result: Result, disagreements: [String]) {
 	let (stream, continuation) = AsyncStream.makeStream(of: (disagreements: [String], placeLevels: SeamPlaceLevels?).self)
 	let enclosingObserver = SeamPlaceLevels.observer
 	let result = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
