@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 13, 16 with a
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels and with its level’s argument named apart, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
@@ -20,6 +20,16 @@ def once(old, new):
         if text.count(old) < 1:
             raise SystemExit('the fixture no longer holds: ' + old)
         return text.replace(old, new, 1)
+    return edit
+
+
+def moved(line, after):
+    """moves the one line `line` to just after the one line `after`"""
+    def edit(text):
+        if text.count(line) != 1 or text.count(after) != 1:
+            raise SystemExit('the fixture no longer holds one of each: ' + line)
+        text = text.replace(line, '', 1)
+        return text.replace(after, after + line, 1)
     return edit
 
 
@@ -140,6 +150,9 @@ def value_not_constructed(text):
 
 
 CASES = [
+    ('5-placed', 'the binding moves past a read of its name',
+     moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
+           after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
     ('16-named-apart', 'a member hands another member its own configuration under the wrong label, where the level’s argument is named apart',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
