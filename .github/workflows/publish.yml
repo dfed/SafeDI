@@ -81,6 +81,30 @@ jobs:
           echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
       - name: Strip binary
         run: strip -rSTx "$SAFEDI_TOOL"
+      # Swift 6.4's default build system (Swift Build) links without `SDKROOT`, so the binary records its deployment
+      # target in place of the SDK it was built with (swiftlang/swift-build#1887, swiftlang/swift-driver#2240). macOS
+      # chooses some behaviour by that SDK version, the memory allocator among it: marked as built with SDK 11.0, the
+      # tool ran 9 to 17% more instructions on app-shaped graphs. So record the SDK it was built with, keeping its
+      # minimum macOS (12.0, Xcode 27's lowest deployment target, above `Package.swift`'s macOS 11), and sign it
+      # ad hoc again, since the steps below run it; "Codesign" replaces that signature.
+      - name: Record the SDK SafeDITool Was Built With
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          minimum=$(vtool -show-build "$SAFEDI_TOOL" | awk '$1 == "minos" { print $2; exit }')
+          vtool -set-build-version macos "$minimum" "$sdk" -replace -output "$RUNNER_TEMP/SafeDITool" "$SAFEDI_TOOL"
+          mv "$RUNNER_TEMP/SafeDITool" "$SAFEDI_TOOL"
+          codesign --force --sign - "$SAFEDI_TOOL"
+      # Fails the publish when the binary records an SDK older than the one it was built with, whatever wrote it.
+      - name: Check the SDK Version SafeDITool Records
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          vtool -show-build "$SAFEDI_TOOL"
+          recorded=$(vtool -show-build "$SAFEDI_TOOL" | awk '$1 == "sdk" { print $2; exit }')
+          echo "SafeDITool records SDK ${recorded:-none}; this runner's SDK is $sdk."
+          if [ -z "$recorded" ] || ! awk -v recorded="$recorded" -v sdk="$sdk" 'BEGIN { split(recorded, r, "."); split(sdk, s, "."); for (i = 1; i <= 3; i++) if (r[i] + 0 != s[i] + 0) exit (r[i] + 0 < s[i] + 0); exit 0 }'; then
+            echo "::error::SafeDITool records SDK ${recorded:-none}, older than the SDK $sdk it was built with, so macOS would run it with older system behaviour (a slower allocator among it)."
+            exit 1
+          fi
       - name: Give SafeDITool executable permissions
         run: chmod +x "$SAFEDI_TOOL"
       - name: Smoke test
