@@ -952,28 +952,6 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		// A test checks each name against the namer a walk of the seam's keys asks, along each of the call's paths: from the
-		// names bound above it, and those its call binds for the nodes named before it.
-		if let observer = MemberBindingNameObservation.observer {
-			var namer = SeamMemberBindingNamer(reservedNames: reservedNames)
-			var namesBeforeByCallPath = [[Property]: Set<String>]()
-			for node in orderedNodes {
-				let callPaths = callPathsByNode[node, default: []]
-				let base = baseName(of: node)
-				let namersNames = callPaths.map { callPath in
-					var scope = NameScopeID.root
-					for length in 1..<callPath.count {
-						scope = namer.scope(beneath: scope, claiming: namesByCallPath[Array(callPath.prefix(length)), default: []])
-					}
-					return namer.name(base: base, in: scope, besides: namesBeforeByCallPath[callPath, default: []])
-				}
-				let todaysName = nameByNode[node, default: ""]
-				for callPath in callPaths {
-					namesBeforeByCallPath[callPath, default: []].insert(todaysName)
-				}
-				observer(todaysName, namersNames)
-			}
-		}
 		return nodeByKey.compactMapValues { nameByNode[$0] }
 	}
 

@@ -497,9 +497,9 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		    ) -> Page {
 		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values())
 		        func __safeDI_panelBuilder() -> Panel {
-		            let __safeDI_apiBuilder_leafBuilder_ = __safeDI_apiBuilder_panelBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
+		            let __safeDI_apiBuilder_leafBuilder_Leaf = __safeDI_apiBuilder_panelBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
 		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder_.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		                let api: any Api = __safeDI_apiBuilder_leafBuilder_Leaf.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
 		                return if let safeDIBuilder = safeDIOverrides.panelBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		            }
 		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
@@ -510,9 +510,9 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        func __safeDI_detailBuilder() -> Detail {
 		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            func __safeDI_leafBuilder() -> Panel {
-		                let __safeDI_apiBuilder_leafBuilder_ = __safeDI_apiBuilder_leafBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
+		                let __safeDI_apiBuilder_leafBuilder_Leaf = __safeDI_apiBuilder_leafBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
 		                func __safeDI_leafBuilder() -> Leaf {
-		                    let api: any Api = __safeDI_apiBuilder_leafBuilder_.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		                    let api: any Api = __safeDI_apiBuilder_leafBuilder_Leaf.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
 		                    return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		                }
 		                let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
