@@ -201,7 +201,10 @@ public struct TypeFactsReport: Sendable {
 		}
 		loopMembersSharedApart = graph.loopMembersSharedApart.map(Int.init)
 		let arrivals = TypeFactsReadArrivals(world: graph)
-		variantParameters = (0..<graph.variantCount).map { graph.parameters(of: VariantID($0), arrivals: arrivals).map(\.property.spelledWithoutAny) }
+		// A world without a cycle has no cycle facts, and its variants take no parameter.
+		variantParameters = (0..<graph.variantCount).map { variant in
+			graph.cycleFacts.map { graph.parameters(of: VariantID(variant), arrivals: arrivals, in: $0).map(\.property.spelledWithoutAny) } ?? []
+		}
 		columnElementCount = graph.columnElementCount
 		edgeCount = graph.graph.edgeCount
 		func spelled(_ row: BitRows, of index: Int, _ spelling: (Int32) -> String) -> [String] {
@@ -254,6 +257,7 @@ public struct TypeFactsReport: Sendable {
 				cycleKey: graph.cycleKey(ofNode: index),
 				cycleKeyID: Int(graph.cycleIDs[index]),
 				twin: Int(graph.twins[index]),
+				buildsInSendableFunction: graph.buildsInSendableFunction[index],
 				edges: graph.graph.edges(from: index).map(Int.init),
 				edgeFacts: zip(graph.graph.edgeIndices(from: index), edgeFacts).map(edgeReport),
 				instantiatedEdgeCount: edgeFacts.count { !$0.isFill },
@@ -414,6 +418,8 @@ public struct TypeFactsReport: Sendable {
 		public let cycleKeyID: Int
 		/// The first other node of its cycle identity, or -1.
 		public let twin: Int
+		/// Whether the node's builder function is `@Sendable` (`TypeFactsGraph.buildsInSendableFunction`).
+		public let buildsInSendableFunction: Bool
 		/// The positions of the nodes its edges lead to, in edge order.
 		public let edges: [Int]
 		/// Each edge's facts, parallel to `edges`.
@@ -557,7 +563,7 @@ public struct TypeFactsReport: Sendable {
 	public let variantMadeAgainCallSources: [[[String]]]
 	/// The loop members whose parents' loops make different members again.
 	public let loopMembersSharedApart: [Int]
-	/// The parameters each variant's function takes for what its subtree reads from above (`TypeFactsWorld.parameters(of:)`).
+	/// The parameters each variant's function takes for what its subtree reads from above (`TypeFactsWorld.parameters(of:arrivals:in:)`).
 	public let variantParameters: [[String]]
 
 	/// The world read through its interface only, as text: what a consumer of the frozen accessors sees.

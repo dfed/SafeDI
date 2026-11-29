@@ -605,6 +605,11 @@ struct NodeRecords: Sendable {
 			// takes a label as a parameter only where a place between it and a call that closes on it declares that label,
 			// or takes it as a parameter of its own function (`CycleParameter`).
 			cycleParametersByVariant[Int(variant)] = []
+			// A function no call closes a cycle on has nothing declared between it and a closer and takes no parameter: asked
+			// nothing, a tree that holds no cycle pays nothing for the facts' parameters, which only its cycle facts can ask.
+			guard let cycleFacts = world.cycleFacts, !labelsDeclaredBetween[Int(variant)].isEmpty || variantsBetween[Int(variant)].contains(where: { $0 != variant }) else {
+				return []
+			}
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
 			// so do the records while they are compared with the tree's: the generator's form, as check 35 projects it in
 			// `TypeFactsChecks`. Once the tree goes, the records take the fact's wrapper unchanged.
@@ -616,14 +621,14 @@ struct NodeRecords: Sendable {
 			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
-			var parameters = world.parameters(of: variant, arrivals: arrivals()).filter(isTaken).map(generatorForm(of:))
+			var parameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken).map(generatorForm(of:))
 			// A call that closes the cycle on its twin's place, in a mock's world, calls this variant's function, which the
 			// facts fold no parameter for where only the twin's own place is closed on: the function takes the twin's too.
 			// Its body and its calls read each from this variant's view, which finds what the twin's does: a label only
 			// one of the two has available is refused before this (`onlyIfAvailableAnsweredApart`), and one some
 			// declaration holds lazily below.
 			for twin in twinsClosedOn[Int(variant)] {
-				for parameter in world.parameters(of: twin, arrivals: arrivals()) where isTaken(parameter) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+				for parameter in world.parameters(of: twin, arrivals: arrivals(), in: cycleFacts) where isTaken(parameter) && !parameters.contains(where: { $0.property.label == parameter.property.label }) {
 					parameters.append(generatorForm(of: parameter))
 				}
 			}
@@ -675,8 +680,8 @@ struct NodeRecords: Sendable {
 			// construction reads through (`theme?.instance`), whichever call resolved it. Its children read their own.
 			var parametersOfConstruction = parametersInFunction
 			let keys = world.keys(of: variant)
-			if keys.contains(TypeFactsGraph.optionalLazilyInstantiatedParameterKey) || keys.contains(TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey) {
-				for parameter in world.parameters(of: variant, arrivals: arrivals()) where parameter.readsInstanceOfWrapper && parameter.property.typeDescription.isOptional {
+			if let cycleFacts = world.cycleFacts, keys.contains(TypeFactsGraph.optionalLazilyInstantiatedParameterKey) || keys.contains(TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey) {
+				for parameter in world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts) where parameter.readsInstanceOfWrapper && parameter.property.typeDescription.isOptional {
 					parametersOfConstruction[parameter.property.label] = parameter
 				}
 			}

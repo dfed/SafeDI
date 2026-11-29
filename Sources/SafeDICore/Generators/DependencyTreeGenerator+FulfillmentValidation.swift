@@ -191,31 +191,41 @@ extension DependencyTreeGenerator {
 		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sorted()
 	}
 
-	/// The generators, whose code is never started, of the tree of each foreign seam whose initializer takes a builder,
-	/// from the seam's root over the validated scopes, which build the seam inline with the fills this module generates,
-	/// in type order. `validateCycleLabelsArePassable` judges them: inline, the builder function a lazy cycle in the
-	/// seam's tree closes on takes a label as a parameter whose forms include those a fill inside it receives, while the
-	/// seam's own module, which cannot see the fill, judged the parameter without them. So a fill that receives the label
-	/// in a form no one parameter carries together with the forms the seam's tree receives is rejected as its inline build
-	/// is, with the same error. A hole this module does not fill has no scope, and its tree ends there.
-	func inlineTreesOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) throws -> [ScopeGenerator] {
+	/// The labels no one parameter can pass in the tree of each foreign seam whose initializer takes a builder, built
+	/// inline with the fills this module generates over the validated scopes, in type order, which
+	/// `validateCycleLabelsArePassable` reports: inline, the builder function a lazy cycle in the seam's tree closes on
+	/// takes a label as a parameter whose forms include those a fill inside it receives, while the seam's own module,
+	/// which cannot see the fill, judged the parameter without them. So a fill that receives the label in a form no one
+	/// parameter carries together with the forms the seam's tree receives is rejected as its inline build is, with the
+	/// same error. A hole this module does not fill has no scope, and its tree ends there.
+	///
+	/// The seam's tree is built inline, and its labels read from it (`ScopeGenerator.unpassableCycleLabelsInTree`). The
+	/// per-type facts find the same labels (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), but their fold walks every
+	/// path through a cycle, so only a test computes them, to compare the two (`UnpassableCycleLabelObservation.factsObserver`).
+	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) throws -> [UnpassableCycleLabel] {
+		let factsObserver = UnpassableCycleLabelObservation.factsObserver
 		var constructionMemo = ConstructionMemo()
-		var generators = [ScopeGenerator]()
-		// A tree no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
-		// generators, one per path through a lazy cycle, are not built (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
+		var labels = [UnpassableCycleLabel]()
+		// A tree no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so
+		// it is not built (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
 		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
 			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
-			try generators.append(record.createScopeGenerator(
+			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
+			let generator = try record.createScopeGenerator(
 				in: table,
 				lazilyInstantiatedInstanceProperties: [],
 				erasedToConcreteExistential: false,
 				validatesForwardedProperties: false,
 				declaredTypeNames: declaredTypeNames,
 				constructionMemo: &constructionMemo,
-			))
-			GenerationLayerObservation.record(.inlineTreeOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
+			)
+			labels.append(contentsOf: generator.unpassableCycleLabelsInTree)
+			if let factsObserver {
+				TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
+					.compareCycleFunctionParameters(of: "\(scope.instantiable.concreteInstantiable.asSource) inline in \(seams.currentModule.moduleName ?? "nil")", with: generator, observer: factsObserver.function)
+			}
 		}
-		return generators
+		return labels
 	}
 
 	/// An alias that a receive of its property resolves to: the nearest scope above the receiver that provides the

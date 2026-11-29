@@ -203,7 +203,7 @@ extension DependencyTreeGenerator {
 			// A run with `laysOutRoots` on and no observer lays the root out as an observed run does, and plans its tree only
 			// where the records refuse its world or the engine cannot lay it out: the observer records, and chooses nothing.
 			guard let observer = NodeRecordsObservation.observer else {
-				let records = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: TypeFactsGraph(root: rootScope, forMockGeneration: false), seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames) }
+				let records = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: seamTree?.rootDeclarations ?? []), seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames) }
 				guard case let .success(nodeRecords) = records, let code = try laidOutCode(of: rootInfo, nodeRecords: nodeRecords) else {
 					return try await scopeGenerator.generatePlan()
 				}

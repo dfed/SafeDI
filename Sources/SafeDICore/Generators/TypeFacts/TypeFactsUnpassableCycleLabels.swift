@@ -41,12 +41,22 @@ struct TypeFactsCycleFunctionParameters {
 		let isForwarded: Bool
 	}
 
+	/// A label no one parameter can pass at one place of a function: the forms the function's body receives of it, in
+	/// property order, and the declaration of it between the function and a call that closes a cycle on it that precedes
+	/// the others in source order (`CycleParameter.Redeclaration.preceding(_:)`).
+	struct UnpassableLabel {
+		let place: Place
+		let label: String
+		let forms: [Property]
+		let redeclaration: CycleParameter.Redeclaration
+	}
+
 	/// Every place of a declaration on a cycle, in the order a walk from the root first meets each, with its function's
 	/// parameters.
 	let places: [(place: Place, parameters: [Parameter])]
-	/// The labels no one parameter can pass, each with the declaration whose function it is, in declaration order then
-	/// label order.
-	let unpassableLabels: [(declaration: DeclarationID, label: String)]
+	/// The labels no one parameter can pass, each at a place of its function, in the order a walk from the root first
+	/// meets the places, then in label order.
+	let unpassableLabels: [UnpassableLabel]
 	/// For each declaration, the group of declarations whose functions can close on one another: its strongly connected
 	/// component joined with those of the other declarations of its cycle identity (`TypeFactsWorld.cycle(of:)`), or -1
 	/// for a declaration on no cycle that has no such twin. A place's `componentMembersAbove` are of its group.
@@ -54,7 +64,7 @@ struct TypeFactsCycleFunctionParameters {
 }
 
 extension TypeFactsGraph {
-	private typealias CyclePlace = TypeFactsCycleFunctionParameters.Place
+	typealias CyclePlace = TypeFactsCycleFunctionParameters.Place
 
 	/// What a walk of one function's body has met of the labels its component declares.
 	private struct BodyReceives {
@@ -63,13 +73,14 @@ extension TypeFactsGraph {
 		var labelsDeclaredBeforeACloser = [String: CycleParameter.Redeclaration]()
 	}
 
-	/// The parameters of each function a cycle closes on, and the labels no one parameter can pass.
+	/// The parameters of each function a cycle closes on, and the labels no one parameter can pass: the one fold both the
+	/// parameters and the unpassable labels' diagnostics (`unpassableCycleLabelValues(of:)`) read.
 	///
 	/// A function's body is its declaration's tree down to each call that closes a cycle on a declaration being built
 	/// above the call. Such a call hands the closed-on function its parameters, so it receives, of a label, the one
 	/// parameter that function takes for it: the functions' parameters are solved together, to a fixed point, as the
 	/// tree's are.
-	func cycleFunctionParameters() -> TypeFactsCycleFunctionParameters {
+	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsCycleFunctionParameters {
 		var ownReceives = [[(property: Property, isRequired: Bool)]]()
 		var declaredLabels = [[String: CycleParameter.Redeclaration]]()
 		// The forms each declaration provides to the scopes beneath it, as `ScopeGenerator.providedProperties` lists them.
@@ -144,10 +155,11 @@ extension TypeFactsGraph {
 			declaredLabels.append(declared)
 			declaredForms.append(forms)
 		}
-		// A call of a declaration closes a cycle on a declaration of its cycle identity being built above it: itself, or
-		// its twin, a value and a lazily instantiated wrapper of one label and type.
 		func closes(_ declaration: Int32, on other: Int32) -> Bool {
-			declaration == other || cycle(of: declaration) == cycle(of: other)
+			closesCycle(declaration, on: other)
+		}
+		func reenters(_ child: Int32, in path: [Int32]) -> Bool {
+			reentersFill(child, in: path, closesOn: { closes(child, on: $0) })
 		}
 		// The groups of declarations whose functions can close on one another: components joined through twins.
 		var groupOfComponent = [ComponentID: ComponentID]()
@@ -169,8 +181,7 @@ extension TypeFactsGraph {
 			isOnCycle(declaration) || twins[Int(declaration)] >= 0 ? group(ofComponent: component(of: declaration)) : -1
 		}
 		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
-			guard cycleGroups[Int(declaration)] >= 0 else { return [] }
-			return path.filter { cycleGroups[Int($0)] == cycleGroups[Int(declaration)] }
+			Self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups)
 		}
 		/// `redeclarations` with those of `others`, each label keeping the declaration that comes first in source order.
 		func merging(_ redeclarations: [String: CycleParameter.Redeclaration], _ others: [String: CycleParameter.Redeclaration]) -> [String: CycleParameter.Redeclaration] {
@@ -179,17 +190,31 @@ extension TypeFactsGraph {
 		// Every place of a declaration on a cycle, in the order a walk from the root first meets each.
 		var places = [CyclePlace]()
 		var visitedPlaces = Set<CyclePlace>()
-		func visit(_ declaration: Int32, path: [Int32]) {
-			let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
+		// An explicit stack keeps the recursive order (a place before the places beneath it, children in edge order), so a
+		// deep tree takes no frame per level. `visitPath` holds the declaration of each frame, outermost first.
+		var visitPath = [Int32]()
+		var visitFrames = [(declaration: Int32, children: ArraySlice<Int32>)]()
+		func enterVisit(_ declaration: Int32) {
+			let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: visitPath))
 			guard visitedPlaces.insert(place).inserted else { return }
 			if cycleGroups[Int(declaration)] >= 0 {
 				places.append(place)
 			}
-			for child in edges(from: declaration) where !closes(child, on: declaration) && !path.contains(where: { closes(child, on: $0) }) {
-				visit(child, path: path + [declaration])
+			visitFrames.append((declaration, edges(from: declaration)))
+			visitPath.append(declaration)
+		}
+		enterVisit(0)
+		while let frame = visitFrames.last {
+			guard let child = frame.children.first else {
+				visitFrames.removeLast()
+				visitPath.removeLast()
+				continue
+			}
+			visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
+			if !visitPath.contains(where: { closes(child, on: $0) }) {
+				enterVisit(child)
 			}
 		}
-		visit(0, path: [])
 
 		var parameters = [CyclePlace: [String: (property: Property, passedForms: Set<Property>, requiredForms: Set<Property>)]]()
 		// The labels declared between each place's function and a call that closes a cycle on it, with those of every
@@ -197,10 +222,12 @@ extension TypeFactsGraph {
 		var labelsDeclaredBeforeACloser = [CyclePlace: [String: CycleParameter.Redeclaration]]()
 		var redeclarationsOfParameters = [CyclePlace: [String: CycleParameter.Redeclaration]]()
 		var unpassableByDeclaration = [Int32: Set<String>]()
+		var unpassableLabels = [TypeFactsCycleFunctionParameters.UnpassableLabel]()
 		// Each pass hands what the last found down the calls that close a cycle, until a pass changes nothing.
 		for _ in 0...(places.count * 4) {
 			var changed = false
 			unpassableByDeclaration = [:]
+			unpassableLabels = []
 			for place in places {
 				var body = BodyReceives()
 				var closedOnPlaces = Set<CyclePlace>()
@@ -212,38 +239,55 @@ extension TypeFactsGraph {
 						body.requiredForms.insert(property)
 					}
 				}
-				func walk(_ declaration: Int32, path: [Int32], hidden: Set<Property>, declaredBelow: [String: CycleParameter.Redeclaration]) {
-					let membersAbove = componentMembers(of: declaration, in: path)
+				// An explicit stack keeps the recursive order, so a deep body takes no frame per level. `walkPath` holds the
+				// component members above the place, then the declaration of each frame, outermost first.
+				var walkPath = place.componentMembersAbove
+				var walkFrames = [(declaration: Int32, hiddenBeneath: Set<Property>, declaredBeneath: [String: CycleParameter.Redeclaration], children: ArraySlice<Int32>)]()
+				func enterWalk(_ declaration: Int32, hidden: Set<Property>, declaredBelow: [String: CycleParameter.Redeclaration]) {
+					let membersAbove = componentMembers(of: declaration, in: walkPath)
 					guard visited.insert([declaration, membersAbove, hidden, declaredBelow]).inserted else { return }
 					for ownReceive in ownReceives[Int(declaration)] {
 						receive(ownReceive.property, isRequired: ownReceive.isRequired, beneath: hidden)
 					}
-					let hiddenBeneath = hidden.union(declaredForms[Int(declaration)])
-					let declaredBeneath = declaration == place.declaration ? declaredBelow : merging(declaredBelow, declaredLabels[Int(declaration)])
-					let pathBeneath = path + [declaration]
-					for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closes(child, on: $0) }) {
-						if closes(child, on: place.declaration) {
-							body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, declaredBeneath)
-						} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
-							// A call that closes a cycle on another function hands it its parameters.
-							let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
-							// Only a function above this one is called again wherever this one is: one built inside this
-							// function's body is called beneath this function's own declarations alone.
-							if position < place.componentMembersAbove.count {
-								closedOnPlaces.insert(closedOn)
-							}
-							// The closing scope receives what the function's body receives under each parameter's label.
-							for parameter in parameters[closedOn, default: [:]].values {
-								for form in parameter.passedForms.union(parameter.requiredForms) {
-									receive(form, isRequired: parameter.requiredForms.contains(form), beneath: hiddenBeneath)
-								}
-							}
-						} else {
-							walk(child, path: pathBeneath, hidden: hiddenBeneath, declaredBelow: declaredBeneath)
+					walkFrames.append((
+						declaration,
+						hidden.union(declaredForms[Int(declaration)]),
+						declaration == place.declaration ? declaredBelow : merging(declaredBelow, declaredLabels[Int(declaration)]),
+						edges(from: declaration),
+					))
+					walkPath.append(declaration)
+				}
+				enterWalk(place.declaration, hidden: [], declaredBelow: [:])
+				while let frame = walkFrames.last {
+					guard let child = frame.children.first else {
+						walkFrames.removeLast()
+						walkPath.removeLast()
+						continue
+					}
+					walkFrames[walkFrames.count - 1].children = frame.children.dropFirst()
+					let pathBeneath = walkPath
+					if reenters(child, in: pathBeneath) {
+						continue
+					} else if closes(child, on: place.declaration) {
+						body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, frame.declaredBeneath)
+					} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
+						// A call that closes a cycle on another function hands it its parameters.
+						let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
+						// Only a function above this one is called again wherever this one is: one built inside this
+						// function's body is called beneath this function's own declarations alone.
+						if position < place.componentMembersAbove.count {
+							closedOnPlaces.insert(closedOn)
 						}
+						// The closing scope receives what the function's body receives under each parameter's label.
+						for parameter in parameters[closedOn, default: [:]].values {
+							for form in parameter.passedForms.union(parameter.requiredForms) {
+								receive(form, isRequired: parameter.requiredForms.contains(form), beneath: frame.hiddenBeneath)
+							}
+						}
+					} else {
+						enterWalk(child, hidden: frame.hiddenBeneath, declaredBelow: frame.declaredBeneath)
 					}
 				}
-				walk(place.declaration, path: place.componentMembersAbove, hidden: [], declaredBelow: [:])
 				let declaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]])
 				for closedOn in closedOnPlaces {
 					let handedOn = merging(labelsDeclaredBeforeACloser[closedOn, default: [:]], declaredBeforeACloser)
@@ -255,7 +299,7 @@ extension TypeFactsGraph {
 				redeclarationsOfParameters[place] = declaredBeforeACloser
 				// The function's own label is no parameter, nor is a label its type declares or forwards itself, as in the tree.
 				let ownLabels = Set(declaredLabels[Int(place.declaration)].keys).union([graph.nodes[Int(place.declaration)].property?.label].compactMap(\.self))
-				for label in declaredBeforeACloser.keys.sorted() where !ownLabels.contains(label) {
+				for (label, redeclaration) in declaredBeforeACloser.sorted(by: { $0.key < $1.key }) where !ownLabels.contains(label) {
 					guard let forms = body.formsByLabel[label] else { continue }
 					let requiredForms = body.requiredForms.intersection(forms)
 					if let (property, passedForms) = CycleParameter.property(passing: forms, requiredForms: requiredForms) {
@@ -266,6 +310,7 @@ extension TypeFactsGraph {
 						}
 					} else {
 						unpassableByDeclaration[place.declaration, default: []].insert(label)
+						unpassableLabels.append(.init(place: place, label: label, forms: forms.sorted(), redeclaration: redeclaration))
 					}
 				}
 			}
@@ -274,18 +319,31 @@ extension TypeFactsGraph {
 		return TypeFactsCycleFunctionParameters(
 			places: places.map { place in
 				let taken = parameters[place, default: [:]].filter { !unpassableByDeclaration[place.declaration, default: []].contains($0.key) }
-				let order = parameterOrder(of: place.declaration)
-				var orderedLabels = order.map { labelTexts[Int($0)] }.filter { taken[$0] != nil }
+				// Only the labels the function takes are ordered, so the walk stops once each is met.
+				let labelIDs = GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters)
+				let order = taken.isEmpty ? [] : parameterOrder(of: place.declaration, among: Set(taken.keys.compactMap { labelIDs.existingID(of: $0) }), in: cycleFacts)
+				var orderedLabels = order.map { labelTexts[Int($0)] }
 				orderedLabels.append(contentsOf: Set(taken.keys).subtracting(orderedLabels).sorted())
 				return (place, orderedLabels.compactMap { label in
 					guard let property = taken[label]?.property, let redeclaration = redeclarationsOfParameters[place]?[label] else { return nil }
 					return TypeFactsCycleFunctionParameters.Parameter(property: property, redeclaration: redeclaration, isForwarded: forwardedRedeclarations.contains(redeclaration))
 				})
 			},
-			unpassableLabels: unpassableByDeclaration.keys.sorted().flatMap { declaration in
-				unpassableByDeclaration[declaration, default: []].sorted().map { (declaration, $0) }
-			},
+			unpassableLabels: unpassableLabels,
 			cycleGroups: cycleGroups,
 		)
+	}
+
+	/// Whether a call of `declaration` closes a cycle on `other`, a declaration of its cycle identity being built above it:
+	/// itself, or its twin, a value and a lazily instantiated wrapper of one label and type.
+	func closesCycle(_ declaration: Int32, on other: Int32) -> Bool {
+		declaration == other || cycle(of: declaration) == cycle(of: other)
+	}
+
+	/// The members of `declaration`'s group (`TypeFactsCycleFunctionParameters.cycleGroups`) on `path`, outermost first;
+	/// none for a declaration in no group.
+	static func componentMembers(of declaration: Int32, in path: some Sequence<Int32>, cycleGroups: [Int32]) -> [Int32] {
+		guard cycleGroups[Int(declaration)] >= 0 else { return [] }
+		return path.filter { cycleGroups[Int($0)] == cycleGroups[Int(declaration)] }
 	}
 }

@@ -491,16 +491,24 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.providesFormRead(by: answer, read, beneath: declaration)
 	}
 
-	func parameterOrder(of declaration: DeclarationID) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration)
+	var cycleFacts: TypeFactsCycleFacts? {
+		graph.cycleFacts
+	}
+
+	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, in: cycleFacts)
+	}
+
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
 
-	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals) -> [TypeFactsParameter] {
-		graph.parameters(of: variant, arrivals: arrivals)
+	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
+		graph.parameters(of: variant, arrivals: arrivals, in: cycleFacts)
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {
