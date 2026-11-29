@@ -1215,7 +1215,7 @@ struct TypeFactsGraph: Sendable {
 			buildsInCallersBody: { _, _ in false },
 			edgeOffset: { graph.edgeOffset(of: $0) },
 			hasRoot: seeds == nil,
-			seedOutcomes: Self.seedOutcomes(of: seeds ?? [], variants: variants, readTable: readTable, labels: labels, readColumn: readColumn, readOffsets: readOffsets),
+			seedOutcomes: seedOutcomes(of: seeds ?? [], variants: variants, readTable: readTable, labels: labels, readColumn: readColumn, readOffsets: readOffsets),
 		))
 	}
 
