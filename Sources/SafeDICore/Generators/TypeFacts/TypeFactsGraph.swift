@@ -2933,13 +2933,15 @@ enum TypeFactsFillRefusal: String, CaseIterable, Sendable {
 }
 
 /// A seam call or a call of another module's public mock that passes fills, as the graph's build reads it to find what
-/// each fill binds from its site's scope struct (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:innerScopeReaders:handedMemoByLabel:)`).
+/// each fill binds from its site's scope struct (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:handedMemoByLabel:)`).
 /// Held only while the graph is built.
 struct FillsOfCall {
 	init(scope: ConstructionScope, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]) {
 		self.fillEdges = fillEdges
 		isPublicMockCall = scope.publicMockCall != nil
 		calledBuilders = scope.calledBuilders
+		caseFieldsByCaseKey = scope.caseFieldsByCaseKey
+		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
 	}
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
@@ -2961,7 +2963,6 @@ struct FillsOfCall {
 	/// fields the sites inside a fill carry (none). Each rule runs over the call's dispatchers at most three times, and each
 	/// fill edge's received row is read once.
 	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
-		let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -2975,7 +2976,6 @@ struct FillsOfCall {
 			for (_, hole) in fillEdges where hole.enumPlace != nil {
 				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
 			}
-			let placesQuery = calledBuilders.builtPlacesQuery
 			var emittedCaseKeys = Set<String>()
 			for (edge, hole) in fillEdges {
 				let caseKey = ScopeGenerator.fillCaseKey(of: hole)
@@ -2984,8 +2984,8 @@ struct FillsOfCall {
 				var fields = hole.fields
 				if hole.enumPlace != nil {
 					// The tree's rule, read over every route to the case, which one fill edge of a type reached on two
-					// routes does not show.
-					let caseFields = CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, innerScopeReaders: innerScopeReaders)
+					// routes does not show: the call's record found it for each case of its fill edges, which are its fills.
+					let caseFields = caseFieldsByCaseKey[caseKey, default: ScopeGenerator.CaseFields()]
 					fields = caseFields.fields
 					callerReadLabelsByCaseKey[caseKey] = caseFields.callerReadLabels
 				}
@@ -3041,7 +3041,7 @@ struct FillsOfCall {
 			bindingsByEdge[edge] = ScopeGenerator.structBindings(
 				ofFillOf: hole,
 				passedByPublicMockCall: isPublicMockCall,
-				innerScopeReaders: innerScopeReaders,
+				labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []],
 				handedMemoByLabel: memoByLabelByEdge[edge] ?? [:],
 				callerReadLabels: hole.enumPlace == nil ? [] : callerReadLabelsByCaseKey[ScopeGenerator.fillCaseKey(of: hole)] ?? [],
 			)
@@ -3052,6 +3052,10 @@ struct FillsOfCall {
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
 	private let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
+	/// See `ScopeRecord.caseFieldsByCaseKey`.
+	private let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
+	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
+	private let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
 }
 
 /// The facts only a world that holds a cycle has: a declaration on a cycle, or one with a twin, a value and a lazily

@@ -86,6 +86,15 @@ final class ScopeRecord: Sendable {
 	let propertiesToGenerate: [PropertyToGenerate]
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
+	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
+	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
+	/// when the record is made, for the facts, the tree and the records that each read them.
+	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// What the one fill of each case nested by type that the call fills binds, by the case's key
+	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
+	/// Found once, when the record is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
+	/// reading it over every route to a case costs a walk of the called seam's place graph.
+	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// See `Scope.fillReceivedProperties`.
 	let fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>]
 	/// See `Scope.fillLabelsReadOnlyIfAvailable`.
@@ -136,6 +145,23 @@ final class ScopeRecord: Sendable {
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
 		self.holeArguments = holeArguments
+		let calledBuilders = scope.calledBuilders
+		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
+		var placesByCaseKey = [String: [SeamSignature.Hole]]()
+		let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
+		for case let .fill(hole, _, _) in holeArguments {
+			if let labels = innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
+				labelsSomeInnerRouteLacksBySite[hole.site] = labels
+			}
+			if hole.enumPlace != nil {
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+			}
+		}
+		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
+		let placesQuery = calledBuilders?.builtPlacesQuery
+		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
+			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+		}
 		fillReceivedProperties = scope.fillReceivedProperties
 		fillLabelsReadOnlyIfAvailable = scope.fillLabelsReadOnlyIfAvailable
 		propertiesToDeclare = scope.propertiesToDeclare
