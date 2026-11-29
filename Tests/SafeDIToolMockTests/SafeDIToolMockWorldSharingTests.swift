@@ -2075,6 +2075,98 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `leafBuilder` is a row each world reads beneath its own `first` and also a row beneath `panel`, another row beneath
+	/// its own `second`: the world built whole lays it out as one function, so each world walks its rows rather than
+	/// reading them as leaves, which would declare that function again for `panel`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRows_whenRowWorldReadsAsLeafIsAlsoBeneathAnotherLeaf() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(first: First, second: Second) {
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(first: First, second: Second) {
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+
+				@Instantiable
+				public struct First: Instantiable {
+				    public init(leafBuilder: Instantiator<Leaf>) {
+				        self.leafBuilder = leafBuilder
+				    }
+
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+
+				@Instantiable
+				public struct Second: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(leafBuilder: Instantiator<Leaf>) {
+				        self.leafBuilder = leafBuilder
+				    }
+
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init(mark: Mark) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated let mark: Mark
+				}
+
+				@Instantiable
+				public struct Mark: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: mark: Mark, reading sendableConfigurationTypeNames(): []
+		2: panel: Panel, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 5
+		Screen1: clean, own 2, shared 2, built whole 5
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

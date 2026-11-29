@@ -112,6 +112,9 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		// A row the world reads as a leaf and also meets beneath another leaf is one class of the world built whole, numbered
+		// where it is met first: a world whose leaves reach one another walks the rows instead.
+		let passClassesOfLeaves = Set(membersByClass.indices.compactMap { leafSkeleton(ofClass: $0)?.passClass })
 		var descendantByPassClass = [Int: Int]()
 		classPositions = []
 		leafDescendants = []
@@ -127,7 +130,7 @@ extension TypeKeyLayout {
 			while let passClass = pending.popLast() {
 				guard descendantByPassClass[passClass] == nil else { continue }
 				let prelaidClass = classes[passClass]
-				guard let row = prelaidClass.row, !rowsOfReadClasses.contains(row), prelaidClass.header.map(headersOfReadBodies.contains) != true else { return false }
+				guard let row = prelaidClass.row, !rowsOfReadClasses.contains(row), prelaidClass.header.map(headersOfReadBodies.contains) != true, !passClassesOfLeaves.contains(passClass) else { return false }
 				descendantByPassClass[passClass] = leafDescendants.count
 				leafDescendants.append(LeafDescendantClass(passClass: passClass, position: position))
 				position += 1
