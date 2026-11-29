@@ -172,8 +172,8 @@ let package = Package(
 		),
 		.binaryTarget(
 			name: "SafeDIToolBinary",
-			url: "https://github.com/dfed/SafeDI/releases/download/2.4.3/SafeDITool.artifactbundle.zip",
-			checksum: "21e314b6218a0907c80c4fdfac5f82f68c3fa25731feb9850c1d76dc70d35941",
+			url: "https://github.com/dfed/SafeDI/releases/download/2.4.4/SafeDITool.artifactbundle.zip",
+			checksum: "131e216af6321033c6b28f5de963e173b8424fe082c9691782c810a4635a6591",
 		),
 		// The tool's commands live in a library, and the executable only runs them, so that
 		// what tests the commands depends on a library, which every build system builds
