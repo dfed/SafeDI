@@ -14344,18 +14344,18 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_b(x: X) -> B {
-		            let c: C = __safeDI_c(x: x)
-		            return B(c: c)
-		        }
-		        func __safeDI_c(x: X) -> C {
-		            let y: X? = x // Declared as C.y
-		            let d = D(y: y)
-		            return C(y: y, d: d)
-		        }
 		        func __safeDI_p() -> P {
 		            let x = X()
-		            let b: B = __safeDI_b(x: x)
+		            func __safeDI_b() -> B {
+		                func __safeDI_c() -> C {
+		                    let y: X? = x // Declared as C.y
+		                    let d = D(y: y)
+		                    return C(y: y, d: d)
+		                }
+		                let c: C = __safeDI_c()
+		                return B(c: c)
+		            }
+		            let b: B = __safeDI_b()
 		            let y: X = x // Declared as P.y
 		            return P(b: b, x: x, y: y)
 		        }
