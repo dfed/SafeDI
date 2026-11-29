@@ -492,6 +492,32 @@ extension DependencyTreeGenerator {
 			return false
 		}
 
+		/// Whether some read of one of `labels` may have a nearest declaration above it that it does not accept: of every
+		/// node, by the routes of the scope graph, the edges a cycle closes included. Unlike `someReceiveMayBeHidden()` it
+		/// asks every read, whatever the tree validates and whatever some node provides, so it answers "may" wherever any
+		/// judgement of a hidden read could fire, a lap built again beneath a declaration its first build did not see
+		/// included. Each read form's walk visits a node once.
+		private func someReadMayBeHidden(amongReadsOf labels: Set<String>) -> Bool {
+			var verifiedScopesByRead = [Set<Property>: Set<Int>]()
+			for scopeIndex in 0..<nodeCount {
+				for receive in receives[scopeIndex] where labels.contains(receive.property.label) {
+					guard verifiedScopesByRead[receive.acceptedProperties, default: []].insert(scopeIndex).inserted else { continue }
+					var pending = [scopeIndex]
+					while let reached = pending.popLast() {
+						for edgeIndex in incomingEdges[reached] {
+							let parent = edges[edgeIndex].parent
+							if let declaration = declarationsByLabel[parent][receive.property.label] {
+								guard Self.declaration(declaration, answers: receive.acceptedProperties) else { return true }
+							} else if verifiedScopesByRead[receive.acceptedProperties, default: []].insert(parent).inserted {
+								pending.append(parent)
+							}
+						}
+					}
+				}
+			}
+			return false
+		}
+
 		// MARK: Received cycles and renamed receives
 
 		/// What the fold of received properties reads (`ReceivedCycleFold`), or `nil` where a rename only if available
@@ -650,7 +676,7 @@ extension DependencyTreeGenerator {
 			}
 			let labelsToJudge = labelsNewToSomeLap.intersection(labelsReadOnSomeLap)
 			guard !labelsToJudge.isEmpty else { return false }
-			guard labelsToJudge.isDisjoint(with: labelsSomeDeclarationHidesSomeReadOf()) else { return true }
+			guard !someReadMayBeHidden(amongReadsOf: labelsToJudge) else { return true }
 			// A required receive closes a cycle on a lap only where its new nearest declaration is still being built around
 			// the scope that closes the cycle (`validateTreeBuiltAgainByCycle`). The lap is the tree of a scope of a cycle,
 			// entered by an edge of the cycle. The declaration is new only where its label is not that edge's, and still being
