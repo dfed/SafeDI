@@ -179,6 +179,88 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
+		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
+		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
+		// each subtree builds held the declarations squared over 128 words, which only a test's report read.
+		var elementsPerDeclaration = [Double]()
+		for length in [64, 1_024] {
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
+			for link in 0..<length {
+				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var elements = [Int]()
+			for await work in stream where work.step == .holdingWorldFacts {
+				elements.append(work.elementCount)
+			}
+			#expect(elements.count == 1)
+			elementsPerDeclaration.append(Double(elements.reduce(0, +)) / Double(length + 1))
+		}
+		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_hashesWorldValuesInFixedWorkPerDeclaration_whenChainOfDeclarationsGrows() async throws {
+		// A world gives each value its records hold their own ID, by value, where it reads it, since no record is given IDs
+		// for the facts when its table is frozen: a table no world is built from interns nothing for them. Each declaration
+		// of a chain instantiates the next, receives a value the root shares, a rename of it and a value only if available,
+		// so the values a world hashes grow with its declarations, a fixed number per declaration at 64 links and at 1,024.
+		var hashedPerDeclaration = [Double]()
+		for length in [64, 1_024] {
+			var types = [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let link0: Link0"]),
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Banner", isFinalClass: true, declarations: []),
+			]
+			for link in 0..<length {
+				var declarations = [
+					"@Received let session: Session",
+					"@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let renamedSession: Session",
+					"@Received(onlyIfAvailable: true) let banner: Banner?",
+				]
+				if link + 1 < length {
+					declarations.append("@Instantiated let link\(link + 1): Link\(link + 1)")
+				}
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var worlds = 0
+			var valuesHashed = 0
+			for await work in stream where work.step == .hashingWorldValues {
+				worlds += 1
+				valuesHashed += work.elementCount
+			}
+			#expect(worlds > 0)
+			hashedPerDeclaration.append(Double(valuesHashed) / Double(length + 3))
+		}
+		#expect(hashedPerDeclaration[1] <= hashedPerDeclaration[0] * 1.05, "\(hashedPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
 		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
 		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
@@ -216,8 +298,35 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			workByLength.append(work)
 		}
 		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
-		// in one step to the one that receives, and a function no cycle closes on is asked nothing.
-		#expect(workByLength == [24, 48])
+		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
+		// a cycle, which has no cycle facts to ask with.
+		#expect(workByLength == [20, 44])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_ordersNoCycleParametersAndHasNoCycleFacts_whenTreeHoldsNoCycle() async throws {
+		// A hub whose paths double at each layer holds no cycle, so its world has no cycle facts, and nothing can ask it the
+		// order of a function's parameters: the step counts no work, however many paths the tree has. The lifelike root,
+		// whose screens open each other, has them, so the check is not of a world that never makes them.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: Self.hubFixture(layerCount: 8), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var orderingSteps = 0
+		for await counted in stream where counted.step == .orderingCycleParameters {
+			orderingSteps += 1
+		}
+		#expect(orderingSteps == 0)
+		#expect(try await report(ofRoot: "Root", in: Self.hubFixture(layerCount: 8)).graph.cycleFacts == nil)
+		#expect(try await report(ofRoot: "Root", in: Self.lifelikeFixture).graph.cycleFacts != nil)
 	}
 
 	private var filesToDelete: [URL]

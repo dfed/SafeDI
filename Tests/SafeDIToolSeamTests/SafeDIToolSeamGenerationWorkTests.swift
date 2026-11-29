@@ -73,7 +73,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolCallingMockInlineHoleBuilderTests` counts it on a public mock that holds many places.
 		// Finding the facts producers owe each declaration grows with a world's declarations, not with a seam's places:
 		// `SafeDIToolTypeFactsStorageTests` counts it on a chain of declarations.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts])
+		// Ordering a cycle function's parameters runs only in a world that holds a cycle, which no shape does, since only such a
+		// world has the cycle facts the order takes: `SafeDIToolTypeFactsStorageTests` counts it on a chain inside a lazy
+		// cycle, and counts none on a tree without one.
+		// Holding a world's facts grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
+		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
+		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
+		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()

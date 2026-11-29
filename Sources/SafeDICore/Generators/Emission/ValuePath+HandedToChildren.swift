@@ -84,13 +84,15 @@ extension ConstructionAlternative {
 	/// The alternative with `.handedToChildrenByPlacingBody` resolved to `handed`
 	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`) in its closure and in each value that must be absent.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ConstructionAlternative {
-		ConstructionAlternative(
+		var alternative = ConstructionAlternative(
 			closure: closure.resolvingHandedToChildrenByPlacingBody(to: handed),
 			bindingName: bindingName,
 			requiresAbsent: requiresAbsent.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			use: use,
 			resultWrapper: resultWrapper,
 		)
+		alternative.positionsCalledWithArgumentAsRead = positionsCalledWithArgumentAsRead
+		return alternative
 	}
 }
 

@@ -446,7 +446,7 @@ extension MockTreeNamesFromWorld {
 			receivedProperties: receivedProperties,
 			requiredReceivedProperties: properties(world.rootReceives.required),
 			onlyIfAvailableUnwrappedReceivedProperties: properties(world.rootReceives.onlyIfAvailableUnwrapped),
-			typesDeclaredEscaping: Set(world.typesDeclaredEscaping.columns(inRow: 0).map { world.typeTable[Int($0)] }),
+			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot().map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: world.scope(of: 0).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: [],
 			passedByPublicMockCalls: [],

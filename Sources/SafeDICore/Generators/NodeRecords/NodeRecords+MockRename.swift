@@ -23,7 +23,7 @@ extension NodeRecords {
 	/// holds instead: the rename is a node of its own, production's (`renameClaim(of:in:)`), so the node discharges
 	/// `renameOrHole`, and holds nothing in its place: an instantiated dependency its scope does not build is
 	/// `uncoveredDependency` (`mockUncoveredDependencyDischarges(of:in:)`). Empty for a node that declares no rename.
-	static func mockRenameDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
+	static func mockRenameDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
 		let scope = world.scope(of: declaration)
 		var declaresRename = false
 		for propertyToGenerate in scope.propertiesToGenerate {

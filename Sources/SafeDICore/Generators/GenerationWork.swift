@@ -156,10 +156,24 @@ public struct GenerationWork: Sendable {
 		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
-		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:)`):
+		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:among:in:)`):
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
+		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
+		/// elements as the declarations squared, which no generation read.
+		case holdingWorldFacts
+		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
+		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
+		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen
+		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
+		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
+		case hashingWorldValues
+		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
+		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
+		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
+		case foldingPlanCaptures
 	}
 
 	/// The step that did the work.

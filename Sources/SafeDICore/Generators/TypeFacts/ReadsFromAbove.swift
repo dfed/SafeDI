@@ -216,9 +216,10 @@ private struct RowAccumulator {
 /// those of both columns.
 ///
 /// Computed once, a component at a time, each after every component it reaches; a component on a cycle from a worklist of
-/// its members, a member taken again only when a member it has an edge to gains a read, until none does. It works on IDs and bit sets only: a read is the caller's dense ID,
-/// and the caller spells it. Its work is the words of the rows its edges reach, summed over the edges (and, in a cycle's
-/// component, over each time a member is taken), and it holds the words of its rows for as long as its owner keeps it.
+/// its members, a member taken again only when a member it has an edge or a made-again call to gains a read, until none
+/// does. It works on IDs and bit sets only: a read is the caller's dense ID, and the caller spells it. Its work is the
+/// words of the rows its edges reach, summed over the edges (and, in a cycle's component, over each time a member is
+/// taken), and it holds the words of its rows for as long as its owner keeps it.
 struct ReadsFromAbove: Sendable {
 	/// - Parameters:
 	///   - own: The reads each node makes itself, a row per node in position order.
@@ -275,16 +276,8 @@ struct ReadsFromAbove: Sendable {
 					}
 				}
 				mask.drain { _, _ in }
-				if let madeAgain {
-					// A member made again reads from above its caller's top, where only the labels the caller rebinds are
-					// bound: the caller's own declarations come after.
-					mask.load(row: index, of: madeAgain.rebound)
-					for target in madeAgain.targets(of: index) {
-						work += rows.wordCount(ofRow: Int(target))
-						_ = rows.add(row: Int(target), to: &accumulator, excluding: mask)
-					}
-					mask.drain { _, _ in }
-				}
+				// A node off every read cycle makes nothing again (`MadeAgainEdges.isOnReadCycle`): a member makes again
+				// only a member of its own loop, whose way back to the maker is an edge of the reads closure.
 				rows.appendWords(ofRow: index, from: &accumulator)
 			} else {
 				memberRows.reserveRows(members.count)
@@ -294,9 +287,9 @@ struct ReadsFromAbove: Sendable {
 					own.add(row: Int(index), to: &accumulator)
 					memberRows.appendWords(ofRow: slot, from: &accumulator)
 				}
-				// The members whose edges a member's row is read through, made-again calls included, so that a member that
-				// gains a read hands it on to those alone, rather than every member taking another pass: a ring of screens
-				// takes two rounds, not one per screen.
+				// The members whose rows a member's row is read into, along an edge or a made-again call, so that a member that
+				// gains a read hands it on to those alone, rather than every member taking another pass: a ring of screens takes
+				// two rounds, not one per screen.
 				var predecessorSlotsBySlot = [[Int32]](repeating: [], count: members.count)
 				for (slot, index) in members.enumerated() {
 					for edgeIndex in graph.edgeIndices(from: Int(index)) where followsEdge(edgeIndex) {
@@ -305,17 +298,15 @@ struct ReadsFromAbove: Sendable {
 							predecessorSlotsBySlot[Int(targetSlot)].append(Int32(slot))
 						}
 					}
-					if let madeAgain {
-						for target in madeAgain.targets(of: Int(index)) {
-							let targetSlot = memberSlotByNode[Int(target)]
-							if targetSlot >= 0 {
-								predecessorSlotsBySlot[Int(targetSlot)].append(Int32(slot))
-							}
+					for target in madeAgain?.targets(of: Int(index)) ?? [] {
+						let targetSlot = memberSlotByNode[Int(target)]
+						if targetSlot >= 0 {
+							predecessorSlotsBySlot[Int(targetSlot)].append(Int32(slot))
 						}
 					}
 				}
-				// Members in reverse position order, a member's targets before it where the component was entered along
-				// its edges, each again whenever a target of it gains a read; any order reaches the same least rows.
+				// Members in reverse position order, a member's targets before it where the component was entered along its
+				// edges, each again whenever a target of it gains a read; any order reaches the same least rows.
 				var queuedSlots = Array(stride(from: Int32(members.count - 1), through: 0, by: -1))
 				var isQueued = [Bool](repeating: true, count: members.count)
 				var nextQueued = 0
@@ -324,10 +315,9 @@ struct ReadsFromAbove: Sendable {
 					nextQueued += 1
 					isQueued[slot] = false
 					let index = Int(members[members.startIndex + slot])
-					memberRows.add(row: slot, to: &accumulator)
 					var changed = false
-					/// Adds the row of `target`, a member's as it stands or a finished one's, without what `exclusion`
-					/// holds: the source's mask, or an edge's.
+					/// Adds the row of `target`, a member's as it stands or a finished one's, without what `exclusion` holds: the
+					/// source's mask, or an edge's.
 					func add(rowOf target: Int32, excluding exclusion: RowAccumulator) {
 						let targetSlot = memberSlotByNode[Int(target)]
 						if targetSlot >= 0 {
@@ -343,6 +333,7 @@ struct ReadsFromAbove: Sendable {
 						}
 					}
 					mask.load(row: index, of: hidden)
+					memberRows.add(row: slot, to: &accumulator)
 					for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
 						if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
 							edgeMask.load(row: index, of: hidden)
@@ -355,11 +346,11 @@ struct ReadsFromAbove: Sendable {
 					}
 					mask.drain { _, _ in }
 					if let madeAgain {
-						mask.load(row: index, of: madeAgain.rebound)
-						for target in madeAgain.targets(of: index) {
+						for (target, answered) in zip(madeAgain.targets(of: index), madeAgain.answeredRows(of: index)) {
+							mask.load(row: Int(answered), of: madeAgain.answered)
 							add(rowOf: target, excluding: mask)
+							mask.drain { _, _ in }
 						}
-						mask.drain { _, _ in }
 					}
 					if changed {
 						memberRows.appendWords(ofRow: slot, from: &accumulator)
