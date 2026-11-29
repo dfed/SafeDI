@@ -233,7 +233,7 @@ extension TypeKeyLayout {
 	/// `rootPassedArgumentNames`, and each ordinary read in a path reads in the type key's code what it reads in the path
 	/// key's.
 	func checkValuePaths() -> Bool {
-		for body in bodies.indices where skeletonsByBody[body] == nil {
+		for body in bodies.indices {
 			let owner = classByBody[body]
 			let takenNames = owner == 0 ? rootPassedArgumentNames : Set(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
 			let statements = bodies[body].statements
