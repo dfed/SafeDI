@@ -466,7 +466,6 @@ struct TypeFactsGraph: Sendable {
 			onlyIfAvailable: onlyIfAvailableRows,
 			onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 			ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
-			frontierOnlyIfAvailable: frontiers.indices.map { frontiers[$0] == nil ? nil : FrontierOnlyIfAvailable(exact: ownOnlyIfAvailable[$0], unwrapped: ownOnlyIfAvailableUnwrapped[$0]) },
 			properties: properties.values,
 			unwrapped: propertyFactsOfNodes.unwrapped,
 			hiddenExactly: { node, insert in
