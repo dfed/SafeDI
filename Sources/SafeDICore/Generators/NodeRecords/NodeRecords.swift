@@ -1284,7 +1284,7 @@ struct NodeRecords: Sendable {
 	/// every mock world. Nor, where a test also turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`),
 	/// is the fill channel's bit of a mock world's declaration, which the channel owes beneath every fill of a mock world
 	/// (`TypeFactsFillRefusal.mockWorld`): the one call whose fills the records make reads nothing of the caller's scope in
-	/// them (`filledCallRefusal(of:call:in:)`), and every other refuses its world.
+	/// them (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world.
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
 		if NodeRecordsObservation.laysOutMockRoots, NodeRecordsObservation.recordsFilledCalls, world.isMockWorld {

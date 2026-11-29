@@ -92,6 +92,7 @@ extension ConstructionAlternative {
 			resultWrapper: resultWrapper,
 		)
 		alternative.positionsCalledWithArgumentAsRead = positionsCalledWithArgumentAsRead
+		alternative.argumentsMadeOfOtherArguments = argumentsMadeOfOtherArguments
 		return alternative
 	}
 }

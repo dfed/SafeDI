@@ -27,6 +27,7 @@ extension NodeRecords {
 	/// (`MockRootNames.filledCallBuilders`). A fill's body is its place laid out by the engine with what the fill binds and
 	/// takes declared around it, as a seam call's fill is (`filledSeamCallRecord`).
 	/// - Parameters:
+	///   - records: The records of the call's fills, which its claim read too (`FilledCallRecordsMemo`).
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`.
 	/// - Throws: `NodeRecordRefusal.publicMockCallFills` where the records do not make the call, and
@@ -50,11 +51,17 @@ extension NodeRecords {
 		// What the call hands each builder it fills: the struct its root level function returns, unless `mock()` takes a
 		// builder for the places of the builder's family, which a test passes in place of the fills.
 		var filledBuilderValues = [String: String]()
+		// What the call's override closure is handed for each builder it fills, where it has one.
+		var overrideFills = [String: MockOverrideFill]()
 		for (label, rootCall) in records.rootCallsByLabel {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable) }
-			filledBuilderValues[label] = family.flatMap { world.mockRootNames.filledCallBuilder(of: $0) }?.structValue(fillsStruct: rootCall) ?? rootCall
+			let builder = family.flatMap { world.mockRootNames.filledCallBuilder(of: $0) }
+			filledBuilderValues[label] = builder?.structValue(fillsStruct: rootCall) ?? rootCall
+			if let builder, let fill = records.overrideFillsByLabel[label] {
+				overrideFills[label] = MockOverrideFill(fill: fill, builder: builder)
+			}
 		}
-		var record = try publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: [], enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, children: [], filledBuilderValues: filledBuilderValues, isSpelledInPlace: true)
+		var record = try publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: [], enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, children: [], filledBuilderValues: filledBuilderValues, overrideFills: overrideFills, isSpelledInPlace: true)
 		let calledType = record.concreteType
 		let indent = ScopeGenerator.standardIndent
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:

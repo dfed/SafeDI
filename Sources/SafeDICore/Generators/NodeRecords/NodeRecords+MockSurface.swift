@@ -49,6 +49,15 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether the place of `variant` is a call of another module's public mock, written where its place is, that nothing
+	/// configures: the called mock takes no overrides of its own, and the call's record holds no override closure, since
+	/// the call cannot hand a builder it fills as a function a person could write
+	/// (`PublicMockFilledCallRecords.overrideFillsByLabel`).
+	func isCallNothingConfigures(_ variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool {
+		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record, let call = world.scope(of: declarationByVariant[Int(variant)]).publicMockCall else { return false }
+		return !call.takesOverrides && record.alternatives.isEmpty
+	}
+
 	/// The member of the configuration of a node of a mock root's world, or of `mock()`'s overrides, for each of
 	/// `children`, the places its body holds, in order, as the walk spells it (`MockLowering.ConfigurationRecord.init(of:children:)`):
 	/// a node it builds has its configuration where it is overridden by one (`isOverriddenByConfiguration(_:in:)`), else the
@@ -100,6 +109,8 @@ extension NodeRecords {
 						propertyType: (world.property(of: childDeclaration) ?? record.property).typeDescription,
 					))
 				}
+			case .callNothingConfigures:
+				continue
 			case let .closer(building: closedOn):
 				guard let property = world.property(of: closedOn) else { return nil }
 				let concreteType = world.scope(of: closedOn).instantiable.concreteInstantiable
