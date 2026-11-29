@@ -210,10 +210,6 @@ public enum ReservedName: Hashable, Sendable {
 	/// with from: the same configuration and places, entered left out.
 	static let mockEnteredLeavingOutMemberName = "leavingOut"
 
-	/// The name of the parameter through which a function building a hole held in an instantiator takes the value the
-	/// instantiator forwards.
-	static let forwardedValueParameterName = "\(builderFunctionNamePrefix)forwarded"
-
 	/// The name of the static function in a type's extension that a public mock builds the type with when it is built with
 	/// its hand-written mock, and of the function of a public mock that only generated code calls, which takes builder
 	/// structs where `mock()` takes plain builders. The two overloads differ by the construction function's required
