@@ -3860,24 +3860,18 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        tapService_AnyServiceSendableBuilder: SendableErasedInstantiator<OnTap, AnyService>.Builder? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HostScreen {
-		        func __safeDI_fillBody_39362D083D546AA9() -> ErasedInstantiator<OnTap, AnyService>.Builder {
-		            func __safeDI_maker(onTap: @escaping OnTap) -> TapService {
-		                TapService(onTap: onTap)
-		            }
-		            return { forwarded in AnyService(__safeDI_maker(onTap: forwarded)) }
-		        }
-		        @Sendable nonisolated func __safeDI_fillBody_83516D7732B0AE27() -> SendableErasedInstantiator<OnTap, AnyService>.Builder {
-		            @Sendable nonisolated func __safeDI_sendableMaker(onTap: @escaping OnTap) -> TapService {
-		                TapService(onTap: onTap)
-		            }
-		            return { forwarded in AnyService(__safeDI_sendableMaker(onTap: forwarded)) }
-		        }
 		        func __safeDI_host() -> Host {
 		            func __safeDI_tapService_AnyServiceBuilder_Host_maker() -> ErasedInstantiator<OnTap, AnyService>.Builder {
-		                return __safeDI_fillBody_39362D083D546AA9()
+		                func __safeDI_maker(onTap: @escaping OnTap) -> TapService {
+		                    TapService(onTap: onTap)
+		                }
+		                return { forwarded in AnyService(__safeDI_maker(onTap: forwarded)) }
 		            }
 		            @Sendable nonisolated func __safeDI_tapService_AnyServiceSendableBuilder_Host_sendableMaker() -> SendableErasedInstantiator<OnTap, AnyService>.Builder {
-		                return __safeDI_fillBody_83516D7732B0AE27()
+		                @Sendable nonisolated func __safeDI_sendableMaker(onTap: @escaping OnTap) -> TapService {
+		                    TapService(onTap: onTap)
+		                }
+		                return { forwarded in AnyService(__safeDI_sendableMaker(onTap: forwarded)) }
 		            }
 		            func __safeDI_tapService_AnyServiceBuilder_Host() -> Host.SafeDIMockScope_TapService_AnyService.__safeDI_Builder<AnyService> {
 		                .init(maker: { _ in __safeDI_tapService_AnyServiceBuilder_Host_maker() })
@@ -3954,13 +3948,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OfficeScreen {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-			            let service: any Service = DefaultService(token: token)
-			            return service
-			        }
 			        func __safeDI_office() -> Office {
 			            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-			                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+			                let service: any Service = DefaultService(token: token)
+			                return service
 			            }
 			            func __safeDI_serviceBuilder_Office(token: Token?) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() }, desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope(token: token) })
@@ -4029,13 +4020,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OfficeScreen {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-			            let service: any Service = DefaultService(token: token)
-			            return service
-			        }
 			        func __safeDI_office() -> Office {
 			            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-			                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+			                let service: any Service = DefaultService(token: token)
+			                return service
 			            }
 			            func __safeDI_serviceBuilder_Office(token: Token?) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope(token: token) }, desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() })
@@ -4104,13 +4092,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OfficeScreen {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-			            let service: any Service = DefaultService(token: token)
-			            return service
-			        }
 			        func __safeDI_office() -> Office {
 			            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-			                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+			                let service: any Service = DefaultService(token: token)
+			                return service
 			            }
 			            func __safeDI_serviceBuilder_Office(token: Token?) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope_(token: token) })
@@ -4179,13 +4164,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OfficeScreen {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-			            let service: any Service = DefaultService(token: token)
-			            return service
-			        }
 			        func __safeDI_office() -> Office {
 			            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-			                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+			                let service: any Service = DefaultService(token: token)
+			                return service
 			            }
 			            func __safeDI_serviceBuilder_Office(token: Token?) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope_(token: token) }, lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() })
@@ -4254,13 +4236,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OfficeScreen {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-			            let service: any Service = DefaultService(token: token)
-			            return service
-			        }
 			        func __safeDI_office() -> Office {
 			            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-			                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+			                let service: any Service = DefaultService(token: token)
+			                return service
 			            }
 			            func __safeDI_serviceBuilder_Office(token: Token?) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(model: { _ in __safeDI_serviceBuilder_Office_Model_Scope(token: token) }, lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() }, desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() })
@@ -4329,13 +4308,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OfficeScreen {
 			        let token: Token? = safeDIOverrides.token
-			        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-			            let service: any Service = DefaultService(token: token)
-			            return service
-			        }
 			        func __safeDI_office() -> Office {
 			            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-			                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+			                let service: any Service = DefaultService(token: token)
+			                return service
 			            }
 			            func __safeDI_serviceBuilder_Office(token: Token?) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(model: { _ in __safeDI_serviceBuilder_Office_Model_Scope(token: token) }, desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() })
@@ -4758,13 +4734,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> OfficeScreen {
-		        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-		            let service: any Service = DefaultService(token: token)
-		            return service
-		        }
 		        func __safeDI_office() -> Office {
 		            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-		                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+		                let service: any Service = DefaultService(token: token)
+		                return service
 		            }
 		            func __safeDI_serviceBuilder_Office() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 		                .init(lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() }, model: { values in __safeDI_serviceBuilder_Office_Model_Scope_(token: values.token) })
@@ -5222,13 +5195,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> OfficeScreen {
-		        func __safeDI_fillBody_844767B6FCEEC270(token: Token?) -> any Service {
-		            let service: any Service = DefaultService(token: token)
-		            return service
-		        }
 		        func __safeDI_office() -> Office {
 		            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token?) -> any Service {
-		                return __safeDI_fillBody_844767B6FCEEC270(token: token)
+		                let service: any Service = DefaultService(token: token)
+		                return service
 		            }
 		            func __safeDI_serviceBuilder_Office() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 		                .init(lobbyBuilder: { _ in __safeDI_serviceBuilder_Office_Lobby_Scope() }, desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() })
@@ -6617,16 +6587,13 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        defaultPart_PartBuilder: ErasedInstantiator<String, any Part>.Builder? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HubScreen {
-		        func __safeDI_fillBody_D86F3AB3ABFBA8E3(token: Token) -> ErasedInstantiator<String, any Part>.Builder {
-		            func __safeDI_part(name: String) -> DefaultPart {
-		                DefaultPart(name: name, token: token)
-		            }
-		            return { forwarded in __safeDI_part(name: forwarded) }
-		        }
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		        func __safeDI_hub() -> Hub {
 		            func __safeDI_defaultPart_PartBuilder_Hub_Model_Scope_part(token: Token) -> ErasedInstantiator<String, any Part>.Builder {
-		                return __safeDI_fillBody_D86F3AB3ABFBA8E3(token: token)
+		                func __safeDI_part(name: String) -> DefaultPart {
+		                    DefaultPart(name: name, token: token)
+		                }
+		                return { forwarded in __safeDI_part(name: forwarded) }
 		            }
 		            func __safeDI_defaultPart_PartBuilder_Hub(token: Token) -> Hub.SafeDIMockScope_DefaultPart_Part.__safeDI_Builder<any Part> {
 		                .init(page: { _ in __safeDI_defaultPart_PartBuilder_Hub_Page_Scope() }, model: { _ in __safeDI_defaultPart_PartBuilder_Hub_Model_Scope(token: token) })

@@ -201,8 +201,6 @@ struct TypeFactsOwedFacts: OptionSet, Sendable {
 	/// The seam fill producer: whether a hole's property is still being built inside its own fill. Set on a fill and
 	/// on every declaration beneath one.
 	static let fillBeingBuilt = TypeFactsOwedFacts(rawValue: 1 << 0)
-	/// The mock root's pins: whether a mock read is pinned. Set on every declaration of a mock world.
-	static let mockRootPin = TypeFactsOwedFacts(rawValue: 1 << 1)
 	/// The mock root's required-receive records: what a read finds pinned or read above it. Set on every
 	/// declaration of a mock world.
 	static let mockRootRecord = TypeFactsOwedFacts(rawValue: 1 << 2)
@@ -258,7 +256,8 @@ protocol TypeFactsWorld {
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 
-	/// The roots the world is built from: one tonight. A world of several roots (every production root and seam, or every
+	/// The roots the world is built from: one for a world's graph, one per seed for the mock worlds' shared graph
+	/// (`MockWorldsSharedGraph`). A world of several roots (every production root and seam, or every
 	/// mock root, of one validation call) seeds a variant per root from that root's answers and shares the rest where
 	/// they agree; nothing per root lives on a variant.
 	var rootCount: Int { get }
@@ -431,11 +430,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	var rootCount: Int {
-		1
+		variants.seedVariants.count
 	}
 
-	func rootVariant(_: Int) -> VariantID {
-		0
+	func rootVariant(_ root: Int) -> VariantID {
+		variants.seedVariants[root]
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
@@ -464,6 +463,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool {
 		variantBuildsInSendableFunction[Int(variant)]
+	}
+
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool {
+		variantIsMadeSendableByClosingCall[Int(variant)]
 	}
 
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
@@ -532,6 +535,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// A declaration being built is the one its own label's reads beneath it name, around the cycle it closes.
 		guard !answerIsBeingBuilt[Int(answer)] else { return true }
 		let declared = answerProperties[Int(answer)]
+		// A mock read's answer is what the mock root pins, no declaration.
+		guard declared >= 0 else { return false }
 		let label = readTable[Int(read)].label
 		return receives.received.columns(inRow: Int(declaration)).contains { received in
 			propertyFacts.labels[Int(received)] == label && propertyFacts.provides(declared, aFormReadBy: received)
@@ -596,7 +601,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// its body reads the wrapper’s instance, so the instance is created at first read. A mock’s takes the value, which
 		// each call reads from its wrapper (“Eager instances at a lazy cycle’s calls” in `.claude/rules/cycle-generation.md`).
 		let key = keys[keys.startIndex + (position - reads.startIndex)]
-		if !forMockGeneration, key >= 0 {
+		if !forMockGeneration, key >= 0, answerProperties[Int(key)] >= 0 {
 			let declared = propertyTable[Int(answerProperties[Int(key)])]
 			if let instance = declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, forms.contains(instance) || forms.contains(instance.asOptionalProperty) {
 				let generatorProperty = CycleParameter.property(passing: forms, requiredForms: requiredForms.intersection(forms))?.property

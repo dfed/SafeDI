@@ -400,6 +400,14 @@ enum TypeFactsChecks {
 				}
 			}
 		}
+		// Check 40: each place of a mock passes `nil` to the receives only if available the pins along its path say it pins.
+		var comparedPins = 0
+		for (index, variant) in factsVariantByPlace.enumerated() where report.forMockGeneration && !places[index].closesCycle && variant != nil {
+			comparedPins += 1
+			if places[index].receivesPassedNil != places[index].pinsPassNil {
+				add(40, "place \(index) \(places[index].declaration) passes `nil` to \(places[index].receivesPassedNil) where the pins along its path pin \(places[index].pinsPassNil)")
+			}
+		}
 		// An alias leaf has no place of its own: the parent's place logs the nearest declaration of the fulfilling label, whose
 		// form (`none`, a value, a lazy wrapper) the leaf's text follows, so places whose variants call one variant of the leaf
 		// must hand it one form.
@@ -640,6 +648,24 @@ enum TypeFactsChecks {
 				add(34, "v\(variant) of \(node.description), keyed \(report.variantFamilies[variant]), is marked \(mark ? "inside" : "outside") a `@Sendable` function")
 			}
 		}
+		// Check 38.
+		// A variant is made `@Sendable` by a closing call exactly where one of its places' functions is: `@Sendable`
+		// without its own property being a `Sendable` wrapper, so only a cycle closed on it from inside a `@Sendable`
+		// function, or into a `Sendable` wrapper, made it so.
+		var placesMadeSendableByClosingCall = [Bool?](repeating: nil, count: report.variantNodes.count)
+		// A fill's sendability is its own fold's (check 37).
+		for case let (index, variant?) in factsVariantByPlace.enumerated() where !places[index].closesCycle && !places[index].isFill {
+			// A place whose own `Sendable` wrapper makes its function `@Sendable` cannot say whether a closing call does too.
+			guard let generator = places[index].generator, generator.isMadeSendableByClosingCall || !generator.buildsInSendableFunction else { continue }
+			placesMadeSendableByClosingCall[variant] = (placesMadeSendableByClosingCall[variant] ?? false) || generator.isMadeSendableByClosingCall
+		}
+		for case let (variant, placesMark?) in placesMadeSendableByClosingCall.enumerated() {
+			compared[38, default: 0] += 1
+			let mark = report.variantIsMadeSendableByClosingCall[variant]
+			if placesMark != mark {
+				add(38, "v\(variant) of \(report.nodes[report.variantNodes[variant]].description) is \(mark ? "" : "not ")made `@Sendable` by a closing call where its places say it is\(placesMark ? "" : " not")")
+			}
+		}
 		// A member made again in a marked body is built inside that body's `@Sendable` function, so its body is marked too:
 		// the fold over edges marks it as its parent's call of it (check 32), which `sendableMarks` relies on. Where no
 		// parent of the maker is marked, the maker's edge opens the function and the maker receives a plain member's builder
@@ -661,6 +687,7 @@ enum TypeFactsChecks {
 				}
 			}
 		}
+		compared[40] = comparedPins
 		result.comparedByCheck.merge(compared) { $0 + $1 }
 		let unwalkedNodes = report.nodes.count - nodesSeen.count - report.nodes.count(where: \.isLeaf)
 		let twinNodes = report.nodes.count { $0.twin >= 0 }
@@ -698,7 +725,7 @@ enum TypeFactsChecks {
 	}
 
 	/// The facts a producer still owes that tell apart the answers two places of one variant give, the symmetric
-	/// difference of their keyed answers: per read, `mockRootPin` for a mock read; for two answers of one read, the first
+	/// difference of their keyed answers: per read, for two answers of one read, the first
 	/// field that differs names it (`fillBeingBuilt` for being built at one only, `mockRootRecord` for what is pinned or
 	/// read above, `mockRootBinding` for what the mock root binds, `madeAgain` for a builder's bindings); `unowed`
 	/// otherwise, a read one place asks among them.
@@ -708,10 +735,8 @@ enum TypeFactsChecks {
 			answersByRead[readOfAnswer(answer), default: []].append(answer)
 		}
 		var owed = Set<String>()
-		for (read, answers) in answersByRead {
-			if read.hasPrefix("mock(") {
-				owed.insert("mockRootPin")
-			} else if answers.count == 2 {
+		for (_, answers) in answersByRead {
+			if answers.count == 2 {
 				let (first, second) = (answers[0], answers[1])
 				let differs = { (field: String) in self.field(field, of: first) != self.field(field, of: second) }
 				if (field("being built", of: first) == "[]") != (field("being built", of: second) == "[]") {
@@ -792,7 +817,9 @@ enum TypeFactsChecks {
 	/// still being built left out of a read whose declaration is a wrapper (rule 2), which the text shows by its type.
 	private static func keyedAnswers(of place: TypeFactsReport.Place, declared: Set<String>) -> Set<String> {
 		var answers = Set<String>()
-		for answer in place.answeredReads where !answer.hasPrefix("optional(") {
+		// A mock read's answer, whether the place passes `nil`, is a value one optional parameter carries, so it keys no
+		// variant (`TypeFactsMockRootPins`); check 40 compares it place by place.
+		for answer in place.answeredReads where !answer.hasPrefix("optional(") && !answer.hasPrefix("mock(") {
 			// A nearest declaration that only receives only if available read (`optionalValue`) keys by rule 1 too.
 			let read = String(answer.prefix { $0 != " " })
 			if read.hasPrefix("value("), !declared.contains(read), declared.contains("optionalValue(" + read.dropFirst("value(".count)) {
@@ -813,8 +840,8 @@ enum TypeFactsChecks {
 		return reads
 	}
 
-	/// The last check's number; 38 is unused, so its count stays 0.
-	static let lastCheck = 39
+	/// The last check's number.
+	static let lastCheck = 40
 
 	/// Checks 11 to 31: each column of the graph against what the generator decided at each place.
 	///
@@ -849,6 +876,8 @@ enum TypeFactsChecks {
 	/// 37. Each fill a place passes builds in a `@Sendable` function (`ScopeGenerator.buildsInSendableFunction(ofFill:)`)
 	///     exactly where the facts' fold says so (`TypeFactsFill.buildsInSendableFunction`, `TypeFactsFillSendability`),
 	///     the fill's edge found by the fill's key, since two fills of one call can fill places of one property.
+	/// 38. A variant is made `@Sendable` by a closing call (`TypeFactsGraph.closingCallSendableMarks`) exactly where one
+	///     of its places' functions is `@Sendable` though its property is no `Sendable` wrapper.
 	/// 39. Each fill a place passes takes the memos the place's generator hands it (`Scope.Fill.labelsHandedAsMemo`, the
 	///     fill's fields of those labels), exactly the facts' column (`TypeFactsFill.handedMemoStart`): which labels, each
 	///     memo's property, and its deferral, the `SendableLazilyInstantiated` its tree reads beside the value applied
@@ -866,6 +895,10 @@ enum TypeFactsChecks {
 	/// by family, the mark is its family, or a twin group's when a group shares one function of either family; a member a
 	/// marked body makes again is marked. Exempt by shape: a variant inside only by another variant's closing place, and a
 	/// fill beneath fills marked by a fill's chain.
+	///
+	/// Check 40, beside check 10, reads each place's path: a place of a mock passes `nil` to exactly the receives only if
+	/// available the pins along its path pin (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), as the walk judged
+	/// them. A pin keys no variant, so check 10 leaves mock reads out.
 	private static func columnChecks(
 		of report: TypeFactsReport,
 		subtreeClosesCycle: [Bool],
@@ -1128,7 +1161,8 @@ enum TypeFactsChecks {
 		}.sorted()
 	}
 
-	private static func append(_ line: String, toFileAt path: String) {
+	/// Appends `line` to the file at `path`, creating it, for a sweep's log.
+	static func append(_ line: String, toFileAt path: String) {
 		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
 		guard descriptor >= 0 else { return }
 		defer { close(descriptor) }
