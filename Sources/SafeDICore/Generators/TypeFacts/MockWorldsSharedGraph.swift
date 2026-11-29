@@ -116,9 +116,12 @@ extension TypeFactsGraph {
 	/// The outcomes each seed offers the variant it is, in that variant's read order, matched to the seed's entries by
 	/// read: a statement is the one that binds the read's label in the answer its key names (`Seed.Outcome`), one
 	/// statement of the shared graph's for every world that offers it.
-	static func seedOutcomes(of seeds: [Seed], variants: TypeFactsVariants, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
-		var statements = TypeFactsInterner<Seed.Entry>()
-		return zip(seeds, variants.seedVariants).map { seed, variant in
+	/// - Parameters:
+	///   - seedVariants: The variant each seed is, in the order of `seeds`.
+	///   - statements: The statements offered so far, by entry, which this extends: a round's seeds name the statements
+	///     the seeds of the rounds before them named by the same IDs.
+	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
+		zip(seeds, seedVariants).map { seed, variant in
 			var offeredByRead = [Seed.Read: (entry: Seed.Entry, outcome: Seed.Outcome)]()
 			for (entry, outcome) in zip(seed.keys, seed.outcomes) {
 				offeredByRead[entry.read] = (entry, outcome)
@@ -341,10 +344,13 @@ struct MockWorldsSharedGraph: Sendable {
 	mutating func addWorlds(_ indexes: [Int]) {
 		guard var rounds else { return }
 		let table = table
+		// Emptied while the round writes its copy, so the column is held once and no write copies it.
 		var frontierRowsByNode = frontierRowsByNode
+		self.frontierRowsByNode = []
 		// The world's top graphs, each with the frontier rows made when a top graph first holds the frontier.
 		var added = [(world: Int, topGraph: TypeFactsGraph)]()
-		for world in indexes where worldSlots[world] == nil && !added.contains(where: { $0.world == world }) {
+		var inRound = Set<Int>()
+		for world in indexes where worldSlots[world] == nil && inRound.insert(world).inserted {
 			let top = topByWorld[world]
 			let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true) { declaration in
 				guard let id = table.declarationID(of: declaration), !top.contains(id), let node = unseeded.graph.index(of: declaration) else { return nil }
@@ -408,12 +414,12 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 	}
 
-	/// Makes the facts joined over every world added (`TypeFactsGraph.SeededRounds.finishingJoinedFacts()`) and sets
-	/// `worlds`: once, after the last round.
+	/// Makes the facts joined over every world added (`TypeFactsGraph.SeededRounds.finishingJoinedFacts()`) and, where
+	/// every world of the table was added, sets `worlds`: once, after the last round.
 	mutating func finishJoinedFacts() {
 		guard let rounds else { return }
 		graph = rounds.finishingJoinedFacts()
-		worlds = worldSlots.compactMap(\.self)
+		worlds = worldSlots.contains(where: { $0 == nil }) ? [] : worldSlots.compactMap(\.self)
 		// What only a later round would read dies here.
 		self.rounds = nil
 		frontierRowsByNode = []
@@ -627,8 +633,9 @@ struct MockWorldsSharedGraph: Sendable {
 	/// The shared graph: with no seed before the first round, the worlds added so far after each, and with the facts
 	/// joined over them once `finishJoinedFacts()` ran.
 	private(set) var graph: TypeFactsGraph
-	/// Each world added, in the table's order of worlds, once `finishJoinedFacts()` ran; empty before. Every caller adds
-	/// every world but a test's rounds, so it is the table's worlds, by index.
+	/// Every world of the table, by its index there, once `finishJoinedFacts()` ran after rounds that added every one;
+	/// empty before, and empty for good where a world was never added, so no reader indexes a partial set by world. A
+	/// caller that adds only some worlds reads `worldSlots`.
 	private(set) var worlds = [World]()
 	/// Each world's top graph, calls and parents, by its index in the table: `nil` for a world no round added.
 	private(set) var worldSlots: [World?]

@@ -238,15 +238,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			// shared subtree.
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
 			#expect(work.sharedDeclarationsVisitedForImports == k * k)
-			// Generation adds every world in one round, so the shared graph's outcomes are found once for each of its
+			// Generation adds every world in one round, so the shared graph's outcomes are folded once for each of its
 			// variants, one per link.
 			#expect(work.roundsAdded == 1)
 			#expect(work.sharedOutcomeVariants == k)
-			// Added one world per round, as the rounds' oracle adds them, the outcomes are found again each round for every
-			// variant so far: the first world reaches every link, so each of the k rounds finds k variants' outcomes, the
-			// rounds times the variants.
+			// Added one world per round, as the rounds' oracle adds them, each round folds only the variants no round before
+			// reached: the first world reaches every link, so the k rounds fold k variants in all, as one round does, never
+			// the rounds times the variants (k * k before the fold kept its cells between rounds).
 			#expect(work.roundsAddedOnePerWorld == k)
-			#expect(work.sharedOutcomeVariantsOnePerWorld == k * k)
+			#expect(work.sharedOutcomeVariantsOnePerWorld == k)
 		}
 	}
 

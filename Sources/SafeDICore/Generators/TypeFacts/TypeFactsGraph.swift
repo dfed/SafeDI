@@ -1014,7 +1014,8 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		/// Adds `seeds` as a round: interns their properties and answers, walks the variants they reach that no round before
-		/// reached, and finds every variant's outcomes again.
+		/// reached, and folds their outcomes into the outcomes of the rounds before (`TypeFactsOutcomes.Rounds`): counted
+		/// by the variants it folds, so the rounds together count what one round of every seed counts.
 		mutating func add(_ seeds: [Seed]) {
 			rounds += 1
 			GenerationWork.record(seeds.count, by: .addingRoundToSharedGraph)
@@ -1053,7 +1054,34 @@ struct TypeFactsGraph: Sendable {
 			copy.variants = TypeFactsVariants(roundOf: worklist)
 			copy.oneFunctionGroups = []
 			copy.variantBuildsInSendableFunction = []
-			copy.outcomes = TypeFactsGraph.outcomes(of: copy.variants, seeds: self.seeds, isBeingBuilt: answers.isBeingBuilt, graph: copy.graph, readTable: copy.readTable, labels: inputs.labels.values, readColumn: copy.readColumn, readOffsets: copy.readOffsets)
+			// Dropped first, so the columns the fold appends to are held once.
+			copy.outcomes = TypeFactsOutcomes.Rounds().outcomes
+			let variants = copy.variants
+			let seedOutcomes = TypeFactsGraph.seedOutcomes(
+				of: seeds,
+				seedVariants: worklist.seedVariants.suffix(seeds.count),
+				statements: &statements,
+				variants: variants,
+				readTable: copy.readTable,
+				labels: inputs.labels.values,
+				readColumn: copy.readColumn,
+				readOffsets: copy.readOffsets,
+			)
+			let readTable = copy.readTable
+			let readColumn = copy.readColumn
+			let readOffsets = copy.readOffsets
+			let graph = copy.graph
+			let variantsFolded = outcomeRounds.add(
+				variants,
+				cellRule: { variant, position in
+					let node = Int(variants.node(of: variant))
+					return .init(channel: readTable[Int(readColumn[Int(readOffsets[node]) + position])].channel)
+				},
+				edgeOffset: { graph.edgeOffset(of: $0) },
+				seedOutcomes: seedOutcomes,
+			)
+			GenerationWork.record(variantsFolded, by: .findingSharedGraphOutcomes)
+			copy.outcomes = outcomeRounds.outcomes
 		}
 
 		/// The graph after every round so far, without the facts joined over the final set of seeds: what a round's caller
@@ -1082,6 +1110,10 @@ struct TypeFactsGraph: Sendable {
 		private var worklist: TypeFactsVariants.Worklist
 		/// Every round's seeds, in the order of the rounds, as the worklist's seed variants are.
 		private var seeds = [Seed]()
+		/// The outcomes of every variant the rounds reached, folded a round at a time.
+		private var outcomeRounds = TypeFactsOutcomes.Rounds()
+		/// The statements the seeds so far offered, by entry, so a later round names one by the ID an earlier one gave it.
+		private var statements = TypeFactsInterner<Seed.Entry>()
 		/// What each edge's call opens, which the family of its callee follows.
 		private let edgeOpens: [TypeFactsFunctionOpened]
 	}
@@ -1197,12 +1229,9 @@ struct TypeFactsGraph: Sendable {
 		return (oneFunctionGroups, variantBuildsInSendableFunction)
 	}
 
-	/// Every variant's outcomes, from the root where `seeds` is `nil`, else from what every seed so far offers: counted, so
-	/// that a test sees how often the mock worlds' shared graph finds them again.
+	/// Every variant's outcomes, from the root where `seeds` is `nil`, else from what the seeds offer.
 	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> TypeFactsOutcomes {
-		if seeds != nil {
-			GenerationWork.record(variants.count, by: .findingSharedGraphOutcomes)
-		}
+		var statements = TypeFactsInterner<Seed.Entry>()
 		return TypeFactsOutcomes(.init(
 			variants: variants,
 			cellRule: { variant, position in
@@ -1215,7 +1244,7 @@ struct TypeFactsGraph: Sendable {
 			buildsInCallersBody: { _, _ in false },
 			edgeOffset: { graph.edgeOffset(of: $0) },
 			hasRoot: seeds == nil,
-			seedOutcomes: seedOutcomes(of: seeds ?? [], variants: variants, readTable: readTable, labels: labels, readColumn: readColumn, readOffsets: readOffsets),
+			seedOutcomes: seedOutcomes(of: seeds ?? [], seedVariants: variants.seedVariants, statements: &statements, variants: variants, readTable: readTable, labels: labels, readColumn: readColumn, readOffsets: readOffsets),
 		))
 	}
 

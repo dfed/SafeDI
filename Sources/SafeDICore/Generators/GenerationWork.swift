@@ -173,8 +173,8 @@ public struct GenerationWork: Sendable {
 		/// Adding a round of seeds to the mock worlds' shared graph (`TypeFactsGraph.SeededRounds.add(_:)`): each seed of the
 		/// round, the calls some worlds' top graphs make into it.
 		case addingRoundToSharedGraph
-		/// Finding the outcomes of the mock worlds' shared graph's variants (`TypeFactsOutcomes`): each variant, once per
-		/// round, since the calls of every seed so far decide a variant's outcomes.
+		/// Folding the outcomes of the mock worlds' shared graph's variants over its rounds (`TypeFactsOutcomes.Rounds`):
+		/// each variant once, in the round that reaches it first.
 		case findingSharedGraphOutcomes
 	}
 
