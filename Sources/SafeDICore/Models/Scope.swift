@@ -2084,7 +2084,7 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 		childGenerators.append(ScopeGenerator(
 			holeProperty: property,
 			erasedToConcreteExistential: erasedToConcreteExistential,
-			site: seamHoles.site(at: sitePath + [property]),
+			site: seamHoles.site(at: sitePath + [property], placedBy: placesCursor(after: .property(property))),
 			// A tree that takes no builder, a root's, holds no place: the only hole validation leaves there is a property
 			// instantiated only if available that nothing fulfills, which is `nil`, and orders its siblings as it does in a
 			// module that generates no seam. A mock's tree keeps the place, a deliberate gap until mocks pass `nil`.
@@ -3094,6 +3094,9 @@ struct SeamHoles: Sendable {
 	/// The seam's facts graph, which places each generator of the tree (`SeamPlacesCursor`), where the root the tree is
 	/// built from carries one (`ScopeGenerator.SeamRoot.placesCursorWorld`).
 	private(set) var placesCursorWorld: SeamPlacesCursorWorld?
+	/// The first hole of each own case of the signature, in the signature's order, by the case's index: read where the
+	/// seam's facts graph holds the own cases (`SeamPlacesCursorWorld.ownCase(ofHole:at:)`), and empty elsewhere.
+	private var holeByCase = [Int: SeamSignature.Hole]()
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
 	let carrierValues: SeamCarrierValues
@@ -3507,6 +3510,16 @@ struct SeamHoles: Sendable {
 	/// built to compute the signature, which generates nothing.
 	func site(at sitePath: [Property]) -> SeamSignature.Hole? {
 		sitesByPath[sitePath]
+	}
+
+	/// The hole whose site is the property at the end of `sitePath`, which the generator at `cursor` builds: the first hole
+	/// of the site's own case, where the seam's facts graph holds the signature's own cases and places the generator, and
+	/// otherwise the hole of the path (`site(at:)`).
+	func site(at sitePath: [Property], placedBy cursor: SeamPlacesCursor?) -> SeamSignature.Hole? {
+		guard let cursor, let property = sitePath.last, let ownCase = placesCursorWorld?.ownCase(ofHole: property, at: cursor), let hole = holeByCase[ownCase] else {
+			return site(at: sitePath)
+		}
+		return hole
 	}
 
 	/// The member call each step of the route to the site at `sitePath` makes (`SeamSignature.Hole.RouteStep.Member`), in
@@ -4030,6 +4043,11 @@ extension SeamHoles {
 	init(of seamRoot: ScopeGenerator.SeamRoot, seamType: TypeDescription) {
 		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
 		placesCursorWorld = seamRoot.placesCursorWorld
+		if placesCursorWorld?.ownCaseByKey != nil {
+			for (hole, caseIndex) in zip(seamRoot.signature.holes, seamRoot.signature.caseIndexByHole) where holeByCase[caseIndex] == nil {
+				holeByCase[caseIndex] = hole
+			}
+		}
 	}
 }
 
