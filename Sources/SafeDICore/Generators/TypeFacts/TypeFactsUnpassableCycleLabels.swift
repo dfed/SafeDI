@@ -57,6 +57,24 @@ struct TypeFactsCycleFunctionParameters {
 	/// The labels no one parameter can pass, each at a place of its function, in the order a walk from the root first
 	/// meets the places, then in label order.
 	let unpassableLabels: [UnpassableLabel]
+	/// For each place whose function takes a parameter, each call in its body that closes a cycle on it, in the order the
+	/// body's walk meets them, each once with what it passes.
+	let closingCallsByPlace: [Place: [ClosingCall]]
+
+	/// A call that closes a cycle on a place's function, with what it passes each of the function's parameters.
+	struct ClosingCall: Hashable {
+		/// The declaration the call builds again.
+		let closer: DeclarationID
+		/// For each parameter, in the function's order, the declaration of its label nearest the call between the function
+		/// and the call, which the call passes, or `nil` where none is, and the call passes the function's own parameter.
+		let passed: [PassedDeclaration]
+	}
+
+	/// What a closing call passes one parameter.
+	struct PassedDeclaration: Hashable {
+		let label: String
+		let declaration: CycleParameter.Redeclaration?
+	}
 	/// For each declaration, the group of declarations whose functions can close on one another: its strongly connected
 	/// component joined with those of the other declarations of its cycle identity (`TypeFactsWorld.cycle(of:)`), or -1
 	/// for a declaration on no cycle that has no such twin. A place's `componentMembersAbove` are of its group.
@@ -205,11 +223,14 @@ extension TypeFactsGraph {
 		var redeclarationsOfParameters = [CyclePlace: [String: CycleParameter.Redeclaration]]()
 		var unpassableByDeclaration = [Int32: Set<String>]()
 		var unpassableLabels = [TypeFactsCycleFunctionParameters.UnpassableLabel]()
+		// Each call that closes a cycle on a place's function, with the path to it, as the last pass met them.
+		var closersByPlace = [CyclePlace: [(closer: Int32, path: [Int32])]]()
 		// Each pass hands what the last found down the calls that close a cycle, until a pass changes nothing.
 		for _ in 0...(places.count * 4) {
 			var changed = false
 			unpassableByDeclaration = [:]
 			unpassableLabels = []
+			closersByPlace = [:]
 			for place in places {
 				var body = BodyReceives()
 				var closedOnPlaces = Set<CyclePlace>()
@@ -252,6 +273,7 @@ extension TypeFactsGraph {
 						continue
 					} else if closes(child, on: place.declaration) {
 						body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, frame.declaredBeneath)
+						closersByPlace[place, default: []].append((child, pathBeneath))
 					} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
 						// A call that closes a cycle on another function hands it its parameters.
 						let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
@@ -298,20 +320,40 @@ extension TypeFactsGraph {
 			}
 			guard changed else { break }
 		}
+		let placesWithParameters: [(place: CyclePlace, parameters: [TypeFactsCycleFunctionParameters.Parameter])] = places.map { place in
+			let taken = parameters[place, default: [:]].filter { !unpassableByDeclaration[place.declaration, default: []].contains($0.key) }
+			// Only the labels the function takes are ordered, so the walk stops once each is met.
+			let labelIDs = GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters)
+			let order = taken.isEmpty ? [] : parameterOrder(of: place.declaration, among: Set(taken.keys.compactMap { labelIDs.existingID(of: $0) }), in: cycleFacts)
+			var orderedLabels = order.map { labelTexts[Int($0)] }
+			orderedLabels.append(contentsOf: Set(taken.keys).subtracting(orderedLabels).sorted())
+			return (place, orderedLabels.compactMap { label in
+				guard let property = taken[label]?.property, let redeclaration = redeclarationsOfParameters[place]?[label] else { return nil }
+				return TypeFactsCycleFunctionParameters.Parameter(property: property, redeclaration: redeclaration, isForwarded: forwardedRedeclarations.contains(redeclaration))
+			})
+		}
+		// What each closing call passes: the declaration of each label nearest it on its path beneath the function, the
+		// function's own declarations being no parameter's.
+		var closingCallsByPlace = [CyclePlace: [TypeFactsCycleFunctionParameters.ClosingCall]]()
+		for (place, parameters) in placesWithParameters where !parameters.isEmpty {
+			var closingCalls = [TypeFactsCycleFunctionParameters.ClosingCall]()
+			for (closer, path) in closersByPlace[place, default: []] {
+				let declarationsBetween = path.dropFirst(place.componentMembersAbove.count + 1)
+				let passed = parameters.map { parameter in
+					let label = parameter.property.label
+					return TypeFactsCycleFunctionParameters.PassedDeclaration(label: label, declaration: declarationsBetween.reversed().lazy.compactMap { declaredLabels[Int($0)][label] }.first)
+				}
+				let closingCall = TypeFactsCycleFunctionParameters.ClosingCall(closer: closer, passed: passed)
+				if !closingCalls.contains(closingCall) {
+					closingCalls.append(closingCall)
+				}
+			}
+			closingCallsByPlace[place] = closingCalls
+		}
 		return TypeFactsCycleFunctionParameters(
-			places: places.map { place in
-				let taken = parameters[place, default: [:]].filter { !unpassableByDeclaration[place.declaration, default: []].contains($0.key) }
-				// Only the labels the function takes are ordered, so the walk stops once each is met.
-				let labelIDs = GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters)
-				let order = taken.isEmpty ? [] : parameterOrder(of: place.declaration, among: Set(taken.keys.compactMap { labelIDs.existingID(of: $0) }), in: cycleFacts)
-				var orderedLabels = order.map { labelTexts[Int($0)] }
-				orderedLabels.append(contentsOf: Set(taken.keys).subtracting(orderedLabels).sorted())
-				return (place, orderedLabels.compactMap { label in
-					guard let property = taken[label]?.property, let redeclaration = redeclarationsOfParameters[place]?[label] else { return nil }
-					return TypeFactsCycleFunctionParameters.Parameter(property: property, redeclaration: redeclaration, isForwarded: forwardedRedeclarations.contains(redeclaration))
-				})
-			},
+			places: placesWithParameters,
 			unpassableLabels: unpassableLabels,
+			closingCallsByPlace: closingCallsByPlace,
 			cycleGroups: cycleGroups,
 		)
 	}

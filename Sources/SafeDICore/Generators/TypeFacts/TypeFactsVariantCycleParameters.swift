@@ -58,8 +58,15 @@ struct TypeFactsVariantCycleParameters {
 		parametersAtEachPlaceByVariant[variant] ?? []
 	}
 
+	/// The calls that close a cycle on `variant`'s function at any of its places, each once with what it passes
+	/// (`TypeFactsCycleFunctionParameters.ClosingCall`), in the order the walk meets the places, then the calls.
+	func closingCalls(of variant: VariantID) -> [TypeFactsCycleFunctionParameters.ClosingCall] {
+		closingCallsByVariant[variant] ?? []
+	}
+
 	let parametersByVariant: [VariantID: [Parameter]]
 	let parametersAtEachPlaceByVariant: [VariantID: [[Parameter]]]
+	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
 }
 
 extension TypeFactsGraph {
@@ -130,6 +137,7 @@ extension TypeFactsGraph {
 
 		var parametersByVariant = [VariantID: [TypeFactsVariantCycleParameters.Parameter]]()
 		var parametersAtEachPlaceByVariant = [VariantID: [[TypeFactsVariantCycleParameters.Parameter]]]()
+		var closingCallsByVariant = [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]()
 		if !parametersByPlace.isEmpty {
 			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
 			// the order the walk meets them; each place of a variant is visited once.
@@ -158,6 +166,11 @@ extension TypeFactsGraph {
 						parametersAtEachPlace.append(placeParameters)
 					}
 					parametersAtEachPlaceByVariant[variant] = parametersAtEachPlace
+					var closingCalls = closingCallsByVariant[variant, default: []]
+					for closingCall in solved.closingCallsByPlace[place, default: []] where !closingCalls.contains(closingCall) {
+						closingCalls.append(closingCall)
+					}
+					closingCallsByVariant[variant] = closingCalls
 				}
 				let pathBeneath = path + [declaration]
 				var callees = [(variant: VariantID, path: [DeclarationID])]()
@@ -167,6 +180,6 @@ extension TypeFactsGraph {
 				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
-		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant)
+		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant, closingCallsByVariant: closingCallsByVariant)
 	}
 }

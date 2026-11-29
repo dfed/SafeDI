@@ -307,6 +307,34 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	/// `Leaf` receives `theme` only if available and builds itself again through `leafBuilder`. Each of `places`, in
 	/// `Root`'s declaration order, declares the `theme` it names, if any, then builds `leafBuilder`. A `subTheme` gives
 	/// `Leaf` a `Sub` that receives `theme` only if available in that form.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesNearestDeclarationEachClosingCallPasses_whenCallsBeneathOtherDeclarationsCloseOneCycle() async throws {
+		// `T` receives `mark` and opens `C` and `D`, each of which opens `T` again. Beneath `C`, both `C` and `E` declare
+		// `mark`, so the call in `E` passes `E`'s, the nearest, although the parameter notes `C`'s, which comes first in
+		// source order; nothing beneath `D` declares it, so the call in `D` passes the function's own parameter.
+		let report = try await rootReport(of: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: Instantiator<T>"]),
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "T", isFinalClass: true, declarations: ["@Received let mark: Mark", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let dBuilder: Instantiator<D>"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let e: E"]),
+			seamFixtureType(named: "D", isFinalClass: true, declarations: ["@Instantiated let tBuilder: Instantiator<T>"]),
+			seamFixtureType(named: "E", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: Instantiator<T>"]),
+		])
+		let graph = report.graph
+		let cycleFacts = try #require(graph.cycleFacts)
+		let solved = graph.cycleFunctionParameters(in: cycleFacts)
+		let (place, parameters) = try #require(solved.places.first { !$0.parameters.isEmpty })
+		#expect(graph.graph.nodes[Int(place.declaration)].scope.instantiable.concreteInstantiable.asSource == "T")
+		#expect(parameters.map(\.redeclaration.declaringType.asSource) == ["C"])
+		let closingCalls = solved.closingCallsByPlace[place, default: []]
+		#expect(closingCalls.map { $0.passed.map(\.label) } == [["mark"], ["mark"]])
+		#expect(closingCalls.map { $0.passed.map { $0.declaration?.declaringType.asSource } } == [["E"], [nil]])
+		let variantParameters = graph.variantCycleParameters(of: solved)
+		let variantCalls = (0..<graph.variantCount).flatMap { variantParameters.closingCalls(of: VariantID($0)) }
+		#expect(Set(variantCalls) == Set(closingCalls))
+	}
+
 	private static func leafFixture(places: [(name: String, theme: String?)], subTheme: String? = nil, themeIsSendable: Bool = false) -> [String] {
 		var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: places.map { "@Instantiated let \($0.name.prefix(1).lowercased() + $0.name.dropFirst()): \($0.name)" })]
 		for place in places {
