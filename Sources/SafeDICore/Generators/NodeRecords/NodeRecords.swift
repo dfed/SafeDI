@@ -1362,9 +1362,8 @@ struct NodeRecords: Sendable {
 		if answeringDeclarations.sendableFunctionCapturesWrapper {
 			refusals.insert(.sendableFunctionCapturesWrapper)
 		}
-		if answeringDeclarations.seamCallOmitsProvidedValue {
-			refusals.insert(.seamCallOmitsProvidedValue)
-		}
+		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its tree's check
+		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		if world.dropsClosingOfVariantMetAgain {
 			refusals.insert(.closingOfVariantMetAgainDropped)
 		}
