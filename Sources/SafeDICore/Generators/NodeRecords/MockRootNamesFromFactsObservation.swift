@@ -23,7 +23,7 @@
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
-/// The mock worlds' pre-pass (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:treeRootRefusals:cycleEdges:sendableConfigurationTypeNames:)`)
+/// The mock worlds' pre-pass (`DependencyTreeGenerator.mockWorldsSharing(graph:unbuiltMockRoots:treeMockRootsNamedFromWorld:treeRootRefusals:promotedReceivedByType:flatParameterMockDefaults:cycleEdges:sendableConfigurationTypeNames:)`)
 /// hands it one report per module, once every root left unbuilt is named and before any root is lowered. Only a test sets
 /// it; unset, the pre-pass makes no projection.
 public enum MockRootNamesFromFactsObservation {

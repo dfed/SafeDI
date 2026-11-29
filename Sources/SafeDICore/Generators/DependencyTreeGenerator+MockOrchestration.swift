@@ -120,10 +120,6 @@ extension DependencyTreeGenerator {
 		var foldedFactsOfUnbuiltRoots = [TypeDescription: MockRootTreeFacts.Folded]()
 		var sendableConfigurationTypeNamesOfUnbuiltRootsSharingWorlds = [TypeDescription: Set<String>]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
-		// The root of each world whose mock root keeps its tree, by mocked type, which the mock worlds' pre-pass reads
-		// (`MockWorldsSharing`): kept only where a test turns sharing on, since each holds its world's frozen table until
-		// the roots are lowered.
-		var treeWorldRootsByType = [TypeDescription: ConstructionScope]()
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
 		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`): only where it runs.
 		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
@@ -131,7 +127,7 @@ extension DependencyTreeGenerator {
 		// per-type facts (`MockRootNamesFromFactsObservation`).
 		let recordsTreeRootRefusals = MockRootNamesFromFactsObservation.observer != nil
 		var treeRootRefusals = [TypeDescription: UnbuiltMockRoot.Refusal]()
-		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
+		let sharesMockWorlds = NodeRecordsObservation.sharesMockWorlds
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
 		// What each mock root's world answers of its tree's checks, where a test compares them with the tree.
@@ -167,6 +163,12 @@ extension DependencyTreeGenerator {
 				return instantiable.concreteInstantiable
 			})
 		}
+		// First every candidate is promoted, in candidate order, before any root decides whether it keeps its tree: the mock
+		// worlds' table and shared graph are built once from every promoted root's world (`MockWorldsGraph`), before the
+		// first decision. A promotion's error is kept in its candidate's slot and thrown when the candidate's turn comes, so
+		// the errors are collected in candidate order, each root's first, and an error that ends the run ends it at the root
+		// it did when each root was promoted just before it decided.
+		var promotedCandidates = [(instantiable: Instantiable, isDeclaredInCurrentModule: Bool, promotion: Result<PromotedMockRoot, any Error>)]()
 		for instantiable in mockRootCandidates {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
 			// A public mock's tree is built from the scopes with holes.
@@ -179,9 +181,9 @@ extension DependencyTreeGenerator {
 			} ?? true
 			guard isAdditionalMock || isDeclaredInCurrentModule else { continue }
 
-			// Each mock root reports the first error it finds, and the errors of every mock root are reported.
+			let promotion: Result<PromotedMockRoot, any Error>
 			do {
-				let promoted = try await promoteMockRoot(
+				promotion = try await .success(promoteMockRoot(
 					for: instantiable,
 					scope: scope,
 					// A `generateMock: true` type declared in this module gets its mock whether
@@ -195,7 +197,22 @@ extension DependencyTreeGenerator {
 					childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
 					promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
-				)
+				))
+			} catch {
+				promotion = .failure(error)
+			}
+			promotedCandidates.append((instantiable: instantiable, isDeclaredInCurrentModule: isDeclaredInCurrentModule, promotion: promotion))
+		}
+		// The mock worlds' table and shared graph, built once from the world of every root promoted, where a test turns
+		// sharing on and two roots or more were promoted.
+		let worldsGraph = MockWorldsGraph(worlds: promotedCandidates.compactMap { candidate in
+			(try? candidate.promotion.get()).map { (mockedType: candidate.instantiable.concreteInstantiable, root: $0.worldRoot) }
+		})
+		// Then each promoted root decides whether it keeps its tree, and builds it where it does, in candidate order.
+		for (instantiable, isDeclaredInCurrentModule, promotion) in promotedCandidates {
+			// Each mock root reports the first error it finds, and the errors of every mock root are reported.
+			do {
+				let promoted = try promotion.get()
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true), mockedTypes: typesMockedByThisRun) {
 						observer(MockHomeReport(
@@ -215,7 +232,7 @@ extension DependencyTreeGenerator {
 						foreignPublicMockTypes: foreignPublicMockTypes,
 					) {
 					case let .leftUnbuilt(unbuilt):
-						if keepsTreeWorldRoots {
+						if sharesMockWorlds {
 							sendableConfigurationTypeNamesOfUnbuiltRootsSharingWorlds[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: promoted.worldRoot, of: instantiable)
 						} else {
 							foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable)
@@ -252,10 +269,7 @@ extension DependencyTreeGenerator {
 				}
 				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds)
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				if keepsTreeWorldRoots {
-					treeWorldRootsByType[instantiable.concreteInstantiable] = mockRootTree.worldRoot
-				}
-				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
+				if sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
@@ -385,8 +399,8 @@ extension DependencyTreeGenerator {
 		// roots or more: each root left unbuilt is named once here, and its lowering reads those names; a root that keeps
 		// its tree is named here where its world names it, and its lowering reads its tree's names.
 		let sharing = Self.mockWorldsSharing(
+			graph: worldsGraph,
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
-			treeWorldRootsByType: treeWorldRootsByType,
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			treeRootRefusals: treeRootRefusals,
 			// What promotion binds of each root left unbuilt, which the names from its top graph are spelled by, only where a test
