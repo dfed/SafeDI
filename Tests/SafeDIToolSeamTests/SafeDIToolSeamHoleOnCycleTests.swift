@@ -1696,7 +1696,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		)
 	}
 
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_assemblesOneCasePerRingMemberReadingEveryLapsDeclarations_whenThreeRingMembersEachDeclareOneMarkAndReceiveTheOthers() async throws {
@@ -1723,6 +1722,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		}
 		#expect(lines == ["report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, order differs; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
 	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_closingCallPassesItsOwnSidesDeclaration_whenRingMemberIsBuiltBeneathValueAndBeneathLazilyInstantiatedWrapper() async throws {
