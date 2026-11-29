@@ -467,8 +467,12 @@ extension DependencyTreeGenerator {
 		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
 		// every loop of builders is laid out, as a mock's are, where the tree keeps the path key's body for one written once.
-		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
-		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true)
+		// For the same reason a root function the hoisting keeps in place, as it keeps two that share a name, keeps the tree:
+		// the statement that holds it would be copied as its text.
+		let hoisting = RootFunctionHoisting.hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
+		guard hoisting.rootFunctionNames.isSubset(of: hoisting.declaredNames),
+		      body.allSatisfy(\.statementsAreLaidOutByTypeKey),
+		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}

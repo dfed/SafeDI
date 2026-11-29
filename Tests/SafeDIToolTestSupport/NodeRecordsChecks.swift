@@ -46,10 +46,15 @@ enum NodeRecordsChecks {
 	}
 
 	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
-	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out.
+	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out. A mode the test pins
+	/// (`pinnedRecordsFilledCalls`) wins over the sweep's switch.
 	static var recordsFilledCalls: Bool {
-		NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1"
+		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
 	}
+
+	/// Whether the runs inside make the records of filled calls, whatever the sweep's switch says: set by a test whose
+	/// subject is the tree's work on a filled call, which a root laid out from records does not do.
+	@TaskLocal static var pinnedRecordsFilledCalls: Bool?
 
 	/// Whether the runs inside lay out every internal mock root from node records, whatever the sweep's switch says: set
 	/// by a test whose subject is one mode, such as a walk it compares with the records' layout. `nil` leaves the mode to
