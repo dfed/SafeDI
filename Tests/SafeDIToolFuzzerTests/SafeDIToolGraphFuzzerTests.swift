@@ -9574,14 +9574,15 @@ struct SafeDIToolGraphFuzzerTests {
 		// `SelfStep`, whose two names the move across wrapper names now and then puts on either side of `Instantiator`, and in
 		// the stale-value draw's loop around `T6`'s hole (`HoleHost` and `HoleLoop`), and in the shared-construction draw's
 		// cycle through `ShareService` and `ShareTicker`, and in the twin draw's cycle through `TwinModel` and `TwinSecond`
-		// (`drawTwinsPublicMock`; 474 and 836 are listed with their other reasons below). Release 2.4.1 generates the same
+		// (`drawTwinsPublicMock`; 474 and 836 are listed with their other reasons below), and in the pass-through ring's cycle
+		// of two to four `RingLink<n>`s (`drawPassThroughRingPublicMock`). Release 2.4.1 generates the same
 		// mocks for these graphs. ROADMAP section 0's row 5, which gives every back-edge a slot, removes every seed listed
 		// under this reason.
 		GraphFuzzerKnownIssue(
 			reason: lazyCycleConfigurationFieldReason,
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
-				3, 99, 104, 112, 194, 213, 265, 289, 301, 302, 542, 551, 561, 566, 572, 574, 583, 595, 598, 612, 616,
+				3, 4, 6, 99, 104, 112, 194, 213, 265, 289, 301, 302, 542, 551, 561, 566, 572, 574, 583, 595, 598, 612, 616,
 				619, 649, 653, 655, 677, 697, 726, 749, 818, 825, 832, 833, 875, 884, 887, 899, 907, 909, 934, 944,
 				946, 956, 974,
 			],
@@ -9626,14 +9627,15 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: publicMockFormsNamedApartOrderReason,
 			signatures: [.renamedGraphDiffers(.mockCode)],
-			seeds: [18, 22, 156, 242, 326, 327, 629, 731, 821, 881, 983],
+			seeds: [18, 156, 242, 326, 327, 629, 731, 821, 881, 983],
 		),
 		// The root-level stream's label in two forms in a graph with a lazy cycle whose back-edge the move across wrapper
-		// names moves: `SelfStep`'s, or the stale-value draw's loop around `T6`'s hole (`HoleHost` and `HoleLoop`).
+		// names moves: `SelfStep`'s, the stale-value draw's loop around `T6`'s hole (`HoleHost` and `HoleLoop`), or the
+		// pass-through ring's (22).
 		GraphFuzzerKnownIssue(
 			reason: "\(lazyCycleConfigurationFieldReason); and \(publicMockFormsNamedApartOrderReason)",
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence), .renamedGraphDiffers(.mockCode)],
-			seeds: [47, 221, 381, 452, 474, 880, 886],
+			seeds: [22, 47, 221, 381, 452, 474, 880, 886],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(publicMockParametersSortedByLabelReason); and \(lazyCycleConfigurationFieldReason)",
@@ -9790,6 +9792,12 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeRootReceivesLabelInTwoForms: 92,
 		.holeScopeHoldsPackageValue: 103,
 		.holeScopeHoldsPublicValue: 225,
+		.passThroughRingPublicMock: 271,
+		.passThroughRingPublicMockLinksArePublicMocks: 71,
+		.passThroughRingPublicMockLongRing: 136,
+		.passThroughRingPublicMockSelfLoop: 62,
+		.passThroughRingPublicMockSeveralCallers: 149,
+		.passThroughRingPublicMockValueUndeclared: 66,
 		.placeInsidePublicMockFill: 355,
 		.placeInsidePublicMockFillFilledByConsumer: 261,
 		.placeInsidePublicMockFillHoldsLoopOfBuilders: 125,
@@ -9985,36 +9993,19 @@ struct SafeDIToolGraphFuzzerTests {
 	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
 
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
-	/// mock root laid out. Each is listed under another shape too, which the run without layout shows alone. The change that
+	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_180, 3_577, 4_117, 4_428, 4_549, 4_781, 4_786, 4_795,
+		24, 168, 508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_049, 3_180, 3_577, 4_117, 4_428, 4_549, 4_603, 4_640,
+		4_781, 4_786, 4_795,
 	]
 
-	/// Why the value-oracle fixture changes a laid-out mock: the root mocks the fixture adds make a configuration take the
-	/// `Sendable` form, which the comparison of the two runs' mocks reads past, and node records refuse a mock root whose
-	/// world reads a field of a configuration of that form (`readsFieldStoredAsClosure` in `MockLowering+NodeRecords.swift`,
-	/// reported as `mockDefaultValuedParameter`), since which types take it is a fact of every mock root of the module
-	/// together, which a root's world does not hold. So the mock keeps the walk's statements in the value-oracle run and is
-	/// laid out in the corpus run. The shape goes once the world holds the module's `Sendable` configurations.
-	static let sendableConfigurationKeepsWalkReason = "With every mock root laid out from node records, the root mocks the value-oracle fixture adds make a configuration take the `Sendable` form, under which node records refuse a mock root that reads one of its fields, so that mock keeps the walk's statements in the value-oracle run and is laid out in the corpus run; the walk is the known-right path, so no value differs"
-
-	/// The base corpus's seeds that show `sendableConfigurationKeepsWalkReason`, observed in the long run with every mock root
-	/// laid out.
-	static let sendableConfigurationKeepsWalkSeeds: [UInt64] = [3_855, 3_880]
-
-	/// `issues` with `cycleEdgeChosenByNameReason`'s and `sendableConfigurationKeepsWalkReason`'s shapes, each combined with
-	/// its seeds' other shapes, where the run lays
-	/// out every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
+	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
+	/// every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
 	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`); `issues` unchanged otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
 		guard NodeRecordsChecks.laysOutMockRoots else { return issues }
-		return GraphFuzzerKnownIssue.adding(
-			.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
-			reason: sendableConfigurationKeepsWalkReason,
-			seeds: sendableConfigurationKeepsWalkSeeds,
-			to: GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: cycleEdgeChosenByNameSeeds, to: issues),
-		)
+		return GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: cycleEdgeChosenByNameSeeds, to: issues)
 	}
 
 	/// Why a graph that draws `GraphFuzzerGenerator.addingRepeatedAncestorShapes`'s roll changes under a renaming: the
