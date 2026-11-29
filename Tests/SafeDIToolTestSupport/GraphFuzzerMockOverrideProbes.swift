@@ -60,8 +60,28 @@ struct GraphFuzzerOverrideProbe: Equatable {
 	let pair: DifferentialValueProbePair
 }
 
+/// Every override the oracle passes a compared mock at once: each field of the mock's `SafeDIOverrides`, and of each
+/// configuration nested in it at any depth, that the override oracle could pass a sentinel alone
+/// (`GraphFuzzerOverrideProbe`), given a builder that builds the type as production does from the arguments the mock
+/// hands it and records what it built under the field's path (`GraphFuzzerOverrideSentinel.recording(at:_:)`). The
+/// pair's feature expression is the mock so called, with what the builder at each path built; its known-right
+/// expression is the production build the mock's pair compares with, with the instance production holds at each path.
+/// So the two agree only when every override is applied once, at its own place: a nested field read from another
+/// parent's configuration, a field dropped where another is set, and a builder called a second time each differ.
+struct GraphFuzzerEveryDepthOverrideProbe: Equatable {
+	let mockedTypeName: String
+	/// The path of each field the probe sets, as the labels from the mock's overrides down, joined by `.`, sorted.
+	let paths: [String]
+	let pair: DifferentialValueProbePair
+
+	/// The fields the probe sets inside a nested configuration.
+	var nestedPaths: [String] {
+		paths.filter { $0.contains(".") }
+	}
+}
+
 /// The enum the value-oracle fixture declares beside its mirrors, which records the instance the override oracle's
-/// builder built last. It is not `@Instantiable`, so the tool reads nothing of it, and its name sorts after every type
+/// builder built last, and each instance the every-depth override probe's builders built, with its field's path. It is not `@Instantiable`, so the tool reads nothing of it, and its name sorts after every type
 /// name of the graph, as a mirror's does.
 enum GraphFuzzerOverrideSentinel {
 	static func typeName(typeNamePrefix: String) -> String {
@@ -72,12 +92,21 @@ enum GraphFuzzerOverrideSentinel {
 	/// type. `recording(_:)` wraps a builder in a `@Sendable` closure, which a builder field of either kind of
 	/// graph takes, and which converts to one that is not `@Sendable`; `recorded(_:)` records a value a closure the
 	/// oracle writes builds; `nonisolated(unsafe)` lets either write the record, which only the probe executable's one
-	/// thread reads.
+	/// thread reads. `recording(at:_:)` and `recorded(at:_:)` append to `records` instead, with the path of the field
+	/// whose builder built the value, and `built(at:)` is what the builder of the field at a path built: `nil` when it was
+	/// not called, the value when it was called once, and every value when it was called more often. The order of the
+	/// calls is not compared, since production shows no order of construction to compare it with.
 	static func source(typeNamePrefix: String) -> String {
 		"""
 		\(GraphFuzzerFixture.fileNameMarker)\(typeName(typeNamePrefix: typeNamePrefix)).swift
 		enum \(typeName(typeNamePrefix: typeNamePrefix)) {
 			nonisolated(unsafe) static var value: Any?
+			nonisolated(unsafe) static var records = [(String, Any?)]()
+
+			static func built(at path: String) -> Any? {
+				let built = records.filter { $0.0 == path }.map { $0.1 }
+				return built.count == 1 ? built[0] : built.isEmpty ? nil : built
+			}
 
 			static func recording<each Argument, Value>(_ build: @escaping @Sendable (repeat each Argument) -> Value) -> @Sendable (repeat each Argument) -> Value {
 				{ (argument: repeat each Argument) -> Value in
@@ -87,6 +116,17 @@ enum GraphFuzzerOverrideSentinel {
 
 			static func recorded<Value>(_ value: Value) -> Value {
 				\(typeName(typeNamePrefix: typeNamePrefix)).value = value
+				return value
+			}
+
+			static func recording<each Argument, Value>(at path: String, _ build: @escaping @Sendable (repeat each Argument) -> Value) -> @Sendable (repeat each Argument) -> Value {
+				{ (argument: repeat each Argument) -> Value in
+					recorded(at: path, build(repeat each argument))
+				}
+			}
+
+			static func recorded<Value>(at path: String, _ value: Value) -> Value {
+				\(typeName(typeNamePrefix: typeNamePrefix)).records.append((path, value))
 				return value
 			}
 		}
@@ -105,7 +145,7 @@ extension GraphFuzzerValueOraclePlan {
 		for rootTypeName in rootTypeNames {
 			if let probe = overrideProbe(
 				mockedTypeName: rootTypeName,
-				candidates: rootOverrideCandidates[rootTypeName] ?? [],
+				candidates: overrideCandidatesByTypeName[rootTypeName] ?? [],
 				mockFile: generatedFiles[rootTypeName + "+SafeDIMock.swift"],
 				ordinal: ordinal,
 				mockArguments: [],
@@ -117,18 +157,9 @@ extension GraphFuzzerValueOraclePlan {
 			ordinal += 1
 		}
 		for mirror in mirrors {
-			let candidates = mirror.declarations.compactMap { declaration -> GraphFuzzerOverrideCandidate? in
-				guard declaration.alias == nil,
-				      let builtTypeName = declaration.builtTypeName,
-				      !declaration.attribute.contains("erasedToConcreteExistential: true"),
-				      GraphFuzzerMirrorTypes.kindOrder(of: declaration.property.type) == 0,
-				      !declaration.property.isOptional
-				else { return nil }
-				return GraphFuzzerOverrideCandidate(label: declaration.property.label, builtTypeName: builtTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: declaration.property.type))
-			}
 			if let probe = overrideProbe(
 				mockedTypeName: mirror.mockedTypeName,
-				candidates: candidates,
+				candidates: overrideCandidates(of: mirror),
 				mockFile: generatedFiles[mirror.mockedTypeName + "+SafeDIMock.swift"],
 				ordinal: ordinal,
 				mockArguments: mirror.mockArguments,
@@ -140,6 +171,19 @@ extension GraphFuzzerValueOraclePlan {
 			ordinal += 1
 		}
 		return probes
+	}
+
+	/// The dependencies `mirror` declares whose override the override oracle may pass the mirrored mock.
+	private func overrideCandidates(of mirror: GraphFuzzerMockMirror) -> [GraphFuzzerOverrideCandidate] {
+		mirror.declarations.compactMap { declaration -> GraphFuzzerOverrideCandidate? in
+			guard declaration.alias == nil,
+			      let builtTypeName = declaration.builtTypeName,
+			      !declaration.attribute.contains("erasedToConcreteExistential: true"),
+			      GraphFuzzerMirrorTypes.kindOrder(of: declaration.property.type) == 0,
+			      !declaration.property.isOptional
+			else { return nil }
+			return GraphFuzzerOverrideCandidate(label: declaration.property.label, builtTypeName: builtTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: declaration.property.type))
+		}
 	}
 
 	/// The override probe of the mock of `mockedTypeName`, or `nil` when its mock has a field for none of `candidates`.
@@ -160,45 +204,13 @@ extension GraphFuzzerValueOraclePlan {
 	) -> GraphFuzzerOverrideProbe? {
 		guard let mockFile else { return nil }
 		let fields = GraphFuzzerMockOverrides.overrideFields(mockFile)
-		let matched = candidates.compactMap { candidate -> (candidate: GraphFuzzerOverrideCandidate, kind: GraphFuzzerOverrideFieldKind)? in
-			// A root's generated `convenience init()` would make a reference to the type's initializer ambiguous.
-			// The sentinel's `@Sendable` builder cannot send the values it is handed on to an actor's initializer.
-			guard !rootTypeNames.contains(candidate.builtTypeName),
-			      !actorTypeNames.contains(candidate.builtTypeName),
-			      let field = fields.first(where: { $0.label == candidate.label })
-			else { return nil }
-			// A field of another type than the one built – an erased or fulfilled-by-type protocol – takes a builder that
-			// the built type's initializer is not.
-			if field.type == "\(candidate.builtTypeName).SafeDIMockConfiguration" {
-				return (candidate, .configuration)
-			} else if field.type.hasPrefix("("), field.type.hasSuffix(" -> \(candidate.builtTypeName))?") {
-				return (candidate, .builder)
-			} else {
-				return nil
-			}
+		let matched = candidates.compactMap { candidate in
+			matchedField(of: candidate, in: fields).map { (candidate: candidate, kind: $0) }
 		}
 		guard !matched.isEmpty else { return nil }
 		let (candidate, kind) = matched[Int((fixture.seed &+ ordinal) % UInt64(matched.count))]
 		let sentinel = GraphFuzzerOverrideSentinel.typeName(typeNamePrefix: fixture.typeNamePrefix)
-		let builder = if let instantiateParameters = instantiateParametersByExtensionTypeName[candidate.builtTypeName] {
-			"{ \(sentinel).recorded(\(candidate.builtTypeName).instantiate(\(Self.builderArguments(ofInstantiateParameters: instantiateParameters).joined(separator: ", ")))) }"
-		} else if kind == .configuration,
-		          let handWrittenMock = handWrittenMocksReturningAdditionalTypes[candidate.builtTypeName],
-		          handWrittenMock.returnTypeName == candidate.propertyTypeName
-		{
-			// The tool builds the property with the hand-written mock, which returns the property's type, so the
-			// configuration's builder takes the mock's parameters, which the initializer need not take. The builder returns
-			// the configured type, which the mock built and returns as the property's type.
-			"{ \(sentinel).recorded(\(candidate.builtTypeName).\(handWrittenMock.name)(\(Self.builderArguments(ofInstantiateParameters: handWrittenMock.parameters).joined(separator: ", "))) as! \(candidate.builtTypeName)) }"
-		} else {
-			"\(sentinel).recording(\(candidate.builtTypeName).init)"
-		}
-		let argument = switch kind {
-		case .builder:
-			builder
-		case .configuration:
-			".init(\(builder))"
-		}
+		let argument = overrideArgument(of: candidate, kind: kind, recordingCall: "\(sentinel).recording(", recordedCall: "\(sentinel).recorded(", nestedArguments: [])
 		return GraphFuzzerOverrideProbe(
 			mockedTypeName: mockedTypeName,
 			label: candidate.label,
@@ -210,6 +222,167 @@ extension GraphFuzzerValueOraclePlan {
 				knownRightExpression: "{ let known = \(knownRightConstruction); return (known\(knownRightValuePath), known.\(candidate.label) as Any?) }()",
 			),
 		)
+	}
+
+	/// The kind of the field of `fields`, a mock's overrides' or a configuration's, that the oracle can pass a sentinel
+	/// for `candidate`, or `nil` when it can pass none.
+	private func matchedField(of candidate: GraphFuzzerOverrideCandidate, in fields: [(label: String, type: String)]) -> GraphFuzzerOverrideFieldKind? {
+		// A root's generated `convenience init()` would make a reference to the type's initializer ambiguous.
+		// The sentinel's `@Sendable` builder cannot send the values it is handed on to an actor's initializer.
+		guard !rootTypeNames.contains(candidate.builtTypeName),
+		      !actorTypeNames.contains(candidate.builtTypeName),
+		      let field = fields.first(where: { $0.label == candidate.label })
+		else { return nil }
+		// A field of another type than the one built – an erased or fulfilled-by-type protocol – takes a builder that
+		// the built type's initializer is not.
+		if field.type == "\(candidate.builtTypeName).SafeDIMockConfiguration" {
+			return .configuration
+		} else if field.type.hasPrefix("("), field.type.hasSuffix(" -> \(candidate.builtTypeName))?") {
+			return .builder
+		} else {
+			return nil
+		}
+	}
+
+	/// The argument that passes the field of `candidate` a sentinel: a builder that builds the type as production does
+	/// and records what it built, alone for a builder field and after `nestedArguments`, the arguments of the
+	/// configuration's own fields, for a configuration.
+	/// - Parameters:
+	///   - recordingCall: The opening of the sentinel's call that wraps a builder, up to its builder argument.
+	///   - recordedCall: The opening of the sentinel's call that records a value, up to its value argument.
+	private func overrideArgument(of candidate: GraphFuzzerOverrideCandidate, kind: GraphFuzzerOverrideFieldKind, recordingCall: String, recordedCall: String, nestedArguments: [String]) -> String {
+		let builder = if let instantiateParameters = instantiateParametersByExtensionTypeName[candidate.builtTypeName] {
+			"{ \(recordedCall)\(candidate.builtTypeName).instantiate(\(Self.builderArguments(ofInstantiateParameters: instantiateParameters).joined(separator: ", ")))) }"
+		} else if kind == .configuration,
+		          let handWrittenMock = handWrittenMocksReturningAdditionalTypes[candidate.builtTypeName],
+		          handWrittenMock.returnTypeName == candidate.propertyTypeName
+		{
+			// The tool builds the property with the hand-written mock, which returns the property's type, so the
+			// configuration's builder takes the mock's parameters, which the initializer need not take. The builder returns
+			// the configured type, which the mock built and returns as the property's type.
+			"{ \(recordedCall)\(candidate.builtTypeName).\(handWrittenMock.name)(\(Self.builderArguments(ofInstantiateParameters: handWrittenMock.parameters).joined(separator: ", "))) as! \(candidate.builtTypeName)) }"
+		} else {
+			"\(recordingCall)\(candidate.builtTypeName).init)"
+		}
+		return switch kind {
+		case .builder:
+			builder
+		case .configuration:
+			".init(\((nestedArguments + [builder]).joined(separator: ", ")))"
+		}
+	}
+
+	// MARK: Every depth
+
+	/// The every-depth override probes: for each compared pair – each root's, then each mirrored mock's – whose mock
+	/// takes two or more fields the oracle can pass a sentinel, at any depth, one probe that passes them all.
+	func everyDepthOverrideProbes(generatedFiles: [String: String]) -> [GraphFuzzerEveryDepthOverrideProbe] {
+		let configurationFields = GraphFuzzerMockOverrides.configurationFieldsByTypeName(in: generatedFiles)
+		var probes = [GraphFuzzerEveryDepthOverrideProbe]()
+		for rootTypeName in rootTypeNames {
+			if let probe = everyDepthOverrideProbe(
+				mockedTypeName: rootTypeName,
+				candidates: overrideCandidatesByTypeName[rootTypeName] ?? [],
+				mockFile: generatedFiles[rootTypeName + "+SafeDIMock.swift"],
+				configurationFields: configurationFields,
+				mockArguments: [],
+				knownRightConstruction: "\(rootTypeName)()",
+				knownRightValuePath: "",
+			) {
+				probes.append(probe)
+			}
+		}
+		for mirror in mirrors {
+			if let probe = everyDepthOverrideProbe(
+				mockedTypeName: mirror.mockedTypeName,
+				candidates: overrideCandidates(of: mirror),
+				mockFile: generatedFiles[mirror.mockedTypeName + "+SafeDIMock.swift"],
+				configurationFields: configurationFields,
+				mockArguments: mirror.mockArguments,
+				knownRightConstruction: mirror.knownRightConstruction,
+				knownRightValuePath: ".\(GraphFuzzerMockMirror.valueLabel)",
+			) {
+				probes.append(probe)
+			}
+		}
+		return probes
+	}
+
+	/// The every-depth override probe of the mock of `mockedTypeName`, or `nil` when the oracle can pass fewer than two
+	/// of its fields a sentinel, which the override oracle's one field already judges.
+	private func everyDepthOverrideProbe(
+		mockedTypeName: String,
+		candidates: [GraphFuzzerOverrideCandidate],
+		mockFile: String?,
+		configurationFields: [String: [(label: String, type: String)]],
+		mockArguments: [String],
+		knownRightConstruction: String,
+		knownRightValuePath: String,
+	) -> GraphFuzzerEveryDepthOverrideProbe? {
+		guard let mockFile else { return nil }
+		var paths = [[String]]()
+		let arguments = everyDepthOverrideArguments(
+			candidates: candidates,
+			fields: GraphFuzzerMockOverrides.overrideFields(mockFile),
+			configurationFields: configurationFields,
+			path: [],
+			paths: &paths,
+		)
+		guard paths.count >= 2 else { return nil }
+		let sentinel = GraphFuzzerOverrideSentinel.typeName(typeNamePrefix: fixture.typeNamePrefix)
+		let sortedPaths = paths.map { $0.joined(separator: ".") }.sorted()
+		let builtRecords = sortedPaths.map { "(\"\($0)\", \(sentinel).built(at: \"\($0)\"))" }
+		let knownRecords = sortedPaths.map { "(\"\($0)\", known.\($0) as Any?)" }
+		return GraphFuzzerEveryDepthOverrideProbe(
+			mockedTypeName: mockedTypeName,
+			paths: sortedPaths,
+			pair: DifferentialValueProbePair(
+				name: "\(mockedTypeName).mock(safeDIOverrides: every field at every depth)",
+				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
+				knownRightExpression: "{ let known = \(knownRightConstruction); return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
+			),
+		)
+	}
+
+	/// The arguments, in the order of `fields`, that pass a sentinel to each field of `fields` the oracle can pass one,
+	/// of `candidates`, and to each such field of the configurations nested in them, appending each field's path to
+	/// `paths`. A configuration's fields are read only where the property is declared with the type that is built, so
+	/// that production's instance at the field's path is read through stored properties.
+	private func everyDepthOverrideArguments(
+		candidates: [GraphFuzzerOverrideCandidate],
+		fields: [(label: String, type: String)],
+		configurationFields: [String: [(label: String, type: String)]],
+		path: [String],
+		paths: inout [[String]],
+	) -> [String] {
+		let sentinel = GraphFuzzerOverrideSentinel.typeName(typeNamePrefix: fixture.typeNamePrefix)
+		var arguments = [String]()
+		for field in fields {
+			guard let candidate = candidates.first(where: { $0.label == field.label }),
+			      let kind = matchedField(of: candidate, in: fields)
+			else { continue }
+			let fieldPath = path + [candidate.label]
+			paths.append(fieldPath)
+			var nestedArguments = [String]()
+			if kind == .configuration, candidate.propertyTypeName == GraphFuzzerMockMirrorModel.unqualifiedName(of: candidate.builtTypeName) {
+				nestedArguments = everyDepthOverrideArguments(
+					candidates: overrideCandidatesByTypeName[candidate.builtTypeName] ?? [],
+					fields: configurationFields[candidate.builtTypeName] ?? [],
+					configurationFields: configurationFields,
+					path: fieldPath,
+					paths: &paths,
+				)
+			}
+			let pathLiteral = "\"\(fieldPath.joined(separator: "."))\""
+			arguments.append("\(candidate.label): " + overrideArgument(
+				of: candidate,
+				kind: kind,
+				recordingCall: "\(sentinel).recording(at: \(pathLiteral), ",
+				recordedCall: "\(sentinel).recorded(at: \(pathLiteral), ",
+				nestedArguments: nestedArguments,
+			))
+		}
+		return arguments
 	}
 
 	/// The arguments a builder closure passes an extension's `instantiate(…)`, one per parameter the builder takes, as
