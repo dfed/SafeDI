@@ -83,11 +83,11 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
 	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a `@Sendable`
-	///     function or a lazily instantiated property, and each variant it visits; `nil` where it counts none.
+	///     function, and each variant it visits; `nil` where it counts none.
 	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+		var declarationsScanned = 0
 		// A world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable`
 		// function reads no wrapper's instance and captures nothing.
-		var declarationsScanned = 0
 		guard !rootLazilyInstantiatedInstanceProperties.isEmpty || (0..<Int32(world.declarationCount)).contains(where: { declaration in
 			declarationsScanned += 1
 			return !world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty

@@ -64,7 +64,7 @@ struct MockWorldsColumns: Sendable {
 		let uncoveredInside: ArraySlice<UncoveredEntry>
 		let unavailable: ArraySlice<Int32>
 		let creators: ArraySlice<CreatorEntry>
-		/// The interned set of labels the subtree's types declare, which `namesDeclaredInBuilderFunctions` unions.
+		/// The interned set of labels the subtree's types declare, which `namesDeclaredInBuilderFunctions` asks in turn.
 		let declaredLabels: Int32
 		/// The interned set of labels the subtree's declarations are built as, whose builder functions it declares.
 		let builtLabels: Int32

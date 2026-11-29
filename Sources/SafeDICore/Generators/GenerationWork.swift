@@ -37,7 +37,7 @@ public struct GenerationWork: Sendable {
 	/// A step of generation whose work is counted.
 	public enum Step: String, Sendable, Hashable, CaseIterable {
 		/// Naming entries that share a label apart by their suffix types
-		/// (`ScopeGenerator.identifierSafeNames(for:besideEntriesKeepingTheirNames:reservedNames:countingWorkAs:)`), for a
+		/// (`ScopeGenerator.identifierSafeNames(for:besideEntriesKeepingTheirNames:reservedNames:alsoReserved:countingWorkAs:)`), for a
 		/// seam's signature: each entry, at each suffix position it tries, takes what it must differ from there, the entries
 		/// sharing its label and suffix.
 		case namingEntriesApart
@@ -126,36 +126,6 @@ public struct GenerationWork: Sendable {
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
-		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
-		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
-		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
-		case foldingFillSendability
-		/// Walking a tree for the fills `DependencyTreeGenerator.validateFills` judges: each generator the walk visits, each
-		/// child it queues, and each label it carries or clears of what the calls of enclosing public mock calls hide. The
-		/// walk enters only a generator whose subtree holds a call or a fill.
-		case walkingTreeForFills
-		/// Reading what a fill's tree reads outside the fill (`DependencyTreeGenerator.FillTreeReads`), and judging those
-		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
-		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
-		case readingFillTrees
-		/// Finding what the calls inside a seam call's fills hide from each fill
-		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
-		/// the declarations on its path it hands its children.
-		case findingDeclarationsHiddenByReenteringCalls
-		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
-		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts
-		/// one. A walk of the places built inline resolved it again at each scope beneath the public mock, so a mock root
-		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
-		/// each module once.
-		case resolvingWhatAPublicMocksModuleSees
-		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
-		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
-		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
-		case findingOwedFacts
-		/// Finding the optional forms a tree reads where they are available (`ScopeGenerator.formsReadWhereAvailable`), once
-		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
-		/// it receives one of the generator's optional forms.
-		case readingFormsWhereAvailable
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.leavingTreeUnbuilt`, `DependencyTreeGenerator.worldFindsSendableCapture(of:boundProperties:instancesReadThroughWrapperParameters:)`):
 		/// each declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
@@ -197,6 +167,36 @@ public struct GenerationWork: Sendable {
 		/// Folding the columns of the mock worlds' shared graph (`MockWorldsColumns`): each shared declaration, and each
 		/// entry its columns write. Once per module, never per world: a world joins the columns.
 		case foldingMockWorldColumns
+		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
+		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
+		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
+		case foldingFillSendability
+		/// Walking a tree for the fills `DependencyTreeGenerator.validateFills` judges: each generator the walk visits, each
+		/// child it queues, and each label it carries or clears of what the calls of enclosing public mock calls hide. The
+		/// walk enters only a generator whose subtree holds a call or a fill.
+		case walkingTreeForFills
+		/// Reading what a fill's tree reads outside the fill (`DependencyTreeGenerator.FillTreeReads`), and judging those
+		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
+		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
+		case readingFillTrees
+		/// Finding what the calls inside a seam call's fills hide from each fill
+		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
+		/// the declarations on its path it hands its children.
+		case findingDeclarationsHiddenByReenteringCalls
+		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
+		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts
+		/// one. A walk of the places built inline resolved it again at each scope beneath the public mock, so a mock root
+		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
+		/// each module once.
+		case resolvingWhatAPublicMocksModuleSees
+		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
+		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
+		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
+		case findingOwedFacts
+		/// Finding the optional forms a tree reads where they are available (`ScopeGenerator.formsReadWhereAvailable`), once
+		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
+		/// it receives one of the generator's optional forms.
+		case readingFormsWhereAvailable
 		/// Folding the mock worlds' pin columns once per module (`MockWorldsPinColumns`), where the mock worlds' pre-pass
 		/// runs: each entry written, the required receives' sets beneath each declaration of the shared graph and within
 		/// its subtree. The shared graph's declarations decide it, never the worlds that reach them.
@@ -271,6 +271,17 @@ struct NamesConsultedInTurn: Sendable {
 		return sets.indices.contains { index in
 			sets[index].contains(name) && (index != sets.count - 1 || name != exception)
 		}
+	}
+
+	/// These names and `other`'s, asked in turn, `other`'s last. Neither may hold an exception.
+	func consultingAlso(_ other: NamesConsultedInTurn) -> NamesConsultedInTurn {
+		NamesConsultedInTurn(sets + other.sets)
+	}
+
+	/// Every name of the sets, sorted, the exception aside: for a test that compares two answers' names, never for
+	/// generation, which asks `contains(_:)`.
+	var sortedNamesForComparison: [String] {
+		sets.reduce(into: Set<String>()) { $0.formUnion($1) }.subtracting(exception.map { [$0] } ?? []).sorted()
 	}
 
 	/// The step whose membership tests these are, once taken.
