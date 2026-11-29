@@ -105,14 +105,23 @@ extension DependencyTreeGenerator {
 			}
 			return layout.code
 		case let .tree(scopeGenerator):
-			guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
-				return try await scopeGenerator.generatePlan()
-			}
-			guard let observer = NodeRecordsObservation.observer else {
-				return try await unobservedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, declaredTypeNames: declaredTypeNames)
-			}
-			return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, observer: observer, declaredTypeNames: declaredTypeNames)
+			return try await plannedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, declaredTypeNames: declaredTypeNames)
 		}
+	}
+
+	/// The plan of `rootInfo`'s tree, `scopeGenerator`: its places, or its node records' layout where a test observes them
+	/// or roots are laid out from them (`NodeRecordsObservation.laysOutRoots`). Never inlined, and one call of
+	/// `plannedRootCode`, for the reason `observedTreeCode(of:scopeGenerator:rootScope:observer:declaredTypeNames:)` gives:
+	/// each `await` inlined there grows the async frame every root's task holds.
+	@inline(never)
+	private static func plannedTreeCode(of rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
+		guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
+			return try await scopeGenerator.generatePlan()
+		}
+		guard let observer = NodeRecordsObservation.observer else {
+			return try await unobservedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, declaredTypeNames: declaredTypeNames)
+		}
+		return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, observer: observer, declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The plan of `rootInfo`'s tree, `scopeGenerator`, where roots are laid out from node records
