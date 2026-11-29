@@ -180,10 +180,6 @@ struct TypeFactsRecordIDs: Sendable {
 /// (`GenerationWork.Step.hashingWorldValues` counts each value hashed). Everything here is the world's own and dies with
 /// the world's build, but the values the graph keeps.
 struct TypeFactsWorldIDs: Sendable {
-	init(interner: ConstructionInterner) {
-		self.interner = interner
-	}
-
 	/// The generator's IDs, which every record of the world's table holds.
 	let interner: ConstructionInterner
 
