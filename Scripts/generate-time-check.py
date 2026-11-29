@@ -92,8 +92,13 @@ has not adopted seams writes its graph. They are also held to the tighter memory
                        to a feature, each holding three values, and 800 leaf screens with a child each, every one
                        opened by three features drawn from a fixed seed.
   APP300x3000x3        the same at 300 features, two to a feature, and 3,000 leaf screens.
-The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), the others at the
-limits above.
+  MR20x1000-many-roots one module with no seam or mock and twenty roots, as an app with extensions writes its graph:
+                       1,000 screens in a binary tree of `Instantiator`s, each receiving `Service`, and twenty roots
+                       that each instantiate `Service` and hold an `Instantiator` of the first screen. Every other
+                       shape has one root, so a release that held each root's work until the module was done grew
+                       this shape's peak memory 1.8 times and no shape saw it.
+The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
+at 1.15 times its peak memory, the others at the limits above.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -1208,6 +1213,18 @@ def shape_ring_receiving_labels(screens, labels=400):
     return [("App", [], source)]
 
 
+def shape_many_roots(roots, types):
+    """One module with no seam or mock: `types` screens in a binary tree of `Instantiator`s, screen i opening screens
+    2i + 1 and 2i + 2, each receiving `service`, and `roots` roots that each instantiate `service` and hold an
+    `Instantiator` of screen 0, so each root's tree holds every screen."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
+    for screen in range(types):
+        children = [child for child in (2 * screen + 1, 2 * screen + 2) if child < types]
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service")] + [builder(child) for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
 SHAPES = {
     "E16-seam": lambda: shape_e(16, seam=True),
     "E24-seam": lambda: shape_e(24, seam=True),
@@ -1231,12 +1248,15 @@ SHAPES = {
     "ORD400-ordinary": lambda: shape_ordinary(400),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
+    "MR20x1000-many-roots": lambda: shape_many_roots(20, 1000),
 }
 
 # The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
 # An ordinary module and an app-shaped one are what most adopters generate, so a change that makes either slower or
 # larger by more than noise fails.
 SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
+# A module's memory must not grow with its roots: each root's work is released once its code is written.
+SHAPE_LIMITS["MR20x1000-many-roots"] = {"memory": 1.15}
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
 # (`--module-info-views-refer-to-modules`) instead of copying their declarations.
