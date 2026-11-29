@@ -116,14 +116,6 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether the first parent of `declaration` in `world`'s own `parents(of:)` is a node other than the root that is
-	/// built in a `@Sendable` function of its own and captures the local its override is read into
-	/// (`NodeRecordSources.firstParentCapturesOverridesLocal(_:)`).
-	static func firstParentCapturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		guard let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration else { return false }
-		return isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world)
-	}
-
 	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function
 	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
 	/// is built in a function the root's body declares once, before the local, so it is handed the local.
