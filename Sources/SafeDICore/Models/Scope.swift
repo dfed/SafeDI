@@ -1911,33 +1911,27 @@ private struct ScopeGeneratorUnderConstruction: Sendable {
 	private var fillJudgementTreeCount = 0
 
 	/// The generator the pass before created for the fill keyed `key`, or the one that stood for it there, or `nil` in the
-	/// first pass. A pass can build a fill for a place another pass built none for, so a fill that is not where this
-	/// pass's is, is found by its key.
+	/// first pass. A pass can build a fill for a place another pass built none for, so each fill is found by its key.
 	private mutating func previousPassFillGenerator(keyed key: String) -> ScopeGenerator? {
 		guard let previousPassGenerator else { return nil }
-		let previousPassChildren = previousPassGenerator.children
-		if previousPassChildren.indices.contains(childGenerators.count), previousPassChildren[childGenerators.count].fillKey == key {
-			return previousPassChildren[childGenerators.count]
-		} else {
-			if previousPassFillGeneratorsByKey == nil {
-				var generatorsByKey = [String: ScopeGenerator]()
-				for child in previousPassChildren {
-					if let fillKey = child.fillKey {
-						generatorsByKey[fillKey] = child
-					}
+		if previousPassFillGeneratorsByKey == nil {
+			var generatorsByKey = [String: ScopeGenerator]()
+			for child in previousPassGenerator.children {
+				if let fillKey = child.fillKey {
+					generatorsByKey[fillKey] = child
 				}
-				for fillStoodFor in previousPassGenerator.fillsStoodFor {
-					generatorsByKey[fillStoodFor.key] = generatorsByKey[fillStoodFor.standInKey]
-				}
-				previousPassFillGeneratorsByKey = generatorsByKey
 			}
-			return previousPassFillGeneratorsByKey?[key]
+			for fillStoodFor in previousPassGenerator.fillsStoodFor {
+				generatorsByKey[fillStoodFor.key] = generatorsByKey[fillStoodFor.standInKey]
+			}
+			previousPassFillGeneratorsByKey = generatorsByKey
 		}
+		return previousPassFillGeneratorsByKey?[key]
 	}
 
 	/// The pass before's generator of each of this call's fills, and for each place it built none for the one that stood
-	/// for it, by the fill's key: built once, when a fill is first not where this pass's is, and held while the call's
-	/// fills are created.
+	/// for it, by the fill's key: built once, when the call's first fill asks, and held while the call's fills are
+	/// created.
 	private var previousPassFillGeneratorsByKey: [String: ScopeGenerator]?
 
 	/// The scope under construction for the property a fill of this scope's seam call builds: the scope of the type
