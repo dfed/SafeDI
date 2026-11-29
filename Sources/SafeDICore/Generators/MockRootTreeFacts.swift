@@ -62,6 +62,7 @@ enum MockRootTreeFacts: Sendable {
 			}
 			return joinedFulfillers
 		}
+
 		/// The concrete types whose configuration the mock reads in a `Sendable` scope.
 		let sendableConfigurationTypeNames: Set<String>
 	}
