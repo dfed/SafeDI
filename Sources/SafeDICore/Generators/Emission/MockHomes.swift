@@ -55,16 +55,6 @@ struct MockHomes: Sendable {
 		let callNames: [String]
 		/// The name of each function the text declares or calls through a home, by the text the function is spelled from.
 		let functionNames: [RowTextKey: String]
-		/// The name of each local a statement binds a passed argument to, by the function's text, the statement and the
-		/// parameter's name.
-		let boundLocalNames: [BoundLocal: String]
-	}
-
-	/// A local a statement of a function binds a passed argument to.
-	struct BoundLocal: Hashable, Sendable {
-		let key: RowTextKey
-		let statement: Int
-		let parameterName: String
 	}
 
 	/// The homes of `decisions`, the module's rows' (`MockWorldsSharing.homes()`), spelled from `prelaid`, the module's pass
@@ -178,18 +168,15 @@ struct MockHomes: Sendable {
 			}
 		}
 		functionNames[skeleton.passClass] = allocator.claim(classes[skeleton.passClass].functionBaseName)
+		// No mock node binds a passed argument before its call (`PassedArgument.bindsBeforeCall`), so a home names no
+		// bound local; a row whose calls bind one is spelled by no home.
 		func reference(ofClass passClass: Int) -> RowReference? {
-			guard let row = classes[passClass].row else { return nil }
-			var boundLocals = [Int: [String: String]]()
-			for (statement, parameterName) in classes[passClass].boundArguments {
-				let calleeName = classes[passClass].calleeClasses[statement].flatMap { functionNames[$0] } ?? ""
-				boundLocals[statement, default: [:]][parameterName] = allocator.claim("\(calleeName)__\(parameterName)".spelledAsJoinedIdentifier)
-			}
+			guard let row = classes[passClass].row, classes[passClass].boundArguments.isEmpty else { return nil }
 			return RowReference(
 				key: passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters),
 				ownName: functionNames[passClass],
 				calleeNames: classes[passClass].calleeClasses.map { $0.flatMap { functionNames[$0] } },
-				boundLocals: boundLocals,
+				boundLocals: [:],
 			)
 		}
 		let indentation = TypeKeyBody.rootStatementIndentation
@@ -219,20 +206,12 @@ struct MockHomes: Sendable {
 		text += Self.outdentingByOneLevel(body) + "\n    }"
 		guard let called = replacingCalls(in: text, openings: homeCallOpenings) else { return nil }
 		var functionNamesByKey = [RowTextKey: String]()
-		var boundLocalNames = [BoundLocal: String]()
 		for (passClass, name) in functionNames {
 			guard let row = classes[passClass].row else { continue }
 			let key = passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters)
 			functionNamesByKey[key] = name
 		}
-		for reference in references + [ownReference] {
-			for (statement, locals) in reference.boundLocals {
-				for (parameterName, local) in locals {
-					boundLocalNames[BoundLocal(key: reference.key, statement: statement, parameterName: parameterName)] = local
-				}
-			}
-		}
-		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey, boundLocalNames: boundLocalNames)
+		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey)
 	}
 
 	/// `code` with one level of indentation, four spaces, removed from each line that starts with it. Run once per home.
@@ -385,11 +364,8 @@ struct MockHomes: Sendable {
 			let content = String(line.drop { $0 == " " })
 			let isAtLevel = line.utf8.starts(with: level.utf8) && !line.utf8.dropFirst(level.utf8.count).starts(with: " ".utf8)
 			if let index = indexByMarker[content] {
-				guard isAtLevel, !isInsideFunction else {
-					guard isKept[index] else { return nil }
-					continue
-				}
-				guard let name = references[index].ownName else { return nil }
+				// A world declares every row's function at its own level, so a marker anywhere else is no shape the review knows.
+				guard isAtLevel, !isInsideFunction, let name = references[index].ownName else { return nil }
 				order.append([isKept[index] ? "K" : "R", name])
 				if !isKept[index] {
 					leftOutIndices.append(index)
@@ -413,15 +389,9 @@ struct MockHomes: Sendable {
 			}
 		}
 		var worldNameByKey = [RowTextKey: String]()
-		var worldBoundLocals = [BoundLocal: String]()
 		for reference in references {
 			guard let name = reference.ownName else { continue }
 			guard worldNameByKey.updateValue(name, forKey: reference.key) == nil else { return nil }
-			for (statement, locals) in reference.boundLocals {
-				for (parameterName, local) in locals {
-					worldBoundLocals[BoundLocal(key: reference.key, statement: statement, parameterName: parameterName)] = local
-				}
-			}
 		}
 		var homeRows = Set<Int32>()
 		var pending = calledRows
@@ -437,11 +407,6 @@ struct MockHomes: Sendable {
 			for (key, homeName) in declaration.functionNames {
 				guard let worldName = worldNameByKey[key] else { return nil }
 				renamed[homeName] = worldName
-			}
-			for (boundLocal, homeName) in declaration.boundLocalNames {
-				if let worldName = worldBoundLocals[boundLocal] {
-					renamed[homeName] = worldName
-				}
 			}
 			homes[name] = MockHomeClaims.Home(type: home.type.asSource, home: ReservedName.mockBuilderFunctionName, declaration: declaration.text, captures: home.capturedLabels, calls: declaration.callNames, renamed: renamed)
 		}
