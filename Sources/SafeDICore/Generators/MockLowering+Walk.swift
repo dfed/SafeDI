@@ -239,6 +239,11 @@ extension ScopeGenerator {
 			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// The override of a property instantiated only if available that nothing fulfills is bound before the nodes where
+			// records lay them out, as a root left unbuilt binds it (`MockLowering.outerDeclarations(of:)`): the walk binds it
+			// in the type that declares the property, among the lines the laid-out statements take the place of.
+			let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
+			outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
@@ -292,7 +297,10 @@ extension ScopeGenerator {
 				// that read them.
 				let linesBoundBesideLaidOutNodes: [String] = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + layout.bindings.receiverBindingLines
 				let laidOutLines: [String] = statements.isEmpty ? [] : [statements]
-				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + linesBoundBesideLaidOutNodes + laidOutLines
+				let unavailableDependencyOverrideLines = unavailableDependencyOverrides.map { override in
+					"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
+				}
+				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + unavailableDependencyOverrideLines + linesBoundBesideLaidOutNodes + laidOutLines
 			}
 		}
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).

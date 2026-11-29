@@ -213,44 +213,50 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_hashesNoValueInWorld_whenRingOfInstantiatorsHoldsValueSharedByScreens() async throws {
-		// A ring of screens, each of which instantiates the next through an instantiator, the last the first again, with a
-		// value the root shares that each screen receives, a rename and a receive only if available: every property, type,
-		// label, module name and location the world reads is one its records hold an ID of, so it hashes none of them.
-		var types = [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screen0: Screen0"]),
-			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-		]
-		let length = 6
-		for screen in 0..<length {
-			let declarations = [
-				"@Received let session: Session",
-				"@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let renamedSession: Session",
-				"@Received(onlyIfAvailable: true) let banner: Banner?",
-				"@Instantiated let screen\((screen + 1) % length)Builder: Instantiator<Screen\((screen + 1) % length)>",
+	mutating func generate_hashesWorldValuesInFixedWorkPerDeclaration_whenChainOfDeclarationsGrows() async throws {
+		// A world gives each value its records hold their own ID, by value, where it reads it, since no record is given IDs
+		// for the facts when its table is frozen: a table no world is built from interns nothing for them. Each declaration
+		// of a chain instantiates the next, receives a value the root shares, a rename of it and a value only if available,
+		// so the values a world hashes grow with its declarations, a fixed number per declaration at 64 links and at 1,024.
+		var hashedPerDeclaration = [Double]()
+		for length in [64, 1_024] {
+			var types = [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let link0: Link0"]),
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Banner", isFinalClass: true, declarations: []),
 			]
-			types.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
-		}
-		types.append(seamFixtureType(named: "Banner", isFinalClass: true, declarations: []))
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-			var filesToDelete = [URL]()
-			defer {
-				for file in filesToDelete {
-					try? FileManager.default.removeItem(at: file)
+			for link in 0..<length {
+				var declarations = [
+					"@Received let session: Session",
+					"@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let renamedSession: Session",
+					"@Received(onlyIfAvailable: true) let banner: Banner?",
+				]
+				if link + 1 < length {
+					declarations.append("@Instantiated let link\(link + 1): Link\(link + 1)")
 				}
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
 			}
-			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var worlds = 0
+			var valuesHashed = 0
+			for await work in stream where work.step == .hashingWorldValues {
+				worlds += 1
+				valuesHashed += work.elementCount
+			}
+			#expect(worlds > 0)
+			hashedPerDeclaration.append(Double(valuesHashed) / Double(length + 3))
 		}
-		continuation.finish()
-		var worlds = 0
-		var valuesHashed = 0
-		for await work in stream where work.step == .hashingWorldValues {
-			worlds += 1
-			valuesHashed += work.elementCount
-		}
-		#expect(worlds > 0)
-		#expect(valuesHashed == 0)
+		#expect(hashedPerDeclaration[1] <= hashedPerDeclaration[0] * 1.05, "\(hashedPerDeclaration)")
 	}
 
 	@Test

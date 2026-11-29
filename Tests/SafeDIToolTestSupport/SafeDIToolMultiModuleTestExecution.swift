@@ -965,16 +965,13 @@ enum UnobservedRun {
 		// sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
-		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				let output: Generate.Output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-						try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-							try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-								try await Generate.parse(unobservedArguments).generate()
-							}
+						try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+							try await Generate.parse(unobservedArguments).generate()
 						}
 					}
 				}

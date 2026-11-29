@@ -124,6 +124,8 @@ enum TypeFactsChecks {
 		/// Worlds whose fold of closing calls dropped a closing of a variant met again, which check 38 leaves out: the records
 		/// refuse them (`NodeRecordRefusal.closingOfVariantMetAgainDropped`).
 		var check38RefusedWorlds = 0
+		/// Check 38's variants of a twin group one of whose twins its own `Sendable` wrapper makes `@Sendable`.
+		var check38ExemptedTwins = 0
 		/// Only-if-available reads one place of a pair asks and passes `nil` or the declared form, which the other does not ask.
 		var check10SilentNilReads = 0
 		/// Estimates of where the variants join `nil` to a function other than 2.4.x's, which passes it to the function of the
@@ -679,16 +681,29 @@ enum TypeFactsChecks {
 		// without its own property being a `Sendable` wrapper, so only a cycle closed on it from inside a `@Sendable`
 		// function, or into a `Sendable` wrapper, made it so.
 		var placesMadeSendableByClosingCall = [Bool?](repeating: nil, count: report.variantNodes.count)
+		var variantsMadeSendableByOwnWrapper = Set<Int>()
 		// A fill's sendability is its own fold's (check 37).
 		for case let (index, variant?) in factsVariantByPlace.enumerated() where !places[index].closesCycle && !places[index].isFill {
 			// A place whose own `Sendable` wrapper makes its function `@Sendable` cannot say whether a closing call does too.
-			guard let generator = places[index].generator, generator.isMadeSendableByClosingCall || !generator.buildsInSendableFunction else { continue }
+			guard let generator = places[index].generator else { continue }
+			guard generator.isMadeSendableByClosingCall || !generator.buildsInSendableFunction else {
+				variantsMadeSendableByOwnWrapper.insert(variant)
+				continue
+			}
 			placesMadeSendableByClosingCall[variant] = (placesMadeSendableByClosingCall[variant] ?? false) || generator.isMadeSendableByClosingCall
 		}
 		if report.dropsClosingOfVariantMetAgain {
 			result.check38RefusedWorlds += 1
 		}
+		// Twins of one group are one function (`TypeFactsGraph.twinGroups`), which the type key lays out once: where a
+		// twin's own `Sendable` wrapper makes it `@Sendable`, so is every twin's, and no place says whether a closing call
+		// does too.
+		let groupsMadeSendableByOwnWrapper = Set(variantsMadeSendableByOwnWrapper.compactMap { report.variantOneFunctionGroups[$0] })
 		for case let (variant, placesMark?) in placesMadeSendableByClosingCall.enumerated() where !report.dropsClosingOfVariantMetAgain {
+			guard !groupsMadeSendableByOwnWrapper.contains(where: { $0 == report.variantOneFunctionGroups[variant] }) else {
+				result.check38ExemptedTwins += 1
+				continue
+			}
 			compared[38, default: 0] += 1
 			let mark = report.variantIsMadeSendableByClosingCall[variant]
 			if placesMark != mark {
@@ -724,7 +739,7 @@ enum TypeFactsChecks {
 		for check in 1...lastCheck {
 			line.append(" check\(check)=\(result.findingsByCheck[check]?.count ?? 0)")
 		}
-		line.append(" check10Exempted=\(result.check10ExemptedPairs) check34Exempted=\(result.check34ExemptedVariants) check38Refused=\(result.check38RefusedWorlds) check10SilentNil=\(result.check10SilentNilReads) nilOrderReads=\(result.nilOrderReads) nilOrderFewerFunctions=\(result.nilOrderFewerFunctions) nilOrderPlaces=\(result.nilOrderPlaces) sendableGapProxy=\(result.sendableGapProxyNodes) check35ClosedOnByAnotherVariant=\(result.check35ClosedOnByAnotherVariant) check35CapturedParameters=\(result.check35CapturedParameters) check35CapturedParameterBytes=\(result.check35CapturedParameterBytes)")
+		line.append(" check10Exempted=\(result.check10ExemptedPairs) check34Exempted=\(result.check34ExemptedVariants) check38Refused=\(result.check38RefusedWorlds) check38ExemptedTwins=\(result.check38ExemptedTwins) check10SilentNil=\(result.check10SilentNilReads) nilOrderReads=\(result.nilOrderReads) nilOrderFewerFunctions=\(result.nilOrderFewerFunctions) nilOrderPlaces=\(result.nilOrderPlaces) sendableGapProxy=\(result.sendableGapProxyNodes) check35ClosedOnByAnotherVariant=\(result.check35ClosedOnByAnotherVariant) check35CapturedParameters=\(result.check35CapturedParameters) check35CapturedParameterBytes=\(result.check35CapturedParameterBytes)")
 		var fillRefusalCounts = [String: Int]()
 		for refusal in report.fillRefusals {
 			fillRefusalCounts[refusal ?? "modeled", default: 0] += 1

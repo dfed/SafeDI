@@ -1986,15 +1986,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// its field is then that memo's, whose forms it binds in place of the place's field of the label, so a read of the
 	/// place's field that the memo does not provide is the caller's, as the tree's fill reads it. `callerReadLabels` are
 	/// the labels the one fill of the place's case reads of the caller's scope on some route (`CaseFields.callerReadLabels`),
-	/// which hide nothing from the caller.
+	/// which hide nothing from the caller, and so are `labelsSomeInnerRouteLacks`, those of the place's fields it reads of
+	/// the caller's scope on some route of an inner seam's enum (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`).
 	static func structBindings(
 		ofFillOf hole: SeamSignature.Hole,
 		passedByPublicMockCall: Bool,
-		innerScopeReaders: InnerScopeReaders?,
+		labelsSomeInnerRouteLacks: Set<String>,
 		handedMemoByLabel: [String: FillDispatcher.HandedMemo] = [:],
 		callerReadLabels: Set<String> = [],
 	) -> FillStructBindings {
-		let labelsSomeInnerRouteLacks = innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole) ?? []
 		let readsDeferredFieldsFromStruct = passedByPublicMockCall || hole.innerSeamType != nil
 		let fields = hole.fields.map { field in
 			handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
