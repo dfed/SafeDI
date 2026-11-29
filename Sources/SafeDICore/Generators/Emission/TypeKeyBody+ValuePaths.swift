@@ -418,8 +418,8 @@ struct StructuralKeyParts {
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
-		/// A call of a built place's function or a closer's.
-		case call(property: String, isErased: Bool, isExtension: Bool)
+		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any.
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?)
 		case passedArgumentCount(Int)
 		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool, bindsBeforeCall: Bool)
 		case passedRead(parameterName: String, type: String, label: String, bindsBeforeCall: Bool)

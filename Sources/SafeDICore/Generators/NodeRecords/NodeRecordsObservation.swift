@@ -139,6 +139,7 @@ public enum NodeRecordsObservation {
 		compare("cycleArguments", tree.cycleArguments, nodeRecords.cycleArguments)
 		compare("passedArguments", tree.passedArguments, nodeRecords.passedArguments)
 		compare("rebindsLoopMember", tree.rebindsLoopMember, nodeRecords.rebindsLoopMember)
+		compare("rebindsRenameAs", tree.rebindsRenameAs, nodeRecords.rebindsRenameAs)
 		return differences
 	}
 

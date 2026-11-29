@@ -167,7 +167,7 @@ extension TypeKeyLayout {
 			guard let record = bodies[child].record else { return nil }
 			return spelledCall(of: classByBody[child], binding: record.property, isErased: record.isErased, isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			return spelledCall(of: classByBody[target], binding: record.property, isErased: record.isErased, isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: record.isErased, isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
@@ -214,8 +214,9 @@ extension TypeKeyLayout {
 		return GeneratedCode.sequence([function, binding.spelled, .text("\n")]).spelled()
 	}
 
-	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body.
-	func spelledCall(of callee: Int, binding property: Property, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
+	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		guard let representative = representative(of: callee) else { return nil }
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
@@ -238,11 +239,12 @@ extension TypeKeyLayout {
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
 		}
-		return bindings + spelledCall(of: callee, binding: property, isErased: isErased, isExtension: isExtension, handing: arguments, representative: representative)
+		return bindings + spelledCall(of: callee, binding: property, rebindingRenameAs: rename, isErased: isErased, isExtension: isExtension, handing: arguments, representative: representative)
 	}
 
-	/// The binding of `property` to a call of `callee`'s function that hands it `arguments`.
-	private func spelledCall(of callee: Int, binding property: Property, isErased: Bool, isExtension: Bool, handing arguments: [String], representative: BuiltPlaceRecord) -> String {
+	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
+	/// `arguments`.
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, isErased: Bool, isExtension: Bool, handing arguments: [String], representative: BuiltPlaceRecord) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
@@ -259,6 +261,7 @@ extension TypeKeyLayout {
 				isErased: isErased,
 				handing: functionName,
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
+				declaringRename: rename,
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:

@@ -8151,7 +8151,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				      let memberFunction = memberFunctionByProperty[fulfillingProperty],
 				      let declaration = child.generator.loopRebindingDeclaration(ofRenameOf: memberFunction)
 				else { continue }
-				loopMemberDeclarationsByLoop[loop, default: [:]][property] = LoopRebinding(declaration: declaration, closer: nil)
+				// The rename's rebinding hands the member's function as the member's own rebinding does, so it closes on that
+				// function where the member's does, declaring the rename.
+				loopMemberDeclarationsByLoop[loop, default: [:]][property] = LoopRebinding(
+					declaration: declaration,
+					closer: loopMemberDeclarationsByLoop[loop]?[fulfillingProperty]?.closer?.rebinding(renameAs: property),
+				)
 			}
 		}
 		// What each fill nested by type takes beside its case's payload, then what each dispatcher takes to pass on.
@@ -8732,20 +8737,25 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// The declaration of the instantiator `property`, which hands its wrapper the function named `functionName`, called
 	/// with `forwardedArguments`, of a type declared through an extension where `isExtension` is set, erased where
 	/// `isErased` is set, and read through `inlinePlaceBuilder` where it is set
-	/// (`instantiatorDeclaration(handing:forwardedArguments:inlinePlaceBuilder:)`).
-	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil) -> String {
-		// A type constructed by annotation spells its generic arguments only in the declaration.
-		let unwrappedTypeDescription = property
-			.typeDescription
-			.unwrapped
-			.spelledForConstruction
-		let propertyDeclaration = BindingDeclaration(
-			property: property,
-			rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
-		)
+	/// (`instantiatorDeclaration(handing:forwardedArguments:inlinePlaceBuilder:)`). Where `rename` is set, the declaration is
+	/// of that rename of `property`, a member of a loop of builders, with its type annotated: the rename's rebinding, bound to
+	/// the wrapper made again of the member's function (`LoopRebinding`).
+	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil) -> String {
 		let expression = instantiatorExpression(of: property, isErased: isErased, handing: functionName, forwardedArguments: forwardedArguments)
-		guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(expression)" }
-		return "\(propertyDeclaration.spelled) = \(inlinePlaceBuilder.inlinePlaceValue(construction: expression, overrideExpression: nil, wrappingBuilderIn: unwrappedTypeDescription))"
+		guard let rename else {
+			// A type constructed by annotation spells its generic arguments only in the declaration.
+			let unwrappedTypeDescription = property
+				.typeDescription
+				.unwrapped
+				.spelledForConstruction
+			let propertyDeclaration = BindingDeclaration(
+				property: property,
+				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
+			)
+			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(expression)" }
+			return "\(propertyDeclaration.spelled) = \(inlinePlaceBuilder.inlinePlaceValue(construction: expression, overrideExpression: nil, wrappingBuilderIn: unwrappedTypeDescription))"
+		}
+		return "let \(rename.asSource) = \(expression)"
 	}
 
 	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:)` declares.
@@ -8799,8 +8809,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	struct LoopRebinding: Hashable {
 		/// The rebinding, unindented.
 		let declaration: String
-		/// What the type key reads of the rebinding, or `nil` where it hands a `__safeDI_<label>_received` function or wraps a
-		/// rename, which the type key does not lay out.
+		/// What the type key reads of the rebinding, or `nil` where it hands a `__safeDI_<label>_received` function, which the
+		/// type key does not lay out.
 		let closer: Closer?
 
 		struct Closer: Hashable {
@@ -8809,6 +8819,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			let isExtension: Bool
 			let functionName: String
 			let forwardedProperties: [Property]
+			/// The rename of the member `property` the rebinding declares, or `nil` where it declares the member itself.
+			var rebindsRenameAs: Property?
+
+			/// This closer, declaring `rename` of its member.
+			func rebinding(renameAs rename: Property) -> Closer {
+				var closer = self
+				closer.rebindsRenameAs = rename
+				return closer
+			}
 		}
 
 		/// The place the type key reads, where it lays the rebinding out.
@@ -8822,6 +8841,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					forwardedProperties: closer.forwardedProperties,
 					cycleArguments: [],
 					rebindsLoopMember: true,
+					rebindsRenameAs: closer.rebindsRenameAs,
 				))
 			}
 		}
@@ -8832,19 +8852,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// function. `nil` for any other scope.
 	nonisolated private func loopRebindingDeclaration(ofRenameOf fulfillingDeclaration: (property: Property, generator: ScopeGenerator, functionName: String)) -> String? {
 		guard case let .alias(property, _, _, _, _) = scopeData,
-		      case let .property(_, fulfillingProperty, forwardedProperties, fulfillingIsErased, _, _) = fulfillingDeclaration.generator.scopeData
+		      case let .property(instantiable, fulfillingProperty, forwardedProperties, fulfillingIsErased, _, _) = fulfillingDeclaration.generator.scopeData
 		else { return nil }
-		return Self.aliasDeclaration(
-			of: property,
-			fulfilledBy: Self.instantiatorExpression(
-				of: fulfillingProperty,
-				isErased: fulfillingIsErased,
-				handing: fulfillingDeclaration.functionName,
-				forwardedArguments: Self.forwardedArguments(of: forwardedProperties.sorted(), spreading: "$0").joined(separator: ", "),
-			),
-			ofType: fulfillingDeclaration.property.typeDescription,
-			erasedToConcreteExistential: false,
-			fulfillingValueMayBeOptional: false,
+		return Self.instantiatorDeclaration(
+			of: fulfillingProperty,
+			isExtension: instantiable.declarationType.isExtension,
+			isErased: fulfillingIsErased,
+			handing: fulfillingDeclaration.functionName,
+			forwardedArguments: Self.forwardedArguments(of: forwardedProperties.sorted(), spreading: "$0").joined(separator: ", "),
+			declaringRename: property,
 		)
 	}
 

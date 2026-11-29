@@ -40,7 +40,7 @@ extension PlaceRecord {
 		case let .built(record):
 			record.property
 		case let .closer(record):
-			record.property
+			record.boundProperty
 		case let .alias(record):
 			record.property
 		}
@@ -194,6 +194,15 @@ struct ClosingPlaceRecord: Sendable {
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
 	var rebindsLoopMember = false
+	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
+	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
+	/// `nil` for every other place.
+	var rebindsRenameAs: Property?
+
+	/// The property the place declares: the rename it rebinds, or else `property`.
+	var boundProperty: Property {
+		rebindsRenameAs ?? property
+	}
 }
 
 extension ClosingPlaceRecord {
