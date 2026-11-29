@@ -2415,6 +2415,68 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtEachTypeThatBuildsCall_whenFillReachedAlongTwoPathsCallsAPublicMockWhoseTierOmitsAValueTheCallerProvides() async {
+		// `LeftHolder` and `RightHolder` each build `Panel`, whose place `App` fills with `DefaultService`, whose `public` mock
+		// passes `nil` to the `filter` `Panel`'s mock hands the fill. The fill is reached along two paths, so the error is
+		// located at each dependency that leads to the call.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LeftHolder.swift"]):10:5: error: `Panel`’s mock hands this fill `filter: [3 of Int]`, but the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `App` can call, does not take it: `DefaultService.mock` takes `filter` only on its `package` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
+			\(fixtures["App"]!["LeftHolder.swift"]):19:5: error: `Panel`’s mock hands this fill `filter: [3 of Int]`, but the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `App` can call, does not take it: `DefaultService.mock` takes `filter` only on its `package` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panelReceivingFilter]),
+					ModuleFixture(name: "Impl", packageName: "impl", swiftFileContent: [Self.defaultServiceWithTokenCache], dependencies: ["Core"]),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+						"""
+						import Core
+						import SafeDI
+
+						@Instantiable
+						public struct LeftHolder: Instantiable {
+						    public init(panel: Panel) {
+						        self.panel = panel
+						    }
+
+						    @Instantiated let panel: Panel
+						}
+
+						@Instantiable
+						public struct RightHolder: Instantiable {
+						    public init(panel: Panel) {
+						        self.panel = panel
+						    }
+
+						    @Instantiated let panel: Panel
+						}
+
+						@Instantiable(generateMock: true)
+						public struct Screen: Instantiable {
+						    public init(filter: [3 of Int], left: LeftHolder, right: RightHolder) {
+						        self.filter = filter
+						        self.left = left
+						        self.right = right
+						    }
+
+						    @Forwarded let filter: [3 of Int]
+						    @Instantiated let left: LeftHolder
+						    @Instantiated let right: RightHolder
+						}
+						""",
+					], dependencies: ["Core", "Impl"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Tests – an internal caller's passed-up builders
 
 	@Test
