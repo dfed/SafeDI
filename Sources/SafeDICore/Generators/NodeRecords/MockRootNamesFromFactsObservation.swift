@@ -301,7 +301,6 @@ extension MockRootNamesFromFactsReport {
 		treeNamesBeneathDeclarationVisits = sharing.shared.treeNamesDeclarationVisits
 	}
 
-
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean
 	/// world's top graph, with no world built whole: what its tree receives and its level builds
 	/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`, spelled by `promotedReceived`), the signature those inputs
