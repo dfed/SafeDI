@@ -213,6 +213,48 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_hashesNoValueInWorld_whenRingOfInstantiatorsHoldsValueSharedByScreens() async throws {
+		// A ring of screens, each of which instantiates the next through an instantiator, the last the first again, with a
+		// value the root shares that each screen receives, a rename and a receive only if available: every property, type,
+		// label, module name and location the world reads is one its records hold an ID of, so it hashes none of them.
+		var types = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screen0: Screen0"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+		]
+		let length = 6
+		for screen in 0..<length {
+			let declarations = [
+				"@Received let session: Session",
+				"@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let renamedSession: Session",
+				"@Received(onlyIfAvailable: true) let banner: Banner?",
+				"@Instantiated let screen\((screen + 1) % length)Builder: Instantiator<Screen\((screen + 1) % length)>",
+			]
+			types.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		types.append(seamFixtureType(named: "Banner", isFinalClass: true, declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var worlds = 0
+		var valuesHashed = 0
+		for await work in stream where work.step == .hashingWorldValues {
+			worlds += 1
+			valuesHashed += work.elementCount
+		}
+		#expect(worlds > 0)
+		#expect(valuesHashed == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
 		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
 		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
