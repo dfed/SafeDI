@@ -1893,7 +1893,8 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	///
 	/// - Parameter sharesMockWorlds: Whether the module runs the mock worlds' pre-pass, which makes the rows before any root
 	///   is lowered, from the names of each root left unbuilt; otherwise the rows are made once the roots are lowered, from
-	///   the names of each world built whole.
+	///   the names of each world built whole. The mode is pinned (`NodeRecordsChecks.pinnedSharesMockWorlds`), so the
+	///   sweep's switch cannot move a fixture meant for one path to the other.
 	private static func rowsReport(
 		sharesMockWorlds: Bool = true,
 		filesToDelete: inout [URL],
@@ -1904,8 +1905,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-				try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesMade)
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await body(&filesMade)
+					}
 				}
 			}
 		}
