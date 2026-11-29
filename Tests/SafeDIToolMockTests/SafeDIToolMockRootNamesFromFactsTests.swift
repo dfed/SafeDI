@@ -524,7 +524,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsReceivedSetWithUntypedRowRead_whenSharedSubtreeRequiresValueEachRootTakesAsFlatParameter() async throws {
+	mutating func generate_readsReceivedSetFromRowsAsToday_whenSharedSubtreeRequiresValueEachRootTakesAsFlatParameter() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.screensInstantiatingPanel + Self.panelBuildingSectionBuildingConsumer + [
@@ -543,12 +543,11 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// The row's reads owe the labels a root declares itself (its flat mock parameters, and the hole labels a seam's
-		// next module fills): `consumer`'s row reads `name`, which nothing in the shared graph declares, with no type, while
-		// each world takes `name: Name` as a flat parameter at its root. This line is the difference as it is today.
+		// `consumer`'s row reads `name`, which nothing in the shared graph declares, typed by what each root binds of it
+		// before its nodes: the flat parameter `name: Name` each `mock()` takes, as the world built whole binds it.
 		#expect(report.receivedSets == [
-			"AlphaScreen: today [name: Name], from facts [name: <no type>, name: Name], rows read 1, differences [AlphaScreen receivedProperties: today [name: Name], from facts [name: <no type>, name: Name]]",
-			"BetaScreen: today [name: Name], from facts [name: <no type>, name: Name], rows read 1, differences [BetaScreen receivedProperties: today [name: Name], from facts [name: <no type>, name: Name]]",
+			"AlphaScreen: today [name: Name], from facts [name: Name], rows read 1, differences []",
+			"BetaScreen: today [name: Name], from facts [name: Name], rows read 1, differences []",
 		])
 	}
 
@@ -573,7 +572,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// The control of the gap above: a row types a read only if available, so `consumer`'s row reads `name: Name?`.
+		// A row types a read only if available by the form its tree receives, so `consumer`'s row reads `name: Name?`.
 		#expect(report.receivedSets == [
 			"AlphaScreen: today [name: Name?], from facts [name: Name?], rows read 1, differences []",
 			"BetaScreen: today [name: Name?], from facts [name: Name?], rows read 1, differences []",

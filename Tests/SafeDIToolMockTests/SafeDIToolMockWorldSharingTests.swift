@@ -1260,6 +1260,70 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(rowsReadNamesApart || betaScreen.builtWholeReason != nil, "\(report.printed)")
 	}
 
+	/// A row whose subtree requires a value each mock takes as a flat parameter reads it typed by the root's binding, so
+	/// the module's pass of rows keys the row's parameters as each world asks for them and lays no world out again whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsRowsFromPass_whenRowReceivesValueEachMockTakesAsParameter() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(name: Name) {
+				        self.name = name
+				    }
+
+				    @Received let name: Name
+				}
+
+				public struct Name {}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRowsOnce_whenEveryMockRootNamesDeepUncoveredDependencyApart(rootCount: Int) async throws {

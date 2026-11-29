@@ -1578,6 +1578,313 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// A read a shared subtree requires that nothing in the shared graph declares is captured from what each world's mock
+	/// root binds before its nodes: here the flat parameter `name: Name` each `mock()` takes. No declaration of the graph
+	/// answers the read, so the row types it by the root's binding of the label (`MockWorldParents.rootBindings(ofLabel:)`),
+	/// asked where the read is made and logged, as the world built whole binds it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_typesReadByRootsBinding_whenSharedSubtreeRequiresValueEachRootTakesAsFlatParameter() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + Self.panelBuildingSectionBuildingConsumer(receiving: "@Received let name: Name", ofType: "Name") + ["public struct Name {}"],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 section: Section, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: Name]
+		  edgesConfigurationsLeaveOut(): []
+		1: v1 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: Name]
+		rows per variant: [1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [0]
+		""")
+		#expect(report.rows.map(\.reads) == [["name captured Name"], ["name captured Name"]])
+		#expect(report.differences == [])
+	}
+
+	/// One root takes the label as a flat parameter and the other builds it at its own level: the shared graph keeps the
+	/// two calls of `section` apart by what each offers the read (a binding of the root, a declaration of the top graph),
+	/// so each variant has one row, typed by what its world's root binds.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_typesBothVariantsReads_whenOneRootTakesLabelAsFlatParameterAndOtherBuildsItAtItsLevel() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.panelBuildingSectionBuildingConsumer(receiving: "@Received let name: any NameProviding", ofType: "any NameProviding") + [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(name: any NameProviding, panel: Panel) {
+					        self.name = name
+					        self.panel = panel
+					    }
+
+					    @Instantiated(fulfilledByType: "DefaultName") let name: any NameProviding
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					public protocol NameProviding {}
+
+					@Instantiable
+					public struct DefaultName: Instantiable, NameProviding {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 section: Section, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: any NameProviding]
+		  edgesConfigurationsLeaveOut(): []
+		1: v2 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: any NameProviding]
+		2: v1 section: Section, record, calls [3]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		3: v3 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1, 1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [2]
+		""")
+		#expect(report.rows.map(\.reads) == [["name captured any NameProviding"], ["name captured any NameProviding"], ["name captured any NameProviding"], ["name captured any NameProviding"]])
+		#expect(report.differences == [])
+	}
+
+	/// Two roots bind the label the subtree reads in two spellings of one type: `AlphaScreen` receives `name` itself, as
+	/// `NameProviding`, which its `mock()` parameter takes, and `BetaScreen` takes the subtree's own `any NameProviding`.
+	/// The read is typed by each root's binding, so the two worlds answer the logged question otherwise and take a row each.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesRowPerRootsBinding_whenRootsSpellFlatParameterApart() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.panelBuildingSectionBuildingConsumer(receiving: "@Received let name: any NameProviding", ofType: "any NameProviding") + [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(name: NameProviding, panel: Panel) {
+					        self.name = name
+					        self.panel = panel
+					    }
+
+					    @Received let name: NameProviding
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					public protocol NameProviding {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 section: Section, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: NameProviding]
+		  edgesConfigurationsLeaveOut(): []
+		1: v1 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: NameProviding]
+		2: v0 section: Section, record, calls [3]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: any NameProviding]
+		  edgesConfigurationsLeaveOut(): []
+		3: v1 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: any NameProviding]
+		rows per variant: [2, 2]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [2]
+		""")
+		#expect(report.rows.map(\.reads) == [["name captured NameProviding"], ["name captured NameProviding"], ["name captured any NameProviding"], ["name captured any NameProviding"]])
+		#expect(report.differences == [])
+	}
+
+	/// One root takes the label as a flat parameter and the other forwards it: the forwarded property is a declaration of
+	/// `BetaScreen`'s top graph, so its call of `section` is another variant, whose world takes no row here, and the flat
+	/// parameter's variant is typed by `AlphaScreen`'s binding.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_typesReadByRootsBinding_whenOneRootTakesLabelAsFlatParameterAndOtherForwardsIt() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.panelBuildingSectionBuildingConsumer(receiving: "@Received let name: Name", ofType: "Name") + [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(name: Name, panel: Panel) {
+					        self.name = name
+					        self.panel = panel
+					    }
+
+					    @Forwarded let name: Name
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"public struct Name {}",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 section: Section, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: Name]
+		  edgesConfigurationsLeaveOut(): []
+		1: v2 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		  rootBindings(name): [name: Name]
+		rows per variant: [1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: []
+		""")
+		#expect(report.rows.map(\.reads) == [["name captured Name"], ["name captured Name"]])
+		#expect(report.differences == [])
+	}
+
+	/// The rows of the shared subtree stay one per variant however many roots take `name` as a flat parameter.
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOneRowPerVariant_whenEveryRootTakesLabelSharedSubtreeReadsAsFlatParameter(rootCount: Int) async throws {
+		let screens = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			"""
+		}
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: screens + Self.panelBuildingSectionBuildingConsumer(receiving: "@Received let name: Name", ofType: "Name") + ["public struct Name {}"],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.rowCountsOfVariantsWithRows == [1, 1])
+		#expect(report.rows.map(\.reads) == [["name captured Name"], ["name captured Name"]])
+		#expect(report.worlds.map(\.rowsCalled) == [[Int]](repeating: [0], count: rootCount))
+		#expect(report.differences == [])
+	}
+
+	/// `Panel`, which builds `Section`, which builds `Consumer`, whose one dependency is `receive` of `type`.
+	private static func panelBuildingSectionBuildingConsumer(receiving receive: String, ofType type: String) -> [String] {
+		[
+			"""
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(section: Section) {
+			        self.section = section
+			    }
+
+			    @Instantiated let section: Section
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Section: Instantiable {
+			    public init(consumer: Consumer) {
+			        self.consumer = consumer
+			    }
+
+			    @Instantiated let consumer: Consumer
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Consumer: Instantiable {
+			    public init(name: \(type)) {
+			        self.name = name
+			    }
+
+			    \(receive)
+			}
+			""",
+		]
+	}
+
 	/// A parent that instantiates the label with a type no declaration the module sees fulfills, which `mock()` takes as a
 	/// parameter bound where the parent is built (`Scope.instantiatedDependenciesNotGenerated`), hands the shared child
 	/// that value.
