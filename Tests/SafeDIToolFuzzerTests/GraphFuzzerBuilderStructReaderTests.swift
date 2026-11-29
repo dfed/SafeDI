@@ -301,16 +301,15 @@ struct GraphFuzzerBuilderStructReaderTests {
 	            public init(api: @escaping (api_Values) -> __safeDI_Built) {
 	                self.api = api
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.api = { _ in __safeDI_builder() }
-	            }
 	        }
 	    }
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public init(apiBuilder: @escaping () -> any Api) {
-	        self.init(__safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder() })
+	        }
+	        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDIScope_Api(apiBuilder))
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -345,16 +344,15 @@ struct GraphFuzzerBuilderStructReaderTests {
 	            public init(api: @escaping (api_Values) -> __safeDI_Built) {
 	                self.api = api
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.api = { _ in __safeDI_builder() }
-	            }
 	        }
 	    }
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public init(token: Token, apiBuilder: @escaping () -> any Api) {
-	        self.init(__safeDI_token: token, __safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder() })
+	        }
+	        self.init(__safeDI_token: token, __safeDI_apiBuilder: __safeDI_noScope_Home_SafeDIScope_Api(apiBuilder))
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -389,10 +387,6 @@ struct GraphFuzzerBuilderStructReaderTests {
 	            public init(api: @escaping (api_Values) -> __safeDI_Built) {
 	                self.api = api
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.api = { _ in __safeDI_builder() }
-	            }
 	        }
 	    }
 
@@ -408,7 +402,10 @@ struct GraphFuzzerBuilderStructReaderTests {
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public init(apiBuilder: @escaping () -> any Api, livePanel_PanelBuilder: @escaping (SafeDIScope_LivePanel_Panel) -> any Panel) {
-	        self.init(__safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder), __safeDI_livePanel_PanelBuilder: livePanel_PanelBuilder)
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder() })
+	        }
+	        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDIScope_Api(apiBuilder), __safeDI_livePanel_PanelBuilder: livePanel_PanelBuilder)
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -449,10 +446,6 @@ struct GraphFuzzerBuilderStructReaderTests {
 	            public init(api: @escaping (api_Values) -> __safeDI_Built) {
 	                self.api = api
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.api = { _ in __safeDI_builder() }
-	            }
 	        }
 	    }
 
@@ -470,16 +463,18 @@ struct GraphFuzzerBuilderStructReaderTests {
 	            public init(panelBuilder: @escaping (panelBuilder_Values) -> ErasedInstantiator<String, __safeDI_Built>.Builder) {
 	                self.panelBuilder = panelBuilder
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) {
-	                self.panelBuilder = { _ in __safeDI_builder }
-	            }
 	        }
 	    }
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public init(apiBuilder: @escaping () -> any Api, livePanel_PanelBuilder: @escaping ErasedInstantiator<String, any Panel>.Builder) {
-	        self.init(__safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder), __safeDI_livePanel_PanelBuilder: .init(__safeDI_noScope: livePanel_PanelBuilder))
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder() })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_LivePanel_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) -> Home.SafeDIScope_LivePanel_Panel.__safeDI_Builder<__safeDI_Built> {
+	            .init(panelBuilder: { _ in __safeDI_builder })
+	        }
+	        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDIScope_Api(apiBuilder), __safeDI_livePanel_PanelBuilder: __safeDI_noScope_Home_SafeDIScope_LivePanel_Panel(livePanel_PanelBuilder))
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -516,10 +511,6 @@ struct GraphFuzzerBuilderStructReaderTests {
 	                public init(detail: @escaping (detail_Values) -> SafeDIScope_Api.Detail_Scope.__safeDI_Builder<__safeDI_Built>) {
 	                    self.detail = detail
 	                }
-
-	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                    self.detail = { _ in .init(__safeDI_noScope: __safeDI_builder) }
-	                }
 	            }
 	        }
 
@@ -534,10 +525,6 @@ struct GraphFuzzerBuilderStructReaderTests {
 
 	                public init(api: @escaping (api_Values) -> __safeDI_Built) {
 	                    self.api = api
-	                }
-
-	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                    self.api = { _ in __safeDI_builder() }
 	                }
 	            }
 	        }
@@ -554,10 +541,6 @@ struct GraphFuzzerBuilderStructReaderTests {
 
 	            public init(workerBuilder: @escaping @Sendable (workerBuilder_Values) -> SafeDIScope_Api.Worker_Scope.__safeDI_Builder<__safeDI_Built>) {
 	                self.workerBuilder = workerBuilder
-	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-	                self.workerBuilder = { _ in .init(__safeDI_noScope: __safeDI_builder) }
 	            }
 	        }
 	    }
@@ -637,10 +620,6 @@ struct GraphFuzzerBuilderStructReaderTests {
 
 	            public init(holeSeam: @escaping (holeSeam_Values) -> HoleSeam.SafeDIScope_HoleService.__safeDI_Builder<__safeDI_Built>) {
 	                self.holeSeam = holeSeam
-	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.holeSeam = { _ in .init(__safeDI_noScope: __safeDI_builder) }
 	            }
 	        }
 	    }

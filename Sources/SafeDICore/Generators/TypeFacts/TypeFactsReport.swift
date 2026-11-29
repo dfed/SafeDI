@@ -110,6 +110,9 @@ struct TypeFactsGeneratorFacts: Sendable {
 		requiredAliasFulfilling = generator.requiredAliasFulfillingProperties
 		typesDeclaredEscaping = generator.typesDeclaredEscaping
 		buildsInSendableFunction = generator.buildsInSendableFunction
+		// A builder function is `@Sendable` for its own `Sendable` wrapper or for a cycle closed on it from inside a
+		// `@Sendable` function (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
+		isMadeSendableByClosingCall = generator.buildsInSendableFunction && generator.property?.propertyType.isSendable != true
 		constructsWithHandWrittenMock = generator.constructsWithHandWrittenMock
 		callsSeam = if case let .property(_, _, _, _, _, seamCall) = generator.scopeData {
 			seamCall != nil
@@ -132,6 +135,9 @@ struct TypeFactsGeneratorFacts: Sendable {
 	let requiredAliasFulfilling: Set<Property>
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let buildsInSendableFunction: Bool
+	/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it from inside a `@Sendable`
+	/// function or into a `Sendable` wrapper.
+	let isMadeSendableByClosingCall: Bool
 	let constructsWithHandWrittenMock: Bool
 	let callsSeam: Bool
 	let callsPublicMock: Bool
@@ -146,6 +152,7 @@ struct TypeFactsGeneratorFacts: Sendable {
 public struct TypeFactsReport: Sendable {
 	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
+		let unionFacts = graph.unionFacts()
 		let unfolding = TypeFactsDOT(graph: graph, tree: tree)
 		dot = DOT(
 			drawnByTree: ScopeGenerator.drawnTree(of: tree),
@@ -167,6 +174,7 @@ public struct TypeFactsReport: Sendable {
 		variantNodes = (0..<graph.variantCount).map { Int(graph.declaration(of: VariantID($0))) }
 		variantFamilies = (0..<graph.variantCount).map { "\(graph.family(of: VariantID($0)))" }
 		variantBuildsInSendableFunction = (0..<graph.variantCount).map { graph.buildsInSendableFunction(VariantID($0)) }
+		variantIsMadeSendableByClosingCall = (0..<graph.variantCount).map { graph.isMadeSendableByClosingCall(VariantID($0)) }
 		var variantOneFunctionGroups = [Int?](repeating: nil, count: graph.variantCount)
 		for (group, members) in graph.oneFunctionGroups.enumerated() {
 			for member in members {
@@ -277,9 +285,9 @@ public struct TypeFactsReport: Sendable {
 				requiredIncludingFills: spelled(graph.receives.requiredIncludingFills, of: index, propertyWithoutAny),
 				onlyIfAvailableUnwrapped: spelled(graph.receives.onlyIfAvailableUnwrapped, of: index, propertyWithoutAny),
 				requiredAliasFulfilling: spelled(graph.receives.requiredAliasFulfilling, of: index, propertyWithoutAny),
-				typesDeclaredEscaping: spelled(graph.typesDeclaredEscaping, of: index, type),
-				typesBeneath: spelled(graph.typesBeneath, of: index, type),
-				holdsHoleBeneath: graph.holesBeneath.contains(0, inRow: index),
+				typesDeclaredEscaping: spelled(unionFacts.typesDeclaredEscaping, of: index, type),
+				typesBeneath: spelled(unionFacts.typesBeneath, of: index, type),
+				holdsHoleBeneath: unionFacts.holesBeneath.contains(0, inRow: index),
 				holdsCaseBeneath: graph.casesBeneath.contains(0, inRow: index),
 				builtType: type(graph.builtTypes[index]),
 				isOnCycle: graph.graph.isOnCycle(index),
@@ -379,6 +387,7 @@ public struct TypeFactsReport: Sendable {
 			requiredAliasFulfilling = facts.requiredAliasFulfilling.map(\.spelledWithoutAny).sorted()
 			typesDeclaredEscaping = facts.typesDeclaredEscaping.map(\.asSource).sorted()
 			buildsInSendableFunction = facts.buildsInSendableFunction
+			isMadeSendableByClosingCall = facts.isMadeSendableByClosingCall
 			constructsWithHandWrittenMock = facts.constructsWithHandWrittenMock
 			callsSeam = facts.callsSeam
 			callsPublicMock = facts.callsPublicMock
@@ -395,6 +404,8 @@ public struct TypeFactsReport: Sendable {
 		public let requiredAliasFulfilling: [String]
 		public let typesDeclaredEscaping: [String]
 		public let buildsInSendableFunction: Bool
+		/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it.
+		public let isMadeSendableByClosingCall: Bool
 		public let constructsWithHandWrittenMock: Bool
 		public let callsSeam: Bool
 		public let callsPublicMock: Bool
@@ -543,6 +554,8 @@ public struct TypeFactsReport: Sendable {
 	public let variantFamilies: [String]
 	/// Per variant, whether a call builds its body inside a `@Sendable` function, folded over every call into it.
 	public let variantBuildsInSendableFunction: [Bool]
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`.
+	public let variantIsMadeSendableByClosingCall: [Bool]
 	/// Per variant, the group of twins' variants one function serves that it is in, which share the mark of any family.
 	public let variantOneFunctionGroups: [Int?]
 	/// The variant each edge of a variant's node calls, in edge order.

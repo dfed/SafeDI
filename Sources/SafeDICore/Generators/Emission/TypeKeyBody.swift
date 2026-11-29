@@ -62,8 +62,21 @@ enum TypeKeyBody {
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
-		guard case let .success(statements) = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, hoisting: hoisting, indentation: indentation) else { return nil }
+		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, hoisting: hoisting, indentation: indentation)
+		// The layout is read by nothing once its statements are spelled.
+		ProcessLifetime.holdUntilProcessEnds(layout)
+		guard case let .success(statements) = result else { return nil }
 		return statements
+	}
+
+	/// Whether two root bodies of one mock, `lhs` and `rhs`, lay out to the same text, each as
+	/// `statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)` lays out a mock's
+	/// body, or both keep the path key's body.
+	static func laysOutAlike(_ lhs: [GeneratedCode], _ rhs: [GeneratedCode], outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String>) -> Bool {
+		func text(_ body: [GeneratedCode]) -> String? {
+			statements(ofRootBody: body, outerDeclarations: outerDeclarations, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames, laysOutEveryLoop: true).map { GeneratedCode.lines($0).spelled() }
+		}
+		return text(lhs) == text(rhs)
 	}
 
 	/// The statements of a root's body laid out from the per-type plan of its cycles, or `nil` where the root keeps the path

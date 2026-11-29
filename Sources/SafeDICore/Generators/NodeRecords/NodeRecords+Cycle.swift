@@ -22,7 +22,7 @@ extension NodeRecords {
 	/// The claim of `declaration` as a node on a cycle, which discharges the refusal of the cycle, or `nil` where it is on
 	/// none. A node on a cycle another kind claims is that kind's, closed on as this kind's is
 	/// (`NodeRecords.kindAndRefusals(of:in:)`).
-	static func cycleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func cycleClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> NodeRecordClaim? {
 		guard world.isOnCycle(declaration) else { return nil }
 		return NodeRecordClaim(kind: .cycle, discharges: [.cycle])
 	}
@@ -33,7 +33,7 @@ extension NodeRecords {
 	static func cycleRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -56,7 +56,7 @@ extension NodeRecords {
 	/// twin.
 	///
 	/// The arrivals are folded only for a world one of whose cycle variants holds the key.
-	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordSources) throws(NodeRecordRefusal) {
+	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & TypeFactsWorld) throws(NodeRecordRefusal) {
 		var readArrivals: TypeFactsReadArrivals?
 		for variant in 0..<Int32(world.variantCount) where !world.isMockWorld && world.isOnCycle(world.declaration(of: variant)) {
 			for (position, key) in world.keys(of: variant).enumerated() where key == TypeFactsGraph.optionalParameterKey {
@@ -81,7 +81,7 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
-	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
@@ -91,7 +91,7 @@ extension NodeRecords {
 	}
 
 	/// Whether two variants of the world, of two declarations, build one concrete type.
-	static func variantsShareConcreteType(in world: some NodeRecordSources) -> Bool {
+	static func variantsShareConcreteType(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		var declarationByConcreteType = [TypeDescription: DeclarationID]()
 		for variant in 0..<VariantID(world.variantCount) {
 			let declaration = world.declaration(of: variant)
@@ -106,7 +106,7 @@ extension NodeRecords {
 	}
 
 	/// The labels `declaration`'s body declares: what it instantiates, what it is forwarded and the names it gives aliases.
-	static func labelsDeclared(by declaration: DeclarationID, in world: some NodeRecordSources) -> [String] {
+	static func labelsDeclared(by declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> [String] {
 		world.scope(of: declaration).instantiable.dependencies.compactMap { dependency in
 			switch dependency.source {
 			case .instantiated, .forwarded, .aliased:
@@ -120,10 +120,10 @@ extension NodeRecords {
 	/// The record of the place at which a call closes a cycle on `declaration`, whose place is being built above the call:
 	/// a call of the function that place declares, named `functionName` where the bodies between rename it
 	/// (`CycleFunctionNames`), which forwards what that place's wrapper forwards, and passes the function's parameters
-	/// `cycleArguments` (`cycleArguments(of:unavailableProperties:lazilyInstantiatedInstanceProperties:)`). `caller` is the
+	/// `cycleArguments` (`cycleArguments(of:lazilyInstantiatedInstanceProperties:)`). `caller` is the
 	/// variant whose body holds the call,
 	/// which a production closer reads nothing of; a mock's closer, which passes what its caller binds, takes this site.
-	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordSources, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
+	static func closingRecord(closingOn declaration: DeclarationID, building builtDeclaration: DeclarationID? = nil, from caller: VariantID, functionName: String? = nil, cycleArguments: [PlaceRead] = [], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, enteredSlots: MockEnteredSlots? = nil) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
 		guard let property = world.property(of: declaration) else { throw .noInitializer }
 		// The call builds its own declaration, which is the closed-on one's twin of the same label and type where they
@@ -293,7 +293,7 @@ extension NodeRecords {
 		///   - entries: What each variant's body holds (`BodyEntry`), by variant.
 		///   - variantsClosedOn: The variants above each variant's place that a call in its tree closes a cycle on, by
 		///     variant.
-		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) throws(NodeRecordRefusal) {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)

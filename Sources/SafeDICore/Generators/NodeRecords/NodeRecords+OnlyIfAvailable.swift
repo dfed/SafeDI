@@ -23,7 +23,7 @@ extension NodeRecords {
 	/// of kind `receivesOnlyIfAvailable`, discharging `onlyIfAvailable` and `renameOrHole` (a hole its scope declares is a
 	/// node of its own, `seamHoleClaim(of:in:)`), and the refusal of the wrapper it is built in, which its record reads of
 	/// the node (`wrapperRefusalsDischarged(of:in:)`); `nil` for any other node.
-	static func receivesOnlyIfAvailableClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func receivesOnlyIfAvailableClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole else { return nil }
 		let scope = world.scope(of: declaration)
 		let declaresRename = scope.propertiesToGenerate.contains {
@@ -98,7 +98,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -362,7 +362,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// Whether `variant`'s tree reads each of `labels` from above, and its function takes every such read as a parameter
 	/// (`TypeFactsOutcome.parameter`).
-	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordSources) -> Bool {
+	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		var labelsTaken = Set<String>()
 		for (read, outcome) in zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)) where labels.contains(world.text(ofLabel: world.read(read).label)) {
 			guard outcome == .parameter else { return false }
@@ -487,12 +487,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
-	/// Answers that find every receive only if available of each of `variantCount` variants available, and bind no rename
-	/// of one: those of a graph that holds no such receive, as the rows of the mock worlds' shared graph hold none, whose
-	/// variants of such receives are no row (`MockWorldsRows.NoRowReason.readsOnlyIfAvailable`).
-	init(answeringNothingAmong variantCount: Int) {
-		unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
-		renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+	/// Answers of one variant among `variantCount`, the rest finding every receive only if available available and binding
+	/// no rename: those a row of the mock worlds' shared graph makes for the one variant it is of, answered for the world it
+	/// is made for (`MockWorldsRows`).
+	init(answering variant: VariantID, amongVariantCount variantCount: Int, unavailableProperties: Set<Property>, renameBinding: RenameBinding?) {
+		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
+		unavailablePropertiesByVariant[Int(variant)] = unavailableProperties
+		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+		renameBindingByVariant[Int(variant)] = renameBinding
+		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
+		self.renameBindingByVariant = renameBindingByVariant
 		receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: variantCount)
 		variantsPinningReceiveByVariant = []
 	}

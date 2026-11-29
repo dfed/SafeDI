@@ -26,7 +26,7 @@ extension NodeRecords {
 	/// - Parameter handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
 	///   default-valued fields default to.
 	func mockConfigurationRecords(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
 		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)?.items.compactMap(\.record)
@@ -67,7 +67,7 @@ extension NodeRecords {
 	/// frontier variant is reached with, in walk order. A frontier variant is never beneath a repeated ancestor nor a
 	/// nested child of one, since the table shares nothing a cycle reaches, so no record's index names one.
 	func mockConfigurationItems(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		frontier: MockConfigurationFrontier?,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> (items: [MockConfigurationItem], pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]])? {
@@ -188,7 +188,7 @@ extension NodeRecords {
 	/// `entries`, places of this world's bodies, as a configuration reads them. A variant of a clean world's frontier is a
 	/// leaf of its top graph, which holds none of the children its row's subtree builds, so whether it is overridden by
 	/// its configuration is its row's answer (`MockConfigurationFrontier.isOverriddenByConfigurationByRow`).
-	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordSources, frontier: MockConfigurationFrontier?) -> [MockConfigurationChild] {
+	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, frontier: MockConfigurationFrontier?) -> [MockConfigurationChild] {
 		entries.map { entry in
 			switch entry {
 			case let .place(child):
@@ -214,7 +214,7 @@ extension NodeRecords {
 		children: [MockConfigurationChild],
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockLowering.ConfigurationRecord? {
 		let instantiable = world.scope(of: declaration).instantiable
@@ -247,7 +247,7 @@ extension NodeRecords {
 		parentConcreteType: String?,
 		isBeneathCycleEdge: Bool,
 		walkOrder: Int,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts,
 	) -> MockLowering.OneWayConstruction? {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard let property = world.property(of: declaration) else { return nil }

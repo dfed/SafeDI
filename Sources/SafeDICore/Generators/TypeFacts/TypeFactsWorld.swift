@@ -482,6 +482,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		variantBuildsInSendableFunction[Int(variant)]
 	}
 
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool {
+		variantIsMadeSendableByClosingCall[Int(variant)]
+	}
+
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
 		variants.keys(of: Int(variant))
 	}
@@ -577,16 +581,14 @@ extension TypeFactsGraph: TypeFactsWorld {
 		}
 		let keys = keys(of: variant)
 		// The wrapper that answers the read's unwrapped value, where the variant is keyed by one.
-		let wrapperName: String?
-		switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
-		case .none, .beingBuilt, .madeAgain:
-			return nil
-		case .declared, .optionalParameter:
-			wrapperName = nil
+		let wrapperName: String? = switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
+		case .none, .beingBuilt, .madeAgain, .declared, .optionalParameter:
+			// No wrapper answers the read: the parameter takes the forms the declaration receives, whatever binding keys it.
+			nil
 		case .optionalLazilyInstantiatedParameter:
-			wrapperName = Dependency.lazilyInstantiatedType
+			Dependency.lazilyInstantiatedType
 		case .optionalSendableLazilyInstantiatedParameter:
-			wrapperName = Dependency.sendableLazilyInstantiatedType
+			Dependency.sendableLazilyInstantiatedType
 		}
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
@@ -616,7 +618,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// its body reads the wrapper’s instance, so the instance is created at first read. A mock’s takes the value, which
 		// each call reads from its wrapper (“Eager instances at a lazy cycle’s calls” in `.claude/rules/cycle-generation.md`).
 		let key = keys[keys.startIndex + (position - reads.startIndex)]
-		if !forMockGeneration, key >= 0 {
+		if !forMockGeneration, key >= 0, answerProperties[Int(key)] >= 0 {
 			let declared = propertyTable[Int(answerProperties[Int(key)])]
 			if let instance = declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, forms.contains(instance) || forms.contains(instance.asOptionalProperty) {
 				let generatorProperty = CycleParameter.property(passing: forms, requiredForms: requiredForms.intersection(forms))?.property

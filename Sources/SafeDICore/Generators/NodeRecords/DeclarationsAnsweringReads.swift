@@ -94,7 +94,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     then resolve by label and type, as its tree resolves them: each receive beneath a call reads the first
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
-	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
 		// A world that declares no lazily instantiated property, whose root is handed none, that opens no `@Sendable`
 		// function, and whose seam calls defer no parameter `@Sendable` and omit none reads no wrapper's instance, captures
 		// nothing and omits nothing.
@@ -158,13 +158,8 @@ struct DeclarationsAnsweringReads: Sendable {
 				var calleeAnswers = calleeAnsweringDeclarations
 				if let resolved = answeringDeclarations[Int(callee)] {
 					var merged = resolved
-					for (index, readID) in calleeReads.enumerated() where merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
-						switch world.read(readID).channel {
-						case .optional, .optionalValue:
-							merged[index] = calleeAnsweringDeclarations[index]
-						case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
-							break
-						}
+					for (index, readID) in calleeReads.enumerated() where Self.isOnlyIfAvailable(world.read(readID).channel) && merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
+						merged[index] = calleeAnsweringDeclarations[index]
 					}
 					guard merged != resolved else { continue }
 					calleeAnswers = merged
@@ -214,8 +209,8 @@ struct DeclarationsAnsweringReads: Sendable {
 							readsNonSendableWrapper = (receiveTypes[Int(callee)][read.label] ?? []).contains { Self.readsNonSendableWrapper(receiving: Property(label: label, typeDescription: $0), among: declarations) }
 						}
 					} else if answeringDeclaration >= 0 {
-						// A member of a loop of builders answers a read of a label it makes again at the top of its builder function
-						// with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(from:)`).
+						// A member of a loop of builders answers a read of a label it makes again at the top of its builder
+						// function with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(from:)`).
 						readsNonSendableWrapper = world.scope(of: answeringDeclaration).sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
 						} || world.madeAgain(from: answeringDeclaration).contains { member in
@@ -279,7 +274,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		aboveCallOf callee: VariantID,
 		by caller: VariantID,
 		callerByVariant: [VariantID],
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources,
 	) -> Bool {
 		switch channel {
 		case .optional, .optionalValue:
@@ -295,6 +290,17 @@ struct DeclarationsAnsweringReads: Sendable {
 		}
 	}
 
+	/// Whether a read of `channel` is a receive only if available, which a later call into a resolved variant answers
+	/// where the first left it unanswered.
+	private static func isOnlyIfAvailable(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .optional, .optionalValue:
+			true
+		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
+		}
+	}
+
 	/// Whether a read of `channel` is handed the nearest declaration of its label, in the form that declaration has: a
 	/// required receive, and a receive only if available where it is handed a value.
 	private static func isHandedNearestDeclaration(_ channel: ReadChannel) -> Bool {
@@ -306,12 +312,16 @@ struct DeclarationsAnsweringReads: Sendable {
 		}
 	}
 
-	/// Whether a receive of `receive` reads a wrapper that is not `Sendable`, among the `declarations` of its label that
-	/// the nearest scope declaring the label makes, as the tree resolves it (`ScopeGenerator.nonSendableWrapperCaptures`):
-	/// the first that provides the receive's form, or, where none does, the receive itself, which `mock()` is handed.
+	/// Whether a receive of `receive` inside a `@Sendable` function reads a wrapper that is not `Sendable`, among the
+	/// `declarations` of its label that the nearest scope declaring the label makes, as the tree resolves it
+	/// (`ScopeGenerator.nonSendableWrapperCaptures`): the first `Sendable` one that provides the receive's form, which a
+	/// mock binding a wrapper of each kind around one instance reads there (`MockLowering.lazyWrapperTypeNames`), else the
+	/// first that provides it, or, where none does, the receive itself, which `mock()` is handed.
 	private static func readsNonSendableWrapper(receiving receive: Property, among declarations: [Declaration]) -> Bool {
 		let unwrappedReceive = receive.asUnwrappedProperty
-		return isNonSendableWrapper(declarations.first { $0.provides(unwrappedReceive) }?.property ?? receive)
+		let declaration = declarations.first { $0.provides(unwrappedReceive) && !isNonSendableWrapper($0.property) }
+			?? declarations.first { $0.provides(unwrappedReceive) }
+		return isNonSendableWrapper(declaration?.property ?? receive)
 	}
 
 	/// Whether `property` is a wrapper that is not `Sendable`, read as itself or through its instance.
@@ -323,7 +333,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a receive up among them (`ScopeGenerator.nonSendableWrapperCaptures`): what its type forwards, what a mock root
 	/// cannot build, then its children in the order it builds them (`TypeFactsEdge.buildPosition`), each with the instance
 	/// it offers (`Dependency.lazilyInstantiatedInstanceProperty`, and an alias's of its declared binding).
-	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordSources) -> [String: [Declaration]] {
+	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [String: [Declaration]] {
 		let scope = world.scope(of: declaration)
 		var declarations = [String: [Declaration]]()
 		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {
@@ -347,7 +357,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// type's (`ownReceiveTypes(of:in:)`), and each callee's whose read of the label the call passes through, never one
 	/// the call binds. Folded by a worklist over the calls into each variant, which may close cycles: a variant is queued
 	/// again only when its types grow, so the fold costs the calls times the types of a label.
-	private static func receiveTypesReadFromAbove(in world: some NodeRecordSources) -> [[WorldLabelID: Set<TypeDescription>]] {
+	private static func receiveTypesReadFromAbove(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [[WorldLabelID: Set<TypeDescription>]] {
 		var types = [[WorldLabelID: Set<TypeDescription>]](repeating: [:], count: world.variantCount)
 		var callsInto = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: world.variantCount)
 		var ownTypesByDeclaration = [DeclarationID: [WorldLabelID: Set<TypeDescription>]]()
@@ -387,7 +397,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// The types in which `declaration`'s own type receives each label it reads from above, as the graph reads them
 	/// (`TypeFactsGraph.ownReads`): a node's received dependencies, the fulfilling property of each alias of a label its
 	/// type creates no property of, and what the fills of its calls receive; an alias's fulfilling property; a hole's none.
-	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordSources) -> [WorldLabelID: Set<TypeDescription>] {
+	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [WorldLabelID: Set<TypeDescription>] {
 		var labelIDs = [String: WorldLabelID]()
 		for readID in world.reads(of: declaration) {
 			let label = world.read(readID).label
@@ -431,13 +441,13 @@ struct DeclarationsAnsweringReads: Sendable {
 
 	/// The labels of the parameters the tier `declaration` calls of a seam omits, or no tier of it takes; empty where it
 	/// calls no seam.
-	private static func omittedLabels(of declaration: DeclarationID, in world: some NodeRecordSources) -> Set<String> {
+	private static func omittedLabels(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Set<String> {
 		guard let seamCall = world.scope(of: declaration).seamCall else { return [] }
 		return Set((seamCall.omittedParameters + seamCall.noTierParameters).map(\.property.label))
 	}
 
 	/// The labels of the parameters the seam `declaration` calls defers `@Sendable`; empty where it calls none.
-	private static func sendableDeferredLabels(of declaration: DeclarationID, in world: some NodeRecordSources) -> Set<String> {
+	private static func sendableDeferredLabels(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Set<String> {
 		Set(world.scope(of: declaration).seamCall?.parameters.filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label) ?? [])
 	}
 

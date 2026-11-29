@@ -729,8 +729,9 @@ extension SeamSignature.Places {
 			var entered = Set<Node>()
 			var frontier = ends.map { (levels: [level($0)], node: $0, pending: ArraySlice<SeamSignature.Hole.DeclaredProperty>(), entries: Set<SeamSignature.Places.StackEntry>()) }
 			// `frontier` starts with the ends, of which there is one at least, since the start is on a route; each round keeps
-			// a walk at least, or returns.
-			while true {
+			// a walk at least, or returns `nil`, and the rounds end at the first walk that reaches the start.
+			var route: Route?
+			rounds: while true {
 				// Each walk with nothing pending goes on down each of its steps; a step that stays at its level reads nothing.
 				var expanded = [Walk]()
 				var index = 0
@@ -743,7 +744,8 @@ extension SeamSignature.Places {
 					}
 					guard entered.insert(walk.node).inserted else { continue }
 					if walk.node == startNode {
-						return Route(levels: walk.levels)
+						route = Route(levels: walk.levels)
+						break rounds
 					}
 					for (child, isEdge) in childrenByNode[walk.node] ?? [] where onRoute.contains(child) && !entered.contains(child) {
 						if isEdge {
@@ -772,6 +774,7 @@ extension SeamSignature.Places {
 					return advanced
 				}
 			}
+			return route
 		}
 
 		/// Whether `lhs` sorts before `rhs` on a route: by location, then, where the locations are equal, by label.

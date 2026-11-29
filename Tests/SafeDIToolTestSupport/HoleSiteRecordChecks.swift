@@ -195,6 +195,17 @@ extension HoleSiteRecordObservation {
 			return .visitChildren
 		}
 
+		/// A capture that binds a name, such as `handed` in `[handed = value]`, declares it in its closure, whose initializer
+		/// reads what it captures. A capture of a name alone, `[value]`, reads it from around the closure.
+		override func visit(_ node: ClosureCaptureSyntax) -> SyntaxVisitorContinueKind {
+			if node.initializer == nil {
+				scopes[scopes.count - 2].references.append((node.name.text, false))
+			} else {
+				declare(node.name.text)
+			}
+			return .visitChildren
+		}
+
 		override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
 			if let memberAccess = node.parent?.as(MemberAccessExprSyntax.self), memberAccess.declName.id == node.id {
 				return .visitChildren

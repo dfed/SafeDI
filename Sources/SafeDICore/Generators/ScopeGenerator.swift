@@ -120,6 +120,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		seamAndFillFields.fillPlainMemoRoutesOfSendableWrapperReads = fill?.plainMemoRoutesOfSendableWrapperReads ?? [:]
 		seamAndFillFields.fillMemoOriginsByLabel = fill?.memoOriginsByLabel ?? [:]
 		seamAndFillFields.fillFields = fill?.fields ?? []
+		seamAndFillFields.fillBoundFields = fill.map { fill in fill.fields.filter { fill.boundLabels.contains($0.property.label) } } ?? []
 		seamAndFillFields.fillCarrierUse = fill?.carrierUse
 		seamAndFillFields.fillJudgementTree = fill?.judgementTree
 		seamAndFillFields.fillCaseHoles = fill?.caseHoles ?? []
@@ -1662,6 +1663,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"referencedFillNamesByKey": .copied,
 			"publicMockLevelReentries": .copied,
 			"fillStructBoundLabels": .copied,
+			"fillBoundFields": .copied,
 			"fillDeferredLabelsHiddenByReenteringCalls": .copied,
 			"fillDeferredLabelsReadInsideSendableFunction": .copied,
 			"fillSendableWrapperReads": .copied,
@@ -5291,6 +5293,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var referencedFillNamesByKey: [String: String] = [:]
 		var publicMockLevelReentries: [String: PublicMockLevelFunctions.Reentry] = [:]
 		var fillStructBoundLabels: Set<String> = []
+		/// A fill's fields it binds from its hole's struct, in field order, which `ScopeGenerator.fillBoundFields` reads:
+		/// found once when the fill is made, since every site of the fill reads them. One array per fill generator, held as
+		/// long as the generator.
+		var fillBoundFields: [SeamSignature.Hole.Field] = []
 		var fillDeferredLabelsHiddenByReenteringCalls: [String: Set<String>] = [:]
 		var fillDeferredLabelsReadInsideSendableFunction: [String: Set<String>] = [:]
 		var fillSendableWrapperReads: [String: [String: Property]] = [:]
@@ -5763,7 +5769,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	nonisolated var fillBoundFields: [SeamSignature.Hole.Field] {
-		fillFields.filter { fillStructBoundLabels.contains($0.property.label) }
+		seamAndFillFieldsStorage?.fields.fillBoundFields ?? []
 	}
 
 	/// For a fill of a place whose case is nested by type, the fields it binds that its tree reads, or that a site inside it
@@ -7502,6 +7508,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// (`constructionArgumentList(of:unavailableProperties:propertiesGeneratedLater:holeBuilders:)`), which makes the same call first, throws.
 	nonisolated private func constructionReads(of instantiable: Instantiable, unavailableProperties: Set<Property>) throws(Initializer.GenerationError) -> [PlaceRead]? {
 		guard builderCallArguments.isEmpty else { return nil }
+		// A type with no initializer, which the macro rejects, is called with the comment that says so, and reads nothing
+		// (`ConstructionTarget.incorrectlyConfigured`).
+		guard publicMockCall != nil || constructsWithHandWrittenMock || isUnavailableDependency || instantiable.initializer != nil else { return [] }
 		return try initializerArgumentReads(of: instantiable, unavailableProperties: unavailableProperties)
 	}
 
@@ -7707,7 +7716,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			)
 			observer(SeamCallRecordObservation(
 				text: text,
-				readNames: (record.arguments + fillReads).filter { $0.source != .nil }.map(\.label) + passedOn.map(\.structName),
+				// A fill the root declares (`rootFunctionNames`) makes its reads outside the call's text, which then does not
+				// show what the call's fills read.
+				readNames: fillsAPlace && !rootFunctionNames.isEmpty ? nil : (record.arguments + fillReads).filter { $0.source != .nil }.map(\.label) + passedOn.map(\.structName),
 				boundNames: [property.label] + (declaredFunctionName.map { [$0] } ?? []) + keptFunctionNames,
 				keptFunctionNames: keptFunctionNames,
 				spelledFromRecord: fillsAPlace ? [] : (record.leadingStatement.map { [$0.spelled] } ?? []) + passedOn.map { "\($0.label): \($0.read.member.spelled(on: $0.structName, caseName: $0.read.caseName))" },
@@ -8610,13 +8621,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			generatedProperties.append(.rootFunction(record))
 		}
 		if let publicMockLevelFunctions {
-			generatedProperties += publicMockLevelFunctions.records(
+			let records = publicMockLevelFunctions.records(
 				sendableKeys: sendableFillKeys,
-				inlinedFills: body.inlinedFills,
+				inlinedFillsBindingScope: body.inlinedFills.mapValues { $0.carriesPayload && $0.readsScope },
 				fillsTakingPayloadFields: body.fillsTakingPayloadFields,
 				fillMemberParameterFieldsByKey: body.fillParametersByKey,
 				typesDeclaredEscaping: typesDeclaredEscaping,
-			).declarations(indent: leadingMemberWhitespace, inlinedFillBodies: body.inlinedFills.mapValues(\.body)).map(GeneratedCode.text)
+			)
+			LevelFunctionRecordsObservation.observer?(LevelFunctionRecordsObservation(root: nil, records: records))
+			generatedProperties += records.declarations(indent: leadingMemberWhitespace, inlinedFillBodies: body.inlinedFills.mapValues(\.body)).map(GeneratedCode.text)
 		}
 		// A fill reads in the call's code where the code keeps it, or where a dispatcher the code keeps reaches it and hands it
 		// what it reads. A fill the root declares, as a root function or inside a dispatcher that is one, that no kept
@@ -8742,6 +8755,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					memoBoundLabels: Set(child.fillFields.filter(\.bindsMemo).map(\.property.label)),
 					parametersTaken: child.fillParameterFields,
 					memberParameters: child.fillMemberParameterFields(takingPayloadFields: child.fillReturnsWrapperBuilder),
+					// Not projected: only a public mock call's records read it.
+					payloadFields: [],
 					callerReads: child.fillCallerReads.parameterByLabel.keys.sorted().map { label in
 						FillFacts.CallerRead(label: label, isRequired: treeReads.required.contains { $0.label == label })
 					},
@@ -8751,6 +8766,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					declaresFunction: child.fillDeclaresFunction(fillPlaceBindings: FillPlaceBindings(bindingsByGenerator: [:])),
 					returnsBoundValue: filled.property?.propertyType.isConstant ?? false,
 					readsInnerScopes: treeReads.readsInnerScopes,
+					innerScopeParameters: child.fillCallerReads.innerScopeParameters,
 				).projection + "; sources: " + child.fillCallerReads.parameterByLabel.keys.sorted().map { "\($0) \((child.fillCallerReads.argumentByLabel[$0] ?? .nil).spelled)" }.joined(separator: ", ")
 			}
 		}
@@ -9352,18 +9368,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	// The four functions below build a place's record, a struct of many fields, in a frame of their own: inlined into
-	// `generatePropertyCode`, whose async frame every task planning a scope holds, the record's temporaries grew that frame
-	// by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
-
-	/// The record of the place of `property`, instantiated only if available, where nothing fulfills it. Its `nil` reads
-	/// nothing, which the record lists, so the type key lays it out as written, as it does an alias bound to `nil`: a place
-	/// that records nothing would keep the bodies of the root's tree one per path.
-	/// A place that records nothing, written as `text`.
-	@inline(never)
-	private static func textPlace(_ text: String) -> GeneratedCode {
-		.place(PlacePlan(code: .text(text)))
-	}
+	// The `@inline(never)` functions below build a place's record, a struct of many fields, in a frame of their own:
+	// inlined into `generatePropertyCode`, whose async frame every task planning a scope holds, the record's temporaries
+	// grew that frame by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
 
 	/// The place of a scope that closes a cycle, written as `closingCode`.
 	@inline(never)
@@ -9696,6 +9703,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			.mock(instantiable.concreteInstantiable, name: publicMockCall.functionName)
 		} else if constructsWithHandWrittenMock {
 			.mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName)
+		} else if instantiable.initializer == nil {
+			.incorrectlyConfigured(instantiable.declarationType.isExtension ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable))
 		} else if instantiable.declarationType.isExtension {
 			.instantiate(instantiable.concreteInstantiable)
 		} else {
@@ -10381,13 +10390,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return lines.joined(separator: "\n")
 	}
 
-	/// The name of the parameter that holds the value an instantiator forwards, in a fill of a hole's `property`: named
-	/// apart from the function that builds the property, which it would hide, or be hidden by.
-	nonisolated static func forwardedValueParameterName(forBuilding property: Property) -> String {
-		let name = ReservedName.forwardedValueParameterName
-		return functionName(toBuild: property) == name ? "\(name)_" : name
-	}
-
 	/// The function a seam's caller generates to fill the builder for `hole`: it binds the fields of the payload its case
 	/// carries that the tree of its one child, the hole's property, reads, builds the property as inline builds it at the
 	/// site, and returns it, or, for a wrapper, what the wrapper's builder function builds, handing that function the value
@@ -10486,7 +10488,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 			let builderType = TypeDescription.nested(name: Dependency.wrapperBuilderTypeName, parentType: hole.property.typeDescription.unwrapped, generics: [])
 			guard !sharesBody else {
-				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: fillMemberParameterFields.map(\.property.label), returnType: builderType.asSource, body: sharedBody(outerDeclarations: fillMemberParameterFields.map(\.property), trailing: []), isSendable: isSendable)
+				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: fillMemberParameterFields.map(\.property.label), returnType: builderType.asSource, body: sharedBody(outerDeclarations: fillMemberParameterFields.map(\.property), trailing: []), inPlaceBody: body, isSendable: isSendable)
 			}
 			observe(["\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(builderType.asSource) {"], form: .wrapperBuilder(parameters: fillMemberParameterFields, innerScopeLabels: innerScopeLabels))
 			return Self.fillFunction(declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(builderType.asSource) {", body: body, isSendable: isSendable)
@@ -10500,7 +10502,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			let payloadFields = fillMemberParameterFields(takingPayloadFields: true)
 			let parameters = payloadFields.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 			guard !sharesBody else {
-				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: payloadFields.map(\.property.label), returnType: hole.builtType.asSource, body: sharedBody(outerDeclarations: payloadFields.map(\.property), trailing: returnStatement), isSendable: isSendable)
+				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: payloadFields.map(\.property.label), returnType: hole.builtType.asSource, body: sharedBody(outerDeclarations: payloadFields.map(\.property), trailing: returnStatement), inPlaceBody: body, isSendable: isSendable)
 			}
 			observe(["\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(hole.builtType.asSource) {"], form: .payloadFields(parameters: payloadFields))
 			return Self.fillFunction(declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(hole.builtType.asSource) {", body: body, isSendable: isSendable)
@@ -10545,6 +10547,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let parameterFieldParameters = fillParameterFields.map { "\($0.property.label.spelledAsArgumentLabel): \($0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 		parameters += parameterFieldParameters
+		let bindings = boundFields.map { GeneratedCode.text("\(indent)let \($0.field.property.label) = \($0.read)") }
 		guard !sharesBody else {
 			// The function the fill calls takes each field the fill binds, in the order the fill reads them, so each is read
 			// where it was bound, then what the fill takes beside its struct.
@@ -10559,10 +10562,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					outerDeclarations: boundFields.map { Property(label: $0.field.property.label, typeDescription: $0.field.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []).strippingEscaping) } + fillParameterFields.map { Property(label: $0.property.label, typeDescription: $0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []).strippingEscaping) },
 					trailing: returnStatement,
 				),
+				inPlaceBody: bindings + body,
 				isSendable: isSendable,
 			)
 		}
-		let bindings = boundFields.map { GeneratedCode.text("\(indent)let \($0.field.property.label) = \($0.read)") }
 		let form: FillSignature.Form = if let fillCarrierUse, takesValuesAsArguments {
 			.carrierUse(fillCarrierUse)
 		} else if takesValuesAsArguments {
@@ -10580,7 +10583,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// the functions it calls by name (`sharesFillBody(handedParameterFields:)`), so every fill whose body writes the same text
 	/// calls one function, which the root declares once (`RootFunctionHoisting`); where it does not, the fill's function
 	/// declares it, as it declared its body before. The arguments are read in the order the fill bound its fields, so each
-	/// value is read, and created, where it was.
+	/// value is read, and created, where it was. Where only one fill of the root calls the function, the root declares none
+	/// and the fill's function holds `inPlaceBody`, its statements as a fill that shares no body writes them.
 	nonisolated private func sharedFillBodyFunction(
 		named name: String,
 		parameters: [String],
@@ -10589,6 +10593,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		argumentLabels: [String]? = nil,
 		returnType: String,
 		body: FillBodyLayout,
+		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 	) -> GeneratedCode {
 		let indent = Self.standardIndent
@@ -10605,6 +10610,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// where its call declares it.
 		hash.combine(GeneratedCodeText.withoutIntegrationSpellings(statementsText))
 		let bodyName = ReservedName.fillBodyFunctionName(hash: hash.hexadecimal)
+		let labels = argumentLabels ?? arguments
+		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
 		let bodyRecord = RootFunctionRecord(
 			key: RootFunctionKey(
 				calledSeam: nil,
@@ -10618,15 +10625,22 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				text: prefix + signatureAfterName + "\n" + statementsText,
 			),
 			name: bodyName,
-			declaration: .fillBody(FillBodyFunction(declaration: "\(prefix)func \(bodyName)\(signatureAfterName)", body: body, isSendable: isSendable), inPlaceIndentation: indent),
+			declaration: .fillBody(
+				FillBodyFunction(
+					declaration: "\(prefix)func \(bodyName)\(signatureAfterName)",
+					body: body,
+					isSendable: isSendable,
+					call: .text("\(indent)return \(bodyName)(\(argumentList))"),
+					inPlace: .lines(inPlaceBody),
+				),
+				inPlaceIndentation: indent,
+			),
 			isSendable: isSendable,
 			calls: referencedFillNamesByKey.values.sorted(),
 		)
-		let labels = argumentLabels ?? arguments
-		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
 		return Self.fillFunction(
 			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
-			body: [.rootFunction(bodyRecord), .text("\(indent)return \(bodyName)(\(argumentList))")],
+			body: [.rootFunction(bodyRecord)],
 			isSendable: isSendable,
 		)
 	}
@@ -11363,12 +11377,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			/// What the call passes the called builder, given `fillsStruct`, the struct its fills make: the struct of this
 			/// builder, or of the fills where an optional builder is `nil`.
 			func structValue(fillsStruct: String) -> String {
-				// No call of a builder that takes a value fills a place the builder of a plain place fills too: a place whose
-				// builder takes a value is an instantiator of a type that conforms to `Instantiable` by hand, which no type a
-				// caller declares can fulfill, since it would declare that conformance again, so no adapter is needed.
-				isOptional
-					? "\(name).map { .init(\(ReservedName.noScopeArgumentLabel): $0) } ?? \(fillsStruct)"
-					: ".init(\(ReservedName.noScopeArgumentLabel): \(name))"
+				MockFilledCallBuilder(name: name, isOptional: isOptional).structValue(fillsStruct: fillsStruct)
 			}
 
 			/// What an override closure of the call is handed for the called builder, given `fillsCall`, the call of the

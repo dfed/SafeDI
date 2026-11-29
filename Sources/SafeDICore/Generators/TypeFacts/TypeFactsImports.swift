@@ -47,9 +47,19 @@ struct TypeFactsImports: Sendable {
 			}
 			return targets
 		}
+		self.init(declarations: graph.nodes, buildingMock: buildingMock)
+	}
+
+	/// The imports of the root a world's walk is of, read from the declarations it already ordered: its leaves, an alias
+	/// or a hole, build no type, and every other declaration is one the walk above orders too.
+	init(walk: TypeFactsWalk) {
+		self.init(declarations: walk.graph.nodes.filter { $0.key.leaf == .none }, buildingMock: false)
+	}
+
+	private init(declarations: [TypeFactsDeclaration], buildingMock: Bool) {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		// The root is built as no property, so it has no fact of its own: it alone reaches the `continue`.
-		for declaration in graph.nodes {
+		for declaration in declarations {
 			guard let property = declaration.property else { continue }
 			let instantiatedType = property.typeDescription.asInstantiatedType
 			fulfillers.formUnion(FulfillerImports.Fulfiller.fulfillers(
@@ -59,7 +69,7 @@ struct TypeFactsImports: Sendable {
 			))
 		}
 		self.fulfillers = fulfillers
-		GenerationWork.record(graph.nodes.count, by: .collectingTypesOfATree)
+		GenerationWork.record(declarations.count, by: .collectingTypesOfATree)
 	}
 
 	/// The modules the root's file needs imported for the types its tree builds, each with the type it is needed for.

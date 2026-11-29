@@ -28,7 +28,7 @@ extension NodeRecords {
 	/// seam takes so, which the call is passed `nil` for where `OnlyIfAvailableAnswers` finds it unavailable. The engine binds
 	/// a call in place as a built place of its form, a wrapper of its function where the property is one (`InPlaceCall`),
 	/// whose function takes the values the seam forwards, which the wrapper hands it.
-	static func seamCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func seamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> NodeRecordClaim? {
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall else { return nil }
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what that form's claim does.
@@ -57,7 +57,7 @@ extension NodeRecords {
 	static func seamCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts,
 		routes: SeamCallRoutes,
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
@@ -126,7 +126,7 @@ struct SeamCallRoutes: Sendable {
 	}
 
 	/// The routes of `seamTree`, whose world is `world`.
-	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
 		guard !seamTree.callRoutes.isEmpty else {
 			readsByCall = [:]
 			return
@@ -188,7 +188,7 @@ struct SeamCallRoutes: Sendable {
 
 	/// How many paths reach each declaration from the root, counting each up to `Int.max`: every declaration's parents
 	/// are counted before it.
-	private static func pathCounts(in world: some NodeRecordSources) -> [Int] {
+	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> [Int] {
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		var parentsLeft = [Int](repeating: 0, count: world.declarationCount)
 		for declaration in 0..<Int32(world.declarationCount) {

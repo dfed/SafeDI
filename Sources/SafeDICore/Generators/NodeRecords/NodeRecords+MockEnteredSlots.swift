@@ -38,7 +38,7 @@ extension NodeRecords {
 	/// validation keys a cycle (`TypeFactsWorld.cycle(of:)`), so a value and a `LazilyInstantiated` of one label share
 	/// one slot, whichever of the two is on the cycle, and a plain and a `@Sendable` builder of one label have two. The
 	/// root is built under no property, so no step returns to it.
-	static func mockEnteredSlots(in world: some NodeRecordSources) -> [MockEnteredSlot] {
+	static func mockEnteredSlots(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts) -> [MockEnteredSlot] {
 		MockEnteredSlots(world: world).slots
 	}
 
@@ -85,7 +85,7 @@ extension NodeRecords {
 /// that read a field of their configuration, each following an edge once (`walkStepCount`). No walk is made per configuration, which would cost the configurations
 /// times the declarations. Memory: a few entries per declaration and one per slot, for as long as a caller holds it.
 struct MockEnteredSlots: Sendable {
-	init(world: some NodeRecordSources) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts) {
 		let declarations = 0..<Int32(world.declarationCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
 		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in world.property(of: declaration).map { (declaration, $0) } }
@@ -181,16 +181,7 @@ struct MockEnteredSlots: Sendable {
 		// path, which a configured declaration of its configuration enters. It has none where no declaration built as a
 		// property is configured with its configuration: the walk then builds it with no override, which leaves each of
 		// its construction's default-valued parameters to its default.
-		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
-		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
-		var pendingConfigured = [world.rootDeclaration]
-		while let declaration = pendingConfigured.popLast() {
-			walkStepCount += 1
-			for child in world.edges(from: declaration) where !isReachedAlongKeptEdges[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: declaration, in: world) {
-				isReachedAlongKeptEdges[Int(child)] = true
-				pendingConfigured.append(child)
-			}
-		}
+		let isReachedAlongKeptEdges = Self.isReachedAlongKeptEdgesByDeclaration(in: world, walkStepCount: &walkStepCount)
 		var configuredConfigurations = Set<Configuration>()
 		for (declaration, _) in declarationsBuiltAsProperties where isReachedAlongKeptEdges[Int(declaration)] {
 			configuredConfigurations.insert(configurationBuilt(by: declaration))
@@ -280,6 +271,24 @@ struct MockEnteredSlots: Sendable {
 			leavesOut: mayBeEnteredLeftOutByDeclaration.contains(true),
 			slotCount: slots.count,
 		)
+	}
+
+	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
+	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
+	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
+	/// no place of its type to read one from, and the walk builds it with no override.
+	static func isReachedAlongKeptEdgesByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, walkStepCount: inout Int) -> [Bool] {
+		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
+		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
+		var pendingConfigured = [world.rootDeclaration]
+		while let declaration = pendingConfigured.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where !isReachedAlongKeptEdges[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: declaration, in: world) {
+				isReachedAlongKeptEdges[Int(child)] = true
+				pendingConfigured.append(child)
+			}
+		}
+		return isReachedAlongKeptEdges
 	}
 
 	/// A configuration a new place may read: a concrete type, built the one way.

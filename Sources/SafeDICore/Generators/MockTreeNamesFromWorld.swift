@@ -62,10 +62,6 @@ enum MockTreeNamesFromWorld {
 		/// A public mock's tree is built with builders for its holes, which its world, built from the tree without them,
 		/// does not hold.
 		case publicMockRoot
-		/// A mock that passes `nil` to a receive only if available that a required receive pins (`MockReceivesPassedNil`):
-		/// the receive reads nothing from its sibling, so the tree orders the siblings without that edge, which the world's
-		/// sibling order (`SiblingOrder`) still holds.
-		case pins
 		/// A call of another module's public mock or of a seam, a fill it passes, or a hole's site: the places and passed-up
 		/// builders the tree reads from its generator, which the world does not hold.
 		case callOrPlace
@@ -104,21 +100,17 @@ enum MockTreeNamesFromWorld {
 	/// The names of `instantiable`'s mock's tree, read from the world whose root is `worldRoot`
 	/// (`MockRootPlan.freezingRoot()`).
 	/// - Parameters:
-	///   - passesNilToPinnedReceives: Whether the mock passes `nil` to a receive a required receive pins, which
-	///     `createMockRootScopeGenerator` decides before the tree is built.
 	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
 	///     grows with the world rather than with the tree's paths.
-	static func treeNames(of instantiable: Instantiable, worldRoot: ConstructionScope, passesNilToPinnedReceives: Bool, declarationVisits: inout Int) -> Answer {
+	static func treeNames(of instantiable: Instantiable, worldRoot: ConstructionScope, declarationVisits: inout Int) -> Answer {
 		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
-		guard !passesNilToPinnedReceives else { return .refused(.pins) }
-		return treeNames(of: instantiable, world: TypeFactsGraph(root: worldRoot, forMockGeneration: true), passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits)
+		return treeNames(of: instantiable, world: TypeFactsGraph(root: worldRoot, forMockGeneration: true), declarationVisits: &declarationVisits)
 	}
 
 	/// The same, read from `world`, the mock root's world (`TypeFactsGraph(root:forMockGeneration:)`), which a caller that
 	/// reads the world again builds once.
-	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, passesNilToPinnedReceives: Bool, declarationVisits: inout Int) -> Answer {
+	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int) -> Answer {
 		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
-		guard !passesNilToPinnedReceives else { return .refused(.pins) }
 		let declarationCount = world.declarationCount
 
 		// Each reached declaration's children, read once; the reach refuses what the world cannot answer.
@@ -440,7 +432,7 @@ extension MockTreeNamesFromWorld {
 		}
 		// `==` reads two spellings of one property as one, so the bound set holds at most one spelling of each.
 		var receivedProperties = Set<Property>()
-		for property in properties(world.receives.received) {
+		for property in properties(world.rootReceives.received) {
 			guard let index = bound.firstIndex(of: property) else { return nil }
 			receivedProperties.insert(bound[index])
 		}
@@ -452,9 +444,9 @@ extension MockTreeNamesFromWorld {
 			.filter { listed.insert($0).inserted }
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
-			requiredReceivedProperties: properties(world.receives.required),
-			onlyIfAvailableUnwrappedReceivedProperties: properties(world.receives.onlyIfAvailableUnwrapped),
-			typesDeclaredEscaping: Set(world.typesDeclaredEscaping.columns(inRow: 0).map { world.typeTable[Int($0)] }),
+			requiredReceivedProperties: properties(world.rootReceives.required),
+			onlyIfAvailableUnwrappedReceivedProperties: properties(world.rootReceives.onlyIfAvailableUnwrapped),
+			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot().map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: world.scope(of: 0).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: [],
 			passedByPublicMockCalls: [],
@@ -469,8 +461,6 @@ extension MockTreeNamesFromWorld {
 /// reads (`MockTreeNamesObservation.recordsMockRootPromotion`).
 struct MockRootPromotion: Sendable {
 	let mockedType: TypeDescription
-	/// Whether the mock passes `nil` to a receive a required receive pins (`MockReceivesPassedNil`).
-	let passesNilToPinnedReceives: Bool
 	/// What the mock root binds of what its tree and its promoted scopes' trees receive (`allReceived`), each in the most
 	/// explicit spelling its receivers give.
 	let received: Set<Property>
@@ -631,7 +621,7 @@ public enum MockTreeNamesObservation {
 		promotion: MockRootPromotion,
 	) -> MockTreeNamesReport {
 		var declarationVisits = 0
-		let answer = MockTreeNamesFromWorld.treeNames(of: instantiable, worldRoot: worldRoot, passesNilToPinnedReceives: promotion.passesNilToPinnedReceives, declarationVisits: &declarationVisits)
+		let answer = MockTreeNamesFromWorld.treeNames(of: instantiable, worldRoot: worldRoot, declarationVisits: &declarationVisits)
 		let refusal: MockTreeNamesFromWorld.Refusal
 		switch answer {
 		case let .names(world):
@@ -671,7 +661,7 @@ public struct MockTreeNamesReport: Sendable {
 	public let refusal: String?
 	/// Every field compared, in a fixed order, empty where the world refused.
 	public let fields: [Field]
-	/// How many declarations the world's walks visited (`MockTreeNamesFromWorld.treeNames(of:worldRoot:passesNilToPinnedReceives:declarationVisits:)`).
+	/// How many declarations the world's walks visited (`MockTreeNamesFromWorld.treeNames(of:worldRoot:declarationVisits:)`).
 	public let declarationVisits: Int
 
 	/// The fields whose two values differ.

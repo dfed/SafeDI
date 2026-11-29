@@ -41,7 +41,7 @@ extension NodeRecords {
 		_ marks: [ProductionMark],
 		to claim: NodeRecordClaim,
 		of declaration: DeclarationID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts,
 	) -> NodeRecordClaim {
 		var terms = [claim]
 		for mark in marks {
@@ -71,7 +71,7 @@ extension NodeRecords {
 	/// from a local bound before the function (`NodeRecords+MockSendable.swift`); a dependency the mock cannot build is a
 	/// parameter of `mock()` (`NodeRecords+MockUncoveredDependency.swift`); a node on a cycle finds its place among those
 	/// entered above it (`NodeRecords+MockCycle.swift`).
-	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
+	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
 		let rename = mockRenameDischargesAndRefusals(of: declaration, in: world)
 		var discharges: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction, .noInitializer] : []
 		discharges.formUnion(mockOnlyIfAvailableDischarges(of: declaration, in: world))
@@ -93,7 +93,7 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`).
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
 		if declaration != world.rootDeclaration, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
 			refusals.append(.mockDefaultValuedParameter)
 		}
@@ -111,15 +111,16 @@ extension NodeRecords {
 	/// fields of its configuration its construction reads; the receives the node binds again before its children), and
 	/// then sets the override's fields (`mockConstructionRecord`). An erased node's override returns the property's type
 	/// (`mockErasedDecoration(of:)`). The local a `@Sendable` function reads its override from is a place before the node's,
-	/// which the walk of the records puts there (`mockOverridesBindingPlace(of:record:in:slots:)`).
+	/// which the walk of the records puts there (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
 	static func mockDecoratedRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		unavailableProperties: Set<Property>,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
+		hasConfigurationByDeclaration: [Bool]?,
 		wrapperArgumentNames: [Property: String],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -132,6 +133,7 @@ extension NodeRecords {
 			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 			receivesBoundAgain: receivesBoundAgain,
 			enteredSlots: enteredSlots,
+			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 			wrapperArgumentNames: wrapperArgumentNames,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,

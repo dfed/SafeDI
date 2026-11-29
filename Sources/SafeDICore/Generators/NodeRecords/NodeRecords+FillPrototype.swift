@@ -279,7 +279,7 @@ enum FillPrototype {
 			handle.write(data)
 			handle.closeFile()
 		} else {
-			FileManager.default.createFile(atPath: reportPath, contents: data)
+			_ = FileManager.default.createFile(atPath: reportPath, contents: data)
 		}
 	}
 }

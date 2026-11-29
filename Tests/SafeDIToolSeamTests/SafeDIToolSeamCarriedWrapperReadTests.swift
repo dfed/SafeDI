@@ -68,9 +68,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            return __safeDI_fillBody_44595539520F9121(token: scope_token)
-		        }
-		        @inline(never) func __safeDI_fillBody_44595539520F9121(token: SendableLazilyInstantiated<Token>) -> any Service {
+		            let token = scope_token
 		            @inline(never) func __safeDI_service() -> ServiceImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
@@ -144,9 +142,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            return __safeDI_fillBody_44595539520F9121(token: scope_token)
-		        }
-		        @inline(never) func __safeDI_fillBody_44595539520F9121(token: SendableLazilyInstantiated<Token>) -> any Service {
+		            let token = scope_token
 		            @inline(never) func __safeDI_service() -> ServiceImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
@@ -220,9 +216,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: LazilyInstantiated<Token>, _ scope_leafBuilder: Instantiator<Leaf>) -> any Service {
-		            return __safeDI_fillBody_19D900AF4CF465AF(token: scope_token)
-		        }
-		        @inline(never) func __safeDI_fillBody_19D900AF4CF465AF(token: LazilyInstantiated<Token>) -> any Service {
+		            let token = scope_token
 		            @inline(never) func __safeDI_service() -> ServiceImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
@@ -366,9 +360,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            return __safeDI_fillBody_44595539520F9121(token: scope_token)
-		        }
-		        @inline(never) func __safeDI_fillBody_44595539520F9121(token: SendableLazilyInstantiated<Token>) -> any Service {
+		            let token = scope_token
 		            @inline(never) func __safeDI_service() -> ServiceImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
@@ -446,13 +438,11 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            return __safeDI_fillBody_FF584253CE4EA282(token: scope_token)
-		        }
-		        @inline(never) func __safeDI_fillBody_FF584253CE4EA282(token: SendableLazilyInstantiated<Token>) -> any Service {
-		            @inline(never) @Sendable nonisolated func __safeDI_wrapperReader() -> WrapperReader {
-		                WrapperReader(token: token)
-		            }
+		            let token = scope_token
 		            @inline(never) func __safeDI_service() -> ServiceImpl {
+		                @inline(never) @Sendable nonisolated func __safeDI_wrapperReader() -> WrapperReader {
+		                    WrapperReader(token: token)
+		                }
 		                let wrapperReader = SendableInstantiator<WrapperReader>(__safeDI_wrapperReader)
 		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		            }
@@ -526,9 +516,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            return __safeDI_fillBody_44595539520F9121(token: scope_token)
-		        }
-		        @inline(never) func __safeDI_fillBody_44595539520F9121(token: SendableLazilyInstantiated<Token>) -> any Service {
+		            let token = scope_token
 		            @inline(never) func __safeDI_service() -> ServiceImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
@@ -1516,9 +1504,6 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(_ scope: Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.gizmo_Values, token: SendableLazilyInstantiated<Token>) -> any Gizmo {
-		            return __safeDI_fillBody_63A49411F7AF521F(token: token)
-		        }
-		        func __safeDI_fillBody_63A49411F7AF521F(token: SendableLazilyInstantiated<Token>) -> any Gizmo {
 		            func __safeDI_gizmo() -> GizmoImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return GizmoImpl(token: token.instance, wrapperReader: wrapperReader)
@@ -1568,9 +1553,6 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(_ scope: Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.gizmo_Values, token: SendableLazilyInstantiated<Token>) -> any Gizmo {
-		            return __safeDI_fillBody_508FF070BE7655D1(token: token)
-		        }
-		        @inline(never) func __safeDI_fillBody_508FF070BE7655D1(token: SendableLazilyInstantiated<Token>) -> any Gizmo {
 		            @inline(never) func __safeDI_gizmo() -> GizmoImpl {
 		                let wrapperReader = WrapperReader(token: token)
 		                return GizmoImpl(token: token.instance, wrapperReader: wrapperReader)

@@ -76,7 +76,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Ordering a cycle function's parameters runs only in a world that holds a cycle, which no shape does, since only such a
 		// world has the cycle facts the order takes: `SafeDIToolTypeFactsStorageTests` counts it on a chain inside a lazy
 		// cycle, and counts none on a tree without one.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters])
+		// Holding a world's facts grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
+		// Hashing a world's values runs only for a value no record holds, a fill's memos and labels:
+		// `SafeDIToolTypeFactsStorageTests` counts none on a ring of instantiators.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -469,6 +472,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				// The smallest shape is compiled, so that the work the check measures is that of code that compiles.
 				compileVerification: screenCount == Self.screenCounts.first ? .recordingIssues : .skipped,
 				filesToDelete: &filesToDelete,
+				// The per-site walk the place graph is compared with grows with the paths, which the largest shape triples
+				// again: comparing it there was most of this test's time, and the two smaller shapes compare the same graph.
+				placeGraphComparison: screenCount == Self.screenCounts.last ? .none : .lastSettlingPass,
 			)
 		}
 		continuation.finish()
