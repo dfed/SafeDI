@@ -311,9 +311,8 @@ struct MockWorldsCaptureColumn: Sendable {
 		/// which the root's declarations, or `mock()`, answer, each with the types the receives there read it in.
 		var unansweredReadsInsideSendableFunction = [String: ReadTypes]()
 		/// Whether a read inside a `@Sendable` function beneath the variant, that a declaration of the variant's tree
-		/// answers, captures a wrapper that is not `Sendable`: `nil` where the fold cannot tell without the world's walk
-		/// (a read only if available that a declaration further up than the call's caller answers).
-		var capturesInside: Bool? = false
+		/// answers, captures a wrapper that is not `Sendable`.
+		var capturesInside = false
 	}
 
 	/// The types in which receives read a label, required and only if available apart: a read only if available of the

@@ -652,6 +652,100 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		""")
 	}
 
+
+	/// A `@Sendable` builder function of a shared type reads an `Instantiator` that type is handed as a forwarded property,
+	/// one call beneath another shared type: the capture column's fold finds it bound inside the shared graph, and hands
+	/// it up through the type above.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableCaptureAsBuiltWhole_whenSharedSendableFunctionReadsInstantiatorSharedTypeForwards() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			await Self.expectingCaptureError(of: Self.screens(count: 2) + Self.forwardingChain(above: "Outer", optional: false), expectedError: { fixtures in
+				"""
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen0 -> Shared -> Outer -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Chain0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Chain0`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Chain0.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen1 -> Shared -> Outer -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Chain0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Chain0`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Chain0.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				"""
+			}, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A `@Sendable` builder function of a shared type receives only if available an optional `Instantiator` that type is
+	/// handed as a forwarded property: bound beside the call, so not passed `nil`, it is a capture the fold finds.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableCaptureAsBuiltWhole_whenSharedSendableFunctionReceivesOnlyIfAvailableInstantiatorSharedTypeForwards() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			await Self.expectingCaptureError(of: Self.screens(count: 2) + Self.forwardingChain(above: nil, optional: true), expectedError: { fixtures in
+				"""
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>?` cannot be received inside a `@Sendable` function in chain: Screen0 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>?` on `Chain0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Chain0`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Chain0.swift"]):8:5: note: `logBuilder: Instantiator<Log>?` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>?` cannot be received inside a `@Sendable` function in chain: Screen1 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>?` on `Chain0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Chain0`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Chain0.swift"]):8:5: note: `logBuilder: Instantiator<Log>?` is declared here
+				"""
+			}, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A `@Sendable` builder function of the chain receives only if available an `Instantiator` each root declares: the
+	/// column hands the read up as one only if available, which the check judges against the roots' declarations.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableCaptureAsBuiltWhole_whenSharedSendableFunctionReceivesInstantiatorOnlyIfAvailableRootsDeclare() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			await Self.expectingCaptureError(of: Self.screensDeclaringLog(entering: ["shared: Shared"]) + [Self.chainLink(-1, next: "chain0: Chain0", typeName: "Shared"), Self.chainLink(0, next: "sinkBuilder: SendableInstantiator<Sink>")] + Self.sinkAndLog(onlyIfAvailable: true), expectedError: { fixtures in
+				"""
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>?` cannot be received inside a `@Sendable` function in chain: Screen0 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>?` cannot be received inside a `@Sendable` function in chain: Screen1 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen1`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen1.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				"""
+			}, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// Each root enters the shared graph twice, once at the type with the `@Sendable` builder function and once at a type
+	/// that calls it, which the fold meets first: the caller is folded again once the summary of the type it calls grows.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableCaptureAsBuiltWhole_whenSharedTypeIsFoldedAfterSharedTypeThatCallsIt() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			await Self.expectingCaptureError(of: Self.screensDeclaringLog(entering: ["shared: Shared", "mid: Mid"]) + [Self.chainLink(-1, next: "common: Common", typeName: "Shared"), Self.chainLink(-1, next: "middle: Middle", typeName: "Mid"), Self.chainLink(-1, next: "common: Common", typeName: "Middle"), Self.chainLink(-1, next: "sinkBuilder: SendableInstantiator<Sink>", typeName: "Common")] + Self.sinkAndLog(onlyIfAvailable: false), expectedError: { fixtures in
+				"""
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen0 -> Mid -> Middle -> Common -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Common` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):9:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen0 -> Shared -> Common -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Common` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):9:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen1 -> Mid -> Middle -> Common -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Common` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen1`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen1.swift"]):9:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen1 -> Shared -> Common -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Common` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen1`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen1.swift"]):9:5: note: `logBuilder: Instantiator<Log>` is declared here
+				"""
+			}, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -683,6 +777,73 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 			    }
 
 			    @Received let logBuilder: \(logWrapper)<Log>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+	}
+
+	/// `Shared`, instantiating `Chain0` with an `Instantiator` (through `above` where one is given), which is handed
+	/// `logBuilder: Instantiator<Log>` (optional where `optional`) as a forwarded property and builds a `Sink` that receives
+	/// it in a `@Sendable` builder function.
+	private static func forwardingChain(above: String?, optional: Bool) -> [String] {
+		let logType = optional ? "Instantiator<Log>?" : "Instantiator<Log>"
+		var chain = [chainLink(-1, next: above.map { "\($0.prefix(1).lowercased() + $0.dropFirst()): \($0)" } ?? "chain0Builder: Instantiator<Chain0>", typeName: "Shared")]
+		if let above {
+			chain.append(chainLink(-1, next: "chain0Builder: Instantiator<Chain0>", typeName: above))
+		}
+		chain.append("""
+		@Instantiable
+		public struct Chain0: Instantiable {
+		    public init(logBuilder: \(logType), sinkBuilder: SendableInstantiator<Sink>) {
+		        self.logBuilder = logBuilder
+		        self.sinkBuilder = sinkBuilder
+		    }
+
+		    @Forwarded let logBuilder: \(logType)
+		    @Instantiated let sinkBuilder: SendableInstantiator<Sink>
+		}
+		""")
+		return chain + sinkAndLog(onlyIfAvailable: optional)
+	}
+
+	/// Two mock roots, each declaring `logBuilder: Instantiator<Log>` and instantiating each `label: Type` of `entering`.
+	private static func screensDeclaringLog(entering: [String]) -> [String] {
+		let labels = entering.map { String($0.prefix { $0 != ":" }) }
+		return (0..<2).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(logBuilder: Instantiator<Log>, \(entering.joined(separator: ", "))) {
+			        self.logBuilder = logBuilder
+			\(labels.map { "        self.\($0) = \($0)" }.joined(separator: "\n"))
+			    }
+
+			    @Instantiated let logBuilder: Instantiator<Log>
+			\(entering.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+	}
+
+	/// `Sink`, receiving `logBuilder: Instantiator<Log>` (only if available where `onlyIfAvailable`), and `Log`.
+	private static func sinkAndLog(onlyIfAvailable: Bool) -> [String] {
+		let received = onlyIfAvailable ? "@Received(onlyIfAvailable: true) let logBuilder: Instantiator<Log>?" : "@Received let logBuilder: Instantiator<Log>"
+		let logType = onlyIfAvailable ? "Instantiator<Log>?" : "Instantiator<Log>"
+		return [
+			"""
+			@Instantiable
+			public struct Sink: Instantiable {
+			    public init(logBuilder: \(logType)) {
+			        self.logBuilder = logBuilder
+			    }
+
+			    \(received)
 			}
 			""",
 			"""

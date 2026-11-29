@@ -239,11 +239,11 @@ struct MockWorldsGraph: Sendable {
 
 	/// Whether the world of the mock root of `mockedType` finds a `Sendable` capture, its root binding what `mockRoot` says,
 	/// read from its top graph and the capture column's summary at each frontier (`DeclarationsAnsweringReads`); `nil`
-	/// where the graph holds no such world, builds it whole (`MockWorldsSharedGraph.World.builtWholeReason`), whose shared
-	/// variants are not the world's, or a summary cannot tell (`MockWorldsCaptureColumn.Summary.capturesInside`).
+	/// where the graph holds no such world, or builds it whole (`MockWorldsSharedGraph.World.builtWholeReason`), whose
+	/// shared variants are not the world's.
 	func sendableCaptureFound(inWorldOf mockedType: TypeDescription, mockRoot: DeclarationsAnsweringReads.MockRoot) -> Bool? {
 		guard let index = indexByMockedType[mockedType], shared.worlds[index].builtWholeReason == nil else { return nil }
-		return DeclarationsAnsweringReads(world: shared.worlds[index], shared: shared.graph, column: columns.capture, mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture)?.sendableFunctionCapturesWrapper
+		return DeclarationsAnsweringReads(world: shared.worlds[index], shared: shared.graph, column: columns.capture, mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture).sendableFunctionCapturesWrapper
 	}
 
 	/// The join of the world of `mockedType`'s root, from which its decision reads its root's level, its inputs and its
