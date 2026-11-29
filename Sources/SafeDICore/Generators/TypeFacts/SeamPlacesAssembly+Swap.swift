@@ -144,22 +144,19 @@ struct SeamAssembledPlaces {
 	}
 
 	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
-	/// the declarations the calls on their paths copy in, the uncarried declarations those replace, and what re-enters them.
+	/// the declarations the calls on their paths copy in, and what re-enters them.
 	struct CasePresentation {
 		var calledCopyDeclarations = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
-		var uncarriedReplacedOnPathsToCalls = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
 		var reenteringCallDeclarations = UnionOfDistinct<SeamSignature.Hole.ReenteringCallDeclaration>()
 		var reenteringPlaceFields = UnionOfDistinct<SeamSignature.Hole.ReenteringPlaceField>()
 
 		/// Adds one place's presentation.
 		mutating func add(
 			calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
-			uncarriedReplacedOnPathsToCalls: [SeamSignature.Hole.UncarriedDeclaration],
 			reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration],
 			reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField],
 		) {
 			self.calledCopyDeclarations.add(calledCopyDeclarations)
-			self.uncarriedReplacedOnPathsToCalls.add(uncarriedReplacedOnPathsToCalls)
 			self.reenteringCallDeclarations.add(reenteringCallDeclarations)
 			self.reenteringPlaceFields.add(reenteringPlaceFields)
 		}
@@ -177,7 +174,6 @@ struct SeamAssembledPlaces {
 				firstCasePresentingSamePlaces: placeCase.firstCasePresentingSamePlaces,
 				isPassedOnSendable: placeCase.isPassedOnSendable,
 				calledCopyDeclarations: presentation.calledCopyDeclarations.elements,
-				uncarriedReplacedOnPathsToCalls: presentation.uncarriedReplacedOnPathsToCalls.elements,
 				reenteringCallDeclarations: presentation.reenteringCallDeclarations.elements,
 				reenteringPlaceFields: presentation.reenteringPlaceFields.elements,
 				namingRoute: placeCase.namingRoute,

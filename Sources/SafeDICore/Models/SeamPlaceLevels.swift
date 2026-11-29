@@ -40,11 +40,6 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The place graph's test read, deleted when places come from facts: whether these are a public mock's places rather than
 	/// a seam's, which a type with both computes apart. Left out of `==`.
 	public var isPublicMock = false
-	/// How many uncarried declarations of the seam's own sites are bound from the caller's argument
-	/// (`UncarriedDeclaration.isBoundFromCallersArgument`), beside how many of those a call's presentation of the site put
-	/// another declaration in place of (`SiteAdditions.presenting`). The checks require the second to be zero. Left out of `==`.
-	public var ownSiteDeclarationsBoundFromCallersArgument = 0
-	public var ownSiteDeclarationsReplacedOnPathsToCalls = 0
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places

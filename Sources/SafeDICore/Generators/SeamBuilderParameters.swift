@@ -308,19 +308,14 @@ extension DependencyTreeGenerator {
 			hole.reenteringPlaceFields = Self.adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
 			hole.declarationsHiddenByFields = content.declarationsHiddenByFields
 			if draftsPlaceLevels {
-				// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
-				// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
-				let ownCount = content.uncarriedDeclarations.count
-				let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(ownCount))
-				let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
-					own.isBoundFromCallersArgument && presented != own ? presented : nil
-				}
-				observedPlaceLevels?.ownSiteDeclarationsBoundFromCallersArgument += content.uncarriedDeclarations.count(where: \.isBoundFromCallersArgument)
-				observedPlaceLevels?.ownSiteDeclarationsReplacedOnPathsToCalls += uncarriedReplacedOnPathsToCalls.count
+				// The uncarried declarations the presentation appends after the place's own. It replaces none of the place's own: a
+				// declaration a public mock's root binds from its caller's argument is presented again only by a call of a mock that
+				// holds the site, which no tree of the mock's own makes (it builds the mocked type again inline), so the replacement
+				// in `SiteAdditions.presenting` reaches only the places a call passes up.
+				let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(content.uncarriedDeclarations.count))
 				if presentsAssembledPlacesBesideWalk, let assembledPlaces, let caseIndex = assembledPlaces.ownCaseIndex(ofSiteReachedBy: content.site.placesRoute, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
 					presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 						calledCopyDeclarations: calledCopyDeclarations,
-						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
 						reenteringCallDeclarations: hole.reenteringCallDeclarations,
 						reenteringPlaceFields: hole.reenteringPlaceFields,
 					)
@@ -336,7 +331,6 @@ extension DependencyTreeGenerator {
 					ofCase: caseIndex,
 					isPassedOnSendable: hole.isSendable,
 					calledCopyDeclarations: calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
 					reenteringCallDeclarations: hole.reenteringCallDeclarations,
 					reenteringPlaceFields: hole.reenteringPlaceFields,
 					access: SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause),
@@ -350,7 +344,6 @@ extension DependencyTreeGenerator {
 						ofCase: walkedCaseIndex,
 						isPassedOnSendable: hole.isSendable,
 						calledCopyDeclarations: calledCopyDeclarations,
-						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
 						reenteringCallDeclarations: hole.reenteringCallDeclarations,
 						reenteringPlaceFields: hole.reenteringPlaceFields,
 						access: SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause),
@@ -435,7 +428,6 @@ extension DependencyTreeGenerator {
 					ofCase: caseIndex,
 					isPassedOnSendable: presentation.isInSendableFunction,
 					calledCopyDeclarations: place.calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: [],
 					reenteringCallDeclarations: place.reenteringCallDeclarations,
 					reenteringPlaceFields: place.reenteringPlaceFields,
 					access: accessOfBuilder(passingUp: place.hole),
@@ -453,7 +445,6 @@ extension DependencyTreeGenerator {
 					ofCase: walkedCaseIndex,
 					isPassedOnSendable: presentation.isInSendableFunction,
 					calledCopyDeclarations: place.calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: [],
 					reenteringCallDeclarations: place.reenteringCallDeclarations,
 					reenteringPlaceFields: place.reenteringPlaceFields,
 					access: accessOfBuilder(passingUp: place.hole),
@@ -523,7 +514,6 @@ extension DependencyTreeGenerator {
 				}
 				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 					calledCopyDeclarations: presented.place.calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: [],
 					reenteringCallDeclarations: presented.place.reenteringCallDeclarations,
 					reenteringPlaceFields: presented.place.reenteringPlaceFields,
 				)
@@ -3042,12 +3032,9 @@ extension DependencyTreeGenerator {
 		func sameDeclaration(_ lhs: SeamSignature.Hole.UncarriedDeclaration, _ rhs: SeamSignature.Hole.UncarriedDeclaration) -> Bool {
 			lhs.property == rhs.property && lhs.declaringType == rhs.declaringType && lhs.reason == rhs.reason
 		}
-		// A declaration a public mock's root binds from its caller's argument that a path to a call binds otherwise is
-		// presented as that call's (`Places.Case.uncarriedReplacedOnPathsToCalls`).
-		let replacements = query.places.cases[caseIndex].uncarriedReplacedOnPathsToCalls.filter { $0.property.label == label }
-		let graphDeclarations = query.answers(ofLabel: label, at: caseIndex).compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) } + replacements
+		let graphDeclarations = query.answers(ofLabel: label, at: caseIndex).compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) }
 		let variantDeclaration = query.uncarriedDeclarationAndGraphDeclaration(of: variant.answer, at: caseIndex).map { uncarried, graphDeclaration in
-			uncarried.isBoundFromCallersArgument ? replacements.first ?? uncarried : resolvingBuildability(uncarried, graphDeclaration)
+			uncarried.isBoundFromCallersArgument ? uncarried : resolvingBuildability(uncarried, graphDeclaration)
 		}.flatMap { declaration -> SeamSignature.Hole.UncarriedDeclaration? in
 			// The fill reads the caller's own where the caller binds the form the called mock binds from its argument
 			// (`Scope.fillUnderConstruction`).
