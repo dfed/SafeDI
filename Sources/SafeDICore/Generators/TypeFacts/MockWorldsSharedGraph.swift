@@ -340,6 +340,7 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds)
 		self.graph = graph
+		ownImports = MockWorldsOwnImports(graph: graph.graph)
 		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
 			let (builtTopGraph, top) = topAndSet
 			let (isFrontier, calls) = frontierAndCalls
@@ -576,6 +577,9 @@ struct MockWorldsSharedGraph: Sendable {
 	/// properties bound to `nil` outside every `@Sendable` builder function hold, which a test reads to show how they grow.
 	let uncoveredDependencyEntriesHeld: Int
 	let unavailablePropertyEntriesHeld: Int
+	/// What each shared declaration needs imported itself, by node of `graph`, held once per module: a clean root's imports
+	/// read it beneath each of its frontiers.
+	let ownImports: MockWorldsOwnImports
 }
 
 /// Each declaration of the mock worlds' shared graph built for its rows, by its position there: the names it declares

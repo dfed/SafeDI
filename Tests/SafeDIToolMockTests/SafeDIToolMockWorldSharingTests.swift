@@ -1713,6 +1713,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Dashboard", "Sidebar"])
 		let dashboard = try #require(report.worlds.first)
 		#expect(dashboard.builtWholeReason == .rootOnCycle)
+		// `Dashboard`'s root is left with no tree and its world built whole, so it folds its imports over its world: the one
+		// world folded for imports.
+		#expect(report.worldsWalkedForImports == 1)
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")
@@ -1778,6 +1781,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Screen", "Sidebar"])
 		let screen = try #require(report.worlds.first)
 		#expect(screen.builtWholeReason == .rootReachesHole)
+		// The public mock keeps its tree, which its imports are read from, and `Sidebar` is clean: no world is folded for
+		// imports.
+		#expect(report.worldsWalkedForImports == 0)
 		#expect(screen.sharedRecordCount == 0)
 		#expect(screen.ownRecordCount == screen.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
@@ -2049,6 +2055,600 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		differences:
 		""")
 		#expect(report.differences == [])
+	}
+
+	/// `section`, a row each world reaches through its own `panel`, is read as a leaf: the world does not read the rows
+	/// beneath it, yet claims their function names in the order the world built whole claims them, so `badge`, the row
+	/// `section` reaches, takes the name `badge` before the world's own `badge`, built after `panel`, does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_claimsNamesOfRowsLeafReaches_whenWorldBuildsLabelOfThoseRowsAfterLeaf() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(panel: Panel, badge: TopBadge) {
+				        self.panel = panel
+				        self.badge = badge
+				    }
+
+				    @Instantiated let panel: Panel
+				    @Instantiated let badge: TopBadge
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(panel: Panel, badge: TopBadge) {
+				        self.panel = panel
+				        self.badge = badge
+				    }
+
+				    @Instantiated let panel: Panel
+				    @Instantiated let badge: TopBadge
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(badge: Badge) {
+				        self.badge = badge
+				    }
+
+				    @Instantiated let badge: Badge
+				}
+
+				@Instantiable
+				public struct Badge: Instantiable {
+				    public init(dot: Dot) {
+				        self.dot = dot
+				    }
+
+				    @Instantiated let dot: Dot
+				}
+
+				@Instantiable
+				public struct Dot: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public struct TopBadge: Instantiable {
+				    public init(mark: Mark) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated let mark: Mark
+				}
+
+				@Instantiable
+				public struct Mark: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: badge: Badge, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: dot: Dot, reading sendableConfigurationTypeNames(): []
+		3: mark: Mark, reading sendableConfigurationTypeNames(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 6
+		Screen1: clean, own 2, shared 2, built whole 6
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 2)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// `source`, the rename of a row beneath `section`, builds `Service` as each world's own `service` does, so the world
+	/// built whole joins the two into one class, which a leaf would hide: each world walks its rows instead of reading
+	/// `section` as a leaf, and lays out as the world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRowsBeneathFrontier_whenRowBeneathItBuildsTypeAsWorldsOwnPlaceDoes() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(service: Service, panel: Panel) {
+				        self.service = service
+				        self.panel = panel
+				    }
+
+				    @Instantiated let service: Service
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(service: Service, panel: Panel) {
+				        self.service = service
+				        self.panel = panel
+				    }
+
+				    @Instantiated let service: Service
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(source: Service) {
+				        self.source = source
+				    }
+
+				    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let source: Service
+				}
+
+				@Instantiable
+				public struct Service: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
+		worlds:
+		Screen0: clean, own 2, shared 1, built whole 5
+		Screen1: clean, own 2, shared 1, built whole 5
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// `leafBuilder` is a row each world reads beneath its own `first` and also a row beneath `panel`, another row beneath
+	/// its own `second`: the world built whole lays it out as one function, so each world walks its rows rather than
+	/// reading them as leaves, which would declare that function again for `panel`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRows_whenRowWorldReadsAsLeafIsAlsoBeneathAnotherLeaf() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(first: First, second: Second) {
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(first: First, second: Second) {
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+
+				@Instantiable
+				public struct First: Instantiable {
+				    public init(leafBuilder: Instantiator<Leaf>) {
+				        self.leafBuilder = leafBuilder
+				    }
+
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+
+				@Instantiable
+				public struct Second: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(leafBuilder: Instantiator<Leaf>) {
+				        self.leafBuilder = leafBuilder
+				    }
+
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init(mark: Mark) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated let mark: Mark
+				}
+
+				@Instantiable
+				public struct Mark: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: mark: Mark, reading sendableConfigurationTypeNames(): []
+		2: panel: Panel, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 5
+		Screen1: clean, own 2, shared 2, built whole 5
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// `BetaScreen` builds `name` as a `LazilyInstantiated<Name>` and `AlphaScreen` takes a `Name` as its mock's parameter,
+	/// and `consumer`, a row beneath each world's `panel`, receives `name: Name`: Beta's row reads the wrapper's instance,
+	/// Alpha's the value itself, so the two worlds' rows are spelled apart.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsRowsReadApart_whenOneRootBuildsReadValueLazilyAndOtherTakesItAsParameter() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(name: LazilyInstantiated<Name>, panel: Panel) {
+				        self.name = name
+				        self.panel = panel
+				    }
+
+				    @Instantiated let name: LazilyInstantiated<Name>
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(name: Name) {
+				        self.name = name
+				    }
+
+				    @Received let name: Name
+				}
+
+				@Instantiable
+				public struct Name: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 1, built whole 4
+		BetaScreen: clean, own 2, shared 1, built whole 4
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfTypeTwoDeclarationsBeneathFrontier_whenCleanRootReadsItsImportsFromSharedGraph() async throws {
+		var output: MultiModuleTestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolMockRootNamesFromFactsTests.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			output = made
+			return made
+		}
+		// Each screen's world is clean, `section` its frontier: only `worker`, two declarations beneath it, needs `Core`
+		// imported, and each root reads it from the shared graph's own imports beneath its frontier, folding no world.
+		#expect(report.worlds.map(\.printed) == ["AlphaScreen: clean, own 1, shared 1, built whole 4", "BetaScreen: clean, own 1, shared 1, built whole 4"])
+		#expect(report.worldsWalkedForImports == 0)
+		#expect(output?.modules["Feature"]?.generatedFiles == [
+			"Feature.swift": generatedFileHeader + """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension AlphaScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panel: Panel.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: Panel.SafeDIMockConfiguration
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: Panel.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> AlphaScreen {
+			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			        }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
+			        }
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        return AlphaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension BetaScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panel: Panel.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: Panel.SafeDIMockConfiguration
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: Panel.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> BetaScreen {
+			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			        }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
+			        }
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        return BetaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Holder {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            worker: (() -> any Working)? = nil,
+			            _ safeDIBuilder: ((any Working) -> Holder)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                worker: worker,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var worker: (() -> any Working)? { __safeDI_storage.worker }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((any Working) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                worker: (() -> any Working)?,
+			                safeDIBuilder: ((any Working) -> Holder)?
+			            ) {
+			                self.worker = worker
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let worker: (() -> any Working)?
+			            let safeDIBuilder: ((any Working) -> Holder)?
+			        }
+			    }
+			}
+
+			extension Section {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            holder: Holder.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Holder) -> Section)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                holder: holder,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Holder) -> Section)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                holder: Holder.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Holder) -> Section)?
+			            ) {
+			                self.holder = holder
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let holder: Holder.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Holder) -> Section)?
+			        }
+			    }
+			}
+
+			extension Panel {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            section: Section.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Section) -> Panel)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                section: section,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var section: Section.SafeDIMockConfiguration { __safeDI_storage.section }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Section) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                section: Section.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Section) -> Panel)?
+			            ) {
+			                self.section = section
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let section: Section.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Section) -> Panel)?
+			        }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsNoCleanWorldForImports_whenMockRootsShareChainWhoseLevelsNeedImports(rootCount: Int) async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolMockRootNamesFromFactsTests.screensWhoseChainBuildsWorkersOfAnotherModule(depth: 3, rootCount: rootCount), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// Every world is clean, and each root's imports visit only the shared declarations beneath its frontiers, `worker1`,
+		// `level2` and the three beneath `level2`, so the visits grow with the roots, five each, and no world is folded.
+		#expect(report.cleanWorldsLoweredCount == rootCount)
+		#expect(report.worldsWalkedForImports == 0)
+		#expect(report.sharedDeclarationsVisitedForImports == 5 * rootCount)
 	}
 
 	// MARK: Private
