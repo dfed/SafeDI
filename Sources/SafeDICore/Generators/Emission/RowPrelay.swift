@@ -163,60 +163,54 @@ struct PrelaidRowsWorld {
 }
 
 extension TypeKeyBody {
-	/// The module's pass of rows run over `worlds`, each world then read from what the pass read of its rows and compared
-	/// with the world built whole: how many worlds that lay out are laid out again whole, since the pass, or the world
-	/// reading it, refused them, and a line for each world whose text differs. `rows` holds, by row, whether the row is
-	/// built in the `@Sendable` family and what it reads from above (`MockWorldsRows.Row`).
-	static func prelaidRowsComparison(of worlds: [PrelaidRowsWorld], rows: [(isInSendableFamily: Bool, reads: [RowRead])]) -> (laidOutAgainWholeCount: Int, differences: [String]) {
-		let rootPassedArgumentNames: Set = [ReservedName.mockOverridesParameterName]
-		var inputs = [RowPrelayInput]()
-		var seenRows = Set<Int32>()
+	/// The module's pass of rows over `inputs`, the rows its clean worlds call at their frontiers, in the order the worlds
+	/// first call them, each declared by what it reads from above: what each world reads in place of laying out its rows,
+	/// `nil` where the pass lays out none. A row the pass refuses is left to each world that takes it to lay out itself,
+	/// never the module's every row: where the pass of every row refuses, it is run again over the rows it lays out each
+	/// alone. A row with no function is written in the body that places it, so it is no row of the pass.
+	static func modulePassOfRows(_ inputs: [RowPrelayInput]) -> PrelaidRows? {
+		let rows = inputs.filter(\.record.hasFunction)
 		var capturedTypes = [String: TypeDescription]()
-		var namesInScope = Set<String>()
-		for world in worlds {
-			namesInScope.formUnion(world.outerDeclarations.map(\.label))
-			// The frontier's rows, outermost first, each with its callees placed as the world's walk placed them.
-			var pending = Array(world.rootBody.reversed())
-			while let code = pending.popLast() {
-				guard case let .built(built) = TypeKeyLayout.record(of: code) else { continue }
-				guard let row = built.row else {
-					pending.append(contentsOf: built.children.reversed())
-					continue
-				}
-				guard seenRows.insert(row).inserted else { continue }
-				let facts = rows[Int(row)]
-				for read in facts.reads where !read.isPassed {
-					capturedTypes[read.label] = read.type
-				}
-				inputs.append(RowPrelayInput(record: built, isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
+		for row in rows {
+			for read in row.reads where !read.isPassed {
+				capturedTypes[read.label] = read.type
 			}
 		}
 		let outerDeclarations = capturedTypes.keys.sorted().compactMap { label in capturedTypes[label].map { Property(label: label, typeDescription: $0) } }
+		let namesInScope = Set(outerDeclarations.map(\.label))
 		func pass(of rows: [RowPrelayInput]) -> PrelaidRows? {
 			do {
-				return try prelaidRows(of: rows, outerDeclarations: outerDeclarations, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames)
+				return try prelaidRows(of: rows, outerDeclarations: outerDeclarations, namesInScope: namesInScope, rootPassedArgumentNames: [ReservedName.mockOverridesParameterName])
 			} catch {
 				return nil
 			}
 		}
-		// A row the pass refuses is left to each world that takes it to lay out itself, never the module's every row:
-		// where the pass of every row refuses, it is run again over the rows it lays out each alone.
-		let prelaid = pass(of: inputs) ?? pass(of: inputs.filter { pass(of: [$0]) != nil })
+		return pass(of: rows) ?? pass(of: rows.filter { pass(of: [$0]) != nil })
+	}
+
+	/// The statements of a clean world's root, `leadingStatements` and then `rootBody` laid out reading each row
+	/// `prelaid` holds, spelled with the pass's text of each row's function; `nil` where the world's layout refuses, which
+	/// lays the world out whole.
+	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> String? {
+		guard case let .success(laid) = statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid) else { return nil }
+		return NameSlots.replacingRowReferences(in: GeneratedCode.lines(leadingStatements + laid.statements).spelled(), references: laid.references, texts: prelaid.texts)
+	}
+
+	/// Each world read from `prelaid`, the module's pass of rows, compared with the world built whole: how many worlds
+	/// that lay out are laid out again whole, since the pass left none of their rows or the world reading it refused, and
+	/// a line for each world whose text differs.
+	static func prelaidRowsComparison(of worlds: [PrelaidRowsWorld], prelaid: PrelaidRows?) -> (laidOutAgainWholeCount: Int, differences: [String]) {
 		var laidOutAgainWholeCount = 0
 		var differences = [String]()
 		for world in worlds {
 			let labels = Set(world.outerDeclarations.map(\.label))
-			guard let wholeText = statements(ofRootBody: world.wholeRootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, laysOutEveryLoop: true).map({ GeneratedCode.lines($0).spelled() }) else { continue }
-			var text: String?
-			if let prelaid, case let .success(laid) = statementsReadingPrelaidRows(ofRootBody: world.rootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, prelaid: prelaid) {
-				text = NameSlots.replacingRowReferences(in: GeneratedCode.lines(laid.statements).spelled(), references: laid.references, texts: prelaid.texts)
-			}
-			if let text {
-				if text != wholeText {
-					differences.append("\(world.mockedType): the world reading the module’s prelaid rows lays out otherwise than the world built whole")
-				}
-			} else {
+			guard let wholeText = statements(ofRootBody: world.wholeRootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map({ GeneratedCode.lines($0).spelled() }) else { continue }
+			guard let text = prelaid.flatMap({ spelledStatementsReadingPrelaidRows(ofRootBody: world.rootBody, leadingStatements: [], outerDeclarations: world.outerDeclarations, prelaid: $0) }) else {
 				laidOutAgainWholeCount += 1
+				continue
+			}
+			if text != wholeText {
+				differences.append("\(world.mockedType): the world reading the module’s prelaid rows lays out otherwise than the world built whole")
 			}
 		}
 		return (laidOutAgainWholeCount, differences)

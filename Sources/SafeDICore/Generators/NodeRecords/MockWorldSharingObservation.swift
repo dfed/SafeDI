@@ -23,10 +23,11 @@
 /// made once, and every world that reaches the row takes that one record, building only its own top graph's records.
 /// A world that cannot take rows is built whole, as it is with no sharing.
 ///
-/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`), once per module's mock
-/// generation, after every mock root is lowered: each mock root is still laid out from its world built whole, so where
-/// `observer` is set, and only there, each clean world's records are made from its top graph and its rows and compared
-/// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
+/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`), once per module's mock
+/// generation, after every mock root is lowered: a root whose world the pre-pass decides clean is laid out from its top
+/// graph and its rows, and where `observer` is set its world is built whole too, by the oracle of its lowering
+/// (`CleanLoweringOracle`), so that each clean world's records, and its lowering, are compared with those of the same
+/// world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
 public enum MockWorldSharingObservation {
 	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldSharingReport) -> Void>?
@@ -106,8 +107,15 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	public let differences: [String]
 	/// How many configuration entries the rows made for the clean worlds' walks, every row's (`MockWorldsConfigurationRecords`).
 	public let configurationEntryCount: Int
+	/// How many configuration entries the module's own configuration records made for the clean roots' lowerings, which
+	/// the module fills once every root is lowered (`MockWorldsSharing.configurations`).
+	public let moduleConfigurationEntryCount: Int
+	/// How many of those entries the module expanded into the configuration records of its mock roots, each at most once
+	/// (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`): every one made, so the records the module
+	/// expands grow with its entries, not with its roots.
+	public let configurationEntriesExpandedCount: Int
 	/// Each way the clean worlds' configuration records, made from the rows' entries, differ from those of the worlds built
-	/// whole (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`), each line starting with the
+	/// whole (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`), each line starting with the
 	/// mocked type but the last, of the first record of each construction in root order: empty where they agree. A test
 	/// fails on any.
 	public let configurationDifferences: [String]
@@ -115,4 +123,13 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// what it read of the rows refused them (`TypeKeyBody.prelaidRowsComparison(of:)`): zero where every clean world reads
 	/// its rows from the pass.
 	public let worldsLaidOutAgainWholeCount: Int
+	/// How many mock roots left unbuilt were laid out from their clean world's top graph and rows, with no world built
+	/// whole (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+	public let cleanWorldsLoweredCount: Int
+	/// How many mock roots whose world the pre-pass decided clean were laid out from their world built whole after all,
+	/// since the records of their clean world refused them.
+	public let cleanWorldFallbackCount: Int
+	/// How many worlds the lowering of a root laid out from its clean world built whole, the oracle a test's observer runs
+	/// beside it aside (`CleanLoweringOracle`): zero, since a clean root builds none.
+	public let worldsBuiltWholeForCleanRootsCount: Int
 }

@@ -4408,8 +4408,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// string or a `fulfillingAdditionalTypes:` entry, or as what a mock promotes for such a property, and, in a mock, by
 	/// calling a hand-written mock another module merges in. The code generated for the tree names each, while no
 	/// declaration of the property does, so no file SafeDI read need import its module. A root's file takes its imports
-	/// from its world's declarations instead (`TypeFactsImports`), a mock root's beside what lies outside them
-	/// (`fulfillersOfMockOutsideTree(mockDefaults:)`), and the tests compare those with this walk of its tree.
+	/// from its world's declarations instead (`TypeFactsImports`), and a mock root's from this walk unless its node records
+	/// lay it out (`MockRootTreeFacts`), beside what lies outside them (`fulfillersOfMockOutsideTree(mockDefaults:)`); the
+	/// tests compare the two.
 	/// - Parameter buildingMock: Whether the tree is a mock's, which builds a type with its hand-written mock.
 	func fulfillersOfTree(buildingMock: Bool) async -> Set<FulfillerImports.Fulfiller> {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
@@ -8634,16 +8635,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// The fill binds the fields its tree reads first, each from the scope; nothing after them reads the scope.
 		// safedi-source-rule: allow stringScan — reads the first line of one inlined fill, once per fill.
 		let readsScope = carriesPayload && lines[1].hasPrefix(leadingMemberWhitespace + Self.standardIndent + "let ") && (lines[1].contains(" = scope.") || (argumentFields != nil && lines[1].contains(" = scope_")))
-		let builtProperty = fill.propertiesToGenerate.first?.property
-		let forwardedValueName = fill.fillHole?.forwardedType == nil ? nil : builtProperty.map(Self.forwardedValueParameterName(forBuilding:))
-		let readsForwardedValue = forwardedValueName.map { name in
-			body.contains { line in GeneratedCodeText.containsIdentifier(name, in: line) }
-		} ?? false
 		return FillDispatcher.InlinedFill(
 			carriesPayload: carriesPayload,
 			readsScope: readsScope,
-			forwardedValueName: forwardedValueName,
-			readsForwardedValue: readsForwardedValue,
 			body: body,
 		)
 	}
@@ -9243,18 +9237,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	// The four functions below build a place's record, a struct of many fields, in a frame of their own: inlined into
-	// `generatePropertyCode`, whose async frame every task planning a scope holds, the record's temporaries grew that frame
-	// by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
-
-	/// The record of the place of `property`, instantiated only if available, where nothing fulfills it. Its `nil` reads
-	/// nothing, which the record lists, so the type key lays it out as written, as it does an alias bound to `nil`: a place
-	/// that records nothing would keep the bodies of the root's tree one per path.
-	/// A place that records nothing, written as `text`.
-	@inline(never)
-	private static func textPlace(_ text: String) -> GeneratedCode {
-		.place(PlacePlan(code: .text(text)))
-	}
+	// The `@inline(never)` functions below build a place's record, a struct of many fields, in a frame of their own:
+	// inlined into `generatePropertyCode`, whose async frame every task planning a scope holds, the record's temporaries
+	// grew that frame by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
 
 	/// The place of a scope that closes a cycle, written as `closingCode`.
 	@inline(never)
@@ -10260,13 +10245,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		lines.append("\(indent)}")
 		return lines.joined(separator: "\n")
-	}
-
-	/// The name of the parameter that holds the value an instantiator forwards, in a fill of a hole's `property`: named
-	/// apart from the function that builds the property, which it would hide, or be hidden by.
-	private static func forwardedValueParameterName(forBuilding property: Property) -> String {
-		let name = ReservedName.forwardedValueParameterName
-		return functionName(toBuild: property) == name ? "\(name)_" : name
 	}
 
 	/// The function a seam's caller generates to fill the builder for `hole`: it binds the fields of the payload its case
@@ -12562,9 +12540,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	/// Concrete type names referenced by this scope's mock tree from a
-	/// `SendableInstantiator` scope: the walk the fold over the mock root's world (`TypeFactsSendableConfigurations`),
-	/// which mock generation reads, is compared with where a test sets
-	/// `TypeFactsSendableConfigurationsObservation.comparesWalk`. The tool never runs it.
+	/// `SendableInstantiator` scope: what mock generation reads for a mock root its node records do not lay out
+	/// (`MockRootTreeFacts`), and what the fold over a laid-out root's world (`TypeFactsSendableConfigurations`) is compared
+	/// with where a test sets `TypeFactsSendableConfigurationsObservation.comparesWalk`.
 	///
 	/// Read from the generator tree: a node is the lowering's for each child built for a property, inside a `Sendable`
 	/// scope where it or an ancestor builds in a `@Sendable` function, and needs a configuration struct where a child of

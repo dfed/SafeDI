@@ -317,8 +317,13 @@ extension DependencyTreeGenerator {
 			walkingFrom: scope,
 			scopesBuiltForRequiredProperties: scopesBuiltForRequiredProperties,
 		)
-		// Which of the checks of the mock root's tree can find anything in it, read from its scopes, which are complete.
-		let scopeTreeChecks = MockRootTreeChecks(mockRootScope: mockRootScope, isPublicMock: instantiable.generateMock == .public)
+		// Which of the checks of the mock root's tree can find anything in it, read from its scopes, which are complete,
+		// where node records may leave the root with no tree or a test compares the two; every check otherwise.
+		let scopeTreeChecks = MockRootTreeChecks(
+			mockRootScope: mockRootScope,
+			readsScopes: instantiable.generateMock != .public
+				&& (NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil),
+		)
 
 		// The mock's tree builds the type of each scope the mock root's scope reaches. Each constant or lazily instantiated
 		// `@Instantiated` dependency it builds, at any depth – beneath the mocked type's own children, beneath a promoted

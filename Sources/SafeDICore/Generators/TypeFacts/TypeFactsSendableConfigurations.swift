@@ -21,7 +21,8 @@
 /// The concrete types whose `SafeDIMockConfiguration` a mock root's tree reads inside a `Sendable` scope, which takes the
 /// `Sendable` form: a type built for a property beneath a `@Sendable` builder function, or beneath what an actor's
 /// initializer is handed, whose configuration has a field (a child built for a property, a default-valued parameter of its
-/// construction, or a cycle it closes). Read from the declarations of the root's world, never from a generator tree.
+/// construction, or a cycle it closes). Read from the declarations of the root's world, never from a generator tree, for a
+/// mock root its node records lay out or that has no tree (`MockRootTreeFacts`).
 ///
 /// A place's answer follows from what it is built as, the two bits of context it is built in (inside a `Sendable` scope,
 /// inside an actor's argument), and its subtree as the tree builds it, which differs between places only where a scope of
@@ -324,7 +325,8 @@ struct TypeFactsSendableConfigurations: Sendable {
 
 /// The `Sendable` configurations of each mock root the fold finds beside those the walk of its generator tree finds
 /// (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), handed to `comparesWalk`, which the tests set, never
-/// the tool: the two must be equal on every test and fuzzer graph. The walk runs only where it is set.
+/// the tool: the two must be equal on every test and fuzzer graph. Whichever of the two mock generation does not read
+/// (`MockRootTreeFacts`) runs only where it is set.
 public enum TypeFactsSendableConfigurationsObservation {
 	@TaskLocal public static var comparesWalk: TaskLocalFunction<@Sendable (TypeFactsSendableConfigurationsComparison) -> Void>?
 }

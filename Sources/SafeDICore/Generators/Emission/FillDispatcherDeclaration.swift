@@ -26,10 +26,6 @@ extension ScopeGenerator.FillDispatcher {
 		let carriesPayload: Bool
 		/// Whether the body reads the scope; a case that binds a value it never reads draws a warning.
 		let readsScope: Bool
-		/// The name the fill's function gives the value an instantiator forwards, or `nil` for a place that forwards none.
-		let forwardedValueName: String?
-		/// Whether the body reads the forwarded value: a fill never reads a forwarded `Void`.
-		let readsForwardedValue: Bool
 		let body: [String]
 	}
 
