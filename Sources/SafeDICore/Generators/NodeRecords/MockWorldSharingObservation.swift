@@ -144,4 +144,10 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// How many worlds the roots' naming built whole (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`),
 	/// each a graph of a root's whole world.
 	public let worldsBuiltWholeForNames: Int
+	/// How many declarations the tree names of the roots named from their top graphs visited, each top graph's own
+	/// (`MockWorldsTopGraphNaming`).
+	public let topGraphDeclarationsVisitedForNames: Int
+	/// How many shared declarations those names read beneath the top graphs' frontiers, each once per root that reaches it
+	/// (`MockWorldsTreeNameListReader`).
+	public let sharedDeclarationsReadForNames: Int
 }

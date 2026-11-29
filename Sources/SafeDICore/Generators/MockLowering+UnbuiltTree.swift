@@ -289,7 +289,7 @@ struct MockWorldsTopGraphNaming {
 		let sharedWorld = graphs.shared.worlds[index]
 		guard MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil else { return nil }
 		let topGraph = sharedWorld.topGraph
-		guard let named = UnbuiltMockRoot.named(
+		let named = UnbuiltMockRoot.named(
 			promoted.instantiable,
 			worldRoot: MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			spelledAs: promoted.allReceived,
@@ -300,12 +300,17 @@ struct MockWorldsTopGraphNaming {
 			}),
 			declarationVisits: &treeNamesDeclarationVisits,
 			nameListReader: &nameListReader,
-		) else { return .keepsTree(.treeNames) }
-		return .leftUnbuilt(named)
+		)
+		// The reader holds only the reads of the root it last started.
+		sharedDeclarationsRead += nameListReader?.sharedDeclarationsVisited ?? 0
+		return named.map(UnbuiltMockRoot.Outcome.leftUnbuilt) ?? .keepsTree(.treeNames)
 	}
 
 	/// How many declarations the top graphs' tree names visited.
 	private(set) var treeNamesDeclarationVisits = 0
+	/// How many shared declarations the top graphs' tree names read beneath their frontiers, each once per root
+	/// (`MockWorldsTreeNameListReader`): the subtree beneath a frontier is read again for every root that reaches it.
+	private(set) var sharedDeclarationsRead = 0
 
 	private let graphs: MockWorldsSharing.Graphs
 	private let indexByMockedType: [TypeDescription: Int]
@@ -598,8 +603,11 @@ extension DependencyTreeGenerator {
 			return UnbuiltMockRootLowering(result: lowerWorldBuiltWhole(), path: .worldBuiltWhole, oracleDifference: nil)
 		}
 		let clean = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows)
+		// The oracle's world built whole is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
 		let oraclesLowering: MockLowering.Result?? = oracle.map { oracle in
-			MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(oracle.recordsWorldBuiltWhole) { lowerWorldBuiltWhole() }
+			GenerationWork.$observer.withValue(nil) {
+				MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(oracle.recordsWorldBuiltWhole) { lowerWorldBuiltWhole() }
+			}
 		}
 		guard let clean else {
 			// A root whose clean records refuse it is laid out from its world built whole, which the oracle built already.

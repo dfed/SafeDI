@@ -152,6 +152,7 @@ struct TypeFactsGraph: Sendable {
 	///   - walk: The walk of the world's declarations, which a caller that asked its cycle shape first hands on.
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), seeds: [Seed]? = nil, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
 		let graph = walk.graph
+		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		let edgeEntries = walk.edgeEntries
 		let edgeIsFill = walk.edgeIsFill
 		let fillHoles = walk.fillHoles

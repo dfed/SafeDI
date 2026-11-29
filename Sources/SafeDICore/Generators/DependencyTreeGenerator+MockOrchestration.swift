@@ -703,6 +703,7 @@ extension DependencyTreeGenerator {
 				worldsWalkedForImports: worldsWalkedForImports,
 				sharedDeclarationsVisitedForImports: sharedDeclarationsVisitedForImports,
 				worldsBuiltWholeForNames: worldsBuiltWholeForNames,
+				topGraphNaming: topGraphNaming,
 			))
 		}
 
