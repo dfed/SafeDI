@@ -160,6 +160,11 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Folding the parameters of each variant's function in a world where a cycle member is built two ways
+		/// (`NodeRecords`' `twoWaysParameters(of:)`): each visit of the per-variant cache, and, the first time a variant is
+		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
+		/// calls ask for it.
+		case foldingTwoWaysParameters
 	}
 
 	/// The step that did the work.

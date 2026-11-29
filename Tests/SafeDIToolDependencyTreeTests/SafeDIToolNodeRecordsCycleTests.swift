@@ -1489,6 +1489,85 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	mutating func generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
+		// Each family is the shape of `generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable`:
+		// the root builds a member of a cycle both outside it and through it, and a member reads it only if available.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .foldingTwoWaysParameters, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each variant's parameters are folded once, however many calls and places ask for them.
+		#expect(workByFamilyCount == [950, 1_900, 3_800, 7_600])
+	}
+
+	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
+	/// its `T0` through it, whose `T1` receives that `T2` only if available.
+	private static func twoWaysFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties += [(label: "t2x\(family)", type: "T2x\(family)"), (label: "t1Builderx\(family)", type: "Instantiator<T0x\(family)>")]
+			families += """
+			@Instantiable public final class T0x\(family): Instantiable {
+			    @Instantiated let t2Builder: Instantiator<T2x\(family)>
+			    public init(t2Builder: Instantiator<T2x\(family)>) { self.t2Builder = t2Builder }
+			}
+			@Instantiable public final class T2x\(family): Instantiable {
+			    @Instantiated(fulfilledByType: "T1x\(family)", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1x\(family)>
+			    public init(anyT1Builder: ErasedInstantiator<(), AnyT1x\(family)>) { self.anyT1Builder = anyT1Builder }
+			}
+			@Instantiable public final class T1x\(family): Instantiable {
+			    @Received(onlyIfAvailable: true) let t2x\(family): T2x\(family)?
+			    @Instantiated let t0Builder: Instantiator<T0x\(family)>
+			    public init(t2x\(family): T2x\(family)?, t0Builder: Instantiator<T0x\(family)>) { self.t2x\(family) = t2x\(family); self.t0Builder = t0Builder }
+			}
+			public final class AnyT1x\(family) {
+			    public init(_ value: T1x\(family)) { self.value = value }
+			    public let value: T1x\(family)
+			}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
+	private static func countingWork(
+		of step: GenerationWork.Step,
+		filesToDelete: inout [URL],
+		_ body: (inout [URL]) async throws -> some Any,
+	) async throws -> (Int, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await layingOutRoots(filesToDelete: &filesToDelete, body)
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == step {
+			work += counted.elementCount
+		}
+		return (work, reports)
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
