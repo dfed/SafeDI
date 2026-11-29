@@ -2324,6 +2324,110 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// Each feature builds `leaf0Builder` and `leaf1Builder` and the builder of the next feature, so each world reaches the
+	/// leaves' rows both as its own and beneath the next feature's row: the world built whole declares each leaf's function
+	/// once, so a world walks every row that would declare one a second time and reads the others as leaves.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresEachLeafFunctionOnce_whenEveryFeatureBuildsLeavesAndNextFeaturesBuilder() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Features.swift": """
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(feature0Builder: Instantiator<Feature0>) {
+				        self.feature0Builder = feature0Builder
+				    }
+
+				    @Instantiated private let feature0Builder: Instantiator<Feature0>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Feature0: Instantiable {
+				    public init(feature1Builder: Instantiator<Feature1>, leaf0Builder: Instantiator<Leaf0>, leaf1Builder: Instantiator<Leaf1>) {
+				        self.feature1Builder = feature1Builder
+				        self.leaf0Builder = leaf0Builder
+				        self.leaf1Builder = leaf1Builder
+				    }
+
+				    @Instantiated private let feature1Builder: Instantiator<Feature1>
+				    @Instantiated private let leaf0Builder: Instantiator<Leaf0>
+				    @Instantiated private let leaf1Builder: Instantiator<Leaf1>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Feature1: Instantiable {
+				    public init(feature2Builder: Instantiator<Feature2>, leaf0Builder: Instantiator<Leaf0>, leaf1Builder: Instantiator<Leaf1>) {
+				        self.feature2Builder = feature2Builder
+				        self.leaf0Builder = leaf0Builder
+				        self.leaf1Builder = leaf1Builder
+				    }
+
+				    @Instantiated private let feature2Builder: Instantiator<Feature2>
+				    @Instantiated private let leaf0Builder: Instantiator<Leaf0>
+				    @Instantiated private let leaf1Builder: Instantiator<Leaf1>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Feature2: Instantiable {
+				    public init(leaf0Builder: Instantiator<Leaf0>, leaf1Builder: Instantiator<Leaf1>) {
+				        self.leaf0Builder = leaf0Builder
+				        self.leaf1Builder = leaf1Builder
+				    }
+
+				    @Instantiated private let leaf0Builder: Instantiator<Leaf0>
+				    @Instantiated private let leaf1Builder: Instantiator<Leaf1>
+				}
+
+				@Instantiable
+				public final class Leaf0: Instantiable {
+				    public init(mark: Mark0) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated private let mark: Mark0
+				}
+
+				@Instantiable
+				public final class Mark0: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Leaf1: Instantiable {
+				    public init(mark: Mark1) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated private let mark: Mark1
+				}
+
+				@Instantiable
+				public final class Mark1: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: feature2Builder: Instantiator<Feature2>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: leaf0Builder: Instantiator<Leaf0>, reading isSentToActor(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: mark: Mark0, reading sendableConfigurationTypeNames(): []
+		3: leaf1Builder: Instantiator<Leaf1>, reading isSentToActor(d3): false, firstParentCapturesOverridesLocal(d3): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: mark: Mark1, reading sendableConfigurationTypeNames(): []
+		worlds:
+		Feature0: clean, own 3, shared 3, built whole 6
+		Feature1: clean, own 3, shared 2, built whole 5
+		Feature2: clean, own 2, shared 2, built whole 4
+		differences:
+		""")
+		#expect(report.differences == [])
+	}
+
 	/// `BetaScreen` builds `name` as a `LazilyInstantiated<Name>` and `AlphaScreen` takes a `Name` as its mock's parameter,
 	/// and `consumer`, a row beneath each world's `panel`, receives `name: Name`: Beta's row reads the wrapper's instance,
 	/// Alpha's the value itself, so the two worlds' rows are spelled apart.
