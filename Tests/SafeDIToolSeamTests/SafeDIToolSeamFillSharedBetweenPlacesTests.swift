@@ -121,6 +121,23 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func casePlaces_holdEveryPlaceAsACaseOfItsOwn_whenNoTestObservesTheRun() async throws {
+		// A run no test observes, as a production run is, drafts no place graph (`SeamBuilderParameters.holes`), so its
+		// signature names no case: each of shape E's 36 places is a case of its own, in builder order.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: SafeDIToolSeamScopeByTypeTests.shapeEModules(screenCount: 12),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+		let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+		#expect(signature.holes.count == 36)
+		#expect(signature.casePlaces.map(\.caseIndex) == [Int?](repeating: nil, count: 36))
+		#expect(signature.casePlaces.map(\.hole.site) == signature.holes.map(\.site))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFindingOfEveryPlaceOnce_whenAnotherPlacesFillStandsForPlaceWithFinding() async {
 		// `Home` builds `Panel` beneath `First`, `Second` and `Third`, so `Panel`'s `api` is three places of one case, each
 		// handed the same values, as is `Row`'s. `LiveApi` receives `rowBuilder`, which `Panel` builds after `api` and is
@@ -600,6 +617,47 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		#expect(error == nil)
 		// The fill of `gadget` and the fill of `api`'s case, in the first pass and in the next.
 		#expect(fills.prefix(2).map { [$0.builtFillCount, $0.placeStoodForCount] } == [[2, 0], [2, 0]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFillOfEveryPlaceInLaterPass_whenFillStandsForPlaceInFirstPassAndAnotherPlacesFillBuildsSeamAgain() async {
+		// The three `api` places are judged as `generate_throwsCaptureOfEveryPlacesDeclaration_…`'s are, the third against the
+		// second's fill. `LiveGadget`, which fills `Home`'s `gadget`, builds `Home` again, and that call passes on every fill
+		// by its place's key, so the pass after builds a fill for every place.
+		let (fills, error) = await fillsOfCalls { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(
+					parentDeclarations: Array(repeating: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let panel: Panel"], count: 3),
+					panelDeclarations: ["@Instantiated let api: any Api"],
+					liveApiDeclarations: ["@Instantiated let workerBuilder: SendableInstantiator<Worker>"],
+					homeDeclarations: ["@Instantiated let gadget: any Gadget"],
+					appDeclarations: [
+						seamFixtureType(named: "Worker", declarations: ["@Received let rowBuilder: Instantiator<Row>"]),
+						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Instantiated let homeBuilder: Instantiator<Home>"]),
+					],
+					rowDeclarations: [],
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Worker.swift"]):9:5: error: @Received property `rowBuilder: Instantiator<Row>` cannot be received inside a `@Sendable` function in chain: Root -> Home -> LiveApi -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `LiveApi` in a `@Sendable` function, which cannot capture `rowBuilder: Instantiator<Row>` on `First`, because `Instantiator<Row>` is not `Sendable`. Declare `rowBuilder` on `First`, `Second`, and `Third`, and this property, as `SendableInstantiator<Row>` to fix. `SendableInstantiator<Row>` builds `Row` in a `@Sendable` function, so what the tree of `Row` receives from outside that function must be `Sendable` too.
+			\(fixtures["Feature"]!["First.swift"]):8:5: note: `rowBuilder: Instantiator<Row>` is declared here
+			\(fixtures["App"]!["Worker.swift"]):9:5: error: @Received property `rowBuilder: Instantiator<Row>` cannot be received inside a `@Sendable` function in chain: Root -> Home -> LiveApi -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `LiveApi` in a `@Sendable` function, which cannot capture `rowBuilder: Instantiator<Row>` on `Second`, because `Instantiator<Row>` is not `Sendable`. Declare `rowBuilder` on `First`, `Second`, and `Third`, and this property, as `SendableInstantiator<Row>` to fix. `SendableInstantiator<Row>` builds `Row` in a `@Sendable` function, so what the tree of `Row` receives from outside that function must be `Sendable` too.
+			\(fixtures["Feature"]!["Second.swift"]):8:5: note: `rowBuilder: Instantiator<Row>` is declared here
+			\(fixtures["App"]!["Worker.swift"]):9:5: error: @Received property `rowBuilder: Instantiator<Row>` cannot be received inside a `@Sendable` function in chain: Root -> Home -> LiveApi -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `LiveApi` in a `@Sendable` function, which cannot capture `rowBuilder: Instantiator<Row>` on `Third`, because `Instantiator<Row>` is not `Sendable`. Declare `rowBuilder` on `First`, `Second`, and `Third`, and this property, as `SendableInstantiator<Row>` to fix. `SendableInstantiator<Row>` builds `Row` in a `@Sendable` function, so what the tree of `Row` receives from outside that function must be `Sendable` too.
+			\(fixtures["Feature"]!["Third.swift"]):8:5: note: `rowBuilder: Instantiator<Row>` is declared here
+			"""
+		}) {
+			if let error {
+				throw error
+			}
+		}
+		// The first pass judges the third place against the second's fill, and the pass after builds a fill for it too.
+		#expect(fills.suffix(2).map { [$0.builtFillCount, $0.placeStoodForCount] } == [[3, 1], [4, 0]])
 	}
 
 	@Test

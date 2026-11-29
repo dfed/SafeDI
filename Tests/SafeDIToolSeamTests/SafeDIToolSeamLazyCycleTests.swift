@@ -348,14 +348,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            return __safeDI_fillBody_BB5D89F3C3E3578A()
-		        }
-		        func __safeDI_fillBody_BB5D89F3C3E3578A() -> ErasedInstantiator<(), AnyRouting>.Builder {
 		            func __safeDI_routerBuilder() -> Router {
 		                let x = X(renamed: nil)
-		                #sourceLocation(file: "\(appOutput.fixtures["Router.swift"])", line: 11)
-		                let renamed: X? = x
-		                #sourceLocation()
+		                let renamed: X? = x // Declared as Router.renamed
 		                return Router(x: x, renamed: renamed)
 		            }
 		            return { _ in AnyRouting(__safeDI_routerBuilder()) }
@@ -366,36 +361,15 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        func __safeDI_aBuilder(renamed: X?) -> A {
 		            func __safeDI_service() -> Service {
 		                _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		                    func __safeDI_routerBuilder() -> Router {
-		                        let x = X(renamed: nil)
-		                        let renamed: X? = x // Declared as Router.renamed
-		                        return Router(x: x, renamed: renamed)
-		                    }
-		                    return { _ in AnyRouting(__safeDI_routerBuilder()) }
-		                }
-		                func __safeDI_router_AnyRoutingBuilder_Service() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
-		                    .init(routerBuilder: { __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() })
-		                }
 		                return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder_Service())
 		            }
 		            let service: Service = __safeDI_service()
-		            func __safeDI_midBuilder() -> Mid {
-		                let x = X(renamed: nil)
-		                let renamed: X? = x // Declared as Mid.renamed
-		                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(renamed: renamed)
-		                }
-		                return Mid(x: x, renamed: renamed, aBuilder: aBuilder)
-		            }
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 		            return A(renamed: renamed, service: service, midBuilder: midBuilder)
 		        }
 		        func __safeDI_midBuilder() -> Mid {
 		            let x = X(renamed: nil)
-		            #sourceLocation(file: "\(appOutput.fixtures["Mid.swift"])", line: 12)
-		            let renamed: X? = x
-		            #sourceLocation()
+		            let renamed: X? = x // Declared as Mid.renamed
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(renamed: renamed)
 		            }
@@ -484,9 +458,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            return __safeDI_fillBody_701BD6C0CD3B6BA1()
-		        }
-		        func __safeDI_fillBody_701BD6C0CD3B6BA1() -> ErasedInstantiator<(), AnyRouting>.Builder {
 		            func __safeDI_routerBuilder() -> Router {
 		                let renamed = X(renamed: nil)
 		                return Router(renamed: renamed)
@@ -953,9 +924,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder(analytics: Analytics) -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            return __safeDI_fillBody_568BD8F59A10016B(analytics: analytics)
-		        }
-		        func __safeDI_fillBody_568BD8F59A10016B(analytics: Analytics) -> ErasedInstantiator<(), AnyRouting>.Builder {
 		            func __safeDI_routerBuilder(analytics: Analytics) -> Router {
 		                func __safeDI_tBuilder() -> T {
 		                    let analytics = Analytics()

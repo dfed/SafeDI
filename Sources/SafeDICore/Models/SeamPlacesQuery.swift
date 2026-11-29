@@ -36,7 +36,7 @@ extension SeamSignature.Places {
 	/// stack allows a recursive walk to go (`cycle-generation.md`, "Walks"). A lazy cycle can build one level variant again
 	/// beneath itself, so the graph can hold a cycle: a walk that meets a level it is still walking takes nothing from it at
 	/// first, and then computes the levels of that cycle again until none of their answers grows, which is the union over
-	/// every route, however often it goes around (`cycleRevisits` counts the meetings).
+	/// every route, however often it goes around.
 	///
 	/// It holds its memos for as long as its owner keeps it: one computation of a seam's holes, or one caller's reads of a
 	/// signature.
@@ -91,10 +91,6 @@ extension SeamSignature.Places {
 		}
 
 		public let places: SeamSignature.Places
-		/// How often a walk met a level it was still walking: a cycle in the graph.
-		public var cycleRevisits: Int {
-			answerFold.revisits + hiddenFold.revisits + nearestFold.revisits + reentryFold.revisits + variantFold.revisits
-		}
 
 		// MARK: Answers
 
@@ -113,28 +109,14 @@ extension SeamSignature.Places {
 			return answers.map { $0.crossingFunction(at: SeamSignature.Places.Answer.siteFunction) }
 		}
 
-		/// The fields the places of the case at `caseIndex` carry, the first per label in label order (`labels(reaching:)`),
-		/// as the scope struct of the case's first place declares them.
-		public func fields(of caseIndex: Int) -> [SeamSignature.Hole.Field] {
-			labels(reaching: caseIndex).compactMap { label in
-				answers(ofLabel: label, at: caseIndex).lazy.compactMap { answer -> SeamSignature.Hole.Field? in
-					guard case let .field(level, declaration) = answer else { return nil }
-					return self.places.declaration(level: level, declaration: declaration).field
-				}.first
-			}
-		}
-
-		/// The declarations the places of the case at `caseIndex` carry no field of, every distinct one per label, in label
-		/// order.
-		public func uncarriedDeclarations(of caseIndex: Int) -> [SeamSignature.Hole.UncarriedDeclaration] {
-			labels(reaching: caseIndex).flatMap { label in
-				answers(ofLabel: label, at: caseIndex).compactMap { uncarriedDeclaration(of: $0, at: caseIndex) }
-			}
-		}
-
 		/// The uncarried declaration `answer` is for a place of the case at `caseIndex`, or `nil` for a field or the caller's own.
 		/// Its `placesInTree` is left empty: the cases are in the declaration's `buildability`.
 		public func uncarriedDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int) -> SeamSignature.Hole.UncarriedDeclaration? {
+			uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)?.uncarried
+		}
+
+		/// The same, with the graph's declaration it is made from.
+		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration)? {
 			let reason: SeamSignature.Hole.UncarriedDeclaration.Reason
 			let builtAfter: Property?
 			let declaration: SeamSignature.Places.Declaration
@@ -164,7 +146,7 @@ extension SeamSignature.Places {
 				uncarried.isBuildableAboveSeam = true
 				uncarried.labelsHeldAboveSeam = Set(buildability.labelsHeldAboveSeam)
 			}
-			return uncarried
+			return (uncarried, declaration)
 		}
 
 		/// The `@Sendable` function opened at `functionLevel` on a route to the case at `caseIndex`.
@@ -290,9 +272,7 @@ extension SeamSignature.Places {
 							return HiddenElement(fieldLevel: key.level, fieldIndex: index, hiddenLevel: level, hiddenIndex: hiddenIndex, hiding: hiding.calledSeam)
 						}
 					}
-					if places.levels[key.level].parents.isEmpty {
-						return []
-					}
+					// A level with no parents has no children in the fold, whose union of them is empty.
 					return nil
 				},
 				children: { [unowned self] key in
@@ -322,11 +302,6 @@ extension SeamSignature.Places {
 				calledSeam: calledSeam,
 				receivingSeam: declaration.fillFieldHiding?.receivingSeam ?? calledSeam,
 			)
-		}
-
-		/// The declarations hidden by fields of the case at `caseIndex`, in the order of its fields' labels.
-		public func declarationsHiddenByFields(of caseIndex: Int) -> [SeamSignature.Hole.DeclarationHiddenByField] {
-			fields(of: caseIndex).flatMap { declarationsHiddenByFields(ofLabel: $0.property.label, at: caseIndex) }
 		}
 
 		/// The nearest declaration of the label of the declaration at `index` of `level` before it, on the routes from
@@ -415,9 +390,7 @@ extension SeamSignature.Places {
 				guard let property = places.levels[parent].key.nextProperty else { continue }
 				entries += Self.entries(of: property, builtAs: builtType)
 			}
-			if let first = route.levels.first, places.levels[first].key.builtType == nil {
-				entries += places.levels[first].fillBaseStack
-			}
+			// A case's route starts at the seam's root, which builds the seam, so no fill's base stack ends it there.
 			return entries
 		}
 
@@ -430,45 +403,6 @@ extension SeamSignature.Places {
 			}
 			entries.append(SeamSignature.Places.StackEntry(property: property, concreteType: concreteType))
 			return entries
-		}
-
-		/// The route a diagnostic about `answer`, the answer the places of the case at `caseIndex` read of `label`, names its
-		/// place by: of the routes of the case's family on which the places read that answer, the least by the source
-		/// locations of the properties the code declares along it, root first (a route whose locations are a prefix of
-		/// another's first, a location-less declaration after every located one), so neither a name nor the order in which
-		/// the places were reached decides it. Found from the roots down, one location at a time, over the levels that lead to
-		/// the answer, so no route is listed; a level a route has already passed is not entered again. `nil` when no route
-		/// reads `answer`.
-		public func representativeRoute(of caseIndex: Int, ofLabel label: String, answer: SeamSignature.Places.Answer) -> Route? {
-			let placeCase = places.cases[caseIndex]
-			guard let start = startState(of: placeCase) else { return nil }
-			// A step of a walk up from the owner: before the nearest declaration of the label, with the innermost function
-			// crossed so far, or past it, where only the family matters.
-			struct Node: Hashable {
-				let level: Int
-				let state: RouteState
-				let isPastDeclaration: Bool
-				let function: Int?
-			}
-			let startNode = Node(level: placeCase.ownerLevel, state: start, isPastDeclaration: false, function: placeCase.siteOpensSendableFunction ? SeamSignature.Places.Answer.siteFunction : nil)
-			return leastRoute(
-				from: startNode,
-				level: \.level,
-				next: { [unowned self] node in
-					// A node that decides the answer leads to the same level past the declaration, when the answer is `answer`.
-					if !node.isPastDeclaration, let decided = decidedAnswer(at: node.level, label: label, state: node.state, function: node.function) {
-						return decided == answer ? [(Node(level: node.level, state: node.state, isPastDeclaration: true, function: nil), false)] : []
-					}
-					let opens = places.levels[node.level].opensSendableFunction.isPresent
-					return transitions(from: node.level, state: node.state).map { parent, state in
-						let function = node.isPastDeclaration ? nil : node.function ?? (opens ? node.level : nil)
-						return (Node(level: parent, state: state, isPastDeclaration: node.isPastDeclaration, function: function), true)
-					}
-				},
-				isEnd: { [unowned self] node in
-					node.isPastDeclaration && places.levels[node.level].parents.isEmpty && isValid(node.level, node.state)
-				},
-			)
 		}
 
 		/// One joint value the places of a case read of a label over some of its routes: the answer, the scope a cycle
@@ -600,9 +534,7 @@ extension SeamSignature.Places {
 							if let earlier = declarations[..<index].lastIndex(where: { $0.field.property.label == label }) {
 								return hidden(level: level, index: index, hiddenLevel: level, hiddenIndex: earlier, hiding: hiding.calledSeam) == element.hidden ? past : []
 							}
-							if places.levels[level].parents.isEmpty {
-								return element.hidden == nil ? past : []
-							}
+							// A fill's field is declared at the fill's level, beneath the level of the call it fills, so it has parents.
 							return transitions(from: level, state: node.state).map { parent, state in
 								(Node(level: parent, state: state, phase: .seekingHidden(fieldLevel: level, fieldIndex: index)), true)
 							}
@@ -695,10 +627,9 @@ extension SeamSignature.Places {
 						return [(Node(level: node.level, state: node.state, phase: .found(depth: depth)), false)]
 					}
 					return transitions(from: node.level, state: node.state).map { parent, state in
-						guard let property = places.levels[parent].key.nextProperty else {
-							return (Node(level: parent, state: state, phase: node.phase), true)
-						}
-						return (Node(level: parent, state: state, phase: stacking(Self.entries(of: property, builtAs: builtType), depth: depth, last: last)), true)
+						// A parent no property leaves, a call's level, stacks nothing.
+						let entries = places.levels[parent].key.nextProperty.map { Self.entries(of: $0, builtAs: builtType) } ?? []
+						return (Node(level: parent, state: state, phase: stacking(entries, depth: depth, last: last)), true)
 					}
 				case .found:
 					return transitions(from: node.level, state: node.state).map { parent, state in
@@ -750,10 +681,8 @@ extension SeamSignature.Places {
 		}
 
 		/// The least route, in source order, by which a walk up from `startNode` reaches an end. Where `simple`, a route stacks
-		/// no entry twice: two levels alike are one level of the graph, so a route up can join builds of a tangle of cycles
-		/// that no tree holds together, climbing through a member already on it. Read from the ends down, each step takes the
-		/// least edge from which the start is still reachable without stacking an entry the route holds, so every choice is
-		/// final; a level outside every cycle of the graph needs no such check.
+		/// no entry twice, as no route a seam's tree builds does. Read from the ends down, each step takes the least edge that
+		/// stacks no entry the route holds; the graph holds no cycle of levels (`cycleReentries(ofLevel:beneath:context:)`).
 		private func leastRoute<Node: Hashable>(from startNode: Node, level: (Node) -> Int, next: (Node) -> [(Node, Bool)], isEnd: (Node) -> Bool, simple: Bool) -> Route? {
 			// The walk up, each node with the nodes it leads up to.
 			var parentsByNode = [Node: [(node: Node, isEdge: Bool)]]()
@@ -796,29 +725,13 @@ extension SeamSignature.Places {
 				guard let property = places.levels[level(upper)].key.nextProperty, let builtType = places.levels[level(lower)].key.builtType else { return nil }
 				return SeamSignature.Places.StackEntry(property: property, concreteType: builtType)
 			}
-			/// Whether a walk down from `node` reaches the start without stacking any of `entries`, or past a fill.
-			func reachesStart(from node: Node, avoiding entries: Set<SeamSignature.Places.StackEntry>) -> Bool {
-				var seen: Set<Node> = [node]
-				var toVisit = [node]
-				while let node = toVisit.popLast() {
-					if node == startNode {
-						return true
-					}
-					for (child, isEdge) in childrenByNode[node] ?? [] where onRoute.contains(child) && !seen.contains(child) {
-						if isEdge {
-							guard let entry = entry(from: node, to: child) else { return true }
-							guard !entries.contains(entry) else { continue }
-						}
-						seen.insert(child)
-						toVisit.append(child)
-					}
-				}
-				return false
-			}
 			// A node is entered by the first walk to read every location on the way to it, which is the least walk there.
 			var entered = Set<Node>()
 			var frontier = ends.map { (levels: [level($0)], node: $0, pending: ArraySlice<SeamSignature.Hole.DeclaredProperty>(), entries: Set<SeamSignature.Places.StackEntry>()) }
-			while !frontier.isEmpty {
+			// `frontier` starts with the ends, of which there is one at least, since the start is on a route; each round keeps
+			// a walk at least, or returns `nil`, and the rounds end at the first walk that reaches the start.
+			var route: Route?
+			rounds: while true {
 				// Each walk with nothing pending goes on down each of its steps; a step that stays at its level reads nothing.
 				var expanded = [Walk]()
 				var index = 0
@@ -831,7 +744,8 @@ extension SeamSignature.Places {
 					}
 					guard entered.insert(walk.node).inserted else { continue }
 					if walk.node == startNode {
-						return Route(levels: walk.levels)
+						route = Route(levels: walk.levels)
+						break rounds
 					}
 					for (child, isEdge) in childrenByNode[walk.node] ?? [] where onRoute.contains(child) && !entered.contains(child) {
 						if isEdge {
@@ -839,7 +753,7 @@ extension SeamSignature.Places {
 							var entries = walk.entries
 							if simple {
 								if let entry = entry(from: walk.node, to: child) {
-									guard entries.insert(entry).inserted, cycleContext.cycleComponent[childLevel] == nil || reachesStart(from: child, avoiding: entries) else { continue }
+									guard entries.insert(entry).inserted else { continue }
 								} else {
 									entries = []
 								}
@@ -860,7 +774,7 @@ extension SeamSignature.Places {
 					return advanced
 				}
 			}
-			return nil
+			return route
 		}
 
 		/// Whether `lhs` sorts before `rhs` on a route: by location, then, where the locations are equal, by label.
@@ -1835,8 +1749,6 @@ extension Optional {
 /// route, as a value computed from a finite graph of routes must be. It holds its memo as long as its owner does.
 private struct Fold<Key: Hashable, Element: Hashable> {
 	private var memo = [Key: [Element]]()
-	/// How often a walk met a key it was still walking. Each fold counts its own, since one fold's walk can ask another.
-	private(set) var revisits = 0
 
 	mutating func value(
 		of start: Key,
@@ -1857,7 +1769,6 @@ private struct Fold<Key: Hashable, Element: Hashable> {
 				var isPartial = false
 				memo[key] = Self.union(of: keyChildren, in: memo) { child in
 					if onStack.contains(child) {
-						revisits += 1
 						isPartial = true
 					} else if provisionalSet.contains(child) {
 						isPartial = true

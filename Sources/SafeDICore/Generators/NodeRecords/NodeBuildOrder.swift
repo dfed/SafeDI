@@ -29,8 +29,10 @@ struct NodeBuildOrder: Sendable {
 	init(world: some NodeRecordSources) throws(NodeRecordRefusal) {
 		let declarationCount = world.declarationCount
 		var receivedByDeclaration = [Set<Property>?](repeating: nil, count: declarationCount)
-		// A child met again on the path closes a cycle of edges, which this order cannot hold: the world is refused as a
-		// cycle here, whatever kinds claim its nodes.
+		// No child is met again on the path: both callers order only a world none of whose declarations is on a cycle
+		// (`NodeRecords.init`'s and `NodeRecords.refusals(in:seamTree:declaredTypeNames:)`'s `holdsCycle`), and
+		// `TypeFactsWorld.isOnCycle` reads these same edges (`OrderedGraph.isOnCycle`: a component of two or more, or an edge
+		// to itself), so an edge back to a declaration on the path would put both on a cycle.
 		var state = [VisitState](repeating: .unvisited, count: declarationCount)
 		var stack: [(declaration: DeclarationID, childrenPushed: Bool)] = [(0, false)]
 		while let (declaration, childrenPushed) = stack.popLast() {
@@ -43,9 +45,7 @@ struct NodeBuildOrder: Sendable {
 					switch state[Int(child)] {
 					case .unvisited:
 						stack.append((child, false))
-					case .onPath:
-						throw .cycle
-					case .ordered:
+					case .onPath, .ordered:
 						break
 					}
 				}
@@ -69,15 +69,16 @@ struct NodeBuildOrder: Sendable {
 		}
 		var edgeIndicesByDeclaration = [[Int]](repeating: [], count: declarationCount)
 		for declaration in 0..<Int32(declarationCount) {
-			let children = world.edges(from: declaration).map { child in
-				(property: world.property(of: child), received: receivedByDeclaration[Int(child)] ?? [])
-			}
-			try Self.checkNoBuilderLoop(among: children)
+			// A loop of builders step 0 finds among the children, with optional receives too, is rebound in each member's
+			// function (`NodeRecords+Loops.swift`). One the sibling rule finds where step 0 finds none is refused.
 			let edgeFacts = world.edgeFacts(from: declaration)
-			// A member of a loop of builders, which the facts find with optional receives too, is rebound in each member's
-			// function, which node records do not make yet.
-			guard edgeFacts.allSatisfy({ $0.loop < 0 }) else { throw .builderLoop }
-			// The facts' build position, which the sibling-order fixed point gives each edge.
+			if edgeFacts.allSatisfy({ $0.loop < 0 }) {
+				let children = world.edges(from: declaration).map { child in
+					(property: world.property(of: child), received: receivedByDeclaration[Int(child)] ?? [])
+				}
+				try Self.checkNoBuilderLoop(among: children)
+			}
+			// Step 0's build position, which the sibling-order fixed point gives each edge.
 			edgeIndicesByDeclaration[Int(declaration)] = edgeFacts.enumerated()
 				.sorted { $0.element.buildPosition < $1.element.buildPosition }
 				.map(\.offset)
