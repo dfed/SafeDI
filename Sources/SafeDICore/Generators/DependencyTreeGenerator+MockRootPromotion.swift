@@ -604,7 +604,6 @@ extension DependencyTreeGenerator {
 		}
 		MockTreeNamesObservation.recordsMockRootPromotion?(MockRootPromotion(
 			mockedType: instantiable.concreteInstantiable,
-			passesNilToPinnedReceives: !receivesPassedNil.pinnedWhereverBuilt.isEmpty || !receivesPassedNil.labelsPinnedFromAbove.isEmpty,
 			received: allReceived,
 		))
 		// The world's capture check answers the tree's where the root's scopes ask it (`MockRootTreeChecks`), and is compared

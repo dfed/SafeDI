@@ -203,6 +203,8 @@ struct TypeFactsGraph: Sendable {
 		var ownRequired = [[Int32]]()
 		var ownOnlyIfAvailable = [[Int32]]()
 		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
+		// Each node's own receives only if available with the dependency that makes each, which the mock root's pins judge.
+		var ownOnlyIfAvailableReceives = [[OwnOnlyIfAvailableReceive]](repeating: [], count: nodes.count)
 		var declared = [[Int32]]()
 		var ownEscapingTypes = [[Int32]]()
 		var frontierTypesBeneath = [[Int32]](repeating: [], count: nodes.count)
@@ -227,6 +229,9 @@ struct TypeFactsGraph: Sendable {
 				if let fulfillingProperty = node.aliasFulfillingProperty {
 					if node.isOnlyIfAvailableAlias {
 						onlyIfAvailable.append(properties.id(of: fulfillingProperty))
+						if let dependency = node.scope.instantiable.dependencies.first(where: { $0.property == node.property }) {
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: properties.id(of: fulfillingProperty), dependency: dependency))
+						}
 						onlyIfAvailableUnwrapped.append(properties.id(of: fulfillingProperty.asUnwrappedProperty))
 					} else {
 						required.append(properties.id(of: fulfillingProperty))
@@ -256,6 +261,7 @@ struct TypeFactsGraph: Sendable {
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(properties.id(of: dependency.property))
 							onlyIfAvailableUnwrapped.append(properties.id(of: dependency.property.asUnwrappedProperty))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: properties.id(of: dependency.property), dependency: dependency))
 						} else {
 							required.append(properties.id(of: dependency.property))
 						}
@@ -265,6 +271,7 @@ struct TypeFactsGraph: Sendable {
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(properties.id(of: fulfillingProperty))
 							onlyIfAvailableUnwrapped.append(properties.id(of: fulfillingProperty.asUnwrappedProperty))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: properties.id(of: fulfillingProperty), dependency: dependency))
 						} else {
 							required.append(properties.id(of: fulfillingProperty))
 						}
@@ -471,6 +478,23 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillStructRows: fillStructRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
+		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level.
+		let rootLevelReceives = forMockGeneration && seeds == nil ? Self.rootLevelReceives(
+			of: graph,
+			edgeIsFill: edgeIsFill,
+			receives: receives,
+			onlyIfAvailable: onlyIfAvailableRows,
+			onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
+			ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
+			frontierOnlyIfAvailable: frontiers.indices.map { frontiers[$0] == nil ? nil : FrontierOnlyIfAvailable(exact: ownOnlyIfAvailable[$0], unwrapped: ownOnlyIfAvailableUnwrapped[$0]) },
+			properties: properties.values,
+			unwrapped: propertyFactsOfNodes.unwrapped,
+			hiddenExactly: { node, insert in
+				provided(by: node, insert)
+				providesAFormRead(by: node, insert)
+			},
+			hiddenUnwrapped: providesAFormRead,
+		) : nil
 
 		// The other union facts: the types built beneath, the names declared `@escaping` beneath, and whether a hole is.
 		let noneHidden = BitRows(rowCount: nodes.count, columnCount: types.values.count) { _, _ in }
@@ -550,7 +574,7 @@ struct TypeFactsGraph: Sendable {
 					isCarrier: carrierEdges.contains(edge),
 				)
 			}
-			let order = SiblingOrder.order(of: children, receives: receives, facts: propertyFactsOfNodes)
+			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelReceives ?? receives : receives, facts: propertyFactsOfNodes)
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
@@ -882,6 +906,7 @@ struct TypeFactsGraph: Sendable {
 		self.bindingOffsets = bindingOffsets
 		self.twins = twins
 		self.receives = receives
+		self.rootLevelReceives = rootLevelReceives
 		self.typesBeneath = typesBeneath
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		self.holesBeneath = holesBeneath
@@ -1589,6 +1614,14 @@ struct TypeFactsGraph: Sendable {
 	let twins: [Int32]
 	/// What each node's subtree receives from above it.
 	let receives: TypeFactsReceives
+	/// In a mock root's world whose pins pin a receive, what the root and each of its children receive from above it with
+	/// the pins applied (`rootLevelReceives(of:…)`); `nil` elsewhere.
+	let rootLevelReceives: TypeFactsReceives?
+	/// What the root and each of its children receive from above it, as the root's level orders and binds them.
+	var rootReceives: TypeFactsReceives {
+		rootLevelReceives ?? receives
+	}
+
 	/// The types each node's subtree builds, the node's own included, by the world's type ID.
 	let typesBeneath: BitRows
 	/// The names each node's subtree declares `@escaping`, by the world's type ID.
@@ -1718,7 +1751,7 @@ struct TypeFactsGraph: Sendable {
 		count += cycleIDs.count + twins.count + parentOffsets.count + 3 * parents.count
 		count += 12 * fills.count + 2 * fillPathEntries.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
-		count += 2 * (reads.rows.wordCount + receives.wordCount + typesBeneath.wordCount + typesDeclaredEscaping.wordCount + holesBeneath.wordCount)
+		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0) + typesBeneath.wordCount + typesDeclaredEscaping.wordCount + holesBeneath.wordCount)
 		count += madeAgain?.columnElementCount ?? 0
 		return count
 	}

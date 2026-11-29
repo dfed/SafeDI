@@ -78,9 +78,8 @@ struct UnbuiltMockRoot: Sendable {
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
-		let passesNilToPinnedReceives = !promoted.receivesPassedNil.pinnedWhereverBuilt.isEmpty || !promoted.receivesPassedNil.labelsPinnedFromAbove.isEmpty
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
-		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits),
+		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits),
 		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: promoted.allReceived)
 		else { return .keepsTree(.treeNames) }
 		// The tree's build reports an erased instantiator whose first generic argument is not the forwarded properties of the
