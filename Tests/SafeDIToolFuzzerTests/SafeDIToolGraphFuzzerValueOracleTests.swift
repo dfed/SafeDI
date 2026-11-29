@@ -1370,7 +1370,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 				pair: DifferentialValueProbePair(
 					name: "S1_Root.mock(safeDIOverrides: every field at every depth)",
 					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(screenBuilder: .init(detail: .init(part: S1_ZOverrideSentinel.recording(at: \"screenBuilder.detail.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"screenBuilder.detail\", S1_Detail.init)), panelBuilder: .init(detail: .init(part: S1_ZOverrideSentinel.recording(at: \"screenBuilder.panelBuilder.detail.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"screenBuilder.panelBuilder.detail\", S1_Detail.init)), S1_ZOverrideSentinel.recording(at: \"screenBuilder.panelBuilder\", S1_Panel.init)), S1_ZOverrideSentinel.recording(at: \"screenBuilder\", S1_Screen.init)))); let instantiated0 = value.screenBuilder.instantiate(); let instantiated1 = instantiated0.panelBuilder.instantiate(); return (value, [(\"screenBuilder\", S1_ZOverrideSentinel.placement(at: \"screenBuilder\", holding: instantiated0 as Any?, builtOnEveryLap: false) as Any?), (\"screenBuilder.detail\", S1_ZOverrideSentinel.placement(at: \"screenBuilder.detail\", holding: instantiated0.detail as Any?, builtOnEveryLap: false) as Any?), (\"screenBuilder.detail.part\", S1_ZOverrideSentinel.placement(at: \"screenBuilder.detail.part\", holding: instantiated0.detail.part as Any?, builtOnEveryLap: false) as Any?), (\"screenBuilder.panelBuilder\", S1_ZOverrideSentinel.placement(at: \"screenBuilder.panelBuilder\", holding: instantiated1 as Any?, builtOnEveryLap: false) as Any?), (\"screenBuilder.panelBuilder.detail\", S1_ZOverrideSentinel.placement(at: \"screenBuilder.panelBuilder.detail\", holding: instantiated1.detail as Any?, builtOnEveryLap: false) as Any?), (\"screenBuilder.panelBuilder.detail.part\", S1_ZOverrideSentinel.placement(at: \"screenBuilder.panelBuilder.detail.part\", holding: instantiated1.detail.part as Any?, builtOnEveryLap: false) as Any?)] as [(String, Any?)]) }()",
-					knownRightExpression: "{ let known = S1_Root(); return (known, [(\"screenBuilder\", \"held\" as Any?), (\"screenBuilder.detail\", \"held\" as Any?), (\"screenBuilder.detail.part\", \"held\" as Any?), (\"screenBuilder.panelBuilder\", \"held\" as Any?), (\"screenBuilder.panelBuilder.detail\", \"held\" as Any?), (\"screenBuilder.panelBuilder.detail.part\", \"held\" as Any?)] as [(String, Any?)]) }()",
+					knownRightExpression: "{ let known = S1_Root(); let instantiated0 = known.screenBuilder.instantiate(); _ = instantiated0; let instantiated1 = instantiated0.panelBuilder.instantiate(); _ = instantiated1; return (known, [(\"screenBuilder\", \"held\" as Any?), (\"screenBuilder.detail\", \"held\" as Any?), (\"screenBuilder.detail.part\", \"held\" as Any?), (\"screenBuilder.panelBuilder\", \"held\" as Any?), (\"screenBuilder.panelBuilder.detail\", \"held\" as Any?), (\"screenBuilder.panelBuilder.detail.part\", \"held\" as Any?)] as [(String, Any?)]) }()",
 				),
 			),
 		])
@@ -1468,10 +1468,11 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 				mockedTypeName: "S1_Root",
 				paths: ["first", "first.model", "first.model.secondBuilder", "first.model.secondBuilder.screen", "first.model.secondBuilder.screen.panel", "first.screen", "first.screen.panel"],
 				instantiatedPaths: ["first.model.secondBuilder", "first.model.secondBuilder.screen", "first.model.secondBuilder.screen.panel"],
+				everyLapPaths: ["first.model", "first.model.secondBuilder", "first.model.secondBuilder.screen", "first.model.secondBuilder.screen.panel"],
 				pair: DifferentialValueProbePair(
 					name: "S1_Root.mock(safeDIOverrides: every field at every depth)",
 					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(first: .init(model: .init(secondBuilder: .init(screen: .init(panel: S1_ZOverrideSentinel.recording(at: \"first.model.secondBuilder.screen.panel\", S1_Panel.init), S1_ZOverrideSentinel.recording(at: \"first.model.secondBuilder.screen\", S1_Screen.init)), S1_ZOverrideSentinel.recording(at: \"first.model.secondBuilder\", S1_Second.init)), S1_ZOverrideSentinel.recording(at: \"first.model\", S1_Model.init)), screen: .init(panel: S1_ZOverrideSentinel.recording(at: \"first.screen.panel\", S1_Panel.init), S1_ZOverrideSentinel.recording(at: \"first.screen\", S1_Screen.init)), S1_ZOverrideSentinel.recording(at: \"first\", S1_First.init)))); let instantiated0 = value.first.model.secondBuilder.instantiate(); return (value, [(\"first\", S1_ZOverrideSentinel.built(at: \"first\")), (\"first.model\", S1_ZOverrideSentinel.built(at: \"first.model\", holding: value.first.model as Any?)), (\"first.model.secondBuilder\", S1_ZOverrideSentinel.placement(at: \"first.model.secondBuilder\", holding: instantiated0 as Any?, builtOnEveryLap: true) as Any?), (\"first.model.secondBuilder.screen\", S1_ZOverrideSentinel.placement(at: \"first.model.secondBuilder.screen\", holding: instantiated0.screen as Any?, builtOnEveryLap: true) as Any?), (\"first.model.secondBuilder.screen.panel\", S1_ZOverrideSentinel.placement(at: \"first.model.secondBuilder.screen.panel\", holding: instantiated0.screen.panel as Any?, builtOnEveryLap: true) as Any?), (\"first.screen\", S1_ZOverrideSentinel.built(at: \"first.screen\")), (\"first.screen.panel\", S1_ZOverrideSentinel.built(at: \"first.screen.panel\"))] as [(String, Any?)]) }()",
-					knownRightExpression: "{ let known = S1_Root(); return (known, [(\"first\", known.first as Any?), (\"first.model\", known.first.model as Any?), (\"first.model.secondBuilder\", \"held\" as Any?), (\"first.model.secondBuilder.screen\", \"held\" as Any?), (\"first.model.secondBuilder.screen.panel\", \"held\" as Any?), (\"first.screen\", known.first.screen as Any?), (\"first.screen.panel\", known.first.screen.panel as Any?)] as [(String, Any?)]) }()",
+					knownRightExpression: "{ let known = S1_Root(); let instantiated0 = known.first.model.secondBuilder.instantiate(); _ = instantiated0; return (known, [(\"first\", known.first as Any?), (\"first.model\", known.first.model as Any?), (\"first.model.secondBuilder\", \"held\" as Any?), (\"first.model.secondBuilder.screen\", \"held\" as Any?), (\"first.model.secondBuilder.screen.panel\", \"held\" as Any?), (\"first.screen\", known.first.screen as Any?), (\"first.screen.panel\", known.first.screen.panel as Any?)] as [(String, Any?)]) }()",
 				),
 			),
 		])
@@ -1548,19 +1549,20 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func everyDepthOverrideProbes_enterInstantiatorDeclarationOnce_whenTwoPathsReachIt() async throws {
-		// `right.shared.rowBuilder` is the declaration `left.shared.rowBuilder` is, so nothing at or beneath it is set.
-		let runs = try await Self.valueOracleToolRuns(of: Self.instantiatorOnTwoPathsFixture)
+	func everyDepthOverrideProbes_enterInstantiatorDeclarationAtTwoPaths_whenThreePathsReachIt() async throws {
+		// `right.shared.rowBuilder` is the declaration `left.shared.rowBuilder` and `middle.shared.rowBuilder` are, and
+		// the third path to it, so nothing at or beneath it is set.
+		let runs = try await Self.valueOracleToolRuns(of: Self.instantiatorOnThreePathsFixture)
 
 		#expect(try #require(runs.valueOracle).everyDepthOverrideProbes == [
 			GraphFuzzerEveryDepthOverrideProbe(
 				mockedTypeName: "S1_Root",
-				paths: ["left", "left.shared", "left.shared.rowBuilder", "left.shared.rowBuilder.part", "right", "right.shared"],
-				instantiatedPaths: ["left.shared.rowBuilder", "left.shared.rowBuilder.part"],
+				paths: ["left", "left.shared", "left.shared.rowBuilder", "left.shared.rowBuilder.part", "middle", "middle.shared", "middle.shared.rowBuilder", "middle.shared.rowBuilder.part", "right", "right.shared"],
+				instantiatedPaths: ["left.shared.rowBuilder", "left.shared.rowBuilder.part", "middle.shared.rowBuilder", "middle.shared.rowBuilder.part"],
 				pair: DifferentialValueProbePair(
 					name: "S1_Root.mock(safeDIOverrides: every field at every depth)",
-					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(left: .init(shared: .init(rowBuilder: .init(part: S1_ZOverrideSentinel.recording(at: \"left.shared.rowBuilder.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"left.shared.rowBuilder\", S1_Row.init)), S1_ZOverrideSentinel.recording(at: \"left.shared\", S1_Shared.init)), S1_ZOverrideSentinel.recording(at: \"left\", S1_Left.init)), right: .init(shared: .init(S1_ZOverrideSentinel.recording(at: \"right.shared\", S1_Shared.init)), S1_ZOverrideSentinel.recording(at: \"right\", S1_Right.init)))); let instantiated0 = value.left.shared.rowBuilder.instantiate(); return (value, [(\"left\", S1_ZOverrideSentinel.built(at: \"left\")), (\"left.shared\", S1_ZOverrideSentinel.built(at: \"left.shared\")), (\"left.shared.rowBuilder\", S1_ZOverrideSentinel.placement(at: \"left.shared.rowBuilder\", holding: instantiated0 as Any?, builtOnEveryLap: false) as Any?), (\"left.shared.rowBuilder.part\", S1_ZOverrideSentinel.placement(at: \"left.shared.rowBuilder.part\", holding: instantiated0.part as Any?, builtOnEveryLap: false) as Any?), (\"right\", S1_ZOverrideSentinel.built(at: \"right\")), (\"right.shared\", S1_ZOverrideSentinel.built(at: \"right.shared\"))] as [(String, Any?)]) }()",
-					knownRightExpression: "{ let known = S1_Root(); return (known, [(\"left\", known.left as Any?), (\"left.shared\", known.left.shared as Any?), (\"left.shared.rowBuilder\", \"held\" as Any?), (\"left.shared.rowBuilder.part\", \"held\" as Any?), (\"right\", known.right as Any?), (\"right.shared\", known.right.shared as Any?)] as [(String, Any?)]) }()",
+					featureExpression: "{ S1_ZOverrideSentinel.records = []; let value = S1_Root.mock(safeDIOverrides: .init(left: .init(shared: .init(rowBuilder: .init(part: S1_ZOverrideSentinel.recording(at: \"left.shared.rowBuilder.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"left.shared.rowBuilder\", S1_Row.init)), S1_ZOverrideSentinel.recording(at: \"left.shared\", S1_Shared.init)), S1_ZOverrideSentinel.recording(at: \"left\", S1_Left.init)), middle: .init(shared: .init(rowBuilder: .init(part: S1_ZOverrideSentinel.recording(at: \"middle.shared.rowBuilder.part\", S1_Part.init), S1_ZOverrideSentinel.recording(at: \"middle.shared.rowBuilder\", S1_Row.init)), S1_ZOverrideSentinel.recording(at: \"middle.shared\", S1_Shared.init)), S1_ZOverrideSentinel.recording(at: \"middle\", S1_Middle.init)), right: .init(shared: .init(S1_ZOverrideSentinel.recording(at: \"right.shared\", S1_Shared.init)), S1_ZOverrideSentinel.recording(at: \"right\", S1_Right.init)))); let instantiated0 = value.left.shared.rowBuilder.instantiate(); let instantiated1 = value.middle.shared.rowBuilder.instantiate(); return (value, [(\"left\", S1_ZOverrideSentinel.built(at: \"left\")), (\"left.shared\", S1_ZOverrideSentinel.built(at: \"left.shared\")), (\"left.shared.rowBuilder\", S1_ZOverrideSentinel.placement(at: \"left.shared.rowBuilder\", holding: instantiated0 as Any?, builtOnEveryLap: false) as Any?), (\"left.shared.rowBuilder.part\", S1_ZOverrideSentinel.placement(at: \"left.shared.rowBuilder.part\", holding: instantiated0.part as Any?, builtOnEveryLap: false) as Any?), (\"middle\", S1_ZOverrideSentinel.built(at: \"middle\")), (\"middle.shared\", S1_ZOverrideSentinel.built(at: \"middle.shared\")), (\"middle.shared.rowBuilder\", S1_ZOverrideSentinel.placement(at: \"middle.shared.rowBuilder\", holding: instantiated1 as Any?, builtOnEveryLap: false) as Any?), (\"middle.shared.rowBuilder.part\", S1_ZOverrideSentinel.placement(at: \"middle.shared.rowBuilder.part\", holding: instantiated1.part as Any?, builtOnEveryLap: false) as Any?), (\"right\", S1_ZOverrideSentinel.built(at: \"right\")), (\"right.shared\", S1_ZOverrideSentinel.built(at: \"right.shared\"))] as [(String, Any?)]) }()",
+					knownRightExpression: "{ let known = S1_Root(); let instantiated0 = known.left.shared.rowBuilder.instantiate(); _ = instantiated0; let instantiated1 = known.middle.shared.rowBuilder.instantiate(); _ = instantiated1; return (known, [(\"left\", known.left as Any?), (\"left.shared\", known.left.shared as Any?), (\"left.shared.rowBuilder\", \"held\" as Any?), (\"left.shared.rowBuilder.part\", \"held\" as Any?), (\"middle\", known.middle as Any?), (\"middle.shared\", known.middle.shared as Any?), (\"middle.shared.rowBuilder\", \"held\" as Any?), (\"middle.shared.rowBuilder.part\", \"held\" as Any?), (\"right\", known.right as Any?), (\"right.shared\", known.right.shared as Any?)] as [(String, Any?)]) }()",
 				),
 			),
 		])
@@ -1568,10 +1570,48 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func valueComparisons_reportNoFailure_whenTwoPathsReachOneInstantiatorDeclaration() async throws {
-		let runs = try await Self.valueOracleToolRuns(of: Self.instantiatorOnTwoPathsFixture)
+	func valueComparisons_reportNoFailure_whenThreePathsReachOneInstantiatorDeclaration() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.instantiatorOnThreePathsFixture)
 
 		#expect(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures.isEmpty)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenInstantiatorAtSecondPathReadsFirstPathsConfiguration() async throws {
+		// The middle holder's instantiator builds its row's part with the builder of the left holder's.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.instantiatorOnThreePathsFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() }",
+			with: "safeDIOverrides.left.shared.rowBuilder.part { safeDIBuilder() }",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 3 > .1:
+			  feature:     .1: String "built 2 times"
+			  known right: .1: String "held"
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 7 > .1:
+			  feature:     .1: String "never built"
+			  known right: .1: String "held"
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 0 > .1:
+			  feature:     .1: String "built 2 times"
+			  known right: .1: String "held"
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>) > .1 > 1 > .1:
+			  feature:     .1: String "never built"
+			  known right: .1: String "held"
+			""",
+		])
 	}
 
 	@Test
@@ -1986,11 +2026,12 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Panel", properties: []),
 	])
 
-	/// Two holders that each build one shared type, whose instantiator builds a configured row: one instantiator
-	/// declaration on two paths from the root.
-	private static let instantiatorOnTwoPathsFixture = fixture([
-		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let left: S1_Left", "@Instantiated let right: S1_Right"]),
+	/// Three holders that each build one shared type, whose instantiator builds a configured row: one instantiator
+	/// declaration on three paths from the root.
+	private static let instantiatorOnThreePathsFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let left: S1_Left", "@Instantiated let middle: S1_Middle", "@Instantiated let right: S1_Right"]),
 		type("S1_Left", properties: ["@Instantiated let shared: S1_Shared"]),
+		type("S1_Middle", properties: ["@Instantiated let shared: S1_Shared"]),
 		type("S1_Right", properties: ["@Instantiated let shared: S1_Shared"]),
 		type("S1_Shared", properties: ["@Instantiated let rowBuilder: Instantiator<S1_Row>"]),
 		type("S1_Row", properties: ["@Instantiated let part: S1_Part"]),
