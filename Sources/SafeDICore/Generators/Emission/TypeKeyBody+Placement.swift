@@ -266,23 +266,45 @@ extension TypeKeyLayout {
 	/// declared where `computePlacement()` puts it, so each class whose function reaches one (`classesReachingCallingFunctions()`)
 	/// is checked the same way.
 	func keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() -> Bool {
-		(loopMembersDeclaredAsThePathKeyDoes + classesReachingCallingFunctions()).allSatisfy { member in
-			let declaringOwner = placementOwner[member]
-			let use = placementIndex[member]
-			var reached: Set = [member]
-			var pending = [member]
-			var capturesOnlyWhatIsBoundBefore = true
-			while capturesOnlyWhatIsBoundBefore, let owner = pending.popLast() {
-				capturesOnlyWhatIsBoundBefore = !outcomes[owner].values.contains { outcome in
-					guard case let .captured(.statement(capturedOwner, index)) = outcome else { return false }
-					return capturedOwner == declaringOwner && index >= use
+		let latestCaptures = latestCapturesInReach()
+		return (loopMembersDeclaredAsThePathKeyDoes + classesReachingCallingFunctions()).allSatisfy { member in
+			latestCaptures[member][placementOwner[member]].map { $0 < placementIndex[member] } ?? true
+		}
+	}
+
+	/// For each class, the latest statement of each body class that its function, or a function it reaches through its
+	/// calls, captures (`computeOutcomes()`). Each component of the calls between classes is read once, after every
+	/// component it reaches, and joins what those reach, so the work is the classes and their calls, each call joining
+	/// what its callee captures: a function captures only from the bodies around where it is declared, which enclose
+	/// every function that can call it, so a join holds no more than the nesting around a caller. Walked from each class,
+	/// a chain of n classes above one function read the chain's n² calls.
+	func latestCapturesInReach() -> [[Int: Int]] {
+		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
+		// Tarjan's algorithm finishes a component after every component it reaches, so a component's callees come first.
+		var classesByComponent = [[Int]](repeating: [], count: componentByClass.count)
+		for (owner, component) in componentByClass.enumerated() {
+			classesByComponent[component].append(owner)
+		}
+		var latestCaptures = [[Int: Int]](repeating: [:], count: componentByClass.count)
+		var work = 0
+		for classes in classesByComponent where !classes.isEmpty {
+			var latest = [Int: Int]()
+			for owner in classes {
+				for case let .captured(.statement(capturedOwner, index)) in outcomes[owner].values {
+					latest[capturedOwner] = max(latest[capturedOwner] ?? index, index)
 				}
-				for callee in calleesByClass[owner] where reached.insert(callee).inserted {
-					pending.append(callee)
+				for callee in calleesByClass[owner] where componentByClass[callee] != componentByClass[owner] {
+					work += 1 + latestCaptures[callee].count
+					latest.merge(latestCaptures[callee], uniquingKeysWith: max)
 				}
 			}
-			return capturesOnlyWhatIsBoundBefore
+			work += classes.count
+			for owner in classes {
+				latestCaptures[owner] = latest
+			}
 		}
+		GenerationWork.record(work, by: .joiningCapturesOfCalledFunctions)
+		return latestCaptures
 	}
 
 	/// The classes whose functions call a function a place written as text declares, directly or through other functions,

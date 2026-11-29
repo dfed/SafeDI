@@ -110,7 +110,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
 	var wrapsCallOnOneLine = false
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
-	/// nothing reads the value. A member of a mock root's loop of builders that nothing outside its loop reads is one, and
+	/// nothing reads the value. A member of a root's loop of builders that nothing outside its loop reads is one, and
 	/// so is a loop member whose function takes cycle parameters, which the statement after it binds through a function of
 	/// its own that calls this one (`AliasPlaceRecord.function`).
 	var declaresOnlyItsFunction = false
