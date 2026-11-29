@@ -29,8 +29,10 @@ struct NodeBuildOrder: Sendable {
 	init(world: some NodeRecordSources) throws(NodeRecordRefusal) {
 		let declarationCount = world.declarationCount
 		var receivedByDeclaration = [Set<Property>?](repeating: nil, count: declarationCount)
-		// A child met again on the path closes a cycle of edges, which this order cannot hold: the world is refused as a
-		// cycle here, whatever kinds claim its nodes.
+		// No child is met again on the path: both callers order only a world none of whose declarations is on a cycle
+		// (`NodeRecords.init`'s and `NodeRecords.refusals(in:seamTree:declaredTypeNames:)`'s `holdsCycle`), and
+		// `TypeFactsWorld.isOnCycle` reads these same edges (`OrderedGraph.isOnCycle`: a component of two or more, or an edge
+		// to itself), so an edge back to a declaration on the path would put both on a cycle.
 		var state = [VisitState](repeating: .unvisited, count: declarationCount)
 		var stack: [(declaration: DeclarationID, childrenPushed: Bool)] = [(world.rootDeclaration, false)]
 		while let (declaration, childrenPushed) = stack.popLast() {
@@ -43,9 +45,7 @@ struct NodeBuildOrder: Sendable {
 					switch state[Int(child)] {
 					case .unvisited:
 						stack.append((child, false))
-					case .onPath:
-						throw .cycle
-					case .ordered:
+					case .onPath, .ordered:
 						break
 					}
 				}
