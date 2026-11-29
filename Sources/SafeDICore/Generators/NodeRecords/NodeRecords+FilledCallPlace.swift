@@ -27,6 +27,15 @@ extension NodeRecords {
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]))
 	}
 
+	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
+	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as its type's
+	/// initializer builds it, as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is so built has
+	/// its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps the walk.
+	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: [])
+	}
+
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
 	/// engine spells where its place is written (`InPlaceCall`), as `seamCallRecord` makes one, whose function holds after
 	/// its guard line the call's children, each fill's function or, where a dispatcher's case holds it, nothing, and then the
