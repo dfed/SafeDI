@@ -76,6 +76,11 @@ extension NodeRecords {
 					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 					{
 						inlinedFills[fill.facts.key] = inlinedFill
+					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
+						// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
+						// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 					} else {
 						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 					}
@@ -180,6 +185,16 @@ extension FilledCallRecords.Fill {
 	private func bodyDeclarations(namesInScope: Set<String>) -> (outerDeclarations: [Property], namesInScope: Set<String>) {
 		let outerDeclarations = outerDeclarations
 		return (outerDeclarations, namesInScope.union(outerDeclarations.map(\.label) + [scopeParameterName]))
+	}
+}
+
+extension FilledCallRecords.Fill {
+	/// The fill's function as a root function the root declares once for every call
+	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it.
+	/// A fill of a call no fill encloses names no other fill or dispatcher of its call (`FillReferences`).
+	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
+	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
+		try .sharedFill(code: functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
 	}
 }
 

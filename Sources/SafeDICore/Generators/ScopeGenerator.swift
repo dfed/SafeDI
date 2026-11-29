@@ -8539,25 +8539,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		if !leadingMemberWhitespace.isEmpty, case let .indented(inner, indentation) = code.node, indentation == leadingMemberWhitespace {
 			fillCode = inner
 		}
-		let heldNames = RootFunctionHoisting.outermostNames(in: [fillCode])
-		let isSendable = buildsInSendableFunction(ofFill: fill)
-		return RootFunctionRecord(
-			key: RootFunctionKey(
-				calledSeam: hole.scopeSeamType,
-				level: key,
-				isSendable: isSendable,
-				inlinedFillKeys: [],
-				fillsTakingPayloadFields: [],
-				typesDeclaredEscaping: [],
-				labelsHiddenByReenteringCalls: [],
-				indentation: "",
-				text: GeneratedCode.omittingRootFunctions(fillCode, named: heldNames).spelled(),
-			),
-			name: name,
-			declaration: .code(fillCode, inPlaceIndentation: leadingMemberWhitespace),
-			isSendable: isSendable,
-			calls: fill.referencedFillNamesByKey.values.sorted(),
-		)
+		return .sharedFill(code: fillCode, name: name, calledSeam: hole.scopeSeamType, level: key, isSendable: buildsInSendableFunction(ofFill: fill), calls: fill.referencedFillNamesByKey.values.sorted(), inPlaceIndentation: leadingMemberWhitespace)
 	}
 
 	/// The keys of `dispatchers`, a seam call's, whose text captures nothing of the code around the call, so the root may
