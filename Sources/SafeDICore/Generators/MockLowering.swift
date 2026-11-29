@@ -250,6 +250,7 @@ extension ScopeGenerator {
 				flatParameterMockDefaults: context.flatParameterMockDefaults,
 				worldRoot: worldRoot.scope,
 				promotion: promotion,
+				publicMockContext: instantiable.generateMock == .public ? context.publicMockContext : nil,
 			))
 		}
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {

@@ -835,10 +835,16 @@ extension ScopeGenerator {
 	/// whose declaration receives a dependency of that label, required or only if available. A type with no entry is
 	/// proven by the mentions of the mocked type's module and of these modules.
 	static func receiverModules(in nodes: [MockTreeNames.PropertyNode], context: PublicMockContext) -> [String: Set<String?>] {
+		receiverModules(ofTypesBuiltFrom: nodes.map(\.instantiable), context: context)
+	}
+
+	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
+	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> [String: Set<String?>] {
 		var modulesByLabel = [String: Set<String?>]()
-		for node in nodes {
-			let moduleName = context.moduleNameByType[node.instantiable.concreteInstantiable]
-			for dependency in node.instantiable.dependencies {
+		for instantiable in instantiables {
+			let moduleName = context.moduleNameByType[instantiable.concreteInstantiable]
+			for dependency in instantiable.dependencies {
 				switch dependency.source {
 				case .received:
 					modulesByLabel[dependency.property.label, default: []].insert(moduleName)
@@ -1167,6 +1173,20 @@ extension ScopeGenerator {
 	/// - Parameter mockDefaults: The hand-written mock a flat parameter of each type defaults to, which the mock then
 	///   takes as `T? = nil`.
 	func publicMockFindings(of instantiable: Instantiable, context: PublicMockContext, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> [PublicMockFinding] {
+		if let enclosingTypeFindings = Self.publicMockEnclosingTypeFindings(of: instantiable, context: context) {
+			return enclosingTypeFindings
+		}
+		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
+		var findings = Self.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: parameters.treeNames.propertyNodes.map(\.instantiable), context: context)
+		if let holeSiteBoundApartFinding = publicMockHoleSiteBoundApartFinding(of: instantiable, parameters: parameters) {
+			findings.append(holeSiteBoundApartFinding)
+		}
+		return findings
+	}
+
+	/// What keeps `instantiable`'s public mock from being generated whatever its parameters, where something does: the type
+	/// itself narrower than `public`, which the macro rejects, or the innermost narrower type enclosing it.
+	static func publicMockEnclosingTypeFindings(of instantiable: Instantiable, context: PublicMockContext) -> [PublicMockFinding]? {
 		// The type's own declaration, the types enclosing it in its file and, for a type declared inside an extension,
 		// the declarations of the type the extension extends that SafeDI records, outermost first, each with its own
 		// level. The macro requires the type itself to be `public` or `open`, or directly inside a `public extension`, but
@@ -1186,13 +1206,20 @@ extension ScopeGenerator {
 				continue
 			}
 		}
-		if let narrowerEnclosingType {
-			return [PublicMockFinding.narrowerEnclosingType(of: instantiable, enclosingTypeName: narrowerEnclosingType.type.asSource, enclosingLevel: narrowerEnclosingType.level)]
+		return narrowerEnclosingType.map { narrowerEnclosingType in
+			[PublicMockFinding.narrowerEnclosingType(of: instantiable, enclosingTypeName: narrowerEnclosingType.type.asSource, enclosingLevel: narrowerEnclosingType.level)]
 		}
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
+	}
+
+	/// Each required parameter of `instantiable`'s public mock, whose root's parameters are `parameters`, that no `public`
+	/// tier can take, proven with the modules of the types that receive it, read from `builtInstantiables`: the
+	/// declarations the tree's nodes build their types from, in the order the nodes first meet them
+	/// (`MockTreeNames.propertyNodes`), which a mock root's world answers without its tree
+	/// (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	static func publicMockParameterFindings(of instantiable: Instantiable, parameters: MockRootParameters, builtInstantiables: [Instantiable], context: PublicMockContext) -> [PublicMockFinding] {
 		let ownModules: Set<String?> = [context.moduleName, instantiable.moduleName]
-		let receiverModulesByLabel = Self.receiverModules(in: parameters.treeNames.propertyNodes, context: context)
-		let treeReceivers = Self.treeReceivers(in: parameters.treeNames.propertyNodes, mockedType: instantiable)
+		let receiverModulesByLabel = Self.receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context)
+		let treeReceivers = Self.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)
 		var omittedParameters = [PublicMockFinding.OmittedRequiredParameter]()
 		func check(_ property: Property, kind: PublicMockFinding.OmittedRequiredParameter.Kind) {
 			let isForwarded = if case .forwarded = kind {
@@ -1237,11 +1264,7 @@ extension ScopeGenerator {
 				receivers: [(declaringType: hole.ownerType, dependency: Dependency(property: hole.property, source: .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: hole.erasedToConcreteExistential), declarationLocation: hole.declarationLocation))],
 			))
 		}
-		var findings = omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
-		if let holeSiteBoundApartFinding = publicMockHoleSiteBoundApartFinding(of: instantiable, parameters: parameters) {
-			findings.append(holeSiteBoundApartFinding)
-		}
-		return findings
+		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
 	}
 
 	/// A site of a hole of the mocked type that the mock would bind apart from its label (`renamingAliases`), because a type
@@ -1325,11 +1348,17 @@ extension ScopeGenerator {
 	/// seam's receivers are (`DependencyTreeGenerator.receivers(in:of:instantiables:)`): a diagnostic names it once, and
 	/// the list never follows the number of paths.
 	static func treeReceivers(in nodes: [MockTreeNames.PropertyNode], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
+		treeReceivers(ofTypesBuiltFrom: nodes.map(\.instantiable), mockedType: mockedType)
+	}
+
+	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
+	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	static func treeReceivers(ofTypesBuiltFrom instantiables: [Instantiable], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
 		var receivers = mockedType.dependencies.map { (declaringType: mockedType.concreteInstantiable, dependency: $0) }
 		var declarations = Set(receivers.map { TreeReceiverDeclaration(declaringType: $0.declaringType, dependency: $0.dependency) })
-		for node in nodes {
-			let declaringType = node.instantiable.concreteInstantiable
-			for dependency in node.instantiable.dependencies
+		for instantiable in instantiables {
+			let declaringType = instantiable.concreteInstantiable
+			for dependency in instantiable.dependencies
 				where declarations.insert(TreeReceiverDeclaration(declaringType: declaringType, dependency: dependency)).inserted
 			{
 				receivers.append((declaringType: declaringType, dependency: dependency))
