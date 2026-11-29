@@ -771,8 +771,32 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		/// `Avatar` is built inside the root's `session`, which nothing answers; inside `A`'s `session`, whose being built hides
 		/// the root's; and inside `B`, which reads the root's. One function taking the root's would be handed it inside `A` too.
 		case declarationAboveIsHidden
+		/// `Child` reads `childBuilder` through a rename, so each build of it is a call of one function, and receives `builder`
+		/// only if available, whose `Other` receives `child`. The root builds `child` before `builder`, so that call passes
+		/// `nil`, and `lazyChild` after it, so that call reads it. One function taking `builder` would serve both, where the
+		/// tree writes one for each.
+		case declarationAboveIsBuiltLaterAtOneCall
 		var fixture: String {
 			switch self {
+			case .declarationAboveIsBuiltLaterAtOneCall:
+				"""
+				@Instantiable(isRoot: true) public final class Root: Instantiable {
+				    @Instantiated let childBuilder: Instantiator<Child>
+				    @Instantiated let child: Child
+				    @Instantiated let builder: Instantiator<Other>
+				    @Instantiated let lazyChild: LazilyInstantiated<Child>
+				    public init(childBuilder: Instantiator<Child>, child: Child, builder: Instantiator<Other>, lazyChild: LazilyInstantiated<Child>) { self.childBuilder = childBuilder; self.child = child; self.builder = builder; self.lazyChild = lazyChild }
+				}
+				@Instantiable public final class Child: Instantiable {
+				    @Received(fulfilledByDependencyNamed: "childBuilder", ofType: Instantiator<Child>.self) let childBuilderAlias: Instantiator<Child>
+				    @Received(onlyIfAvailable: true) let builder: Instantiator<Other>?
+				    public init(childBuilderAlias: Instantiator<Child>, builder: Instantiator<Other>?) { self.childBuilderAlias = childBuilderAlias; self.builder = builder }
+				}
+				@Instantiable public final class Other: Instantiable {
+				    @Received let child: Child
+				    public init(child: Child) { self.child = child }
+				}
+				"""
 			case .declarationAboveIsHidden:
 				"""
 				@Instantiable(isRoot: true) public final class Root: Instantiable {
