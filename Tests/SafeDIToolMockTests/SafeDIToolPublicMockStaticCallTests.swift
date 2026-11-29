@@ -3950,11 +3950,14 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
+		        func __safeDI_fillBody_2682B6143B23F319(session: Session) -> any Api {
+		            let api: any Api = Live(session: session)
+		            return api
+		        }
 		        func __safeDI_middle() -> Middle {
 		            func __safeDI_detailBuilder() -> Detail {
 		                func __safeDI_apiBuilder_Detail_api(session: Session) -> any Api {
-		                    let api: any Api = Live(session: session)
-		                    return api
+		                    return __safeDI_fillBody_2682B6143B23F319(session: session)
 		                }
 		                func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		                    .init(api: { values in __safeDI_apiBuilder_Detail_api(session: values.session) })
@@ -3970,8 +3973,7 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		            func __safeDI_middleBuilder() -> Middle {
 		                func __safeDI_detailBuilder() -> Detail {
 		                    func __safeDI_apiBuilder_Detail_api(session: Session) -> any Api {
-		                        let api: any Api = Live(session: session)
-		                        return api
+		                        return __safeDI_fillBody_2682B6143B23F319(session: session)
 		                    }
 		                    func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		                        .init(api: { values in __safeDI_apiBuilder_Detail_api(session: values.session) })

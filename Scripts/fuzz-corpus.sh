@@ -4,8 +4,9 @@
 # --features takes `GraphFuzzerGeneratorFeature` raw values (`generateDependencyTree`, `generateMockPublic`, …).
 # Default: the base corpus, seeds 0..<100, debug build. `--iterations corpus` runs the whole selected corpus and
 # checks its pins; the shard line's accepted count and sum are what corpusAcceptedSeedCount and corpusAcceptedSeedsSum pin.
-# --seeds runs exactly the listed seeds in one process, in place of --seed and --iterations.
-# Every run draws the whole selected corpus first and prints a problem line with the new value when
+# --seeds runs exactly the listed seeds in one process, in place of --seed and --iterations, whatever the corpus's hash
+# pins say: it draws only those seeds, so a seed runs while a change has moved the hashes.
+# Every other run draws the whole selected corpus first and prints a problem line with the new value when
 # its fixture hash (or the base corpus's partition hash) moved, so `--iterations 1` derives a corpus's hashes in under
 # a minute after the build (measured in debug: base 25 s, generateDependencyTree 20 s, generateMockPublic 10 s).
 set -euo pipefail
