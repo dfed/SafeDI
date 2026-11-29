@@ -1097,6 +1097,139 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		]
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersParentsAsTheWalkDoes_whenLaterWorldAddsSharedParent() async throws {
+		let source = """
+		\(Self.type("Screen0", mocked: true, instantiating: [("page", "Page")]))
+
+		\(Self.type("Screen1", mocked: true, instantiating: [("page", "Page"), ("box", "Box")]))
+
+		\(Self.type("Box", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.type("Page", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.type("Leaf"))
+		"""
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `leaf` has two parents in the shared graph, `page` and `box`, so its parents are answered per world: `Screen0`
+		// reaches it only through its own `page`, and `Screen1`, which adds `box`, through both, each a top declaration of
+		// its own. The oracle compares each world's answers with the
+		// walk over its whole reach, and with the answers of the worlds added one per round, in the table's order (the round
+		// that adds `box` comes after `Screen0` answered) and in reverse.
+		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1"], ["0 ← top 1, top 4"]]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersParentsAsTheWalkDoes_whenLaterWorldEntersSharedDeclarationAtFrontier() async throws {
+		let source = """
+		\(Self.type("Screen0", mocked: true, instantiating: [("page", "Page")]))
+
+		\(Self.type("Screen1", mocked: true, instantiating: [("holder", "Holder")]))
+
+		\(Self.type("Holder", instantiating: [("leaf", "Leaf"), ("page", "Page")]))
+
+		\(Self.type("Page", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.type("Leaf"))
+		"""
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Screen0` reaches `leaf` only beneath the shared `page`, its one parent. `Screen1`'s `holder`, which it keeps top,
+		// builds `leaf` too, so `leaf` is a frontier of `Screen1`, whose `holder` is a second parent there: its answers are
+		// no constant, and each world answers its own, in either order of the rounds.
+		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1"], ["0 ← top 4, shared 1", "1 ← top 4"]]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersParentsAsTheWalkDoes_whenOneWorldKeepsSharedDeclarationTop() async throws {
+		let source = """
+		\(Self.type("Screen0", mocked: true, instantiating: [("holder", "Holder"), ("leaf", "Leaf")]))
+
+		\(Self.type("Screen1", mocked: true, instantiating: [("box", "Box")]))
+
+		\(Self.type("Box", instantiating: [("page", "Page")]))
+
+		\(Self.type("Holder", instantiating: [("page", "Page")]))
+
+		\(Self.type("Page", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.type("Leaf"))
+		"""
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// In the shared graph `leaf` has one parent, the shared `page`, which each world reaches through a top declaration
+		// of its own and keeps top in none, and no world's top declaration builds `leaf`. But
+		// `Screen0` builds `leaf` itself and keeps it top, beneath its root and the shared `page` it reaches through its
+		// `holder`, so its walk lists `leaf` apart from its shared declarations, which a row reads no parent of: one parent
+		// is no constant of `leaf`, which each world answers, and the oracle compares each answer, a constant's included,
+		// with the world's walk.
+		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1"], ["0 ← top 5", "1 ← shared 0"]]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersWhetherActorIsSentAsTheWalkDoes_whenOneWorldEntersThroughActorItKeepsTopAndAnotherThroughSharedParent() async throws {
+		let source = """
+		\(Self.type("Screen0", mocked: true, instantiating: [("worker", "Worker")]))
+
+		@Instantiable
+		public actor Worker: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+
+		\(Self.type("Screen1", mocked: true, instantiating: [("holder", "Holder")]))
+
+		\(Self.type("Holder", instantiating: [("panel", "Panel")]))
+
+		\(Self.type("Panel", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.type("Leaf"))
+		"""
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `leaf`'s one parent in the shared graph is `panel`, no actor. `Screen0` enters `leaf` at its frontier from the actor
+		// `worker`, which it keeps top, so the fold reads that world's entry too: some parent is an actor and some is not,
+		// so whether an actor is sent `leaf` is no constant, and each world answers its own, `Screen0` true and `Screen1`
+		// false, as each world's walk does.
+		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1"], ["1 ← top 4", "0 ← shared 1"]]])
+	}
+
 	/// The source of an `@Instantiable` struct `name` that instantiates, receives and receives only if available the given
 	/// labels and types, with a mock generated where `mocked` holds.
 	private static func type(

@@ -144,8 +144,12 @@ struct MockWorldsRows: Sendable {
 				rowOfVariantByWorld.append(rowOfVariant)
 			}
 			guard let names, world.builtWholeReason == nil else { continue }
-			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
-			walkStepCountByWorld[worldIndex] = parents.walkStepCount
+			let parents = MockWorldParents(world: world, shared: shared, rootBindings: rootBindingsByWorld[worldIndex])
+			// The world's answers are found as its rows ask them, so what they read is counted once its rows are made.
+			defer {
+				walkStepCountByWorld[worldIndex] = parents.walkStepCount
+				GenerationWork.record(parents.parentVisits, by: .answeringWorldParents)
+			}
 			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
 			// module has types.
 			for call in world.frontierCalls where rowOfVariant.row(of: call.sharedVariant) == nil {
@@ -469,18 +473,25 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	var parents: MockWorldParents?
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), $0.hasExactlyOneParent(declaration)) } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), $0.firstParentCapturesOverridesLocal(declaration)) } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
-	private func logged(_ question: MockWorldParentsQuestion, _ answer: Bool) -> Bool {
+	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
+	/// declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.constantAnswer(of:)`), or the
+	/// world's own, logged.
+	private func logged(_ question: MockWorldParentsQuestion, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
+		if let constant = parents.constantAnswer(of: question) {
+			return constant
+		}
+		let answer = answer(parents)
 		names.log.record(.parents(question), answer: "\(answer)")
 		return answer
 	}
@@ -797,7 +808,7 @@ extension MockWorldsRows {
 			let whole = builtWhole.world
 			let name = builtWhole.mockedType
 			var isShared = [Bool](repeating: false, count: whole.graph.nodes.count)
-			for (declaration, _) in world.parentsByDeclaration {
+			for (declaration, _) in world.parentsInWalkOrder(in: shared).shared {
 				if let node = whole.graph.index(of: shared.graph.graph.nodes[Int(declaration)]) {
 					isShared[node] = true
 				}

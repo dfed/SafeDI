@@ -185,6 +185,15 @@ public struct GenerationWork: Sendable {
 		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
+		/// Folding what the parents of each declaration of the mock worlds' shared graph answer in every world
+		/// (`MockWorldsSharedParentsFold`), once per module: each edge of the build with no seed, and each edge out of each
+		/// world's top declarations, the table's, which is what every world's frontier entries are. Never per round.
+		case foldingSharedDeclarationParents
+		/// Answering, for one world, the parents of the declarations it reaches through the mock worlds' shared graph
+		/// (`MockWorldSharedParents`): each frontier and top declaration of the world asked, each parent edge read of one,
+		/// and each shared declaration the world's reach is walked above where a parent's answer is not a constant of the
+		/// fold. A world whose every shared declaration answers by the fold walks nothing beneath its own level.
+		case answeringWorldParents
 	}
 
 	/// The step that did the work.
