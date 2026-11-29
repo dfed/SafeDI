@@ -1341,11 +1341,11 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// shared graph holds each worker's one fulfiller once: as many as there are levels, never their union beneath each.
 		let imports = (1...depth).map { "Core for CoreWorker\($0)" }.sorted()
 		#expect(report.roots.map { "\($0.mockedType): today \($0.importsToday), from facts \($0.importsFromFacts ?? [])" } == [
-			"AlphaScreen: today \(imports), from facts \(imports)",
-			"BetaScreen: today \(imports), from facts \(imports)",
+			"Screen0: today \(imports), from facts \(imports)",
+			"Screen1: today \(imports), from facts \(imports)",
 		])
 		#expect(report.sharedImportsHeld == depth)
-		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
 	}
 
 	// MARK: Private
@@ -1354,7 +1354,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `panel`, whose `section` builds `holder`, which builds
 	/// `worker` as `any Working`, fulfilled by `CoreWorker` of `Core`.
-	private static let screensWhoseHolderBuildsWorkerOfAnotherModule = [
+	static let screensWhoseHolderBuildsWorkerOfAnotherModule = [
 		ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
 			"CoreWorker.swift": """
 			import SafeDI
@@ -1432,9 +1432,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		], dependencies: ["Core"]),
 	]
 
-	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `level1`, the first of `depth` levels, each of which builds
-	/// the next and `worker`, a worker of `Core` built as `any Working<level>`, fulfilled by `CoreWorker<level>`.
-	private static func screensWhoseChainBuildsWorkersOfAnotherModule(depth: Int) -> [ModuleFixture] {
+	/// `rootCount` screens of `Feature`, `Screen0` and on, each building `level1`, the first of `depth` levels, each of which
+	/// builds the next and `worker`, a worker of `Core` built as `any Working<level>`, fulfilled by `CoreWorker<level>`.
+	static func screensWhoseChainBuildsWorkersOfAnotherModule(depth: Int, rootCount: Int = 2) -> [ModuleFixture] {
 		var core = [String: String]()
 		var feature = [String: String]()
 		for level in 1...depth {
@@ -1466,7 +1466,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			}
 			"""
 		}
-		for screen in ["AlphaScreen", "BetaScreen"] {
+		for screen in (0..<rootCount).map({ "Screen\($0)" }) {
 			feature["\(screen).swift"] = """
 			import SafeDI
 
