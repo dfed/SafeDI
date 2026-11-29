@@ -113,11 +113,13 @@ struct MockWorldsRows: Sendable {
 		}
 		let mockLoopLevels = NodeRecords.mockLoopLevels(in: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
+		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
 			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
 			defer { rowOfVariantByWorld.append(rowOfVariant) }
 			guard let names, world.builtWholeReason == nil else { continue }
 			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
+			walkStepCountByWorld[worldIndex] = parents.walkStepCount
 			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
 			// module has types.
 			for call in world.frontierCalls where rowOfVariant[Int(call.sharedVariant)] == nil {
@@ -181,6 +183,7 @@ struct MockWorldsRows: Sendable {
 		self.rows = ordered
 		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
 		self.rowOfVariantByWorld = rowOfVariantByWorld
+		self.walkStepCountByWorld = walkStepCountByWorld
 		self.shared = shared
 	}
 
@@ -190,6 +193,9 @@ struct MockWorldsRows: Sendable {
 	let rowOfVariantByWorld: [[Int32?]]
 	/// The shared graph the rows are of.
 	let shared: MockWorldsSharedGraph
+	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
+	/// order of `shared.worlds`; 0 for a world that takes no row. Read only by a test's report.
+	let walkStepCountByWorld: [Int]
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none.
 	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels) -> Result<PlaceRecord, NoRowError> {
@@ -717,6 +723,7 @@ extension MockWorldsRows {
 			MockWorldsRowsReport.World(
 				mockedType: world.0,
 				rowsCalled: shared.worlds[index].frontierCalls.compactMap { world.1[Int($0.sharedVariant)].map(Int.init) },
+				onlyIfAvailableWalkSteps: walkStepCountByWorld[index],
 			)
 		}
 		return MockWorldsRowsReport(rows: reportedRows, rowCountsOfVariantsWithRows: rowCountByVariant.filter { $0 > 0 }, worlds: worlds, differences: differences)
@@ -770,6 +777,9 @@ public struct MockWorldsRowsReport: Equatable, Sendable {
 	public struct World: Equatable, Sendable {
 		public let mockedType: String
 		public let rowsCalled: [Int]
+		/// How many steps the world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), which
+		/// `printed` leaves out.
+		public let onlyIfAvailableWalkSteps: Int
 	}
 
 	public let rows: [Row]

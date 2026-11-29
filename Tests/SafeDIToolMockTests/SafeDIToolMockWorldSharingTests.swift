@@ -405,7 +405,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 					""",
 					"""
 					@Instantiable
-					public struct Ticker: Instantiable {
+					public struct Ticker: Instantiable, Sendable {
 					    public init(logger: Logger?) {
 					        self.logger = logger
 					    }
@@ -486,7 +486,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 					""",
 					"""
 					@Instantiable
-					public struct Ticker: Instantiable {
+					public struct Ticker: Instantiable, Sendable {
 					    public init(logger: Logger?) {
 					        self.logger = logger
 					    }
@@ -1153,7 +1153,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 					""",
 					"""
 					@Instantiable
-					public struct Ticker: Instantiable {
+					public struct Ticker: Instantiable, Sendable {
 					    public init(alphaBuilder: Instantiator<Alpha>) {
 					        self.alphaBuilder = alphaBuilder
 					    }
@@ -1446,6 +1446,101 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// A shared declaration two shared parents build in one world, where the path through `Panel` passes a sibling built
+	/// before and the path through `Dock` passes on what the world's call of `Dock` is handed: the shared graph tells the
+	/// two calls of `Ticker` apart by the class its read of `logger` is offered (a parameter bound inside the shared graph,
+	/// and what the world's call offers), which the world built whole joins into one variant, so each world is built whole
+	/// and no row answers the read by a path its variant is not called by.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWhole_whenTwoSharedParentsInOneWorldOfferOnlyIfAvailableReadInTwoClasses() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(panel: Panel, dock: Dock) {
+					        self.panel = panel
+					        self.dock = dock
+					    }
+
+					    @Instantiated let panel: Panel
+					    @Instantiated let dock: Dock
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(logger: Logger, ticker: Ticker) {
+					        self.logger = logger
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Dock: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ticker: Instantiable {
+					    public init(logger: Logger?) {
+					        self.logger = logger
+					    }
+
+					    @Received(onlyIfAvailable: true) let logger: Logger?
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Logger: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: built whole (callsSharedDeclarationInOtherClasses), own 5, shared 0, built whole 5
+		BetaScreen: built whole (callsSharedDeclarationInOtherClasses), own 5, shared 0, built whole 5
+		differences:
+		""")
+	}
 
 	/// The one sharing report the module's mock generation hands the observer while `body` runs.
 	private static func sharingReport(
