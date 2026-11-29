@@ -145,6 +145,44 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
+		// Seams `Home0` to `Home{depth - 1}` each hold a place `App`'s `Fill{index}` fills, and each fill but the last calls
+		// the next seam, so the call to each seam is nested in every fill before it. Each call's place lists the root
+		// functions its plan reaches, and that search read the plan of every call nested in it, so it read the calls nested
+		// k deep k times: work that grew with the square of the depth, 1,279, 4,691 and 17,851 at depths 8, 16 and 32.
+		var work = [Int]()
+		for depth in [8, 16, 32] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			for index in 0..<depth {
+				feature.append("public protocol Held\(index) {}")
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
+				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+					integration: .moduleInfo,
+					compileVerification: depth == 8 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var count = 0
+			for await generationWork in stream where generationWork.step == .findingRootFunctions {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+		}
+		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
+		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
+		#expect(work == [516, 1_076, 2_196])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach() async throws {
 		// `Home` builds n holders of a place of `Api`, a case each, beneath three parents each. The call holds one place
 		// per case, so no fill stands for another place, and the walk for captured wrappers, which `Root`'s `Instantiator`

@@ -15,7 +15,8 @@ wrapper's binding states its type), 6 (an unlabeled argument written "_: value")
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
-trailing underscore) read one fact from the walk's text. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
+trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
+function that builds the mocked type again in its own mock, states its type where the walk's copy there does not). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
 function that declares it in the walk) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
@@ -1636,7 +1637,37 @@ def e11_scopes(text,walk):
     if mine is None or walks is None or mine!=walks or any(target is None for _,target in mine): return text
     return walk
 e11_scopes=per_mock(e11_scopes)
-REWRITES=[('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('11 per scope',e11_scopes)]
+MOCK_RETURN=re.compile(r'^    (?:(?:public )?(?:@\w+ )*static func mock\(.*)?\) -> ((?:\w+\.)*\w+) \{$')
+ANNOTATED_CONSTANT=re.compile(r'^( *)let (`?\w+`?): (.+?) = ((?:\w+\.)*[A-Z]\w*\((?:[^{}()]|\([^{}()]*\))*\))$')
+def e36(text,walk):
+    # entry 36 (lead, 2026-11-29 10:34Z; 37 in the lead's log): a constant built in place in a function that builds
+    # the mocked type again in the type's own mock, on a cycle, states its type, as the walk's binding rule
+    # (`BindingDeclaration`) states it everywhere else, where the walk's copy there writes `let label = V`. Only a
+    # constant whose value V is a plain construction, `Type(…)` with no closure; only in a function nested in the
+    # mock's body whose return type is the mocked type; only where the walk's line at the same place is
+    # `let label = V`, with the same V; and only where the walk itself states the label's type as the same type
+    # elsewhere in the same mock, so an annotation of another type still differs. The value and the construction
+    # call are the same in both, and the annotation changes only the local's static type.
+    if text==walk: return text
+    lines=text.split('\n');theirs=walk.split('\n')
+    if len(lines)!=len(theirs): return text
+    mocked=next((m.group(1) for m in map(MOCK_RETURN.match,lines) if m),None)
+    if mocked is None: return text
+    for i in range(len(lines)):
+        f=FUNC.match(lines[i])
+        if not f or not re.search(r'-> '+re.escape(mocked)+r'$',f.group(5)): continue
+        depth=len(f.group(1))+4
+        for k in range(i+1,block_end(lines,i)):
+            constant=ANNOTATED_CONSTANT.match(lines[k])
+            if not constant or len(constant.group(1))!=depth: continue
+            indent,label,annotation,value=constant.groups()
+            if theirs[k]!=indent+'let '+label+' = '+value: continue
+            states=re.compile(r'^ *let '+re.escape(label)+r': '+re.escape(annotation)+r' = ')
+            if not any(states.match(line) for line in theirs): continue
+            lines[k]=theirs[k]
+    return '\n'.join(lines)
+e36=per_mock(e36)
+REWRITES=[('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
@@ -1717,6 +1748,9 @@ AWAITING_CELLS = {
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTwoBodiesNameOneVariantsFunctionApart',
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTheBodyThatNamesAVariantsFunctionApartIsReadBeforeTheOneThatKeepsItsName',
     ],
+    # a constant built in place in the mocked type's own re-entry states its type (lead, 11-29 10:34Z): the probe
+    # compares the values of the type built again
+    '36': ['SafeDIToolPublicMockSelfRecursiveTests/generate_holdsTheRootEnumInTheCaseThatBuildsTheMockedTypeAgain_whenATypeThePublicMockBuildsInstantiatesTheMockedType'],
     # two variants of one node; the test is on claude/mock-cycle-twin-parameters f4a868ce0, and the mock writer
     # reports its recorded text holds both functions of one name and one return type (04:39Z)
     '21 two variants': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenOneNodeIsBuiltByBuildersBeneathItsLabelHeldLazilyAndByValue'],

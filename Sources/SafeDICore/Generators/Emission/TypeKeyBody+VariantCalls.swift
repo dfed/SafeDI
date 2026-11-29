@@ -99,6 +99,9 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case readsNotResolved
 	/// A variant's body reads a label it takes no cycle parameter of.
 	case variantReadsLabelItTakesNoParameterOf
+	/// A class beneath a row read as a leaf could share a class with one the layout reads itself
+	/// (`readLeafDescendants()`), which only a walk into the row tells apart.
+	case leafDescendantMeetsReadClass
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce
 	/// A function has no place every call of it sees (`computePlacement`).

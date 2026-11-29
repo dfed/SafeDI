@@ -2051,6 +2051,361 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `section`, a row each world reaches through its own `panel`, is read as a leaf: the world does not read the rows
+	/// beneath it, yet claims their function names in the order the world built whole claims them, so `badge`, the row
+	/// `section` reaches, takes the name `badge` before the world's own `badge`, built after `panel`, does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_claimsNamesOfRowsLeafReaches_whenWorldBuildsLabelOfThoseRowsAfterLeaf() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(panel: Panel, badge: TopBadge) {
+				        self.panel = panel
+				        self.badge = badge
+				    }
+
+				    @Instantiated let panel: Panel
+				    @Instantiated let badge: TopBadge
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(panel: Panel, badge: TopBadge) {
+				        self.panel = panel
+				        self.badge = badge
+				    }
+
+				    @Instantiated let panel: Panel
+				    @Instantiated let badge: TopBadge
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(badge: Badge) {
+				        self.badge = badge
+				    }
+
+				    @Instantiated let badge: Badge
+				}
+
+				@Instantiable
+				public struct Badge: Instantiable {
+				    public init(dot: Dot) {
+				        self.dot = dot
+				    }
+
+				    @Instantiated let dot: Dot
+				}
+
+				@Instantiable
+				public struct Dot: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public struct TopBadge: Instantiable {
+				    public init(mark: Mark) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated let mark: Mark
+				}
+
+				@Instantiable
+				public struct Mark: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: badge: Badge, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: dot: Dot, reading sendableConfigurationTypeNames(): []
+		3: mark: Mark, reading sendableConfigurationTypeNames(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 6
+		Screen1: clean, own 2, shared 2, built whole 6
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 2)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// `source`, the rename of a row beneath `section`, builds `Service` as each world's own `service` does, so the world
+	/// built whole joins the two into one class, which a leaf would hide: each world walks its rows instead of reading
+	/// `section` as a leaf, and lays out as the world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRowsBeneathFrontier_whenRowBeneathItBuildsTypeAsWorldsOwnPlaceDoes() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(service: Service, panel: Panel) {
+				        self.service = service
+				        self.panel = panel
+				    }
+
+				    @Instantiated let service: Service
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(service: Service, panel: Panel) {
+				        self.service = service
+				        self.panel = panel
+				    }
+
+				    @Instantiated let service: Service
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(source: Service) {
+				        self.source = source
+				    }
+
+				    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let source: Service
+				}
+
+				@Instantiable
+				public struct Service: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
+		worlds:
+		Screen0: clean, own 2, shared 1, built whole 5
+		Screen1: clean, own 2, shared 1, built whole 5
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// `leafBuilder` is a row each world reads beneath its own `first` and also a row beneath `panel`, another row beneath
+	/// its own `second`: the world built whole lays it out as one function, so each world walks its rows rather than
+	/// reading them as leaves, which would declare that function again for `panel`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRows_whenRowWorldReadsAsLeafIsAlsoBeneathAnotherLeaf() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(first: First, second: Second) {
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(first: First, second: Second) {
+				        self.first = first
+				        self.second = second
+				    }
+
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+
+				@Instantiable
+				public struct First: Instantiable {
+				    public init(leafBuilder: Instantiator<Leaf>) {
+				        self.leafBuilder = leafBuilder
+				    }
+
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+
+				@Instantiable
+				public struct Second: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(leafBuilder: Instantiator<Leaf>) {
+				        self.leafBuilder = leafBuilder
+				    }
+
+				    @Instantiated let leafBuilder: Instantiator<Leaf>
+				}
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init(mark: Mark) {
+				        self.mark = mark
+				    }
+
+				    @Instantiated let mark: Mark
+				}
+
+				@Instantiable
+				public struct Mark: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: mark: Mark, reading sendableConfigurationTypeNames(): []
+		2: panel: Panel, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 5
+		Screen1: clean, own 2, shared 2, built whole 5
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// `BetaScreen` builds `name` as a `LazilyInstantiated<Name>` and `AlphaScreen` takes a `Name` as its mock's parameter,
+	/// and `consumer`, a row beneath each world's `panel`, receives `name: Name`: Beta's row reads the wrapper's instance,
+	/// Alpha's the value itself, so the two worlds' rows are spelled apart.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsRowsReadApart_whenOneRootBuildsReadValueLazilyAndOtherTakesItAsParameter() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(name: LazilyInstantiated<Name>, panel: Panel) {
+				        self.name = name
+				        self.panel = panel
+				    }
+
+				    @Instantiated let name: LazilyInstantiated<Name>
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(name: Name) {
+				        self.name = name
+				    }
+
+				    @Received let name: Name
+				}
+
+				@Instantiable
+				public struct Name: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 1, built whole 4
+		BetaScreen: clean, own 2, shared 1, built whole 4
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

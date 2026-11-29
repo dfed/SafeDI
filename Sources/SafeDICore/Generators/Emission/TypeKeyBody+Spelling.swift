@@ -47,15 +47,22 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		decorateLeafDescendants()
 		var allocator = GeneratedNameAllocator(reserving: namesInScope)
 		// A function's parameters are declarations of its body, where a function or a local of a parameter's name would be
 		// hidden by it, or hide it: every name the layout claims is apart from every parameter a call hands.
 		for owner in membersByClass.indices {
 			allocator.reserve(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
 		}
+		allocator.reserve(leafDescendantReservedNames())
 		// Each name is claimed here and spelled as its slot, which the root's text replaces once it is spelled (`NameSlots`).
-		let claimedFunctionNames = membersByClass.indices.map { owner in
-			representative(of: owner).map { allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label)) }
+		// The classes beneath a leaf are claimed right after it, where a walk into the leaf would number them.
+		var claimedFunctionNames = [String?]()
+		for owner in membersByClass.indices {
+			claimedFunctionNames.append(representative(of: owner).map { allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label)) })
+			for descendant in leafDescendantsFollowing(owner) {
+				leafDescendants[descendant].functionName = allocator.claim(prelaidRows?.classes[leafDescendants[descendant].passClass].functionBaseName ?? "")
+			}
 		}
 		functionNames = []
 		functionNameSlots = []
@@ -186,6 +193,12 @@ extension TypeKeyLayout {
 		}
 		// The module's pass of rows keeps only its functions' text: its root's calls are no world's.
 		guard !isModulePass else { return [] }
+		leafDescendantFunctionCode = []
+		for descendant in leafDescendants.indices {
+			guard let reference = leafDescendantReference(descendant) else { return nil }
+			leafDescendantFunctionCode.append(.text(NameSlots.rowReference(rowReferences.count)))
+			rowReferences.append(reference)
+		}
 		return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode).map { statements in
 			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
 		}
@@ -241,7 +254,7 @@ extension TypeKeyLayout {
 
 	/// What a row's function text depends on beyond its row and its mark, in `owner`'s layout: the labels it takes and
 	/// their types, then each statement's callee's, so that two layouts that agree on it spell the row's function alike.
-	private func parameterSignature(ofClass owner: Int) -> [String] {
+	func parameterSignature(ofClass owner: Int) -> [String] {
 		func passed(_ owner: Int) -> String {
 			reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed }.map { "\($0): \(parameterTypes[owner][$0]?.asSource ?? "")" }.joined(separator: ", ")
 		}
@@ -253,6 +266,10 @@ extension TypeKeyLayout {
 			case .none?, nil: "\(label)~"
 			}
 		}.joined(separator: ", ")
+		// What a leaf's callees take is the pass's, which names them alike.
+		if let skeleton = leafSkeleton(ofClass: owner), let parameters = prelaidRows?.classes[skeleton.passClass].parameters {
+			return [passed(owner), unpassed] + parameters.dropFirst(2)
+		}
 		return [passed(owner), unpassed] + statements(ofClass: owner).map { statement in calleeClass(of: statement).map(passed) ?? "" }
 	}
 
@@ -260,6 +277,14 @@ extension TypeKeyLayout {
 	private func rowReference(ofClass owner: Int, key: RowTextKey) -> RowReference {
 		func name(ofSlot slot: Int) -> String? {
 			slot < 0 ? nil : slotNames[slot]
+		}
+		if let skeleton = leafSkeleton(ofClass: owner) {
+			return RowReference(
+				key: key,
+				ownName: name(ofSlot: functionNameSlots[owner]),
+				calleeNames: (prelaidRows?.classes[skeleton.passClass].calleeClasses ?? []).map { $0.flatMap { leafDescendantByPassClass[$0] }.map { leafDescendants[$0].functionName } },
+				boundLocals: [:],
+			)
 		}
 		var boundLocals = [Int: [String: String]]()
 		let ownStatements = statements(ofClass: owner)
@@ -281,8 +306,8 @@ extension TypeKeyLayout {
 		var code = [GeneratedCode]()
 		for (index, statement) in statements(ofClass: owner).enumerated() where owner != 0 || index >= outerDeclarationCount {
 			let site = CallSite(owner: owner, index: index)
-			for function in hoistedFunctions[site] ?? [] {
-				code.append(.indented(functionCode[function], by: indentation))
+			for function in hoistedFunctionCode(at: site, functionCode: functionCode) {
+				code.append(.indented(function, by: indentation))
 			}
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))

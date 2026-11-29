@@ -79,7 +79,7 @@ struct GeneratedCode: Sendable {
 	/// The text of the code without its root functions, and the names of those it holds, in the order it reaches them: the
 	/// text a place's record holds where the root declares them from the place's plan.
 	func spelledWithoutRootFunctions() -> (text: String, rootFunctionNames: [String]) {
-		let names = RootFunctionHoisting.records(in: [self]).map(\.name)
+		let names = RootFunctionHoisting.rootFunctionNames(in: [self])
 		return (GeneratedCode.omittingRootFunctions(self, named: Set(names)).spelled(), names)
 	}
 

@@ -110,8 +110,13 @@ extension TypeKeyLayout {
 
 	/// The id of the first part of `body`'s structural key, what it builds and how, or `nil` for a body with no record.
 	func structuralHeader(of body: Int, isInSendableFamily: Bool, parts: inout StructuralKeyParts) -> Int? {
+		structuralHeaderPart(of: body, isInSendableFamily: isInSendableFamily).map { parts.id(of: $0) }
+	}
+
+	/// The first part of `body`'s structural key, what it builds and how, or `nil` for a body with no record.
+	func structuralHeaderPart(of body: Int, isInSendableFamily: Bool) -> StructuralKeyParts.Part? {
 		guard let record = bodies[body].record else { return nil }
-		return parts.id(of: .header(
+		return .header(
 			concreteType: record.concreteType.asSource,
 			callee: record.target.callee,
 			isExtension: record.isExtension,
@@ -119,7 +124,7 @@ extension TypeKeyLayout {
 			isInSendableFamily: isInSendableFamily,
 			forwardedProperties: record.forwardedProperties.map(\.asSource),
 			reads: reads[body],
-		))
+		)
 	}
 
 	func structuralKey(of body: Int, isInSendableFamily: Bool, parts: inout StructuralKeyParts, keysVariantParameters: Bool = true, readsSkeleton: Bool = true) -> [Int] {

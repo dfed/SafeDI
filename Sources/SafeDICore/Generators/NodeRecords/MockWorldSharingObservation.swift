@@ -123,6 +123,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// what it read of the rows refused them (`TypeKeyBody.prelaidRowsComparison(of:)`): zero where every clean world reads
 	/// its rows from the pass.
 	public let worldsLaidOutAgainWholeCount: Int
+	/// How many of the clean worlds that read their rows from the pass read each as a leaf, claiming the names of the rows
+	/// it reaches without reading them (`TypeKeyBody.spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)`).
+	public let worldsReadingRowsAsLeavesCount: Int
 	/// How many mock roots left unbuilt were laid out from their clean world's top graph and rows, with no world built
 	/// whole (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 	public let cleanWorldsLoweredCount: Int
