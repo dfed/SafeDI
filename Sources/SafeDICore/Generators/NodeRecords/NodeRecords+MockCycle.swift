@@ -190,7 +190,7 @@ extension NodeRecords {
 	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable:entersNearest:passes:leavesOut:slotCount:)`), which holds only configurations
 	/// of the `Sendable` form: the root's lowering, which knows which types take that form, refuses the world where one
 	/// of these does not, as `mockActor` where an actor is sent the value and otherwise as `sendable`
-	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`).
+	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
 	/// The walk builds such a value of what the actor's own function captures, and reads a `@Sendable` function's
 	/// overrides into a local before it.
 	///

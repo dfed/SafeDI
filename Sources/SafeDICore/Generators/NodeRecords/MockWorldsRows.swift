@@ -212,7 +212,7 @@ struct MockWorldsRows: Sendable {
 			mockNamesReadApart: NodeRecords.MockNamesReadApart(
 				receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
 				wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
-				wrapperNamesReadByRenames: [:],
+				namesReadByRenames: [:],
 				receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
 			),
 			// No variant that receives only if available is a row.
@@ -483,6 +483,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		graph.filledCallRecords(of: call)
+	}
+
+	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		graph.publicMockFilledCallRecords(of: call)
 	}
 
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool {

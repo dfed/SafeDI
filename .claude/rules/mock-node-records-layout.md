@@ -21,7 +21,7 @@ Steps 3 to 5 of "Mock generation flow" in `generator-design.md` name what lays a
 
 ## Default-valued parameters
 
-Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
+Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
 
 ## Functions on a cycle
 

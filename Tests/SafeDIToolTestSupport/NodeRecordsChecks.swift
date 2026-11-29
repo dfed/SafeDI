@@ -52,6 +52,12 @@ enum NodeRecordsChecks {
 		NodeRecordsObservation.sharesMockWorlds || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS"] == "1"
 	}
 
+	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
+	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out.
+	static var recordsFilledCalls: Bool {
+		NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1"
+	}
+
 	static func checking<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let reportPath = ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REPORT"]
 		let testName = Test.current?.name ?? "unknown test"
@@ -150,12 +156,26 @@ enum NodeRecordsChecks {
 			filledCalls?.addRecords(records)
 			enclosingFilledCallObserver?(records)
 		}
-		let result = try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
+		let enclosingLevelFunctionObserver = LevelFunctionRecordsObservation.observer
+		// The level functions node records make of a mock world's call of another module's public mock, each among those the
+		// tree records.
+		let levelFunctions = LevelFunctionTexts()
+		let levelFunctionObserver = TaskLocalFunction<@Sendable (LevelFunctionRecordsObservation) -> Void> { records in
+			levelFunctions.add(records)
+			enclosingLevelFunctionObserver?(records)
+		}
+		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
 			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
 					try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
 				}
 			}
+		} }
+		for mismatch in levelFunctions.mismatches() {
+			Issue.record(Comment(rawValue: mismatch))
+		}
+		if let levelFunctionsReportPath = ProcessInfo.processInfo.environment["SAFEDI_LEVEL_FUNCTIONS_REPORT"] {
+			append("\(testName)\t\(levelFunctions.summary)\n", toFileAt: levelFunctionsReportPath)
 		}
 		// Each function and closure argument node records spell of a root's filled call is one the tree writes.
 		for mismatch in filledCalls?.mismatches() ?? [] {
@@ -192,8 +212,7 @@ enum NodeRecordsChecks {
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
-		// Where `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, node records make the records of a root's filled seam calls.
-		let recordsFilledCalls = NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1"
+		let recordsFilledCalls = Self.recordsFilledCalls
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
@@ -305,6 +324,41 @@ private final class FilledCallTexts: FilledCallTextsCollecting {
 	var summary: String {
 		state.withLock { state in
 			"\(state.records.filter { state.tree.contains($0.text) }.count)/\(state.records.count)"
+		}
+	}
+}
+
+/// The level functions the tree records of a test's calls of other modules' public mocks, and those node records make of
+/// them (`LevelFunctionRecordsObservation`), each as its records print.
+private final class LevelFunctionTexts: Sendable {
+	private struct State {
+		var tree = Set<String>()
+		var records = [(root: String, projection: String)]()
+	}
+
+	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+	private let lock = NSLock()
+	nonisolated(unsafe) private var state = State()
+
+	func add(_ observation: LevelFunctionRecordsObservation) {
+		lock.withLock {
+			if let root = observation.root {
+				state.records.append((root, observation.projection))
+			} else {
+				state.tree.insert(observation.projection)
+			}
+		}
+	}
+
+	func mismatches() -> [String] {
+		lock.withLock {
+			state.records.filter { !state.tree.contains($0.projection) }.map { "Root \($0.root)’s call of a public mock has, from node records, the level functions\n\($0.projection)\nwhich the tree records nowhere" }
+		}
+	}
+
+	var summary: String {
+		lock.withLock {
+			"\(state.records.filter { state.tree.contains($0.projection) }.count)/\(state.records.count)"
 		}
 	}
 }

@@ -74,6 +74,26 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
 	case fillFinding
+	/// A call inside a fill of the node's call holds a call inside one of its own fills, whose references to the enclosing
+	/// calls' fills and dispatchers node records do not gather yet (`FillReferences`).
+	case fillCallNestsCall
+	/// A seam's call inside a fill of the node's call, made where the calling tree holds holes, whose levels decide which of
+	/// the enclosing call's dispatchers it reuses.
+	case fillSeamCallReadsCallingTreesLevels
+	/// A call inside a fill of the node's call reads a value of the fill's case, which the fill then takes by itself: the
+	/// fill's facts do not hold that read yet.
+	case fillCallReadsCasePayload
+	/// A `@Sendable` dispatcher of a call inside a fill of the node's call leads to one of its own call that serves both
+	/// families, which it would make `@Sendable` too.
+	case fillCallReachesBothFamiliesDispatcher
+	/// A fill of the node's call of another module's public mock reads a value the call hands the called mock from the
+	/// caller's scope, which the called mock's root binds as its copy: the fill reads the caller's own declaration
+	/// (`Scope`'s `callersOwnLabels`), which the caller's nearest declarations decide and the world does not hold yet.
+	case fillReadsCallersOwnValue
+	/// A fill of the node's call of another module's public mock builds a type nothing the calling module sees fulfills,
+	/// which the calling mock binds from a builder of its own (`ScopeGenerator.FillPlaceBindings`), so the fill's function
+	/// takes a shape the world does not hold.
+	case fillHoldsPlace
 	/// A dispatcher of the node's call carries a seam's deferred fields, so a fill may take a memo in a form only the forms
 	/// its tree reads decide, which the world's reads, by label, do not hold.
 	case fillHandedMemo
@@ -189,6 +209,9 @@ protocol NodeRecordVariantFacts {
 	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
 	/// why node records leave the call to the tree.
 	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal>
+	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
+	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
+	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
 }
 
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
@@ -232,6 +255,13 @@ extension TypeFactsGraph: NodeRecordSources {
 		// A call of a root's tree is reached on one route (`NodeRecordRefusal.fillCallSeveralVariants`).
 		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? rootVariant
 		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, reservedNames: []) }
+	}
+
+	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		// A call the records make is a child of the root alone, reached on one route.
+		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? 0
+		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
+		return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
 	}
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
@@ -945,9 +975,15 @@ struct NodeRecords: Sendable {
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
 	/// its world as `readAnsweredTwoWays`. The mock root's records and bindings are not owed where a test lays mock roots out from their
 	/// records (`NodeRecordsObservation.laysOutMockRoots`), a mode no run of `generate` turns on; every run of it refuses
-	/// every mock world.
+	/// every mock world. Nor, where a test also turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`),
+	/// is the fill channel's bit of a mock world's declaration, which the channel owes beneath every fill of a mock world
+	/// (`TypeFactsFillRefusal.mockWorld`): the one call whose fills the records make reads nothing of the caller's scope in
+	/// them (`filledCallRefusal(of:call:in:)`), and every other refuses its world.
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		let owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
+		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
+		if NodeRecordsObservation.laysOutMockRoots, NodeRecordsObservation.recordsFilledCalls, world.isMockWorld {
+			owedOnlyOutsideTests.insert(.fillBeingBuilt)
+		}
 		return !world.owedFacts(of: declaration).subtracting(owedOnlyOutsideTests).isEmpty
 	}
 
@@ -1011,6 +1047,8 @@ struct NodeRecords: Sendable {
 			return publicMockCallClaim(of: declaration, in: world).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
 				?? renameClaim(of: declaration, in: world)
+				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
+				?? fillClaim(of: declaration, in: world)
 				// Asked last: it claims every node of a mock root's world that no kind before it claimed.
 				?? mockConstructionClaim(of: declaration, in: world)
 		}
@@ -1193,7 +1231,7 @@ extension NodeRecords {
 						answers: onlyIfAvailableAnswers,
 						// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
-						wrapperName: mockNamesReadApart.wrapperNamesReadByRenames[variant],
+						nameReadApart: mockNamesReadApart.namesReadByRenames[variant],
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
@@ -1202,7 +1240,10 @@ extension NodeRecords {
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
-					try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
+					// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
+					try NodeRecords.fillsAPlace(declaration, in: world)
+						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
+						: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
 				}
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))

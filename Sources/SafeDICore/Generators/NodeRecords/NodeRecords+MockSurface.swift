@@ -77,7 +77,15 @@ extension NodeRecords {
 		for child in children {
 			switch child {
 			case let .place(childDeclaration, record, isOverriddenByConfiguration):
-				guard let record else { continue }
+				guard let record else {
+					// A call of another module's public mock that fills a builder of the mock it calls is spelled in place
+					// (`publicMockFilledCallRecord`), whose record is no built one; it has its member as any call does.
+					if world.scope(of: childDeclaration).publicMockCall != nil {
+						guard let field = mockPublicMockCallChildField(of: childDeclaration, in: world) else { return nil }
+						sources.append(.spelled(field))
+					}
+					continue
+				}
 				if case .publicMockCall = record.target {
 					guard let field = mockPublicMockCallChildField(of: childDeclaration, in: world) else { return nil }
 					sources.append(.spelled(field))

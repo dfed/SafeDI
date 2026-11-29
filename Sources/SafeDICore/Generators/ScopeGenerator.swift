@@ -8603,13 +8603,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			generatedProperties.append(.rootFunction(record))
 		}
 		if let publicMockLevelFunctions {
-			generatedProperties += publicMockLevelFunctions.records(
+			let records = publicMockLevelFunctions.records(
 				sendableKeys: sendableFillKeys,
-				inlinedFills: body.inlinedFills,
+				inlinedFillsBindingScope: body.inlinedFills.mapValues { $0.carriesPayload && $0.readsScope },
 				fillsTakingPayloadFields: body.fillsTakingPayloadFields,
 				fillMemberParameterFieldsByKey: body.fillParametersByKey,
 				typesDeclaredEscaping: typesDeclaredEscaping,
-			).declarations(indent: leadingMemberWhitespace, inlinedFillBodies: body.inlinedFills.mapValues(\.body)).map(GeneratedCode.text)
+			)
+			LevelFunctionRecordsObservation.observer?(LevelFunctionRecordsObservation(root: nil, records: records))
+			generatedProperties += records.declarations(indent: leadingMemberWhitespace, inlinedFillBodies: body.inlinedFills.mapValues(\.body)).map(GeneratedCode.text)
 		}
 		// A fill reads in the call's code where the code keeps it, or where a dispatcher the code keeps reaches it and hands it
 		// what it reads. A fill the root declares, as a root function or inside a dispatcher that is one, that no kept
@@ -8735,6 +8737,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					memoBoundLabels: Set(child.fillFields.filter(\.bindsMemo).map(\.property.label)),
 					parametersTaken: child.fillParameterFields,
 					memberParameters: child.fillMemberParameterFields(takingPayloadFields: child.fillReturnsWrapperBuilder),
+					// Not projected: only a public mock call's records read it.
+					payloadFields: [],
 					callerReads: child.fillCallerReads.parameterByLabel.keys.sorted().map { label in
 						FillFacts.CallerRead(label: label, isRequired: treeReads.required.contains { $0.label == label })
 					},
@@ -8744,6 +8748,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					declaresFunction: child.fillDeclaresFunction(fillPlaceBindings: FillPlaceBindings(bindingsByGenerator: [:])),
 					returnsBoundValue: filled.property?.propertyType.isConstant ?? false,
 					readsInnerScopes: treeReads.readsInnerScopes,
+					innerScopeParameters: child.fillCallerReads.innerScopeParameters,
 				).projection + "; sources: " + child.fillCallerReads.parameterByLabel.keys.sorted().map { "\($0) \((child.fillCallerReads.argumentByLabel[$0] ?? .nil).spelled)" }.joined(separator: ", ")
 			}
 		}
@@ -11357,12 +11362,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			/// What the call passes the called builder, given `fillsStruct`, the struct its fills make: the struct of this
 			/// builder, or of the fills where an optional builder is `nil`.
 			func structValue(fillsStruct: String) -> String {
-				// No call of a builder that takes a value fills a place the builder of a plain place fills too: a place whose
-				// builder takes a value is an instantiator of a type that conforms to `Instantiable` by hand, which no type a
-				// caller declares can fulfill, since it would declare that conformance again, so no adapter is needed.
-				isOptional
-					? "\(name).map { .init(\(ReservedName.noScopeArgumentLabel): $0) } ?? \(fillsStruct)"
-					: ".init(\(ReservedName.noScopeArgumentLabel): \(name))"
+				MockFilledCallBuilder(name: name, isOptional: isOptional).structValue(fillsStruct: fillsStruct)
 			}
 
 			/// What an override closure of the call is handed for the called builder, given `fillsCall`, the call of the

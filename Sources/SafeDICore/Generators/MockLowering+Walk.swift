@@ -188,7 +188,7 @@ extension ScopeGenerator {
 			configurations: walk.configurationRecords,
 		)
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -246,25 +246,44 @@ extension ScopeGenerator {
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
-			if let layout = Self.nodeRecordsMockStatements(
+			let rootNames = MockRootNames(
+				unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
+				passedUpBuilderNames: signature.passedUpBuilderNames,
+				uncoveredParameterNames: Dictionary(
+					signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
+					uniquingKeysWith: { first, _ in first },
+				),
+				edgesConfigurationsLeaveOut: context.cycleEdges,
+				placeBuilderBindings: placeBuilderBindings,
+				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
+				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
+				filledCallBuilders: Dictionary(
+					signature.seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+					uniquingKeysWith: { first, _ in first },
+				),
+				receivesPassedNil: worldRoot.receivesPassedNil,
+			)
+			// A public mock whose tree holds places is built with builders, whose holes its calls' fills read the levels of, as a
+			// seam's tree's calls do.
+			let mockRootHoles = mockBuilders.flatMap { builders in
+				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+			}
+			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
+			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
+			if publicMockRoot != nil {
+				LevelFunctionRecordsObservation.observe(
+					root: instantiable.concreteInstantiable.asSource,
+					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
+					mockRootHoles: mockRootHoles,
+				)
+			} else if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
+				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-				rootNames: MockRootNames(
-					unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
-					passedUpBuilderNames: signature.passedUpBuilderNames,
-					uncoveredParameterNames: Dictionary(
-						signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
-						uniquingKeysWith: { first, _ in first },
-					),
-					edgesConfigurationsLeaveOut: context.cycleEdges,
-					placeBuilderBindings: placeBuilderBindings,
-					wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
-					loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-					receivesPassedNil: worldRoot.receivesPassedNil,
-				),
+				rootNames: rootNames,
 				outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: declarationsAfterReceivesBoundAgain),
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
