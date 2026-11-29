@@ -40,6 +40,7 @@ enum ApprovedDifferences {
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 29, name: "a function named apart from another body's", rewrite: NameKeptApartRewrite.rewritten),
+		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
 	]
 
 	/// The records' text after each approved difference that it holds is rewritten as the tree writes it, and the entries
@@ -504,5 +505,88 @@ struct FunctionText {
 			parts.append(part.trimmingCharacters(in: .whitespaces))
 		}
 		return parts
+	}
+}
+
+/// Entry 24 on one function (lead, 11-28): where a plain builder and a `@Sendable` builder of a root each open a cycle on
+/// one type whose body is the same, node records write one `@Sendable` function, declared at the top of the root's body
+/// and named after the first place in graph order, and the plain builder's function closes its cycle by calling it. The
+/// tree declares the `@Sendable` function where the root builds its place, named after that place, and closes the plain
+/// cycle on the plain builder's own function. The rewrite makes each plain function of the root's body that calls the
+/// `@Sendable` one call itself instead, and moves the `@Sendable` function to just before the first binding of the root's
+/// body that reads it, named after that binding. A text whose root's body declares no `@Sendable` function a plain one
+/// calls is never rewritten.
+enum SharedCycleFunctionRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard nodeRecordsText != treeText else { return nil }
+		var lines = nodeRecordsText.components(separatedBy: "\n")
+		let declarations = lines.indices.compactMap { index in declaredName(in: lines[index]).map { (index: index, name: $0) } }
+		guard let shared = declarations.first(where: { lines[$0.index].drop { $0 == " " }.hasPrefix(sendablePrefix) }) else { return nil }
+		let indentation = String(lines[shared.index].prefix { $0 == " " })
+		// Each function of the root's body, by the range of its lines.
+		let functions: [(name: String, range: ClosedRange<Int>)] = declarations.compactMap { declaration in
+			guard lines[declaration.index].prefix(while: { $0 == " " }).count == indentation.count,
+			      let end = lines[(declaration.index + 1)...].firstIndex(of: indentation + "}")
+			else { return nil }
+			return (declaration.name, declaration.index...end)
+		}
+		guard let sharedRange = functions.first(where: { $0.name == shared.name })?.range else { return nil }
+		// A plain function whose body is the shared function's, each call of the shared function a call of itself.
+		var callsItself = false
+		for function in functions where function.name != shared.name && !lines[function.range.lowerBound].drop(while: { $0 == " " }).hasPrefix(sendablePrefix) {
+			let bodyRange = (function.range.lowerBound + 1)..<(function.range.upperBound + 1)
+			let body = lines[bodyRange].map { replacingWord(shared.name, with: function.name, in: $0) }
+			let sharedBody = lines[(sharedRange.lowerBound + 1)..<(sharedRange.upperBound + 1)].map { replacingWord(shared.name, with: function.name, in: $0) }
+			guard body == sharedBody, body != Array(lines[bodyRange]) else { continue }
+			lines.replaceSubrange(bodyRange, with: body)
+			callsItself = true
+		}
+		guard callsItself else { return nil }
+		let sharedLines = Array(lines[sharedRange])
+		lines.removeSubrange(sharedRange)
+		let remainingFunctionRanges = functions.filter { $0.name != shared.name }.map { $0.range.lowerBound > sharedRange.upperBound ? ($0.range.lowerBound - sharedLines.count)...($0.range.upperBound - sharedLines.count) : $0.range }
+		guard let reader = lines.indices.first(where: { index in !remainingFunctionRanges.contains { $0.contains(index) } && containsWord(shared.name, in: lines[index]) }),
+		      let binding = lines[...reader].lastIndex(where: { $0.hasPrefix(indentation + "let ") })
+		else { return nil }
+		let label = lines[binding].dropFirst(indentation.count + "let ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+		let name = "__safeDI_" + label
+		guard name == shared.name || !lines.contains(where: { containsWord(name, in: $0) }) else { return nil }
+		lines.insert(contentsOf: sharedLines, at: binding)
+		return lines.map { replacingWord(shared.name, with: name, in: $0) }.joined(separator: "\n")
+	}
+
+	private static let sendablePrefix = "@Sendable nonisolated "
+
+	/// The name of the function `line` declares, after its attributes and modifiers, or `nil`.
+	private static func declaredName(in line: String) -> String? {
+		var declaration = line.drop { $0 == " " }
+		while declaration.hasPrefix("@") || declaration.hasPrefix("nonisolated ") {
+			guard let space = declaration.firstIndex(of: " ") else { return nil }
+			declaration = declaration[declaration.index(after: space)...]
+		}
+		guard declaration.hasPrefix("func "), declaration.hasSuffix(" {"), let open = declaration.firstIndex(of: "(") else { return nil }
+		return String(declaration[declaration.index(declaration.startIndex, offsetBy: "func ".count)..<open])
+	}
+
+	private static func containsWord(_ word: String, in line: String) -> Bool {
+		replacingWord(word, with: "", in: line) != line
+	}
+
+	/// `line` with each occurrence of the identifier `word` replaced by `replacement`.
+	private static func replacingWord(_ word: String, with replacement: String, in line: String) -> String {
+		var result = ""
+		var remainder = Substring(line)
+		while let range = remainder.range(of: word) {
+			let isBoundedBefore = range.lowerBound == remainder.startIndex ? (result.last.map { !isIdentifierCharacter($0) } ?? true) : !isIdentifierCharacter(remainder[remainder.index(before: range.lowerBound)])
+			let isBoundedAfter = range.upperBound == remainder.endIndex || !isIdentifierCharacter(remainder[range.upperBound])
+			result += remainder[..<range.lowerBound]
+			result += isBoundedBefore && isBoundedAfter ? replacement : word
+			remainder = remainder[range.upperBound...]
+		}
+		return result + remainder
+	}
+
+	private static func isIdentifierCharacter(_ character: Character) -> Bool {
+		character.isLetter || character.isNumber || character == "_"
 	}
 }

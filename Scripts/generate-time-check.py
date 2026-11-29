@@ -85,6 +85,10 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   CH1500-chain         C1500-mock-chain's chain under the module's root, without a mock.
   RG600-ring           a root above a ring of 600 screens, each receiving `Service` and holding an `Instantiator`
                        of the next, the last one's of the first.
+  SH100-self-holding   a root above a chain of 100 screens, each built by value or, every other one, through an
+                       `Instantiator` under its own label, receiving `Service`, holding an `Instantiator` of its own
+                       type under another label and building the next: a type that re-enters itself as another
+                       property, whose code 2.4.4 writes with a function for the inner property.
   ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
@@ -1198,6 +1202,27 @@ def shape_ring(screens):
     return [("App", [], source)]
 
 
+def shape_self_holding(screens):
+    """One module: a root that instantiates `service` and the first of `screens` screens. Screen i receives `service`,
+    receives `tracker` only if available, which nothing instantiates, so the root keeps 2.4.3's path in 2.4.4, holds an
+    `Instantiator` of its own type as `againBuilder`, and builds screen i + 1, by value where i + 1 is even
+    and through an `Instantiator` where it is odd, so each screen re-enters itself under another property than the one
+    it is built as."""
+    def next_screen(screen):
+        if screen % 2 == 0:
+            return ("@Instantiated", f"screen{screen}", f"Screen{screen}")
+        else:
+            return builder(screen)
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", []) + declaration("@Instantiable", "Tracker", [])
+    for screen in range(screens):
+        properties = [("@Received", "service", "Service"), ("@Received(onlyIfAvailable: true)", "tracker", "Tracker?"), ("@Instantiated", "againBuilder", f"Instantiator<Screen{screen}>")]
+        if screen + 1 < screens:
+            properties.append(next_screen(screen + 1))
+        source += declaration("@Instantiable", f"Screen{screen}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), next_screen(0)])
+    return [("App", [], source)]
+
+
 def shape_ring_receiving_labels(screens, labels=400):
     """One module: a root that instantiates `labels` services and the first of `screens` screens on one cycle of
     `Instantiator`s. Screen i receives services 2i and 2i + 1, modulo `labels`, and holds an `Instantiator` of the next
@@ -1245,6 +1270,7 @@ SHAPES = {
     "A300-app": lambda: shape_large_app(300, 3000),
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
+    "SH100-self-holding": lambda: shape_self_holding(100),
     "ORD400-ordinary": lambda: shape_ordinary(400),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),

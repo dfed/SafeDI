@@ -427,11 +427,13 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			reusedTreeCounts.append(reusedTrees)
 			treeBuildCounts.append(treeBuilds)
 		}
-		// The tests' comparison builds today's tree beside the plan, which reuses `T0` as often again: half of each count.
-		// With a memo per body the plan reuses nothing, and the counts are [2, 4].
-		#expect(reusedTreeCounts == [4, 8])
-		// The deepest type of the tree is keyed once by today's tree and once by the plan, however many labels build `A`.
-		#expect(treeBuildCounts == [2, 2])
+		// The root's node records accept its world, so it is laid out from them and no plan is made: the counts are those of
+		// the tree the tests' comparison builds beside the records, which reuses `T0` once for each label that builds `A`.
+		// The plan, which a root its records refuse still takes, reused `T0` as often again, through the one memo its
+		// bodies share.
+		#expect(reusedTreeCounts == [2, 4])
+		// The deepest type of the tree is keyed once, however many labels build `A`.
+		#expect(treeBuildCounts == [1, 1])
 	}
 
 	@Test
