@@ -88,7 +88,7 @@ struct MockWorldsPinColumns: Sendable {
 	/// order: what a pin's walk meets beneath that declaration, down to a declaration of each label.
 	func requiredSetsBeneath(sharedNode: Int) -> [(label: String, propertiesRead: Set<Property>)] {
 		beneathByNode[sharedNode].map { key in
-			(labels[Int(Self.label(of: key))], sets[Int(key & 0xFFFF_FFFF)])
+			(labels[Int(Self.label(of: key))], sets[Int(key & 0xFFFFFFFF)])
 		}
 	}
 
