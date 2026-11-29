@@ -180,6 +180,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
 		#expect(report.configurationEntryCount == 3)
 		#expect(report.configurationEntryCount <= 4 * report.rows.count)
+		// Every clean world reads its rows from the module's one pass of them, none laid out again whole.
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.worlds.map(\.printed) == (0..<rootCount).map { "Screen\($0): clean, own 1, shared 1, built whole 4" })
 		#expect(report.rows.count == 3)
 		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
