@@ -68,9 +68,9 @@ extension NodeRecords {
 		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			if world.takesRows {
-				// A deliberate gap: a row answers a node's parents from the shared graph, which no world logs, so a world that
-				// takes rows keeps refusing a child with another parent or with children of its own, which a world built
-				// whole lays out (`MockWorldParents.firstParentCapturesOverridesLocal(_:)`).
+				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
+				// rows (a row's, or a clean world's top graph) keeps refusing a child with another parent or with children
+				// of its own, which a world built whole lays out (`MockWorldParents.firstParentCapturesOverridesLocal(_:)`).
 				guard world.hasExactlyOneParent(child),
 				      world.edges(from: child).isEmpty,
 				      !isBuiltInSendableFunction(child, in: world),

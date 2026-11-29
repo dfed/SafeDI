@@ -33,4 +33,4 @@ Where a test lays mock roots out from node records, `generateMockCode` builds no
 
 ## Rows and `@Sendable` shapes
 
-A deliberate gap: a mock world that takes rows of the shared graph (`MockWorldsRowWorld.takesRows`) keeps refusing as `sendable` a child of a `@Sendable` node with another parent, and one that builds children of its own, which a world built whole lays out (`NodeRecords.mockSendableRefusals(of:in:)`), since rows answer parents from the shared graph, which no world logs; lifting them there takes the parents a row reads logged first.
+A deliberate gap: a mock world that takes rows of the shared graph (`NodeRecordSources.takesRows`: a row's world, or a clean world's top graph with a frontier) keeps refusing as `sendable` a child of a `@Sendable` node with another parent, and one that builds children of its own, which a world built whole lays out (`NodeRecords.mockSendableRefusals(of:in:)`), since rows answer parents from the shared graph, which no world logs; lifting them there takes the parents a row reads logged first.

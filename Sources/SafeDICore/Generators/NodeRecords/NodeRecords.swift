@@ -203,17 +203,14 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// A frontier of a mock world's top graph is a leaf there, so it answers as the mock worlds' shared graph does
 	/// (`TypeFactsGraph.FrontierRows.buildsMockChildWithOverride`); every other world answers from `edges(from:)`.
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool
-	/// Whether the world is a row's of the mock worlds' shared graph (`MockWorldsRowWorld`), whose parents are the shared
-	/// graph's, which no world logs: such a world keeps refusing the `@Sendable` shapes whose records read a node's
-	/// parents (`NodeRecords.mockSendableRefusals(of:in:)`).
+	/// Whether the world takes rows of the mock worlds' shared graph: a row's world (`MockWorldsRowWorld`), whose parents
+	/// are the shared graph's, or a mock world's top graph with a frontier, whose frontiers hold rows: rows answer parents
+	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
+	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
 	var takesRows: Bool { get }
 }
 
 extension NodeRecordSources {
-	var takesRows: Bool {
-		false
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -232,6 +229,11 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	/// A mock world's top graph has a frontier where any node holds rows (`frontierBuildsMockChildWithOverride`).
+	var takesRows: Bool {
+		!frontierBuildsMockChildWithOverride.isEmpty
+	}
+
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		if !frontierBuildsMockChildWithOverride.isEmpty, let answer = frontierBuildsMockChildWithOverride[Int(declaration)] {
 			answer
