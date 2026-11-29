@@ -405,12 +405,37 @@ extension DependencyTreeGenerator {
 		} else {
 			CleanLoweringOracle(recordsWorldBuiltWhole: recordsWorldBuiltWhole == nil ? nil : TaskLocalFunction { builtWholeContinuation.yield(($0, $1, true)) })
 		}
-		let unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
+		var unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
 				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
 				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, context: mockContext, oracle: cleanLoweringOracle)
 			}
+		}
+		// The module's one set of configuration records, which the pre-pass made with the rows and no entry: once every root
+		// is lowered, each root laid out from its clean world takes the entries its walk names, serially and in mocked type
+		// order, so no entry is made twice in the module, and the module expands them once, over every root, below. It is
+		// held until then; each clean root holds its walk's items until then, the records of its own nodes and a position
+		// per frontier variant, where it held every record of its tree before.
+		var moduleConfigurations = sharing?.configurations
+		var cleanConfigurationSurfaces = [TypeDescription: MockWorldConfigurationSurface]()
+		if var configurations = moduleConfigurations {
+			let unbuiltRoots = unbuiltMockRoots
+			let settled = MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
+				Self.settlingCleanConfigurations(
+					of: unbuiltLowerings,
+					mockedTypes: unbuiltRoots.map(\.instantiable.concreteInstantiable),
+					configurations: &configurations,
+					handWrittenMockDefaultParameters: mockContext.handWrittenMockDefaultParameters,
+				) { index in
+					let (instantiable, unbuilt, _) = unbuiltRoots[index]
+					let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
+					return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)?.result
+				}
+			}
+			unbuiltLowerings = settled.lowerings
+			cleanConfigurationSurfaces = settled.surfaces
+			moduleConfigurations = configurations
 		}
 		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
 		for ((instantiable, unbuilt, promoted), lowering) in zip(unbuiltMockRoots, unbuiltLowerings) {
@@ -497,16 +522,6 @@ extension DependencyTreeGenerator {
 				typesBuiltWholeByLowering.insert(mockedType)
 			}
 		}
-		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
-		// clean world's records are made and compared with the world built whole.
-		if let sharingObserver, let sharing {
-			sharingObserver(sharing.report(
-				worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] },
-				lowerings: unbuiltMockRootLowerings,
-				typesBuiltWholeByLowering: typesBuiltWholeByLowering,
-				handWrittenMockDefaultParameters: mockContext.handWrittenMockDefaultParameters,
-			))
-		}
 		if let rowsObserver {
 			// The pre-pass's rows where it ran, made before any root was lowered; otherwise made here.
 			let rows: MockWorldsRows
@@ -545,7 +560,7 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree join the others in type order.
-		let loweredRoots = (loweredTreeRoots + laidOutUnbuiltMockRoots.map { instantiable, unbuilt, lowered in
+		var loweredRoots = (loweredTreeRoots + laidOutUnbuiltMockRoots.map { instantiable, unbuilt, lowered in
 			(
 				root: GeneratedRoot(
 					typeDescription: instantiable.concreteInstantiable,
@@ -561,6 +576,40 @@ extension DependencyTreeGenerator {
 				),
 			)
 		}).sorted { $0.root.typeDescription < $1.root.typeDescription }
+		// Where the pre-pass ran, the configuration records of every root in mocked type order, once for the module: each
+		// root laid out from its clean world expands the entries its walk took, each entry at most once in the module, and
+		// every other root keeps its own records (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`).
+		var configurationEntriesExpandedCount = 0
+		if let moduleConfigurations {
+			let (recordsByRoot, expandedEntryCount) = moduleConfigurations.configurationRecordsInRootOrder(of: loweredRoots.map { root in
+				cleanConfigurationSurfaces[root.lowered.mockedType]?.items ?? root.lowered.lowered.configurations.map(MockWorldConfigurationSurface.Item.record)
+			})
+			configurationEntriesExpandedCount = expandedEntryCount
+			loweredRoots = zip(loweredRoots, recordsByRoot).map { root, records in
+				(
+					root: root.root,
+					lowered: MockLowering.LoweredRoot(
+						mockedType: root.lowered.mockedType,
+						lowered: MockLowering.Result(code: root.lowered.lowered.code, configurations: records),
+						emittedMergedCode: root.lowered.emittedMergedCode,
+						mockedTypeFulfiller: root.lowered.mockedTypeFulfiller,
+					),
+				)
+			}
+		}
+
+		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
+		// clean world's records are made and compared with the world built whole.
+		if let sharingObserver, let sharing {
+			sharingObserver(sharing.report(
+				worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] },
+				lowerings: unbuiltMockRootLowerings,
+				typesBuiltWholeByLowering: typesBuiltWholeByLowering,
+				handWrittenMockDefaultParameters: mockContext.handWrittenMockDefaultParameters,
+				moduleConfigurationEntryCount: moduleConfigurations?.entries.count ?? 0,
+				configurationEntriesExpandedCount: configurationEntriesExpandedCount,
+			))
+		}
 
 		// The second whole-module gate, not run by `requirements(of:)`: a type whose constructions read its configuration
 		// two ways is rejected, read from the records of every root's lowering. It runs after the roots are lowered, so
