@@ -2332,22 +2332,20 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 			        serviceBuilder: (() -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
+			        func __safeDI_fillBody_A303510A72F6F6C4() -> any Service {
+			            func __safeDI_service() -> DefaultService {
+			                let gizmo: any Gizmo = gizmoBuilder()
+			                return DefaultService(gizmo: gizmo)
+			            }
+			            let service: any Service = __safeDI_service()
+			            return service
+			        }
 			        func __safeDI_panel() -> Panel {
 			            func __safeDI_serviceBuilder_Panel_service(_ scope: Panel.SafeDIMockScope_Service.service_Values) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let gizmo: any Gizmo = gizmoBuilder()
-			                    return DefaultService(gizmo: gizmo)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
+			                return __safeDI_fillBody_A303510A72F6F6C4()
 			            }
 			            func __safeDI_serviceBuilder_Panel_Row_Scope_service(_ scope: Panel.SafeDIMockScope_Service.Row_Scope.service_Values) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let gizmo: any Gizmo = gizmoBuilder()
-			                    return DefaultService(gizmo: gizmo)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
+			                return __safeDI_fillBody_A303510A72F6F6C4()
 			            }
 			            func __safeDI_serviceBuilder_Panel() -> Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 			                .init(row: { _ in __safeDI_serviceBuilder_Panel_Row_Scope() }, service: { scope in __safeDI_serviceBuilder_Panel_service(scope) })

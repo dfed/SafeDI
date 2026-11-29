@@ -136,6 +136,20 @@ struct SafeDIToolGraphFuzzerPhaseAccountTests {
 	}
 
 	@Test
+	func drawsWholeCorpus_isTrue_whenSeedsAreARange() throws {
+		let configuration = try #require(GraphFuzzerLongRunConfiguration.configuration(inEnvironment: ["SAFEDI_GRAPH_FUZZER_ITERATIONS": "1", "SAFEDI_GRAPH_FUZZER_STARTING_SEED": "1201"]))
+
+		#expect(configuration.drawsWholeCorpus)
+	}
+
+	@Test
+	func drawsWholeCorpus_isFalse_whenSeedsAreListed() throws {
+		let configuration = try #require(GraphFuzzerLongRunConfiguration.configuration(inEnvironment: ["SAFEDI_GRAPH_FUZZER_SEEDS": "1201"]))
+
+		#expect(!configuration.drawsWholeCorpus)
+	}
+
+	@Test
 	func coversCorpus_isTrue_whenConsecutiveSeedsFromZeroNumberTheCorpus() throws {
 		let configuration = try #require(GraphFuzzerLongRunConfiguration.configuration(inEnvironment: ["SAFEDI_GRAPH_FUZZER_ITERATIONS": "4"]))
 
