@@ -51,7 +51,6 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		self.property = property
 		self.propertyID = propertyID
 		alias = nil
-		aliasFulfillingPropertyID = nil
 		isOnlyIfAvailableAlias = false
 		key = Key(record: ObjectIdentifier(scope.identity), property: propertyID?.raw ?? -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill, leaf: .none, leafIndex: -1)
 	}
@@ -60,10 +59,8 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	init(leafOf scope: ConstructionScope, property: Property, at index: Int, erasedToConcreteExistential: Bool, aliasOf fulfillingProperty: Property?, onlyIfAvailable: Bool) {
 		self.scope = scope
 		self.property = property
-		let recordIDs = scope.typeFactsIDs
-		propertyID = recordIDs.entryProperties[index]
+		propertyID = nil
 		alias = fulfillingProperty.map { Alias(property: property, fulfillingProperty: $0) }
-		aliasFulfillingPropertyID = recordIDs.entryAliasFulfillingProperties[index]
 		isOnlyIfAvailableAlias = onlyIfAvailable
 		key = Key(record: ObjectIdentifier(scope.identity), property: -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false, leaf: fulfillingProperty == nil ? .hole : .alias, leafIndex: Int32(index))
 	}
@@ -73,11 +70,8 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	let scope: ConstructionScope
 	/// The property built, `nil` for a world's root, which only the graph's build and text read.
 	let property: Property?
-	/// The run's ID of the property built, or of a leaf's own property; `nil` for a world's root. Only a declaration that
-	/// builds a scope keys by it.
+	/// The run's ID of the property built, `nil` for a world's root and a leaf, whose property the world reads by value.
 	let propertyID: PropertyID?
-	/// For an alias, the run's ID of the property it is fulfilled by.
-	let aliasFulfillingPropertyID: PropertyID?
 	/// For an alias, its own property and the property it is fulfilled by.
 	let alias: Alias?
 	/// For an alias, the property it is fulfilled by.
@@ -161,26 +155,41 @@ struct TypeFactsGraph: Sendable {
 		let edgeEntries = walk.edgeEntries
 		let edgeIsFill = walk.edgeIsFill
 		let fillHoles = walk.fillHoles
-		let fillContexts = walk.fillContexts
 		let fillsOfCalls = walk.fillsOfCalls
 		let sendabilityCalls = walk.sendabilityCalls
 		var fillKeys = walk.fillKeys
 		let nodes = graph.nodes
-		// The world's IDs, read from the IDs the records hold (`TypeFactsRecordIDs`): every record of the world is its
-		// root's table's. A graph of no roots, the mock worlds' shared graph where every world is built whole, holds no
+		// The world's IDs, read from the IDs the records hold, and by value for what a record holds no ID of
+		// (`TypeFactsRecordFacts`): every record of the world is its root's table's. A graph of no roots, the mock
+		// worlds' shared graph where every world is built whole, holds no
 		// record, and asks an empty table nothing.
 		let interner = graph.nodes.first?.scope.interner ?? ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
 		var ids = TypeFactsWorldIDs(interner: interner)
 		let frontiers = nodes.map(frontierRows)
 
+		// What each record of the world gives its facts, made once per record the world reaches (`TypeFactsRecordFacts`).
+		var recordFactsByRecord = [ObjectIdentifier: TypeFactsRecordFacts]()
+		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
+			let key = ObjectIdentifier(scope.identity)
+			if let facts = recordFactsByRecord[key] {
+				return facts
+			}
+			let facts = TypeFactsRecordFacts(of: scope)
+			recordFactsByRecord[key] = facts
+			return facts
+		}
 		// Per node: the property it is built as, the type it builds, and its kind.
-		let nodeProperties = nodes.map { node in node.propertyID.map { ids.id(of: $0) } ?? -1 }
+		let nodeProperties = nodes.map { node in ids.id(ofPropertyOf: node) ?? -1 }
 		let builtTypes = nodes.map { node in
 			switch node.key.leaf {
 			case .none:
 				ids.id(of: node.scope.concreteTypeID)
 			case .alias, .hole:
-				ids.id(of: node.propertyID.map(interner.instantiatedType(of:)) ?? node.scope.concreteTypeID)
+				if let property = node.property {
+					ids.id(ofType: property.typeDescription.asInstantiatedType)
+				} else {
+					ids.id(of: node.scope.concreteTypeID)
+				}
 			}
 		}
 		let kinds = nodes.map(Self.kind(of:))
@@ -213,13 +222,13 @@ struct TypeFactsGraph: Sendable {
 			var escaping = [Int32]()
 			switch node.key.leaf {
 			case .alias:
-				if let fulfillingProperty = node.aliasFulfillingPropertyID {
+				if let fulfillingProperty = node.aliasFulfillingProperty {
 					if node.isOnlyIfAvailableAlias {
 						onlyIfAvailable.append(ids.id(of: fulfillingProperty))
 						if let dependency = node.scope.instantiable.dependencies.first(where: { $0.property == node.property }) {
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: fulfillingProperty), dependency: dependency))
 						}
-						onlyIfAvailableUnwrapped.append(ids.id(of: interner.unwrapped(fulfillingProperty)))
+						onlyIfAvailableUnwrapped.append(ids.id(of: fulfillingProperty.asUnwrappedProperty))
 					} else {
 						required.append(ids.id(of: fulfillingProperty))
 					}
@@ -227,7 +236,7 @@ struct TypeFactsGraph: Sendable {
 			case .hole:
 				break
 			case .none:
-				let recordIDs = node.scope.typeFactsIDs
+				let recordIDs = recordFacts(of: node.scope)
 				// A world's root is handed its forwarded properties by no scope above it, so they hide nothing its tree receives
 				// but the instances of the wrappers among them, which its tree reads from those wrappers.
 				let isRoot = node.property == nil
@@ -240,19 +249,19 @@ struct TypeFactsGraph: Sendable {
 					case .instantiated, .forwarded:
 						continue
 					case let .received(isOnlyIfAvailable):
-						let property = recordIDs.dependencyProperties[dependencyIndex]
+						let property = dependency.property
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(ids.id(of: property))
-							onlyIfAvailableUnwrapped.append(ids.id(of: interner.unwrapped(property)))
+							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
 						} else {
 							required.append(ids.id(of: property))
 						}
-					case let .aliased(_, _, isOnlyIfAvailable):
-						guard !aliasIsDeclared[dependencyIndex], let fulfillingProperty = recordIDs.aliasFulfillingProperties[dependencyIndex] else { continue }
+					case let .aliased(fulfillingProperty, _, isOnlyIfAvailable):
+						guard !aliasIsDeclared[dependencyIndex] else { continue }
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(ids.id(of: fulfillingProperty))
-							onlyIfAvailableUnwrapped.append(ids.id(of: interner.unwrapped(fulfillingProperty)))
+							onlyIfAvailableUnwrapped.append(ids.id(of: fulfillingProperty.asUnwrappedProperty))
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: fulfillingProperty), dependency: dependency))
 						} else {
 							required.append(ids.id(of: fulfillingProperty))
@@ -260,7 +269,7 @@ struct TypeFactsGraph: Sendable {
 					}
 				}
 				for type in recordIDs.ownTypesDeclaredEscaping {
-					escaping.append(ids.id(of: type))
+					escaping.append(ids.id(ofType: type))
 				}
 			}
 			ownRequired.append(required)
@@ -276,15 +285,20 @@ struct TypeFactsGraph: Sendable {
 			if let frontier = frontiers[index] {
 				return frontier.requiredAliasFulfilling.map { ids.id(of: $0) }
 			}
-			guard node.key.leaf == .none, node.scope.seamCall != nil else { return [] }
-			return node.scope.typeFactsIDs.requiredThroughAlias.map { ids.id(of: $0) }
+			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
+			return seamCall.requiredThroughAliasProperties.sorted().map { ids.id(of: $0) }
 		}
 		// Every child's property, and the fulfilling property of each alias, compared by the folds.
 		let childProperties = nodes.map { node -> (instance: Int32, aliasFulfilling: Int32) in
-			let instance = node.propertyID.flatMap { property in
-				node.key.leaf == .alias ? interner.instancePropertyOfDeclaredBinding(of: property) : interner.instanceProperty(of: property)
-			}.map { ids.id(of: $0) } ?? -1
-			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingPropertyID.map { ids.id(of: $0) } ?? -1 : -1
+			// A leaf's property has no ID of the run's, so the world reads its instance by value.
+			let instance: Int32 = if let propertyID = node.propertyID {
+				interner.instanceProperty(of: propertyID).map { ids.id(of: $0) } ?? -1
+			} else if let property = node.property {
+				(node.key.leaf == .alias ? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding : property.asLazilyInstantiatedInstanceProperty).map { ids.id(of: $0) } ?? -1
+			} else {
+				-1
+			}
+			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingProperty.map { ids.id(of: $0) } ?? -1 : -1
 			return (instance, aliasFulfilling)
 		}
 		let propertyFactsOfNodes = Self.propertyFacts(of: &ids, extending: .empty)
@@ -596,15 +610,17 @@ struct TypeFactsGraph: Sendable {
 			bindingOffsets.append(Int32(bindings.count))
 			guard node.key.leaf == .none else { continue }
 			let instantiable = node.scope.instantiable
-			let recordIDs = node.scope.typeFactsIDs
+			let recordIDs = recordFacts(of: node.scope)
 			let declaringType = builtTypes[index]
-			let module = recordIDs.moduleName.map { ids.moduleID(of: $0) } ?? -1
-			// Each binding names the location of the first dependency of its label (`TypeFactsRecordIDs`).
-			func append(_ property: PropertyID, location: LocationID?, isSeamParameter: Bool = false, isForwarded: Bool = false, isReceivedOnlyIfAvailable: Bool = false, isRebound: Bool = false) {
+			let module = instantiable.moduleName.map { ids.moduleID(ofName: $0) } ?? -1
+			// Each binding names the location of the first dependency of its label (`TypeFactsRecordFacts`), then gives its
+			// property's label and the property their IDs, in that order.
+			func append(_ propertyIDs: (inout TypeFactsWorldIDs) -> (label: Int32, property: Int32), location: Dependency.DeclarationLocation?, isSeamParameter: Bool = false, isForwarded: Bool = false, isReceivedOnlyIfAvailable: Bool = false, isRebound: Bool = false) {
 				let location = location.map { ids.id(of: $0) } ?? -1
+				let (label, property) = propertyIDs(&ids)
 				bindings.append(TypeFactsWorldBinding(
-					label: ids.labelID(of: property),
-					property: ids.id(of: property),
+					label: label,
+					property: property,
 					declaringType: declaringType,
 					declarationLocation: location,
 					parameterTakingType: -1,
@@ -617,10 +633,10 @@ struct TypeFactsGraph: Sendable {
 				))
 			}
 			for (dependencyIndex, dependency) in instantiable.dependencies.enumerated() where dependency.source == .forwarded {
-				append(recordIDs.dependencyProperties[dependencyIndex], location: recordIDs.dependencyLocations[dependencyIndex], isForwarded: true)
+				append({ ($0.labelID(of: dependency.property), $0.id(of: dependency.property)) }, location: recordIDs.dependencyLocations[dependencyIndex], isForwarded: true)
 			}
-			for (property, location) in zip(recordIDs.notGeneratedProperties, recordIDs.notGeneratedLocations) {
-				append(property, location: location)
+			for (dependency, location) in zip(node.scope.instantiatedDependenciesNotGenerated, recordIDs.notGeneratedLocations) {
+				append({ ($0.labelID(of: dependency.property), $0.id(of: dependency.property)) }, location: location)
 			}
 			let edges = graph.edgeIndices(from: index)
 			var childEdgesByPosition = [Int](repeating: 0, count: edges.count(where: followsEdge))
@@ -630,8 +646,11 @@ struct TypeFactsGraph: Sendable {
 			for edge in childEdgesByPosition {
 				bindingsBefore[edge] = Int32(bindings.count) - bindingOffsets[index]
 				let target = Int(graph.edgeTargets[edge])
-				if let property = nodes[target].propertyID {
-					append(property, location: recordIDs.entryLocations[Int(edgeEntries[edge])], isReceivedOnlyIfAvailable: nodes[target].isOnlyIfAvailableAlias, isRebound: loops[edge] >= 0)
+				let child = nodes[target]
+				if let propertyID = child.propertyID {
+					append({ ($0.labelID(of: propertyID), $0.id(of: propertyID)) }, location: recordIDs.entryLocations[Int(edgeEntries[edge])], isReceivedOnlyIfAvailable: child.isOnlyIfAvailableAlias, isRebound: loops[edge] >= 0)
+				} else if let property = child.property {
+					append({ ($0.labelID(of: property), $0.id(of: property)) }, location: recordIDs.entryLocations[Int(edgeEntries[edge])], isReceivedOnlyIfAvailable: child.isOnlyIfAvailableAlias, isRebound: loops[edge] >= 0)
 				}
 			}
 			for edge in edges where !followsEdge(edge) {
@@ -728,11 +747,11 @@ struct TypeFactsGraph: Sendable {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
-		for ((edge, hole), fillContext) in zip(fillHoles, fillContexts) {
+		for (edge, hole) in fillHoles {
 			let source = Self.source(ofEdge: Int(edge), in: graph)
 			let stackStart = Int32(fillPathEntries.count)
-			for (property, concreteType) in fillContext.fillPathIDs {
-				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: property), concreteType: ids.id(of: concreteType)))
+			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
+				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: property), concreteType: ids.id(ofType: concreteType)))
 			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
@@ -744,7 +763,7 @@ struct TypeFactsGraph: Sendable {
 				calledType: builtTypes[source],
 				isPublicMock: nodes[source].scope.publicMockCall != nil,
 				holeIndex: edgeEntries[Int(edge)],
-				filledHoleOwnerType: ids.id(of: fillContext.ownerTypeID),
+				filledHoleOwnerType: ids.id(ofType: hole.ownerType),
 				stackStart: stackStart,
 				stackCount: Int32(fillPathEntries.count) - stackStart,
 				holeIsSendable: hole.isSendable,
@@ -777,7 +796,7 @@ struct TypeFactsGraph: Sendable {
 				return frontier.reads.map { read in readInterner.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
 			}
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = Self.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, formsReadOnlyIfAvailable: &ownForms).map { readInterner.id(of: $0) }
+			let reads = Self.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms).map { readInterner.id(of: $0) }
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
 			return reads
 		}
@@ -958,7 +977,7 @@ struct TypeFactsGraph: Sendable {
 			of: graph,
 			reads: reads,
 			readTable: readInterner.values,
-			ids: ids,
+			ids: &ids,
 			bindings: bindings,
 			bindingOffsets: bindingOffsets,
 			bindingsBefore: bindingsBefore,
@@ -1222,7 +1241,7 @@ struct TypeFactsGraph: Sendable {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		reads: ReadsFromAbove,
 		readTable: [Read],
-		ids: TypeFactsWorldIDs,
+		ids: inout TypeFactsWorldIDs,
 		bindings: [TypeFactsWorldBinding],
 		bindingOffsets: [Int32],
 		bindingsBefore: [Int32],
@@ -1286,9 +1305,9 @@ struct TypeFactsGraph: Sendable {
 			}
 			var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
 			let scope = graph.nodes[index].scope
-			for ((property, _), (propertyID, forms)) in zip(scope.sortedDeclaredPropertyForms, scope.typeFactsIDs.declaredPropertyForms) {
-				guard let label = ids.existingLabelID(of: propertyID) else { continue }
-				declarations[label, default: []].append((property, ids.existingID(of: propertyID) ?? -1, forms))
+			for (property, forms) in scope.sortedDeclaredPropertyForms {
+				guard let label = ids.existingID(ofLabel: property.label) else { continue }
+				declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.sorted().map(\.asSource).joined(separator: ", ")))
 			}
 			declarationsByLabelByNode.append(declarations)
 		}
@@ -1302,11 +1321,11 @@ struct TypeFactsGraph: Sendable {
 		if let madeAgain {
 			for (index, targets) in madeAgain.targetsByNode.enumerated() where !targets.isEmpty {
 				let parentScope = graph.nodes[Int(madeAgain.parentByMember[index])].scope
-				let parentForms = zip(parentScope.sortedDeclaredPropertyForms, parentScope.typeFactsIDs.declaredPropertyForms)
+				let parentForms = parentScope.sortedDeclaredPropertyForms
 				for target in targets {
-					guard let property = graph.nodes[Int(target.node)].propertyID.flatMap(ids.existingID(of:)) else { continue }
-					if let (declared, (_, forms)) = parentForms.first(where: { ids.existingID(of: $0.1.property) == property }) {
-						reboundByLabelByNode[index][target.label] = (property, forms, declared.property.propertyType)
+					guard let propertyID = graph.nodes[Int(target.node)].propertyID, let property = ids.existingID(of: propertyID) else { continue }
+					if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
+						reboundByLabelByNode[index][target.label] = (property, declared.forms.sorted().map(\.asSource).joined(separator: ", "), declared.property.propertyType)
 					}
 				}
 			}
@@ -1336,8 +1355,8 @@ struct TypeFactsGraph: Sendable {
 			// spelling.
 			let bound: Int32?
 			let beingBuilt: Bool
-			if child.key.leaf != .alias, let propertyID = child.propertyID, ids.existingLabelID(of: propertyID) == read.label {
-				bound = ids.existingID(of: propertyID)
+			if child.key.leaf != .alias, let childLabel = ids.existingLabelID(ofPropertyOf: child), childLabel == read.label {
+				bound = ids.existingID(ofPropertyOf: child)
 				beingBuilt = true
 			} else {
 				let start = Int(bindingOffsets[node])
@@ -2471,37 +2490,21 @@ struct TypeFactsGraph: Sendable {
 		var formsProvidedOffsets = existing.formsProvidedOffsets
 		formsProvidedOffsets.removeLast()
 		var formsProvided = existing.formsProvided
-		let interner = ids.interner
 		var index = existing.labels.count
 		while index < ids.properties.values.count {
 			let property = ids.properties.values[index]
 			isOptional.append(property.typeDescription.isOptional)
 			isBuilder.append(ScopeGenerator.isBuilder(property))
-			// A property a record holds an ID of has its forms in the generator's interner; one given by value, its own.
-			if let propertyID = ids.globalID(ofProperty: Int32(index)) {
-				labelIDs.append(ids.labelID(of: propertyID))
-				unwrapped.append(ids.id(of: interner.unwrapped(propertyID)))
-				instances.append(interner.instanceProperty(of: propertyID).map { ids.id(of: $0) } ?? -1)
-				formsReadOffsets.append(Int32(formsRead.count))
-				for form in interner.formsRead(by: propertyID) {
-					formsRead.append(ids.id(of: form))
-				}
-				formsProvidedOffsets.append(Int32(formsProvided.count))
-				for form in interner.formsProvided(by: propertyID) {
-					formsProvided.append(ids.id(of: form))
-				}
-			} else {
-				labelIDs.append(ids.id(ofLabel: property.label))
-				unwrapped.append(ids.id(of: property.asUnwrappedProperty))
-				instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
-				formsReadOffsets.append(Int32(formsRead.count))
-				for form in property.formsReadByOnlyIfAvailableReceive {
-					formsRead.append(ids.id(of: form))
-				}
-				formsProvidedOffsets.append(Int32(formsProvided.count))
-				for form in CycleParameter.forms(providedBy: property).sorted() {
-					formsProvided.append(ids.id(of: form))
-				}
+			labelIDs.append(ids.id(ofLabel: property.label))
+			unwrapped.append(ids.id(of: property.asUnwrappedProperty))
+			instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
+			formsReadOffsets.append(Int32(formsRead.count))
+			for form in property.formsReadByOnlyIfAvailableReceive {
+				formsRead.append(ids.id(of: form))
+			}
+			formsProvidedOffsets.append(Int32(formsProvided.count))
+			for form in CycleParameter.forms(providedBy: property).sorted() {
+				formsProvided.append(ids.id(of: form))
 			}
 			index += 1
 		}
@@ -2526,7 +2529,7 @@ struct TypeFactsGraph: Sendable {
 	/// the type instantiates or forwards a property of that label, which the alias then renames; and, for a call that passes
 	/// fills, each label the fills' trees receive, whose declaration the call hands them. A leaf reads nothing of its own:
 	/// its scope's own dependencies read for it.
-	private static func ownReads(of node: TypeFactsDeclaration, forMockGeneration: Bool, ids: inout TypeFactsWorldIDs, formsReadOnlyIfAvailable: inout [OnlyIfAvailableForm]) -> [Read] {
+	private static func ownReads(of node: TypeFactsDeclaration, forMockGeneration: Bool, ids: inout TypeFactsWorldIDs, recordFacts: (ConstructionScope) -> TypeFactsRecordFacts, formsReadOnlyIfAvailable: inout [OnlyIfAvailableForm]) -> [Read] {
 		var reads = [Read]()
 		switch node.key.leaf {
 		case .none:
@@ -2535,8 +2538,8 @@ struct TypeFactsGraph: Sendable {
 			// An alias is bound to the nearest declaration of its fulfilling label, whose form decides its text (`x` or
 			// `x.instance`), so it reads that label: a required alias on the alias channel, keyed by the answer's form; one
 			// only if available as a receive of it does, keyed by rule 1.
-			if let fulfillingProperty = node.aliasFulfillingProperty, let fulfillingPropertyID = node.aliasFulfillingPropertyID {
-				let label = ids.labelID(of: fulfillingPropertyID)
+			if let fulfillingProperty = node.aliasFulfillingProperty {
+				let label = ids.labelID(of: fulfillingProperty)
 				if node.isOnlyIfAvailableAlias {
 					appendReceiveReads(of: label, onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: fulfillingProperty.asUnwrappedProperty.propertyType))
@@ -2549,7 +2552,7 @@ struct TypeFactsGraph: Sendable {
 			return reads
 		}
 		let record = node.scope
-		let recordIDs = record.typeFactsIDs
+		let recordFacts = recordFacts(record)
 		if let property = node.propertyID {
 			reads.append(Read(.value, label: ids.labelID(of: property)))
 		}
@@ -2558,14 +2561,14 @@ struct TypeFactsGraph: Sendable {
 			case .instantiated, .forwarded:
 				break
 			case let .received(onlyIfAvailable):
-				let label = ids.labelID(of: recordIDs.dependencyProperties[index])
+				let label = ids.labelID(of: dependency.property)
 				appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
 				if onlyIfAvailable {
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: dependency.property.asUnwrappedProperty.propertyType))
 				}
 			case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-				if !recordIDs.aliasFulfillingLabelIsCreated[index], let fulfillingPropertyID = recordIDs.aliasFulfillingProperties[index] {
-					let label = ids.labelID(of: fulfillingPropertyID)
+				if !recordFacts.aliasFulfillingLabelIsCreated[index] {
+					let label = ids.labelID(of: fulfillingProperty)
 					appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
 					// A required alias that keeps its label reads it on the alias channel from its leaf, which this scope's own
 					// binding of the label hides from above; the scope reads it for the leaf, so its answer reaches it.
@@ -2777,8 +2780,6 @@ struct TypeFactsWalk {
 		var edgeEntries = [Int32]()
 		var edgeIsFill = [Bool]()
 		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
-		// What each fill's record interned of its hole, in `fillHoles` order.
-		var fillContexts = [ScopeRecord.FillContext]()
 		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
 		var fillsOfCalls = [FillsOfCall]()
 		// Each call that passes fills, with the fills and dispatchers that decide which are `@Sendable`
@@ -2793,9 +2794,8 @@ struct TypeFactsWalk {
 			let edges = declaration.edges
 			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
 			for edge in edges {
-				if let filledHole = edge.filledHole, let fillContext = edge.fillContext {
+				if let filledHole = edge.filledHole {
 					fillEdges.append((Int32(edgeEntries.count), filledHole))
-					fillContexts.append(fillContext)
 				}
 				edgeEntries.append(edge.entry)
 				edgeIsFill.append(edge.filledHole != nil)
@@ -2811,7 +2811,6 @@ struct TypeFactsWalk {
 		self.edgeEntries = edgeEntries
 		self.edgeIsFill = edgeIsFill
 		self.fillHoles = fillHoles
-		self.fillContexts = fillContexts
 		self.fillsOfCalls = fillsOfCalls
 		self.sendabilityCalls = sendabilityCalls
 		self.fillKeys = fillKeys
@@ -2858,8 +2857,6 @@ struct TypeFactsWalk {
 	let edgeEntries: [Int32]
 	let edgeIsFill: [Bool]
 	let fillHoles: [(edge: Int32, hole: SeamSignature.Hole)]
-	/// What each fill's record interned of its hole, in `fillHoles` order.
-	let fillContexts: [ScopeRecord.FillContext]
 	let fillsOfCalls: [FillsOfCall]
 	let sendabilityCalls: [TypeFactsFillSendability.Call]
 	let fillKeys: TypeFactsInterner<String>

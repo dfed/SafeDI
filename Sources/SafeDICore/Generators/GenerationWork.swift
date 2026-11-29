@@ -165,8 +165,9 @@ public struct GenerationWork: Sendable {
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
-		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads the IDs its records hold,
-		/// so it hashes only what no record holds, which a fill's memos and struct bindings derive. Not counted: the map
+		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
+		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen
+		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
 		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
 		case hashingWorldValues
 	}

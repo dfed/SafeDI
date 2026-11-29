@@ -82,15 +82,6 @@ struct PropertyClassID: Hashable, Sendable {
 	let raw: Int32
 }
 
-/// A declaration location as one generator holds it (`Dependency.DeclarationLocation`, compared by `==`).
-struct LocationID: Hashable, Sendable {
-	fileprivate init(_ index: Int) {
-		raw = Int32(truncatingIfNeeded: index)
-	}
-
-	let raw: Int32
-}
-
 /// A property whose instance `Property.asLazilyInstantiatedInstanceProperty` returns, which only
 /// `ConstructionInterner.lazilyInstantiated(_:)` makes, so that `instance(of:)` reads only a property in its table's domain.
 struct LazilyInstantiatedPropertyID: Hashable, Sendable {
@@ -226,34 +217,9 @@ final class ConstructionInterner: Sendable {
 		values.propertyLabel[Int(property.raw)]
 	}
 
-	/// `Property.asUnwrappedProperty` of `property`.
-	func unwrapped(_ property: PropertyID) -> PropertyID {
-		values.forms.unwrapped[Int(property.raw)]
-	}
-
-	/// `property.typeDescription.asInstantiatedType`.
-	func instantiatedType(of property: PropertyID) -> TypeID {
-		values.forms.instantiatedType[Int(property.raw)]
-	}
-
-	/// `Property.formsReadByOnlyIfAvailableReceive` of `property`, in its order.
-	func formsRead(by property: PropertyID) -> [PropertyID] {
-		values.forms.formsRead[Int(property.raw)]
-	}
-
-	/// `CycleParameter.forms(providedBy:)` of `property`, sorted.
-	func formsProvided(by property: PropertyID) -> [PropertyID] {
-		values.forms.formsProvided[Int(property.raw)]
-	}
-
 	/// `Property.asLazilyInstantiatedInstanceProperty` of `property`.
 	func instanceProperty(of property: PropertyID) -> PropertyID? {
 		lazilyInstantiated(property).map(instance(of:))
-	}
-
-	/// `Property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding` of `property`.
-	func instancePropertyOfDeclaredBinding(of property: PropertyID) -> PropertyID? {
-		values.forms.instanceOfDeclaredBinding[Int(property.raw)]
 	}
 
 	/// The property whose ID's raw value is `raw`, which an ID this interner gave holds.
@@ -261,30 +227,12 @@ final class ConstructionInterner: Sendable {
 		PropertyID(Int(raw))
 	}
 
-	/// The declaration location `id` names.
-	func location(_ id: LocationID) -> Dependency.DeclarationLocation {
-		values.location[Int(id.raw)]
-	}
-
-	/// The values each ID names, and the IDs of the forms each property's facts name, which a world of per-type facts
-	/// reads instead of interning the values again.
+	/// The values each ID names, which a world of per-type facts reads instead of interning the values again.
 	struct Values: Sendable {
 		var type = ChunkedTable<TypeDescription>()
 		var label = ChunkedTable<String>()
 		var property = ChunkedTable<Property>()
 		var propertyLabel = ChunkedTable<LabelID>()
-		var location = ChunkedTable<Dependency.DeclarationLocation>()
-		var forms = Forms()
-	}
-
-	/// The forms of each property, by position, filled after the property's ID is given (`Builder.completeForms()`):
-	/// a form can be the property's own optional form, whose unwrapped form is the property again.
-	struct Forms: Sendable {
-		var unwrapped = ChunkedTable<PropertyID>()
-		var instantiatedType = ChunkedTable<TypeID>()
-		var formsRead = ChunkedTable<[PropertyID]>()
-		var formsProvided = ChunkedTable<[PropertyID]>()
-		var instanceOfDeclaredBinding = ChunkedTable<PropertyID?>()
 	}
 
 	private let values: Values
@@ -335,57 +283,18 @@ final class ConstructionInterner: Sendable {
 			}
 		}
 
-		/// The ID of `location`, given now when the builder has none.
-		mutating func intern(location: Dependency.DeclarationLocation) -> LocationID {
-			if let id = locationIDByValue[location] {
-				return id
-			} else {
-				let id = LocationID(values.location.count)
-				locationIDByValue[location] = id
-				values.location.append(location)
-				return id
-			}
-		}
-
-		/// The ID of `property`, given now when the builder has none, with the forms each interned property's facts name
-		/// (`ConstructionInterner.Forms`), interned in turn until every interned property has its forms.
-		mutating func intern(_ property: Property) -> PropertyID {
-			let id = internWithoutForms(property)
-			completeForms()
-			return id
-		}
-
-		/// Gives each property interned since the last call its forms, interning each form, until every property has them.
-		/// The forms of a property are its optional and unwrapped forms, its wrapper's instance and their optional forms,
-		/// so the loop ends.
-		private mutating func completeForms() {
-			while values.forms.unwrapped.count < propertyClass.count {
-				let property = values.property[values.forms.unwrapped.count]
-				let unwrapped = internWithoutForms(property.asUnwrappedProperty)
-				let instantiatedType = intern(property.typeDescription.asInstantiatedType)
-				let formsRead = property.formsReadByOnlyIfAvailableReceive.map { internWithoutForms($0) }
-				let formsProvided = CycleParameter.forms(providedBy: property).sorted().map { internWithoutForms($0) }
-				let instanceOfDeclaredBinding = property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { internWithoutForms($0) }
-				values.forms.unwrapped.append(unwrapped)
-				values.forms.instantiatedType.append(instantiatedType)
-				values.forms.formsRead.append(formsRead)
-				values.forms.formsProvided.append(formsProvided)
-				values.forms.instanceOfDeclaredBinding.append(instanceOfDeclaredBinding)
-			}
-		}
-
 		/// The ID of `property`, given now when the builder has none, after the IDs of the forms construction derives from
 		/// it: `asValidatedForDependencyCycles` and `asLazilyInstantiatedInstanceProperty`. Each takes a generic argument of
 		/// the type, so it is smaller, and interning them first ends.
-		private mutating func internWithoutForms(_ property: Property) -> PropertyID {
+		mutating func intern(_ property: Property) -> PropertyID {
 			let label = intern(label: property.label)
 			let type = intern(property.typeDescription)
 			let exactKey = PropertyExactKey(label: label, type: type)
 			if let id = propertyIDByExactKey[exactKey] {
 				return id
 			} else {
-				let validatedForDependencyCycles = property.typeDescription.lazilyInstantiatedInstanceType.map { _ in internWithoutForms(property.asValidatedForDependencyCycles) }
-				let lazilyInstantiatedInstance = property.asLazilyInstantiatedInstanceProperty.map { internWithoutForms($0) }
+				let validatedForDependencyCycles = property.typeDescription.lazilyInstantiatedInstanceType.map { _ in intern(property.asValidatedForDependencyCycles) }
+				let lazilyInstantiatedInstance = property.asLazilyInstantiatedInstanceProperty.map { intern($0) }
 				let classKey = PropertyClassKey(label: labelClass[Int(label.raw)], type: typeClass[Int(type.raw)])
 				let classID = propertyClassIDByKey[classKey] ?? PropertyClassID(propertyClassIDByKey.count)
 				propertyClassIDByKey[classKey] = classID
@@ -447,7 +356,7 @@ final class ConstructionInterner: Sendable {
 		/// How many types, labels and properties the builder has interned: a snapshot's tables differ from the builder's
 		/// exactly when this has grown since it was published, since every interned value appends to its domain's tables.
 		var internedCount: Int {
-			typeClass.count + labelClass.count + propertyClass.count + values.location.count
+			typeClass.count + labelClass.count + propertyClass.count
 		}
 
 		/// What the builder holds now, for every reader until the next snapshot.
@@ -624,7 +533,6 @@ final class ConstructionInterner: Sendable {
 		private var typeClassIDByKey = [ClassKey: TypeClassID]()
 		private var typeAlikeIDByKey = [AlikeKey: TypeAlikeID]()
 		private var labelIDByBytes = [[UInt8]: LabelID]()
-		private var locationIDByValue = [Dependency.DeclarationLocation: LocationID]()
 		private var labelClassIDByLabel = [String: LabelClassID]()
 		private var typeClass = ChunkedTable<TypeClassID>()
 		private var typeAlike = ChunkedTable<TypeAlikeID>()
@@ -673,16 +581,6 @@ final class ConstructionInternerSpace {
 	/// The ID of `property`, given now when the space has none.
 	func intern(_ property: Property) -> PropertyID {
 		reportingMiss(of: "\(property.label): \(property.typeDescription.asSource)") { $0.intern(property) }
-	}
-
-	/// The ID of `label`, given now when the space has none.
-	func intern(label: String) -> LabelID {
-		reportingMiss(of: label) { $0.intern(label: label) }
-	}
-
-	/// The ID of `location`, given now when the space has none.
-	func intern(location: Dependency.DeclarationLocation) -> LocationID {
-		reportingMiss(of: "\(location.filePath) \(location.order)") { $0.intern(location: location) }
 	}
 
 	/// What `intern` returns, reporting `value` to the miss observer, if any, when it interned what the space did not hold.

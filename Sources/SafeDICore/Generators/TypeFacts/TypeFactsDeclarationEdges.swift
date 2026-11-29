@@ -20,13 +20,11 @@
 
 extension TypeFactsDeclaration {
 	/// One edge of a declaration: the declaration it leads to, its entry among its scope's properties to generate (or,
-	/// for a fill, among its scope's hole arguments), and the hole a fill fills with what the fill's record interned of
-	/// it, `nil` for a child.
+	/// for a fill, among its scope's hole arguments), and the hole a fill fills, `nil` for a child.
 	struct Edge {
 		let target: TypeFactsDeclaration
 		let entry: Int32
 		let filledHole: SeamSignature.Hole?
-		let fillContext: ScopeRecord.FillContext?
 	}
 
 	/// The declaration's edges in the order its scope lists them: each property it instantiates, aliases or holds as a
@@ -45,10 +43,10 @@ extension TypeFactsDeclaration {
 			case let .hole(property, erasedToConcreteExistential):
 				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false)
 			}
-			edges.append(Edge(target: target, entry: Int32(index), filledHole: nil, fillContext: nil))
+			edges.append(Edge(target: target, entry: Int32(index), filledHole: nil))
 		}
 		for case let (index, .fill(hole, child, fillContext)) in scope.holeArguments.enumerated() {
-			edges.append(Edge(target: TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true), entry: Int32(index), filledHole: hole, fillContext: fillContext))
+			edges.append(Edge(target: TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true), entry: Int32(index), filledHole: hole))
 		}
 		return edges
 	}
