@@ -22,9 +22,10 @@
 /// end frees everything at once, while releasing what a run built, one object after another, took a few percent of a
 /// module's run, so such a run keeps the values it is done with instead of releasing them.
 ///
-/// A value is held only where nothing the run makes after it would raise the run's peak memory beside it: the trees
-/// of the roots and seams are held only by a run that makes no mock, since a module's root trees and its mock trees
-/// are never held at once (`DependencyTreeGenerator.generate(_:)`).
+/// `DependencyTreeGenerator.generate(_:)` sets this only for a run that makes no mock, in a module that declares no
+/// seam and sees none of another module's seams or public mocks, so nothing such a run makes after a value raises its
+/// peak memory beside it: a run that makes mocks releases its trees, worlds and layouts before any mock tree is built,
+/// and a seam module's run releases them as it goes, as 2.4.3 did.
 public enum ProcessLifetime {
 	/// `true` only in a process that ends with the command it runs. A test, which runs many commands in one process,
 	/// leaves it `false`, and everything is released as the run goes.
