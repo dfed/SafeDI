@@ -70,9 +70,11 @@ extension DependencyTreeGenerator {
 		let holes: [SeamSignature.Hole]
 		let builders: [SeamSignature.Builder]
 		let scopeEnums: [SeamSignature.ScopeEnum]
-		let builderBySite: [SeamSignature.Hole.Site: SeamSignature.Builder]
-		/// Each of `holes`, in its order, with the builder `builderBySite` gives its site: the first builder whose enum
-		/// reaches the place.
+		/// The first builder, in builder order, whose enums reach each case of the places (`Places.cases`), by its index in
+		/// `builders`, or `-1` for a case none reaches; empty where the places have no cases.
+		let builderByCase: [Int]
+		/// Each of `holes`, in its order, with the first builder whose enum reaches the place: its case's (`builderByCase`), or,
+		/// for a place of no case, the first builder whose walk of the enums meets it.
 		var holesWithBuilders = [(hole: SeamSignature.Hole, builder: SeamSignature.Builder)]()
 		/// How the seam's tree hands each inner seam's enum up from a call whose case is nested by type.
 		var callRoutes = [SeamSignature.CallRoute]()
@@ -92,6 +94,128 @@ extension DependencyTreeGenerator {
 		var caseNamesComparisons = [SeamCaseNamesComparison]()
 		/// Each own place case beside the sites its cases hold, while the tests observe the seam's places.
 		var placeCaseSiteComparisons = [SeamPlaceCaseSitesComparison]()
+		/// The builders found from the cases of the places beside the same builders found from their sites, while the tests
+		/// observe the seam's places.
+		var buildersFromCasesComparison: SeamBuildersFromCasesComparison?
+	}
+
+	/// What an inner seam whose enum an enum of this seam holds makes a builder that reaches that enum no wider than: the
+	/// inner seam's type, or the inner seam's builder of the enum, capped at the narrower of the two.
+	struct InnerSeamAccess {
+		let level: AccessLevel
+		let cause: TypeAccessProof.Cause?
+		let seam: TypeDescription
+	}
+
+	/// A call that hands up an inner seam's enum, as one edge of the seam's tree: the type that makes the call, its property,
+	/// the inner enum, and this seam's enum that holds it. Every path to one edge hands up the same builder.
+	struct InnerSeamAccessEdge: Hashable {
+		let callingType: TypeDescription?
+		let callProperty: Property?
+		let innerKey: SeamSignature.ScopeEnum.Key
+		let key: SeamSignature.ScopeEnum.Key
+	}
+
+	/// How `narrowestBuilderAccess(reaching:innerAccess:seamTypeAccess:readingPlaces:holesBySite:)` reads a place's access.
+	enum PlaceAccessReading {
+		/// Each case once, at its narrowest access (`Places.Case.narrowestAccess`), and by its site only a place of
+		/// `sitesReadBySite`, which no case gives the access of.
+		case byCase(sitesReadBySite: Set<SeamSignature.Hole.Site>, places: SeamSignature.Places)
+		/// Every place by its own site, as the tests compare.
+		case bySite
+	}
+
+	/// The narrowest access of a builder whose own enums `reachedEnums` reach: the seam's type, then each place the enums list
+	/// in their order, then each inner seam whose enum they hold (`innerAccess`), capped at the seam's type, each keeping the
+	/// cause of the first that is narrowest.
+	static func narrowestBuilderAccess(
+		reaching reachedEnums: [SeamSignature.ScopeEnum],
+		innerAccess: [InnerSeamAccess],
+		seamTypeAccess: AccessLevel,
+		readingPlaces reading: PlaceAccessReading,
+		holesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole],
+	) -> (level: AccessLevel, cause: TypeAccessProof.Cause?, seam: TypeDescription?) {
+		var narrowest: (level: AccessLevel, cause: TypeAccessProof.Cause?, seam: TypeDescription?) = (seamTypeAccess, nil, nil)
+		func fold(_ level: AccessLevel, _ cause: TypeAccessProof.Cause?) {
+			if level < narrowest.level {
+				narrowest = (level, cause, nil)
+			}
+		}
+		var reachedCaseIndices = Set<Int>()
+		for reachedEnum in reachedEnums {
+			for enumCase in reachedEnum.cases {
+				guard case let .place(cases, sites) = enumCase.kind else { continue }
+				switch reading {
+				case let .byCase(sitesReadBySite, places):
+					for caseIndex in cases where reachedCaseIndices.insert(caseIndex).inserted {
+						if let access = places.cases[caseIndex].narrowestAccess {
+							fold(access.level, access.cause)
+						}
+					}
+					// A place no case gives the access of: every place where the enum lists no case, since a place case lists
+					// exactly the cases of its sites (`placeCaseSiteMismatches` in the tests).
+					for site in sites where sitesReadBySite.contains(site) {
+						if let hole = holesBySite[site] {
+							fold(hole.tierAccess, hole.accessCause)
+						}
+					}
+				case .bySite:
+					for site in sites {
+						if let hole = holesBySite[site] {
+							fold(hole.tierAccess, hole.accessCause)
+						}
+					}
+				}
+			}
+		}
+		for inner in innerAccess where min(inner.level, seamTypeAccess) < narrowest.level {
+			narrowest = (min(inner.level, seamTypeAccess), inner.cause, inner.seam)
+		}
+		return narrowest
+	}
+
+	/// The properties of the places the enum of `key` reaches among `enumsByKey`, whose types the builder a person writes
+	/// takes (`builderForm(ofPlaceProperties:)`): an own place case's cases' properties, each case once, and by its site a
+	/// place of `sitesReadBySite`, which no case gives; and every place an inner seam's enum lists, by its
+	/// site, since its cases name that seam's places. The form reads the properties as a set, so their order is free.
+	static func placePropertiesReached(
+		from key: SeamSignature.ScopeEnum.Key,
+		in enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
+		ownKeys: Set<SeamSignature.ScopeEnum.Key>,
+		sitesReadBySite: Set<SeamSignature.Hole.Site>,
+		places: SeamSignature.Places,
+		holesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole],
+	) -> [Property] {
+		var properties = [Property]()
+		var reachedCaseIndices = Set<Int>()
+		var visitedKeys = Set<SeamSignature.ScopeEnum.Key>()
+		var keysToVisit = [key]
+		while let visitedKey = keysToVisit.popLast() {
+			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
+			let isOwn = ownKeys.contains(visitedKey)
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .place(cases, sites):
+					if isOwn {
+						for caseIndex in cases where reachedCaseIndices.insert(caseIndex).inserted {
+							if let property = places.levels[places.cases[caseIndex].ownerLevel].key.nextProperty {
+								properties.append(property)
+							}
+						}
+					}
+					for site in sites where !isOwn || sitesReadBySite.contains(site) {
+						if let hole = holesBySite[site] {
+							properties.append(hole.property)
+						}
+					}
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _),
+				     let .fill(_, _, innerKey, _, _):
+					keysToVisit.append(innerKey)
+				}
+			}
+		}
+		return properties
 	}
 
 	/// What the scope types a seam or a public mock declares for its builders are named by, and how its builders spell them.
@@ -154,7 +278,7 @@ extension DependencyTreeGenerator {
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
 	) -> ShapedBuilders {
 		let flatHoles = holesAndPlaces.holes
-		guard !flatHoles.isEmpty else { return ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:]) }
+		guard !flatHoles.isEmpty else { return ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderByCase: []) }
 		let seamType = seam.concreteInstantiable
 		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
 		var holesBySite = Dictionary(flatHoles.map { ($0.site, $0) }, uniquingKeysWith: { first, _ in first })
@@ -168,7 +292,13 @@ extension DependencyTreeGenerator {
 				holeTypesInReachOrder.append(holeType)
 			}
 		}
-		var innerAccessByEnum = [SeamSignature.ScopeEnum.Key: [(level: AccessLevel, cause: TypeAccessProof.Cause?, seam: TypeDescription)]]()
+		// The access of each inner seam whose enum an enum of this seam holds, once per call edge: the type that makes the call,
+		// its property, and the inner enum, whose builder's access is a fact of the called seam, never of the path to the call.
+		var innerAccessByEnum = [SeamSignature.ScopeEnum.Key: [InnerSeamAccess]]()
+		var innerAccessEdges = Set<InnerSeamAccessEdge>()
+		// While the tests observe the seam's places, the same accesses once per path to each call, which they compare.
+		let comparesBuildersFromCases = SeamPlaceLevels.observer != nil
+		var innerAccessByEnumPerPath = [SeamSignature.ScopeEnum.Key: [InnerSeamAccess]]()
 		// An enum the builders reach: from the signature of the seam that declares it, where this module computes that seam,
 		// else from the call of another module's seam, whose signature carries every enum it reaches as that module settled
 		// them. A copy a seam of this module carries can be from an earlier pass.
@@ -223,8 +353,17 @@ extension DependencyTreeGenerator {
 						reachedByHoleType[innerKey.holeType, default: []].append(ReachedPlace(sitePath: sitePath, steps: steps, call: call))
 					}
 					// The enum is as visible as the inner seam whose enum it holds, and the builder that takes that enum.
+					let edge = InnerSeamAccessEdge(callingType: steps.last?.type, callProperty: steps.last?.property, innerKey: innerKey, key: key)
+					let isNewEdge = innerAccessEdges.insert(edge).inserted
+					guard isNewEdge || comparesBuildersFromCases else { continue }
 					let innerSeamAccess = proof.access(ofParameterTyped: innerKey.seamType, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, instantiables[innerKey.seamType]?.moduleName]))
-					innerAccessByEnum[key, default: []].append((min(innerSeamAccess.level, builder.tierAccess), builder.accessCause ?? innerSeamAccess.cause, innerKey.seamType))
+					let access = InnerSeamAccess(level: min(innerSeamAccess.level, builder.tierAccess), cause: builder.accessCause ?? innerSeamAccess.cause, seam: innerKey.seamType)
+					if isNewEdge {
+						innerAccessByEnum[key, default: []].append(access)
+					}
+					if comparesBuildersFromCases {
+						innerAccessByEnumPerPath[key, default: []].append(access)
+					}
 				}
 			}
 		}
@@ -305,6 +444,14 @@ extension DependencyTreeGenerator {
 			caseIndicesByOwner[ScopeEnumsByType.PlaceOwner(type: type, property: property, isSendableEnum: placesCase.isBuiltInSendableFunction && placesCase.siteOpensSendableFunction), default: []].append(caseIndex)
 		}
 		var placeCaseByCase = [(holeType: SeamSignature.HoleType, property: Property, placeCase: ScopeEnumsByType.PlaceCase)?](repeating: nil, count: places.cases.count)
+		// The own places a builder reads by their sites, since no case gives their access: a place of no case (a place inside a
+		// fill, or every place where the seam's places have no cases) or of a case no place was added to. A builder reads every
+		// other own place through its case, each case once, and each passed-up place through the inner seam's builder.
+		var sitesReadBySite = Set<SeamSignature.Hole.Site>()
+		for hole in flatHoles where hole.innerSeamType == nil && holesAndPlaces.caseIndexBySite[hole.site].flatMap({ places.cases[$0].narrowestAccess }) == nil {
+			sitesReadBySite.insert(hole.site)
+		}
+		var builderComparisons = [SeamBuildersFromCasesComparison.Builder]()
 		for holeType in orderedHoleTypes {
 			let stem = stemByHoleType[holeType, default: ""]
 			// A hole type whose routes lead through a fill keeps its builder structs until carriers for places inside fills exist.
@@ -373,42 +520,17 @@ extension DependencyTreeGenerator {
 				// The builder is as visible as the narrowest place it builds, and each inner seam it carries an enum of, capped
 				// at the seam.
 				// The enums the builder reaches: its root, then the enums nested by type its cases lead to, in their order.
-				var narrowest: (level: AccessLevel, cause: TypeAccessProof.Cause?, seam: TypeDescription?) = (seamTypeAccess, nil, nil)
 				let rootEnum = SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: builderLabel, cases: cases)
 				let nestedByTypeEnums = byType.enums.filter { $0.rootTypeName != nil }
 				let reachedKeys = Self.enumKeysReached(from: key, in: Dictionary(([rootEnum] + nestedByTypeEnums).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
-				// The places the builder reaches: each case once, at the narrowest access over its places
-				// (`Places.Case.narrowestAccess`); a place of no case, one a call passes up or one of a seam whose graph was not
-				// built, by its own.
-				var reachedCaseIndices = Set<Int>()
-				for reachedEnum in [rootEnum] + nestedByTypeEnums where reachedKeys.contains(reachedEnum.key) {
-					for enumCase in reachedEnum.cases {
-						let sites: [SeamSignature.Hole.Site] = switch enumCase.kind {
-						case let .place(_, sites):
-							sites
-						case .nested, .inner, .fill:
-							[]
-						}
-						for site in sites {
-							let access: SeamSignature.Places.Case.Access
-							if let caseIndex = holesAndPlaces.caseIndexBySite[site], let caseAccess = holesAndPlaces.places.cases[caseIndex].narrowestAccess {
-								guard reachedCaseIndices.insert(caseIndex).inserted else { continue }
-								access = caseAccess
-							} else {
-								guard let hole = holesBySite[site] else { continue }
-								access = SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause)
-							}
-							if access.level < narrowest.level {
-								narrowest = (access.level, access.cause, nil)
-							}
-						}
-					}
-				}
-				for reachedKey in [key] + nestedByTypeEnums.map(\.key) where reachedKeys.contains(reachedKey) {
-					for inner in innerAccessByEnum[reachedKey, default: []] where min(inner.level, seamTypeAccess) < narrowest.level {
-						narrowest = (min(inner.level, seamTypeAccess), inner.cause, inner.seam)
-					}
-				}
+				let reachedOwnEnums = ([rootEnum] + nestedByTypeEnums).filter { reachedKeys.contains($0.key) }
+				let narrowest = Self.narrowestBuilderAccess(
+					reaching: reachedOwnEnums,
+					innerAccess: reachedOwnEnums.flatMap { innerAccessByEnum[$0.key, default: []] },
+					seamTypeAccess: seamTypeAccess,
+					readingPlaces: .byCase(sitesReadBySite: sitesReadBySite, places: places),
+					holesBySite: holesBySite,
+				)
 				let enumType: TypeDescription = scopeTypeNames.areQualified ? .nested(name: typeName, parentType: seamType, generics: []) : .simple(name: typeName, generics: [])
 				// The type of the builder a person writes is the one every place the builder reaches takes, its own and those it
 				// hands up from the seams it calls, as the struct's no-scope initializer is handed it.
@@ -416,23 +538,48 @@ extension DependencyTreeGenerator {
 				for reachedEnum in [rootEnum] + nestedByTypeEnums {
 					enumsReachedByKey[reachedEnum.key] = reachedEnum
 				}
-				let placesOfReadableType = SeamSignature.ScopeEnum.sitesReached(from: key, in: enumsReachedByKey)
-					.compactMap { site in sortKeyBySite[site].map { (site: site, sortKey: $0) } }
-					.sorted { $0.sortKey < $1.sortKey }
-					.compactMap { holesBySite[$0.site] }
+				let readableParameterType = Self.readableBuilderType(
+					of: Self.builderForm(ofPlaceProperties: Self.placePropertiesReached(from: key, in: enumsReachedByKey, ownKeys: Set(([rootEnum] + nestedByTypeEnums).map(\.key)), sitesReadBySite: sitesReadBySite, places: places, holesBySite: holesBySite)),
+					returning: builtType,
+					isSendable: isSendable,
+				)
 				let parameterType = ReservedName.levelType(ofEnum: enumType, built: builtType)
 				builders.append(SeamSignature.Builder(
 					enumKey: key,
 					label: builderLabel,
 					internalName: internalName,
 					parameterType: parameterType,
-					readableParameterType: Self.readableBuilderType(of: Self.builderForm(ofPlaces: placesOfReadableType), returning: builtType, isSendable: isSendable),
+					readableParameterType: readableParameterType,
 					takesBuilderStruct: true,
 					tierAccess: narrowest.level,
 					accessCause: narrowest.cause,
 					narrowingInnerSeam: narrowest.seam,
 					narrowerTierLabels: narrowerTierLabels(of: holeType, isSendable: isSendable),
 				))
+				// The tests compare each builder's access and type with the ones its places give it read by their sites alone.
+				if comparesBuildersFromCases {
+					let narrowestBySite = Self.narrowestBuilderAccess(
+						reaching: reachedOwnEnums,
+						innerAccess: reachedOwnEnums.flatMap { innerAccessByEnumPerPath[$0.key, default: []] },
+						seamTypeAccess: seamTypeAccess,
+						readingPlaces: .bySite,
+						holesBySite: holesBySite,
+					)
+					let placesOfReadableType = SeamSignature.ScopeEnum.sitesReached(from: key, in: enumsReachedByKey)
+						.compactMap { site in sortKeyBySite[site].map { (site: site, sortKey: $0) } }
+						.sorted { $0.sortKey < $1.sortKey }
+						.compactMap { holesBySite[$0.site] }
+					builderComparisons.append(SeamBuildersFromCasesComparison.Builder(
+						label: builderLabel,
+						byCase: SeamBuildersFromCasesComparison.Answer(tierAccess: narrowest.level, accessCause: narrowest.cause, narrowingInnerSeam: narrowest.seam, readableParameterType: readableParameterType),
+						bySite: SeamBuildersFromCasesComparison.Answer(
+							tierAccess: narrowestBySite.level,
+							accessCause: narrowestBySite.cause,
+							narrowingInnerSeam: narrowestBySite.seam,
+							readableParameterType: Self.readableBuilderType(of: Self.builderForm(ofPlaces: placesOfReadableType), returning: builtType, isSendable: isSendable),
+						),
+					))
+				}
 			}
 		}
 		// The functions that build the wrapper places come after the builders. Two places in separate scopes of the tree may
@@ -617,9 +764,14 @@ extension DependencyTreeGenerator {
 		var seenSites = Set<SeamSignature.Hole.Site>()
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var visitedEnums = Set<SeamSignature.ScopeEnum.Key>()
-		var builderBySite = [SeamSignature.Hole.Site: SeamSignature.Builder]()
-		var holesWithBuilders = [(hole: SeamSignature.Hole, builder: SeamSignature.Builder)]()
-		for builder in builders {
+		let ownEnumKeys = Set(ownEnums.map(\.key))
+		// The first builder, in builder order, whose enums reach each case of the places, by its index in `builders`: an own
+		// case from the place case of this seam's enum that lists it, each enum visited once; a passed-up case, whose places an
+		// inner seam's enum lists by that seam's cases, from its first place the walk meets. `-1` for a case no builder reaches.
+		var builderByCase = [Int](repeating: -1, count: places.cases.count)
+		// The builder whose walk meets each place first, which a place of no case takes.
+		var walkBuilderIndexByHole = [Int]()
+		for (builderIndex, builder) in builders.enumerated() {
 			var keysToVisit = [builder.enumKey]
 			while let key = keysToVisit.popLast() {
 				guard visitedEnums.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
@@ -627,7 +779,14 @@ extension DependencyTreeGenerator {
 				for enumCase in scopeEnum.cases {
 					var sites = [SeamSignature.Hole.Site]()
 					switch enumCase.kind {
-					case let .place(_, placeSites):
+					case let .place(placeCases, placeSites):
+						// Only an enum this computation shaped lists cases of these places: an inner seam's lists the inner seam's,
+						// and one of this seam's from an earlier pass the cases of that pass's places.
+						if ownEnumKeys.contains(key) {
+							for caseIndex in placeCases where builderByCase[caseIndex] < 0 {
+								builderByCase[caseIndex] = builderIndex
+							}
+						}
 						sites = placeSites
 					case let .nested(innerKey, _, _),
 					     let .inner(innerKey, _, _),
@@ -637,15 +796,32 @@ extension DependencyTreeGenerator {
 					for site in sites where seenSites.insert(site).inserted {
 						if let hole = holesBySite[site] {
 							orderedHoles.append(hole)
-							builderBySite[site] = builder
-							holesWithBuilders.append((hole, builder))
+							walkBuilderIndexByHole.append(builderIndex)
+							if let caseIndex = holesAndPlaces.caseIndexBySite[site], builderByCase[caseIndex] < 0 {
+								builderByCase[caseIndex] = builderIndex
+							}
 						}
 					}
 				}
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations, caseNames: caseNames, caseNamesComparisons: caseNamesComparisons, placeCaseSiteComparisons: placeCaseSiteComparisons)
+		// Each place takes its case's builder, and a place of no case the builder whose walk met it first.
+		var holesWithBuilders = [(hole: SeamSignature.Hole, builder: SeamSignature.Builder)]()
+		var placeComparisons = [SeamBuildersFromCasesComparison.Place]()
+		for (hole, walkBuilderIndex) in zip(orderedHoles, walkBuilderIndexByHole) {
+			let caseBuilderIndex = holesAndPlaces.caseIndexBySite[hole.site].map { builderByCase[$0] } ?? -1
+			let builder = builders[caseBuilderIndex >= 0 ? caseBuilderIndex : walkBuilderIndex]
+			holesWithBuilders.append((hole, builder))
+			if comparesBuildersFromCases {
+				placeComparisons.append(SeamBuildersFromCasesComparison.Place(sitePath: hole.sitePath, builderLabelByCase: builder.label, builderLabelBySite: builders[walkBuilderIndex].label))
+			}
+		}
+		var shaped = ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderByCase: builderByCase, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations, caseNames: caseNames, caseNamesComparisons: caseNamesComparisons, placeCaseSiteComparisons: placeCaseSiteComparisons)
+		if comparesBuildersFromCases {
+			shaped.buildersFromCasesComparison = SeamBuildersFromCasesComparison(builderLabels: builders.map(\.label), builderByCase: builderByCase, builders: builderComparisons, places: placeComparisons)
+		}
+		return shaped
 	}
 
 	/// Each own place case of `ownEnums` beside the sites its cases (`ScopeEnum.Case.Kind.place`) hold, the sites of a case

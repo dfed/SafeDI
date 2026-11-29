@@ -628,6 +628,7 @@ extension DependencyTreeGenerator {
 			observedPlaceLevels.isPublicMock = isPublicMock
 			observedPlaceLevels.caseNamesComparisons = builders.caseNamesComparisons
 			observedPlaceLevels.placeCaseSiteComparisons = builders.placeCaseSiteComparisons
+			observedPlaceLevels.buildersFromCasesComparison = builders.buildersFromCasesComparison
 			SeamPlaceLevels.observer?(observedPlaceLevels)
 		}
 	}
