@@ -44,7 +44,9 @@ extension MockWorldsSharing {
 	///     default-valued fields default to (`ScopeGenerator.MockContext.handWrittenMockDefaultParameters`).
 	///   - moduleConfigurationEntryCount: How many entries the module's own configuration records made for the clean roots.
 	///   - configurationEntriesExpandedCount: How many of them the module expanded into its roots' records.
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int) -> MockWorldSharingReport {
+	///   - worldsWalkedForImports: How many roots left with no tree folded their imports over their world.
+	///   - sharedDeclarationsVisitedForImports: How many shared declarations the clean roots' imports visited.
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
 		for world in shared.worlds {
@@ -141,6 +143,8 @@ extension MockWorldsSharing {
 			cleanWorldsLoweredCount: cleanTypes.count,
 			cleanWorldFallbackCount: lowerings.count { $0.lowering.path == .worldBuiltWholeAfterCleanWorldRefused },
 			worldsBuiltWholeForCleanRootsCount: cleanTypes.count(where: typesBuiltWholeByLowering.contains),
+			worldsWalkedForImports: worldsWalkedForImports,
+			sharedDeclarationsVisitedForImports: sharedDeclarationsVisitedForImports,
 		)
 	}
 
