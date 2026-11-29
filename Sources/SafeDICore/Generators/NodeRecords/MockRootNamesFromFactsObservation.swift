@@ -114,6 +114,9 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		public let fromFacts: MockRootNamesProjection?
 		/// Each field in which the two projections differ (`MockRootNamesProjection.differences(from:ofMockedType:)`).
 		public let differences: [String]
+		/// How many rows' reads from above the facts read for the root: each row its frontier calls take, once, so the work
+		/// per root is its frontier calls and its own record, never the rows beneath them. 0 where no fact names the root.
+		public let rowReadsVisited: Int
 	}
 
 	/// Each mock root of the module, in mocked type order.
@@ -182,12 +185,61 @@ extension MockRootNamesFromFactsReport {
 		for (instantiable, unbuilt) in unbuiltMockRoots {
 			unbuiltByType[instantiable.concreteInstantiable] = unbuilt
 		}
-		roots = sharing.worlds.map { world in
+		roots = sharing.worlds.enumerated().map { index, world in
 			let mockedType = world.mockedType.asSource
 			guard let unbuilt = unbuiltByType[world.mockedType], let names = world.names else {
-				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, today: nil, fromFacts: nil, differences: [])
+				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, today: nil, fromFacts: nil, differences: [], rowReadsVisited: 0)
 			}
-			return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, today: MockRootNamesProjection(namesOf: unbuilt, names: names), fromFacts: nil, differences: [])
+			let today = MockRootNamesProjection(namesOf: unbuilt, names: names)
+			// Only a world the pre-pass decides clean has rows to read the facts from.
+			guard sharing.reasonWorldIsBuiltWhole(ofWorld: index) == nil else {
+				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, today: today, fromFacts: nil, differences: [], rowReadsVisited: 0)
+			}
+			let (receivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
+			var fromFacts = today
+			fromFacts.receivedProperties = receivedProperties
+			return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, today: today, fromFacts: fromFacts, differences: today.differences(from: fromFacts, ofMockedType: mockedType), rowReadsVisited: rowReadsVisited)
 		}
+	}
+
+	/// What the subtree of the root of the clean world at `index` receives from above it, each `<label>: <type>`, sorted, read
+	/// from what the pre-pass computes and no world built whole: the reads from above of the rows its frontier calls take
+	/// (`MockWorldsRows.Row.reads`), each without the labels the calling top declaration declares, and the reads from above of
+	/// its top graph's root record (`TypeFactsGraph.reads(of:)` of the top graph's root, whose frontier is a leaf holding the
+	/// shared graph's rows of it by value), each without the labels the root's level declares: its children
+	/// and its forwarded properties. What `mock()` binds before its nodes is not taken away: those bindings are the flat
+	/// parameters and overrides of what the tree receives, so taking them away would leave nothing received. A read nothing
+	/// types is spelled `<label>: <no type>`. Returns the rows read too, each once.
+	private static func receivedProperties(ofCleanWorld index: Int, in sharing: MockWorldsSharing, root: UnbuiltMockRoot) -> (properties: [String], rowReadsVisited: Int) {
+		let sharedWorld = sharing.shared.worlds[index]
+		let topGraph = sharedWorld.topGraph
+		var rootLabels = Set(root.childrenInBuildOrder.map(\.label))
+		rootLabels.formUnion(root.signature.forwardedParameters.map(\.property.label))
+		func spelling(of read: RowRead) -> String {
+			read.type.map { Property(label: read.label, typeDescription: $0).asSource } ?? "\(read.label): <no type>"
+		}
+		// The root's record is no function, so no outcome of its reads types them: each takes the form the root's tree
+		// receives, as a row types a read only if available.
+		var properties = Set<String>()
+		for readID in topGraph.reads(of: topGraph.rootDeclaration) {
+			let read = topGraph.read(readID)
+			let label = topGraph.text(ofLabel: read.label)
+			switch read.channel {
+			case .value, .optional, .optionalValue:
+				if !rootLabels.contains(label) {
+					properties.insert(spelling(of: RowRead(label: label, isPassed: false, type: topGraph.receivedForm(of: readID, by: topGraph.rootDeclaration)?.typeDescription)))
+				}
+			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+				continue
+			}
+		}
+		let rowOfVariant = sharing.rows.rowOfVariantByWorld[index]
+		var rowsRead = Set<Int32>()
+		for call in sharedWorld.frontierCalls {
+			guard let row = rowOfVariant[Int(call.sharedVariant)], rowsRead.insert(row).inserted else { continue }
+			let hiddenLabels = rootLabels.union(topGraph.edges(from: topGraph.declaration(of: call.caller)).compactMap { topGraph.property(of: $0)?.label })
+			properties.formUnion(sharing.rows.rows[Int(row)].reads.filter { !hiddenLabels.contains($0.label) }.map(spelling(of:)))
+		}
+		return (properties.sorted(), rowsRead.count)
 	}
 }
