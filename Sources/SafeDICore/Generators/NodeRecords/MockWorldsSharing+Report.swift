@@ -69,6 +69,13 @@ extension MockWorldsSharing {
 				cleanWorlds.append(nil)
 			}
 		}
+		// The module's pass of rows, and each clean world read from what it read of its rows, against the world built whole.
+		let prelaidWorlds = zip(worlds, zip(cleanWorlds, cleanWorldsBuiltWhole)).compactMap { world, clean -> PrelaidRowsWorld? in
+			guard let records = clean.0?.records, let builtWhole = clean.1, let wholeRecords = builtWhole.records else { return nil }
+			return PrelaidRowsWorld(mockedType: world.mockedType.asSource, rootBody: records.rootBody, wholeRootBody: wholeRecords.rootBody, outerDeclarations: builtWhole.outerDeclarations)
+		}
+		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds)
+		differences += prelaidRowsComparison.differences
 		var configurations = MockWorldsConfigurationRecords(rows: rows)
 		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		var entryCountByRow = [Int](repeating: 0, count: rows.rows.count)
@@ -95,7 +102,7 @@ extension MockWorldsSharing {
 				configurationEntryCount: entryCountByRow[id],
 			)
 		}
-		return MockWorldSharingReport(rows: reportedRows, worlds: reportedWorlds, differences: differences, configurationEntryCount: configurations.entries.count, configurationDifferences: configurationDifferences)
+		return MockWorldSharingReport(rows: reportedRows, worlds: reportedWorlds, differences: differences, configurationEntryCount: configurations.entries.count, configurationDifferences: configurationDifferences, worldsLaidOutAgainWholeCount: prelaidRowsComparison.laidOutAgainWholeCount)
 	}
 
 	/// Every way the configuration records of the clean worlds, made from the rows' entries, differ from those of the

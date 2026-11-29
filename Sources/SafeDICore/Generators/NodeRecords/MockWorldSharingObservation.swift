@@ -110,4 +110,8 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// mocked type but the last, of the first record of each construction in root order: empty where they agree. A test
 	/// fails on any.
 	public let configurationDifferences: [String]
+	/// How many clean worlds that lay out are laid out again whole, since the module's pass of rows or the world reading
+	/// what it read of the rows refused them (`TypeKeyBody.prelaidRowsComparison(of:)`): zero where every clean world reads
+	/// its rows from the pass.
+	public let worldsLaidOutAgainWholeCount: Int
 }

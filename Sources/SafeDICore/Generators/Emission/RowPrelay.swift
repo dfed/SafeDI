@@ -150,3 +150,79 @@ extension TypeKeyBody {
 		return layOut(rootBody, in: &layout, laysOutEveryLoop: true).map { ($0, layout.rowReferences) }
 	}
 }
+
+/// A mock world the module's pass of rows is checked against: its root's body read with rows, the same root's body built
+/// whole, and the declarations before both.
+struct PrelaidRowsWorld {
+	let mockedType: String
+	let rootBody: [GeneratedCode]
+	let wholeRootBody: [GeneratedCode]
+	let outerDeclarations: [Property]
+}
+
+extension TypeKeyBody {
+	/// The module's pass of rows run over `worlds`, each world then read from what the pass read of its rows and compared
+	/// with the world built whole: how many worlds that lay out are laid out again whole, since the pass, or the world
+	/// reading it, refused them, and a line for each world whose text differs. What each row reads from above is taken
+	/// from the first world's own layout that reaches the row, until the rows hold it themselves.
+	static func prelaidRowsComparison(of worlds: [PrelaidRowsWorld]) -> (laidOutAgainWholeCount: Int, differences: [String]) {
+		let rootPassedArgumentNames: Set = [ReservedName.mockOverridesParameterName]
+		var inputs = [Int32: RowPrelayInput]()
+		var order = [Int32]()
+		var capturedTypes = [String: TypeDescription]()
+		var namesInScope = Set<String>()
+		var wholeTexts = [String?]()
+		for world in worlds {
+			let labels = Set(world.outerDeclarations.map(\.label))
+			namesInScope.formUnion(labels)
+			let layout = statementsSpellingRows(ofRootBody: world.rootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, rowsSpelledElsewhere: [])
+			wholeTexts.append(statements(ofRootBody: world.wholeRootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, laysOutEveryLoop: true).map { GeneratedCode.lines($0).spelled() })
+			guard let layout else { continue }
+			// The frontier's rows, outermost first: a row's own reads are what its world's layout gave it.
+			var pending = Array(world.rootBody.reversed())
+			while let code = pending.popLast() {
+				guard case let .built(built) = TypeKeyLayout.record(of: code) else { continue }
+				guard let row = built.row else {
+					pending.append(contentsOf: built.children.reversed())
+					continue
+				}
+				guard inputs[row] == nil, let reads = layout.rowReads[row] else { continue }
+				let captured = reads.filter { !$0.isPassed }.compactMap { read in read.type.map { (read.label, $0) } }
+				guard captured.allSatisfy({ capturedTypes[$0.0] == nil || capturedTypes[$0.0] == $0.1 }) else { continue }
+				for (label, type) in captured {
+					capturedTypes[label] = type
+				}
+				inputs[row] = RowPrelayInput(record: built, isInSendableFamily: layout.rowTexts.keys.contains { $0.row == row && $0.isSendable }, reads: reads)
+				order.append(row)
+			}
+		}
+		// A label one row captures from the root and another takes as a parameter would resolve to the root's declaration in
+		// both: such a row is left to each world to read itself.
+		let passedLabels = Set(inputs.values.flatMap { $0.reads.filter(\.isPassed).map(\.label) })
+		let rows = order.filter { row in inputs[row]?.reads.allSatisfy { $0.isPassed || $0.type == nil || !passedLabels.contains($0.label) } == true }.compactMap { inputs[$0] }
+		let prelaid: PrelaidRows?
+		do {
+			prelaid = try prelaidRows(of: rows, outerDeclarations: capturedTypes.keys.sorted().compactMap { label in capturedTypes[label].map { Property(label: label, typeDescription: $0) } }, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames)
+		} catch {
+			prelaid = nil
+		}
+		var laidOutAgainWholeCount = 0
+		var differences = [String]()
+		for (world, wholeText) in zip(worlds, wholeTexts) {
+			guard let wholeText else { continue }
+			let labels = Set(world.outerDeclarations.map(\.label))
+			var text: String?
+			if let prelaid, case let .success(laid) = statementsReadingPrelaidRows(ofRootBody: world.rootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, prelaid: prelaid) {
+				text = NameSlots.replacingRowReferences(in: GeneratedCode.lines(laid.statements).spelled(), references: laid.references, texts: prelaid.texts)
+			}
+			if let text {
+				if text != wholeText {
+					differences.append("\(world.mockedType): the world reading the module’s prelaid rows lays out otherwise than the world built whole")
+				}
+			} else {
+				laidOutAgainWholeCount += 1
+			}
+		}
+		return (laidOutAgainWholeCount, differences)
+	}
+}
