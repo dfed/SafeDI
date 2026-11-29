@@ -44,6 +44,10 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 	/// The generators the cursor could not reach: a step that leaves the drafts' edges, or a fill named by a key two fills
 	/// of one call share, and everything beneath it.
 	public let cursorMisses: Int
+	/// The sites whose generator carries the cursor its construction stepped to (`ScopeGenerator.sitePlacesCursor`).
+	public let carriedCursors: Int
+	/// The sites whose carried cursor is not the one this walk steps to: each is a defect of the cursor's construction.
+	public let carriedCursorMismatches: Int
 
 	/// The answers of the tree rooted at `tree`, the tree a pass of the seam built, by the cursor `places`' drafts step.
 	init(tree: ScopeGenerator, places: SeamAssembledPlaces) {
@@ -55,6 +59,8 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 		var answersByKey = [Key: Set<String>]()
 		var visits = 0
 		var cursorMisses = 0
+		var carriedCursors = 0
+		var carriedCursorMismatches = 0
 		let root = places.drafts.world.rootVariant(0)
 		var stack: [(generator: ScopeGenerator, cursor: (level: SeamPlacesLevelID, variant: VariantID)?, isInSendableFamily: Bool)] = [(tree, (SeamPlacesLevelID(variant: root, edge: SeamPlacesLevelID.seamRootTop), root), false)]
 		while let (generator, cursor, isInSendableFamily) = stack.popLast() {
@@ -68,6 +74,10 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 			}
 			switch generator.scopeData {
 			case let .hole(_, _, site):
+				if let carried = generator.sitePlacesCursor {
+					carriedCursors += 1
+					carriedCursorMismatches += carried == SeamPlacesCursor(level: cursor.level, variant: cursor.variant) ? 0 : 1
+				}
 				record("site.builderLabel", String(reflecting: site?.builderLabel))
 				record("site.internalName", String(reflecting: site?.internalName))
 				record("site.fields", String(reflecting: site?.fields))
@@ -112,5 +122,7 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 		}
 		self.visits = visits
 		self.cursorMisses = cursorMisses
+		self.carriedCursors = carriedCursors
+		self.carriedCursorMismatches = carriedCursorMismatches
 	}
 }

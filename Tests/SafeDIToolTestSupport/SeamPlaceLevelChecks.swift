@@ -206,19 +206,25 @@ extension SeamPlaceLevels {
 			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches + placeLevels.placeCaseSiteMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
-			placeLevels.cursorReport.map { appendCursorReportLines(of: $0, seamType: placeLevels.seamType) }
+			if let cursorReport = placeLevels.cursorReport {
+				// The cursor each site's construction stepped to must be the one the walk of the built tree steps to.
+				if cursorReport.carriedCursorMismatches > 0 {
+					Issue.record(Comment(rawValue: "\(cursorReport.carriedCursorMismatches) sites of \(placeLevels.seamType.asSource) carry a cursor other than the one the walk of the tree steps to"))
+				}
+				appendCursorReportLines(of: cursorReport, seamType: placeLevels.seamType)
+			}
 			enclosingObserver?(placeLevels)
 		}
 	}
 
 	/// Appends one tab-separated line per reader of `report` to the file `SAFEDI_SEAM_HOLES_CURSOR_REPORT` names, when it
 	/// names one: the test, the seam, the reader, its cursors, the cursors answered two ways, those answered two ways in one family,
-	/// the generators the walk visited and the ones the cursor missed. The place graph's measurement of which readers can be
+	/// the generators the walk visited, the ones the cursor missed, the sites that carry a cursor and those whose carried cursor differs. The place graph's measurement of which readers can be
 	/// answered by cursor, deleted with `SeamHolesCursorReport`.
 	private static func appendCursorReportLines(of report: SeamHolesCursorReport, seamType: TypeDescription) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_SEAM_HOLES_CURSOR_REPORT"], !path.isEmpty else { return }
 		let lines = report.readers.map { reader in
-			[Test.current?.name ?? "", seamType.asSource, reader.name, "\(reader.cursors)", "\(reader.cursorsAnsweredTwoWays)", "\(reader.cursorsAnsweredTwoWaysInOneFamily)", "\(report.visits)", "\(report.cursorMisses)"].joined(separator: "\t") + "\n"
+			[Test.current?.name ?? "", seamType.asSource, reader.name, "\(reader.cursors)", "\(reader.cursorsAnsweredTwoWays)", "\(reader.cursorsAnsweredTwoWaysInOneFamily)", "\(report.visits)", "\(report.cursorMisses)", "\(report.carriedCursors)", "\(report.carriedCursorMismatches)"].joined(separator: "\t") + "\n"
 		}.joined()
 		// Opened to append, so that the lines of tests running at once never overwrite each other.
 		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
