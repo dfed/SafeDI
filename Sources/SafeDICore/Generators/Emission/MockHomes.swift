@@ -42,6 +42,8 @@ struct MockHomes: Sendable {
 
 	/// The homes, by row.
 	let homeByRow: [Int32: Home]
+	/// The homes, by the type each is of: a type has at most one.
+	let homeByType: [TypeDescription: Home]
 	/// Each home's declaration, by row.
 	let declarationByRow: [Int32: Declaration]
 
@@ -90,6 +92,16 @@ struct MockHomes: Sendable {
 		}
 		self.homeByRow = homeByRow
 		self.declarationByRow = declarationByRow
+		// Only a type with one row that could have a home has one, so no two homes share a type.
+		homeByType = Dictionary(homeByRow.values.map { ($0.type, $0) }, uniquingKeysWith: { first, _ in first })
+	}
+
+	/// The statement of a `mock()` that is one call of its own type's `home`, handing it a configuration made of each of
+	/// `fields`, the members of the mock's overrides, read from them, at `indent`.
+	static func ownHomeCall(of home: Home, fields: [MockLowering.OverridesField], indent: String) -> String {
+		let overrides = ReservedName.mockOverridesParameterName
+		let arguments = fields.map { "\($0.name): \(overrides).\($0.name)" }.joined(separator: ", ")
+		return "\(indent)return \(callOpening(of: home))\(overrides): .init(\(arguments)))"
 	}
 
 	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
@@ -494,7 +506,12 @@ extension TypeKeyBody {
 			laid.references.allSatisfy { reference in prelaid.homes?.homeByRow[reference.key.row].map { !MockHomes.may(callFromAttributes: mockAttributes, $0) || $0.key == reference.key } ?? true }
 		} == true
 		if callsEveryHomeItReads, let laid = laidCallingHomes, laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
-			return (world.text, world.calledRows, world.claims)
+			// The claims a review restores the world's local functions from name every row beneath its homes, which a world
+			// that calls them reads none of: a test that observes them has them of the world read with its rows.
+			guard MockHomeClaimsObservation.observer != nil else { return (world.text, world.calledRows, nil) }
+			let claims = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
+				.flatMap { laid in laid.readsRowsAsLeaves ? homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims : nil }
+			return (world.text, world.calledRows, claims)
 		}
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
 		if laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {

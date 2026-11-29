@@ -469,6 +469,15 @@ extension ScopeGenerator {
 		// its world's built whole, the one it was named from where it was.
 		var world = cleanWorld?.topGraph ?? root.worldBuiltWhole()
 		world.mockRootNames = names.names
+		// A root of a clean world whose type has a home it may call, and whose `mock()` takes and binds nothing beside its
+		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
+		// root's body, so the call builds what that body would, in the same order, from the same overrides' members.
+		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
+		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], home.capturedLabels.isEmpty, MockHomes.may(callFromAttributes: instantiable.mockAttributes, home), signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, builders.isEmpty, unavailableProperties.isEmpty, !context.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) {
+			home
+		} else {
+			nil
+		}
 		guard let layout = nodeRecordsMockStatements(
 			of: instantiable,
 			world: world,
@@ -484,6 +493,7 @@ extension ScopeGenerator {
 			reportsRefusal: false,
 			cleanWorld: cleanWorld,
 			prelaidRows: cleanWorld == nil ? nil : prelaidRows,
+			ownHome: ownHome,
 		) else { return nil }
 		var bindingLines = overridesBoundBeforeNodes.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
@@ -498,7 +508,6 @@ extension ScopeGenerator {
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
 		}
-		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
 		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, as the walk passes
 		// the instances its root's generators declare (`rootInstancesReadByValue(of:among:)`).
 		let instancesReadByValue = MockLowering.rootInstancesReadByValue(of: instantiable, among: Set(root.rootLevelNodes.compactMap { node -> Property? in
@@ -510,7 +519,7 @@ extension ScopeGenerator {
 		}))
 		return (
 			MockLowering.Result(
-				code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
+				code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context, returnsFromBindingLines: layout.callsOwnHome),
 				configurations: layout.surface.configurations,
 				calledHomeRows: layout.calledHomeRows,
 				homeClaims: homeClaims,

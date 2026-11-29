@@ -2337,15 +2337,156 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesEachRowBeneathHomeOncePerRoot_whenRootsEachCallOneHomeOverChainOfRows() async throws {
-		// Listed debt (`GenerationWork.Step.claimingNamesBeneathHomes`): each mock root that calls `Feature`'s home still
-		// names every row it leaves to the home: `Feature`'s and each link's that builds the next, `linkCount` rows. So the
-		// work is the roots times the rows, and grows with each. `Feature`'s own mock calls `Link0`'s home, a type with no
-		// mock, and names the `linkCount - 2` links beneath it that build another once, whatever the roots.
+		// A mock root that calls `Feature`'s home reads that row as the call (`TypeKeyLayout.readsRowAsCall`) and names
+		// nothing beneath it: one name per root, whatever the links. `Feature`'s own mock, which calls `Link0`'s home, a
+		// type with no mock, names one more row where the chain is longer than two, whatever the roots.
 		var counts = [Int]()
 		for (rootCount, linkCount) in [(2, 2), (4, 2), (2, 4), (4, 4)] {
 			try await counts.append(namesClaimedBeneathHomes(rootCount: rootCount, linkCount: linkCount))
 		}
-		#expect(counts == [4, 8, 10, 18])
+		#expect(counts == [2, 4, 3, 5])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_isOneCallOfOwnHome_whenHomedRootTakesNothingButItsOverrides() async throws {
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(screen: Screen) {
+					        self.screen = screen
+					    }
+
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(screen: Screen) {
+					        self.screen = screen
+					    }
+
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Screen: Instantiable {
+					    public init(feature: Feature, mark: Mark) {
+					        self.feature = feature
+					        self.mark = mark
+					    }
+
+					    @Instantiated let feature: Feature
+					    @Instantiated let mark: Mark
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(mark: Mark) {
+					        self.mark = mark
+					    }
+
+					    @Instantiated let mark: Mark
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Mark: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            mark: (() -> Mark)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?
+		            ) {
+		                self.mark = mark
+		            }
+
+		            let mark: (() -> Mark)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        return Feature.__safeDI_mockBuilder(safeDIOverrides: .init(mark: safeDIOverrides.mark))
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            mark: (() -> Mark)? = nil,
+		            _ safeDIBuilder: ((Mark) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Mark) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?,
+		                safeDIBuilder: ((Mark) -> Feature)?
+		            ) {
+		                self.mark = mark
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let mark: (() -> Mark)?
+		            let safeDIBuilder: ((Mark) -> Feature)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
 	}
 
 	/// The names the module's mock roots claim beneath the homes they call (`GenerationWork.Step.claimingNamesBeneathHomes`),
