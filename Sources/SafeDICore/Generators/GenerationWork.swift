@@ -82,6 +82,11 @@ public struct GenerationWork: Sendable {
 		/// once per class and reads each member once; asked for every member, it read the members of a class of n members
 		/// n² times.
 		case checkingReadsAtEveryMember
+		/// Joining, for each type key class, what the functions its function calls capture
+		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
+		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a
+		/// chain of n classes above one read n² calls.
+		case joiningCapturesOfCalledFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
 		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
 		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands

@@ -78,7 +78,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// cycle, and counts none on a tree without one.
 		// Holding a world's facts grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
 		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues])
+		// Joining what called functions capture grows with a type key layout's classes, not with a seam's places:
+		// `SafeDIToolNodeRecordsCycleTests` counts it on a chain above a loop member's `_received` function.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .joiningCapturesOfCalledFunctions, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
