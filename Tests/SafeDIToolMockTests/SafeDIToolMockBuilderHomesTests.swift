@@ -290,7 +290,6 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		])
 	}
 
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOneHomeFromEachRoot_whenTwoRootsBuildMockedTypeWithCapturedValue() async throws {
@@ -550,7 +549,6 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
 	}
-
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1274,7 +1272,6 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Panel+SafeDIMock.swift"] ?? "")")
 	}
 
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homeClaims_listWhatEachMockLeavesToHomes_whenHomeCallsChildsHome() async throws {
@@ -1283,77 +1280,77 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 			try await Self.withHomesWritten {
 				try await executeSafeDIToolTest(
 					swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public struct AlphaRoot: Instantiable {
-					    public init(token: Token, screen: Screen) {
-					        self.token = token
-					        self.screen = screen
-					    }
+						"""
+						@Instantiable(generateMock: true)
+						public struct AlphaRoot: Instantiable {
+						    public init(token: Token, screen: Screen) {
+						        self.token = token
+						        self.screen = screen
+						    }
 
-					    @Instantiated let token: Token
-					    @Instantiated let screen: Screen
-					}
-					""",
-					"""
-					@Instantiable(generateMock: true)
-					public struct BetaRoot: Instantiable {
-					    public init(token: Token, screen: Screen) {
-					        self.token = token
-					        self.screen = screen
-					    }
+						    @Instantiated let token: Token
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct BetaRoot: Instantiable {
+						    public init(token: Token, screen: Screen) {
+						        self.token = token
+						        self.screen = screen
+						    }
 
-					    @Instantiated let token: Token
-					    @Instantiated let screen: Screen
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Screen: Instantiable {
-					    public init(feature: Feature) {
-					        self.feature = feature
-					    }
+						    @Instantiated let token: Token
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Screen: Instantiable {
+						    public init(feature: Feature) {
+						        self.feature = feature
+						    }
 
-					    @Instantiated let feature: Feature
-					}
-					""",
-					"""
-					@Instantiable(generateMock: true)
-					public struct Feature: Instantiable {
-					    public init(token: Token, panel: Panel) {
-					        self.token = token
-					        self.panel = panel
-					    }
+						    @Instantiated let feature: Feature
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Feature: Instantiable {
+						    public init(token: Token, panel: Panel) {
+						        self.token = token
+						        self.panel = panel
+						    }
 
-					    @Received let token: Token
-					    @Instantiated let panel: Panel
-					}
-					""",
-					"""
-					@Instantiable(generateMock: true)
-					public struct Panel: Instantiable {
-					    public init(token: Token, leaf: Leaf) {
-					        self.token = token
-					        self.leaf = leaf
-					    }
+						    @Received let token: Token
+						    @Instantiated let panel: Panel
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Panel: Instantiable {
+						    public init(token: Token, leaf: Leaf) {
+						        self.token = token
+						        self.leaf = leaf
+						    }
 
-					    @Received let token: Token
-					    @Instantiated let leaf: Leaf
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Leaf: Instantiable, Sendable {
-					    public init() {}
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Token: Instantiable, Sendable {
-					    public init() {}
-					}
-					""",
-				],
+						    @Received let token: Token
+						    @Instantiated let leaf: Leaf
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Leaf: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Token: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+					],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 				)
@@ -1361,7 +1358,11 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		}
 		continuation.finish()
 		var claims = [String: MockHomeClaims]()
-		for await byType in stream { for (type, claim) in byType { claims[type.asSource] = claim } }
+		for await byType in stream {
+			for (type, claim) in byType {
+				claims[type.asSource] = claim
+			}
+		}
 		let alphaRoot = try #require(on.mockFiles["AlphaRoot+SafeDIMock.swift"])
 		let feature = try #require(on.mockFiles["Feature+SafeDIMock.swift"])
 		// The review puts `Feature`'s home and the home it calls back as `AlphaRoot.mock()`'s local functions, under the
@@ -1378,7 +1379,6 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		// `Feature.mock()` calls no home, and its output declares one.
 		#expect(ExpectationRecording.homeClaims(of: feature, among: claims) == [ExpectationRecording.RecordedHomeClaims(skip: true)])
 	}
-
 
 	// MARK: Private
 
@@ -1538,7 +1538,11 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		}
 		continuation.finish()
 		var claims = [String: MockHomeClaims]()
-		for await byType in stream { for (type, claim) in byType { claims[type.asSource] = claim } }
+		for await byType in stream {
+			for (type, claim) in byType {
+				claims[type.asSource] = claim
+			}
+		}
 		// The home declares the `@Sendable` row it cannot call through a home as its own local function, which the review
 		// puts back beside the home's own.
 		#expect(ExpectationRecording.homeClaims(of: try #require(output.mockFiles["AlphaRoot+SafeDIMock.swift"]), among: claims) == [ExpectationRecording.RecordedHomeClaims(

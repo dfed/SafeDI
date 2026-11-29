@@ -277,7 +277,7 @@ enum ExpectationRecording {
 		let module: String?
 		let outputName: String
 		let content: String
-		var homeClaims: [RecordedHomeClaims]? = nil
+		var homeClaims: [RecordedHomeClaims]?
 	}
 
 	/// What one `mock()` of an output claims of the homes it calls, or `skip` for one that calls none.
