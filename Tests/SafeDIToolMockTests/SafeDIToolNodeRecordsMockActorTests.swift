@@ -1106,9 +1106,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    ) -> Shelf {
 		        let source = if let safeDIBuilder = safeDIOverrides.source { safeDIBuilder() } else { Source() }
 		        func __safeDI_reader() -> Reader {
-		            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 7)
-		            let namedSource: Source = source
-		            #sourceLocation()
+		            let namedSource: Source = source // Declared as Reader.namedSource
 		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(namedSource) } else { Reader(namedSource: namedSource) }
 		        }
 		        let reader: Reader = __safeDI_reader()
@@ -1441,7 +1439,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue({ continuation.yield($0) }) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}
 		}

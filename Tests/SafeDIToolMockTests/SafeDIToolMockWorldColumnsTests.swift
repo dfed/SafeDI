@@ -582,7 +582,7 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue({ work in
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
 					if work.step == .foldingMockWorldColumns {
 						workContinuation.yield(work.elementCount)
 					}

@@ -72,7 +72,7 @@ struct TypeFactsImports: Sendable {
 /// worlds' columns (`MockWorldColumnsJoin.fulfillers`) has no tree, so its join is compared with the fold over its world
 /// built whole. The walk runs only where it is set, uncounted by `GenerationWork`.
 public enum TypeFactsImportsObservation {
-	@TaskLocal public static var comparesWalk: (@Sendable (TypeFactsImportsComparison) -> Void)?
+	@TaskLocal public static var comparesWalk: TaskLocalFunction<@Sendable (TypeFactsImportsComparison) -> Void>?
 }
 
 /// One root's imports, from the fold and from the walk.

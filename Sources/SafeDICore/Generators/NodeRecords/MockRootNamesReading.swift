@@ -39,6 +39,7 @@ protocol MockRootNamesReading {
 	var wrapperBindingNames: [String: [TypeDescription: String]] { get }
 	var edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> { get }
 	var loopMembersBoundNowhere: Set<Property> { get }
+	var sendableConfigurationTypeNames: Set<String> { get }
 }
 
 extension MockRootNames: MockRootNamesReading {}
@@ -61,6 +62,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	case wrapperBindingNames
 	case edgesConfigurationsLeaveOut
 	case loopMembersBoundNowhere
+	case sendableConfigurationTypeNames
 
 	/// The question's name, as a report spells it.
 	var name: String {
@@ -81,6 +83,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		case .wrapperBindingNames: "wrapperBindingNames"
 		case .edgesConfigurationsLeaveOut: "edgesConfigurationsLeaveOut"
 		case .loopMembersBoundNowhere: "loopMembersBoundNowhere"
+		case .sendableConfigurationTypeNames: "sendableConfigurationTypeNames"
 		}
 	}
 
@@ -93,7 +96,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			"\(property.asSource) on \(type.asSource)"
 		case let .pinsFromAbove(label), let .namesApartOfLabel(label):
 			label
-		case .namesBoundAgain, .namesApart, .namesUncoveredParameterApart, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .loopMembersBoundNowhere:
+		case .namesBoundAgain, .namesApart, .namesUncoveredParameterApart, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .loopMembersBoundNowhere, .sendableConfigurationTypeNames:
 			""
 		}
 	}
@@ -134,6 +137,8 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			"[\(names.edgesConfigurationsLeaveOut.map { "\($0.parent) → \($0.child)" }.sorted().joined(separator: ", "))]"
 		case .loopMembersBoundNowhere:
 			"[\(names.loopMembersBoundNowhere.map(\.asSource).sorted().joined(separator: ", "))]"
+		case .sendableConfigurationTypeNames:
+			"[\(names.sendableConfigurationTypeNames.sorted().joined(separator: ", "))]"
 		}
 	}
 
@@ -146,15 +151,16 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	}
 }
 
-/// The questions a record's making asked of a mock root's names, each with the answer it read, in the order it asked
-/// them, each question once. Made for one row's record and read once it is made, on the task that makes it: never
-/// shared, so it is a reference only to be filled through the names a world reads by value.
+/// The questions a record's making asked of a mock root's names and of its declaration's parents in the world
+/// (`MockWorldQuestion`), each with the answer it read, in the order it asked them, each question once. Made for one
+/// row's record and read once it is made, on the task that makes it: never shared, so it is a reference only to be
+/// filled through the names and the world a record reads by value.
 final class MockRootNamesLog {
-	private(set) var entries = [(question: MockRootNamesQuestion, answer: String)]()
-	private var asked = Set<MockRootNamesQuestion>()
+	private(set) var entries = [(question: MockWorldQuestion, answer: String)]()
+	private var asked = Set<MockWorldQuestion>()
 
 	/// Records `answer` to `question`, the first time it is asked.
-	func record(_ question: MockRootNamesQuestion, answer: String) {
+	func record(_ question: MockWorldQuestion, answer: String) {
 		guard asked.insert(question).inserted else { return }
 		entries.append((question, answer))
 	}
@@ -166,7 +172,7 @@ struct LoggedMockRootNames: MockRootNamesReading {
 	let log: MockRootNamesLog
 
 	private func logged<Answer>(_ question: MockRootNamesQuestion, _ answer: Answer) -> Answer {
-		log.record(question, answer: question.answer(in: names))
+		log.record(.names(question), answer: question.answer(in: names))
 		return answer
 	}
 
@@ -232,5 +238,9 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	var loopMembersBoundNowhere: Set<Property> {
 		logged(.loopMembersBoundNowhere, names.loopMembersBoundNowhere)
+	}
+
+	var sendableConfigurationTypeNames: Set<String> {
+		logged(.sendableConfigurationTypeNames, names.sendableConfigurationTypeNames)
 	}
 }
