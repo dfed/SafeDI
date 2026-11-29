@@ -791,7 +791,7 @@ extension MockWorldsRows {
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
 	/// holds, as text where its type compares by no `==`. A clean world's records are compared by it too
-	/// (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`).
+	/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`).
 	static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
 		switch (row, whole) {
 		case let (.built(rowBuilt), .built(wholeBuilt)):

@@ -184,6 +184,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
 		#expect(report.configurationEntryCount == 3)
 		#expect(report.configurationEntryCount <= 4 * report.rows.count)
+		// The module's lowering makes those entries once and expands each into its roots' configuration records once, so the
+		// records it expands do not grow with the roots either.
+		#expect(report.moduleConfigurationEntryCount == 3)
+		#expect(report.configurationEntriesExpandedCount == 3)
 		// Every clean world reads its rows from the module's one pass of them, none laid out again whole.
 		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.worlds.map(\.printed) == (0..<rootCount).map { "Screen\($0): clean, own 1, shared 1, built whole 4" })
@@ -2335,6 +2339,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the sharing observer")
 		// Every clean world's configuration records, made from the rows' entries, are those of the world built whole.
 		#expect(report.configurationDifferences == [])
+		// The module expands each configuration entry its lowering made once into its roots' records.
+		#expect(report.configurationEntriesExpandedCount == report.moduleConfigurationEntryCount)
 		// Every root laid out from its clean world is one the report finds clean, and no clean root's lowering builds its
 		// world whole. A world the pre-pass decides clean whose clean records refuse it falls back to its world built whole,
 		// which the report finds refused too, or whose clean records it finds refused; a root that keeps its tree is lowered
