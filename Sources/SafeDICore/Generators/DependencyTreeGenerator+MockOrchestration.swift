@@ -362,6 +362,11 @@ extension DependencyTreeGenerator {
 		)
 		var sendableConfigurationTypeNames = Set<String>()
 		var sharedDeclarationFoldsForSendableConfigurations = 0
+		// One root left unbuilt's `Sendable` configuration names, its world folded whole: where the module has too few mock
+		// roots to share and the root's facts were not folded with it, and for the oracle below.
+		let sendableConfigurationTypeNamesFoldedWhole = { (instantiable: Instantiable, promoted: PromotedMockRoot) in
+			MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: promoted.worldRoot, of: instantiable)
+		}
 		if let mockWorldsGraphs {
 			var isActorByMockedType = [TypeDescription: Bool]()
 			for (instantiable, _, _) in unbuiltMockRoots {
@@ -373,22 +378,46 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames = TypeFactsSendableConfigurations.typeNames(ofWorlds: unbuiltWorlds, of: mockWorldsGraphs.table, sharedDeclarationFolds: &sharedDeclarationFoldsForSendableConfigurations)
 		} else {
 			for (instantiable, _, promoted) in unbuiltMockRoots {
-				sendableConfigurationTypeNames.formUnion(foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames ?? MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: promoted.worldRoot, of: instantiable))
+				sendableConfigurationTypeNames.formUnion(foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames ?? sendableConfigurationTypeNamesFoldedWhole(instantiable, promoted))
 			}
 		}
+		let sendableConfigurationTypeNamesOfUnbuiltRoots = sendableConfigurationTypeNames
+		for (instantiable, mockRoot) in mockRoots {
+			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
+		}
 		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
-		// union of the folds of each root left unbuilt's world whole, as the module read them before.
-		let sendableConfigurations = MockRootNamesFromFactsReport.SendableConfigurations(
-			fromFacts: sendableConfigurationTypeNames,
+		// union of the folds of each root left unbuilt's world whole, as the module read them before; and, for each root left
+		// unbuilt, the lowering's actor scan answered from its top graph and the shared graph's bits against its world whole.
+		var sendableConfigurations = MockRootNamesFromFactsReport.SendableConfigurations(
+			fromFacts: sendableConfigurationTypeNamesOfUnbuiltRoots,
 			foldedWhole: recordsTreeRootRefusals ? GenerationWork.$observer.withValue(nil) {
 				unbuiltMockRoots.reduce(into: Set<String>()) { typeNames, root in
-					typeNames.formUnion(MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: root.promoted.worldRoot, of: root.instantiable))
+					typeNames.formUnion(sendableConfigurationTypeNamesFoldedWhole(root.instantiable, root.promoted))
 				}
 			} : [],
 			sharedDeclarationFolds: sharedDeclarationFoldsForSendableConfigurations,
 		)
-		for (instantiable, mockRoot) in mockRoots {
-			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
+		if recordsTreeRootRefusals, let mockWorldsGraphs {
+			let actorScan = MockWorldsActorScan(shared: mockWorldsGraphs.shared, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+			var unbuiltByType = [TypeDescription: UnbuiltMockRoot]()
+			for (instantiable, unbuilt, _) in unbuiltMockRoots {
+				unbuiltByType[instantiable.concreteInstantiable] = unbuilt
+			}
+			sendableConfigurations.actorScanDeclarationsVisited = actorScan.declarationsVisited
+			let unbuiltSharedWorlds = zip(mockWorldsGraphs.worlds, mockWorldsGraphs.shared.worlds).compactMap { world, sharedWorld in
+				unbuiltByType[world.mockedType].map { (mockedType: world.mockedType, unbuilt: $0, sharedWorld: sharedWorld) }
+			}
+			for (mockedType, unbuilt, sharedWorld) in unbuiltSharedWorlds {
+				let fromFacts = actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld)
+				if fromFacts {
+					sendableConfigurations.rootsReadingSendableFieldBeneathActor.append(mockedType.asSource)
+				}
+				sendableConfigurations.actorScanDifferences += [MockRootNamesFromFactsReport.actorScanDifference(
+					wholeWorld: MockWorldsActorScan.readsSendableFieldBeneathActor(inWorldBuiltWhole: unbuilt.world, sendableConfigurationTypeNames: sendableConfigurationTypeNames),
+					fromFacts: fromFacts,
+					ofMockedType: mockedType.asSource,
+				)].compactMap(\.self)
+			}
 		}
 		let mockDeclarationLocations = mockDeclarationLocationsOfTypesWithHandWrittenMocks()
 

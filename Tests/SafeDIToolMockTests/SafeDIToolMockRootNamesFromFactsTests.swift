@@ -1487,9 +1487,154 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(MockRootNamesFromFactsReport.sendableConfigurationsDifference(foldedWhole: report.sendableConfigurationTypeNamesFoldedWhole, fromFacts: report.sendableConfigurationTypeNamesFromFacts.filter { $0 != "Gauge" }) == "Sendable configurations: folded whole [Gauge, Holder, Panel, Section], from facts [Holder, Panel, Section]")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableFieldBeneathActorFromFrontierBits_whenActorRootSharesDeclarationWithDefaultValuedParameterBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.actorAndStructScreensSharingGaugeBeneathFrontier],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen`, an actor, is its own world's actor; `gauge`, beneath the frontier `section`, takes a default-valued
+		// parameter and the `Sendable` form, which only the shared graph's bit beneath `section` says.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge", "Panel", "Section"])
+		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen"])
+		#expect(report.actorScanDifferences == [])
+		// `section` and `gauge`, once each, however many worlds reach them.
+		#expect(report.actorScanDeclarationsVisited == 2)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsActorBeneathFrontierFromSharedBits_whenStructRootsShareActorBuildingDeclarationWithDefaultValuedParameter() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.structScreensSharingActorBeneathFrontier],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The actor `Store` and the `gauge` it is handed are both beneath the frontier `store`, so each root reads both bits
+		// from the shared graph.
+		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen", "BetaScreen"])
+		#expect(report.actorScanDifferences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesActorScan_whenActorScanFromFactsDiffersFromWorldBuiltWhole() {
+		#expect(MockRootNamesFromFactsReport.actorScanDifference(wholeWorld: true, fromFacts: false, ofMockedType: "AlphaScreen") == "AlphaScreen reads a Sendable field beneath an actor: world built whole true, from facts false")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `AlphaScreen`, an actor, and `BetaScreen`, a struct, each building `panel: Panel`, whose `section`, the frontier,
+	/// builds `gauge`, whose initializer takes a default-valued parameter.
+	private static let actorAndStructScreensSharingGaugeBeneathFrontier = """
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public actor AlphaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable(generateMock: true)
+	public struct BetaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public struct Panel: Instantiable {
+	    public init(section: Section) {
+	        self.section = section
+	    }
+
+	    @Instantiated let section: Section
+	}
+
+	@Instantiable
+	public struct Section: Instantiable {
+	    public init(gauge: Gauge) {
+	        self.gauge = gauge
+	    }
+
+	    @Instantiated let gauge: Gauge
+	}
+
+	@Instantiable
+	public struct Gauge: Instantiable {
+	    public init(scale: Int = 1) {
+	        self.scale = scale
+	    }
+
+	    let scale: Int
+	}
+	"""
+
+	/// `AlphaScreen` and `BetaScreen`, structs, each building `panel: Panel`, whose `store`, the frontier, is an actor
+	/// handed `gauge`, whose initializer takes a default-valued parameter.
+	private static let structScreensSharingActorBeneathFrontier = """
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public struct AlphaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable(generateMock: true)
+	public struct BetaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public struct Panel: Instantiable {
+	    public init(store: Store) {
+	        self.store = store
+	    }
+
+	    @Instantiated let store: Store
+	}
+
+	@Instantiable
+	public actor Store: Instantiable {
+	    public init(gauge: Gauge) {
+	        self.gauge = gauge
+	    }
+
+	    @Instantiated let gauge: Gauge
+	}
+
+	@Instantiable
+	public struct Gauge: Instantiable {
+	    public init(scale: Int = 1) {
+	        self.scale = scale
+	    }
+
+	    let scale: Int
+	}
+	"""
 
 	/// `AlphaScreen` and `BetaScreen`, each building `panelBuilder: SendableInstantiator<Panel>`, whose `section`, the
 	/// frontier, builds `holder`, which builds `gauge`, whose initializer takes a default-valued parameter.
@@ -2132,8 +2277,10 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		}
 		#expect(reports.count <= 1, "The module’s mock generation handed the names observer \(reports.count) reports")
 		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the names observer")
-		// Every fixture's `Sendable` configuration names from facts are those of the worlds folded whole.
+		// Every fixture's `Sendable` configuration names from facts are those of the worlds folded whole, and every root's
+		// actor scan from facts is its world's built whole.
 		#expect(report.sendableConfigurationsDifference == nil)
+		#expect(report.actorScanDifferences == [])
 		return report
 	}
 }

@@ -197,6 +197,21 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		foldedWhole == fromFacts ? nil : "Sendable configurations: folded whole [\(foldedWhole.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
 	}
 
+	/// For each root left unbuilt whose lowering's actor scan answered from its top graph and the shared graph's bits
+	/// (`MockWorldsActorScan.readsSendableFieldBeneathActor(ofWorld:)`) differs from the scan of its world built whole,
+	/// the line `actorScanDifference(wholeWorld:fromFacts:ofMockedType:)` makes, in mocked type order.
+	public let actorScanDifferences: [String]
+	/// The roots left unbuilt whose actor scan from facts finds a `Sendable` field beneath an actor, in mocked type order.
+	public let rootsReadingSendableFieldBeneathActor: [String]
+	/// How many declarations the actor scan's one pass over the shared graph visited: each shared declaration once.
+	public let actorScanDeclarationsVisited: Int
+
+	/// The line in `actorScanDifferences` where a root's actor scan from facts differs from its world's built whole, `nil`
+	/// where they agree.
+	public static func actorScanDifference(wholeWorld: Bool, fromFacts: Bool, ofMockedType mockedType: String) -> String? {
+		wholeWorld == fromFacts ? nil : "\(mockedType) reads a Sendable field beneath an actor: world built whole \(wholeWorld), from facts \(fromFacts)"
+	}
+
 	/// How many declarations of the mock worlds' shared graph have their own imports read (`MockWorldsOwnImports`): each
 	/// once, however many roots reach it.
 	public let sharedDeclarationsImportsAreFoldedFor: Int
@@ -309,6 +324,11 @@ extension MockRootNamesFromFactsReport {
 		let fromFacts: Set<String>
 		let foldedWhole: Set<String>
 		let sharedDeclarationFolds: Int
+		/// The actor scan's differences and visits (`MockRootNamesFromFactsReport.actorScanDifferences`), set once the
+		/// module's names are known.
+		var actorScanDifferences = [String]()
+		var rootsReadingSendableFieldBeneathActor = [String]()
+		var actorScanDeclarationsVisited = 0
 	}
 
 	struct TopGraphNaming {
@@ -329,6 +349,9 @@ extension MockRootNamesFromFactsReport {
 		sendableConfigurationTypeNamesFoldedWhole = sendableConfigurations.foldedWhole.sorted()
 		sendableConfigurationsDifference = Self.sendableConfigurationsDifference(foldedWhole: sendableConfigurationTypeNamesFoldedWhole, fromFacts: sendableConfigurationTypeNamesFromFacts)
 		sharedDeclarationsFoldedForSendableConfigurations = sendableConfigurations.sharedDeclarationFolds
+		actorScanDifferences = sendableConfigurations.actorScanDifferences
+		rootsReadingSendableFieldBeneathActor = sendableConfigurations.rootsReadingSendableFieldBeneathActor
+		actorScanDeclarationsVisited = sendableConfigurations.actorScanDeclarationsVisited
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
 		for (instantiable, unbuilt) in unbuiltMockRoots {
 			unbuiltByType[instantiable.concreteInstantiable] = (instantiable, unbuilt)
