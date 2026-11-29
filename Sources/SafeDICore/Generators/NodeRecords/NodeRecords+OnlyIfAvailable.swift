@@ -258,7 +258,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
-					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
+					var labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
+					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
+					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
+					if world.isMockWorld {
+						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
+							labelsOneCallAnswers.insert(label)
+						}
+					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
 					// statement for every call, so a label one fulfills is not taken as a parameter.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
@@ -270,7 +277,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && renamedLabels.isDisjoint(with: labelsOneCallAnswers)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, mergesInstantiatorsOneCallLacks: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -390,22 +397,33 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// parameter, which the call that sees nothing passes `nil` (the engine's `TypeKeyBody.spelledArgument`), so one
 	/// variant serves a call that answers a read only if available and a call that does not. Where the calls see
 	/// declarations that differ only in that one's is the optional form of the other's, the variant sees the optional
-	/// ones, which the same parameter carries. Where `mergesInstantiatorsOneCallLacks`, in a mock's world, an
-	/// `Instantiator` of a label one call sees beside the declarations both see, which the other call's caller builds
-	/// after it (`nearestBindings`), is taken as a label is: a read of it is a parameter the other call passes `nil`. Each
+	/// ones, which the same parameter carries. In a mock's world, a label one call sees only hidden by its caller's
+	/// children is taken as a label that call sees no declaration of, and an `Instantiator` of a label one call sees
+	/// beside the declarations both see, which the other call's caller builds after it (`nearestBindings`), is taken as a
+	/// label is: a read of it is a parameter the other call passes `nil`. Each
 	/// merge only adds a label or an `Instantiator`, or makes a declaration optional, and an `Instantiator` provides no form
 	/// another declaration of its label provides, so the result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], mergesInstantiatorsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				merged[label] = try Self.bindings(merging: existingBindings, with: bindings, mergesInstantiatorsOneCallLacks: mergesInstantiatorsOneCallLacks)
+				if isMockWorld, isHidden(existingBindings) != isHidden(bindings) {
+					merged[label] = isHidden(existingBindings) ? bindings : existingBindings
+				} else {
+					merged[label] = try Self.bindings(merging: existingBindings, with: bindings, mergesInstantiatorsOneCallLacks: isMockWorld)
+				}
 			} else {
 				merged[label] = bindings
 			}
 		}
 		return merged
+	}
+
+	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
+	/// (`nearestBindings`), which gives a read nothing.
+	private static func isHidden(_ bindings: [Binding]) -> Bool {
+		bindings.allSatisfy { $0.state == .hiddenAvailable }
 	}
 
 	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as

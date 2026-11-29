@@ -569,6 +569,10 @@ extension TypeKeyLayout {
 		      !bodies[body].forwardedLabels.contains(label),
 		      !bodies[body].cycleParameterLabels.contains(label)
 		{
+			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
+			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
+			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
+			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
 				return resolved
