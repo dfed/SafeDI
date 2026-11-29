@@ -48,6 +48,30 @@ struct RootFunctionRecord: Sendable {
 	/// The names of the root functions the text calls, which are declared with it or not at all.
 	let calls: [String]
 
+	/// The record of the function of a fill whose text is a function of what it is handed alone, which the root declares
+	/// once for every call (`ScopeGenerator.sharesFillBody(handedParameterFields:)`): `code`, its declaration with no
+	/// indentation, written in place after `inPlaceIndentation`, and keyed by its text without the root functions it holds,
+	/// which is a function of its call's position in the root. `calls` are the fills and dispatchers of its call it names.
+	static func sharedFill(code: GeneratedCode, name: String, calledSeam: TypeDescription?, level: String, isSendable: Bool, calls: [String], inPlaceIndentation: String) -> RootFunctionRecord {
+		RootFunctionRecord(
+			key: RootFunctionKey(
+				calledSeam: calledSeam,
+				level: level,
+				isSendable: isSendable,
+				inlinedFillKeys: [],
+				fillsTakingPayloadFields: [],
+				typesDeclaredEscaping: [],
+				labelsHiddenByReenteringCalls: [],
+				indentation: "",
+				text: GeneratedCode.omittingRootFunctions(code, named: RootFunctionHoisting.outermostNames(in: [code])).spelled(),
+			),
+			name: name,
+			declaration: .code(code, inPlaceIndentation: inPlaceIndentation),
+			isSendable: isSendable,
+			calls: calls,
+		)
+	}
+
 	/// The declaration, after its indentation, `@Sendable nonisolated` where `isSendable`: a fill's as the call writes it,
 	/// whose attributes are its own.
 	func spelled(isSendable: Bool) -> GeneratedCode {
@@ -264,6 +288,24 @@ public enum RootFunctionHoisting {
 			},
 			body: [.omittingRootFunctions(.lines(statements), named: declaredNames)],
 		)
+	}
+
+	/// Whether two fills `codes` hold that the root declares once each (`RootFunctionRecord.sharedFill`) write one body
+	/// after their declarations' first lines, apart from binding what they are handed (`let x = scope_x`): the tree then
+	/// declares that body once more, as a function named by its text in the path key's layout
+	/// (`ScopeGenerator.sharedFillBodyFunction`), which no record names.
+	static func holdsFillsWritingOneBody(_ codes: [GeneratedCode]) -> Bool {
+		var bodies = Set<String>()
+		for record in records(in: codes) where record.key.calledSeam != nil {
+			guard let text = record.key.text else { continue }
+			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
+			let body = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().filter { line in
+				// safedi-source-rule: allow stringScan — one line of a fill's text, once per laid-out root.
+				!line.trimmingCharacters(in: .whitespaces).hasPrefix("let ") || !(line.contains(" = scope_") || line.contains(" = scope."))
+			}
+			guard bodies.insert(body.joined(separator: "\n")).inserted else { return true }
+		}
+		return false
 	}
 
 	/// The names of the root functions `codes` hold outside every other root function: omitting those omits every root
