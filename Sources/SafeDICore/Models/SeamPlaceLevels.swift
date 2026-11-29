@@ -62,6 +62,25 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// the places' sites: the builders found from the cases beside the same builders found from the sites
 	/// (`SeamBuildersFromCasesComparison`). Left out of `==`.
 	public var buildersFromCasesComparison: SeamBuildersFromCasesComparison?
+	/// The places the signature stores, the facts drafts' where a test turns the switch on, and the case of each of its holes
+	/// in builder order (`SeamSignature.caseIndexByHole`), which the tests check a reader of the stored form can map every
+	/// case to its hole from. Held on the heap, as `cursorReport` is.
+	public var storedPlaces: StoredPlaces? {
+		get {
+			storedPlacesStorage.first
+		}
+		set {
+			storedPlacesStorage = newValue.map { [$0] } ?? []
+		}
+	}
+
+	var storedPlacesStorage = [StoredPlaces]()
+
+	/// A signature's places and the case of each of its holes (`SeamSignature.places`, `SeamSignature.caseIndexByHole`).
+	public struct StoredPlaces: Sendable {
+		public let places: SeamSignature.Places
+		public let caseIndexByHole: [Int]
+	}
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
