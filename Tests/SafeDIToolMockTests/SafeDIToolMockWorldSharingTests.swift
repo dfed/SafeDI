@@ -2175,6 +2175,139 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""",
 	]
 
+	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
+	/// shared graph builds: the world built whole refuses `Worker`'s function, whose child has two parents
+	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and the clean world asks the same of every parent the world reaches
+	/// `Tile` through, not only those of its top graph (`TypeFactsGraph.parentsAcrossSharedGraph`), so it falls back too.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fallsBackToWorldBuiltWhole_whenSendableFunctionBuildsFrontierThatSharedDeclarationBuildsToo() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingWorkerAndPanel + [
+					"""
+					@Instantiable
+					public struct Worker: Instantiable, Sendable {
+					    public init(tile: Tile) {
+					        self.tile = tile
+					    }
+
+					    @Instantiated let tile: Tile
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(frame: Frame) {
+					        self.frame = frame
+					    }
+
+					    @Instantiated let frame: Frame
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Frame: Instantiable {
+					    public init(tile: Tile) {
+					        self.tile = tile
+					    }
+
+					    @Instantiated let tile: Tile
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Tile: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
+		1: frame: Frame, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Worker], edgesConfigurationsLeaveOut(): []
+		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
+		BetaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
+		differences:
+		""")
+		#expect(report.cleanWorldsLoweredCount == 0)
+		#expect(report.cleanWorldFallbackCount == 2)
+	}
+
+	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
+	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
+	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and so does the row of the shared variant beneath `frame`, which asks
+	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_decidesNoWorldClean_whenRootsSendableBuilderIsBuiltBySharedDeclarationToo() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingWorkerAndPanel + [
+					"""
+					@Instantiable
+					public struct Worker: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(frame: Frame) {
+					        self.frame = frame
+					    }
+
+					    @Instantiated let frame: Frame
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Frame: Instantiable {
+					    public init(workerBuilder: SendableInstantiator<Worker>) {
+					        self.workerBuilder = workerBuilder
+					    }
+
+					    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		BetaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		differences:
+		""")
+		#expect(report.cleanWorldsLoweredCount == 0)
+	}
+
+	/// Two mock roots that each instantiate `workerBuilder: SendableInstantiator<Worker>` and `panel: Panel`.
+	private static let screensInstantiatingWorkerAndPanel = ["AlphaScreen", "BetaScreen"].map { name in
+		"""
+		@Instantiable(generateMock: true)
+		public struct \(name): Instantiable {
+		    public init(workerBuilder: SendableInstantiator<Worker>, panel: Panel) {
+		        self.workerBuilder = workerBuilder
+		        self.panel = panel
+		    }
+
+		    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+		    @Instantiated let panel: Panel
+		}
+		"""
+	}
+
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
 	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
