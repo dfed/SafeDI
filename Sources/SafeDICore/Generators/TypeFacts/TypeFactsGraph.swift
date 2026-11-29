@@ -889,6 +889,7 @@ struct TypeFactsGraph: Sendable {
 		let oneFunctionGroups = Self.twinGroups(of: answers.variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readColumn: readColumn, readOffsets: readOffsets)
 		self.oneFunctionGroups = oneFunctionGroups
 		variantBuildsInSendableFunction = Self.sendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
+		variantIsMadeSendableByClosingCall = Self.closingCallSendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
 		let isBeingBuilt = answers.isBeingBuilt
 		let variantsOfAnswers = answers.variants
 		let readsByID = readInterner.values
@@ -943,6 +944,10 @@ struct TypeFactsGraph: Sendable {
 
 	/// Per variant, whether a call builds its body inside a `@Sendable` function (`sendableMarks(of:graph:edgeOpens:oneFunctionGroups:)`).
 	let variantBuildsInSendableFunction: [Bool]
+
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+	let variantIsMadeSendableByClosingCall: [Bool]
 
 	/// What each read of each variant comes to in its body.
 	let outcomes: TypeFactsOutcomes
@@ -1961,6 +1966,182 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		return marks
+	}
+
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`. That happens when the call is
+	/// made inside a `@Sendable` function the variant's own function does not enclose, which then captures it, or when the
+	/// call hands it to a `Sendable` wrapper of its own (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
+	/// A variant whose own call opens such a function is marked only where a closing call also makes it so: what
+	/// `sendableMarks(of:graph:edgeOpens:oneFunctionGroups:)` folds over every call, this folds over closing calls alone.
+	///
+	/// A walk from the root, depth first in edge order, as the tree is built, finds the closing calls as the tree does: a
+	/// call of a node whose cycle identity (`cycleIDs`) a variant on the walk's stack has closes on the innermost such
+	/// variant, its own node or its twin, whatever the call's own variant, which the facts may key apart. The call marks
+	/// that variant where a function between the two, or the call's own wrapper, is `@Sendable`. A variant met again on
+	/// another path is not walked again: its subtree's closings that leave it, each cycle identity once with whether a
+	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
+	/// no path's answer is the first met. Where the new path holds no variant of an identity, the tree builds that node
+	/// there rather than closing on it, which a shared variant cannot say, and the closing is dropped. The other way
+	/// round, a variant the first walk built beneath the shared one, first of its identity there, is a closing call on
+	/// a path whose stack holds that identity: each such identity on the stack is found in the first walk's preorder
+	/// interval of the shared variant, so a meeting again costs the stack's depth times a binary search, a known cost
+	/// beyond linear in a deep tangle, which the growth row counts.
+	///
+	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, and the walk runs again while
+	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it. Marks only grow, so
+	/// the walks end. Each walk visits every call once, and each body hands up its closings that leave it, at most one
+	/// per cycle identity on the stack above it, as the tree's `cycleClosedOnDeclarations` sets do.
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> [Bool] {
+		var marks = [Bool](repeating: false, count: variants.count)
+		guard variants.count >= 1 else { return marks }
+		let identityCount = Int(cycleIDs.max() ?? -1) + 1
+		/// A closing in a body's subtree that leaves the body: the depth of the variant it closes on, and the depth of the
+		/// deepest `@Sendable` function at or above the closing call, its own wrapper counted.
+		struct Closing {
+			var closedOnDepth: Int
+			var sendableDepth: Int
+		}
+		/// A finished body's closing that leaves it: whether a `@Sendable` function in the body's subtree, the body's own
+		/// counted, lies between the body's top and the call.
+		struct Escape {
+			let identity: Int
+			let passesSendableFunction: Bool
+		}
+		while true {
+			let marksBeforeWalk = marks
+			var state = [UInt8](repeating: 0, count: variants.count)
+			var escapesByVariant = [[Escape]](repeating: [], count: variants.count)
+			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
+			var innermostDepthByIdentity = [Int](repeating: -1, count: identityCount)
+			struct Frame {
+				let variant: Int
+				let identity: Int
+				let hiddenDepth: Int
+				/// The depth of the deepest `@Sendable` function at or above this body: its own where its call opens one or a
+				/// closing call marked it, -1 for none.
+				let sendableDepth: Int
+				var nextEdge = 0
+				var closingsByIdentity = [Int: Closing]()
+			}
+			var frames = [Frame]()
+			// Of each variant's first walk: its place in preorder and the last preorder index in its subtree, its depth,
+			// the depth of the innermost variant of its identity above it, and the depth of the deepest `@Sendable`
+			// function its call is made in, its own wrapper counted. Each identity's variants in preorder.
+			var preorder = [Int](repeating: 0, count: variants.count)
+			var lastPreorderInSubtree = [Int](repeating: 0, count: variants.count)
+			var firstDepth = [Int](repeating: 0, count: variants.count)
+			var hiddenDepthAtPush = [Int](repeating: 0, count: variants.count)
+			var callSendableDepth = [Int](repeating: 0, count: variants.count)
+			var pushedByIdentity = [[Int]](repeating: [], count: identityCount)
+			var nextPreorder = 0
+			func identity(of variant: Int) -> Int {
+				Int(cycleIDs[Int(variants.node(of: variant))])
+			}
+			func push(_ variant: Int, opensSendableFunction: Bool) {
+				state[variant] = 1
+				let depth = frames.count
+				let identity = identity(of: variant)
+				preorder[variant] = nextPreorder
+				nextPreorder += 1
+				firstDepth[variant] = depth
+				hiddenDepthAtPush[variant] = innermostDepthByIdentity[identity]
+				callSendableDepth[variant] = opensSendableFunction ? depth : frames.last?.sendableDepth ?? -1
+				pushedByIdentity[identity].append(variant)
+				frames.append(Frame(
+					variant: variant,
+					identity: identity,
+					hiddenDepth: innermostDepthByIdentity[identity],
+					sendableDepth: opensSendableFunction || marks[variant] ? depth : frames.last?.sendableDepth ?? -1,
+				))
+				innermostDepthByIdentity[identity] = depth
+			}
+			/// Records, in the top body, a closing on the variant at `closedOnDepth` from a call whose deepest `@Sendable`
+			/// function is at `sendableDepth`, marking that variant where the function is beneath it.
+			func close(on closedOnDepth: Int, sendableDepth: Int) {
+				if sendableDepth > closedOnDepth {
+					marks[frames[closedOnDepth].variant] = true
+				}
+				let identity = frames[closedOnDepth].identity
+				let top = frames.count - 1
+				if let closing = frames[top].closingsByIdentity[identity] {
+					frames[top].closingsByIdentity[identity]?.sendableDepth = max(closing.sendableDepth, sendableDepth)
+				} else {
+					frames[top].closingsByIdentity[identity] = Closing(closedOnDepth: closedOnDepth, sendableDepth: sendableDepth)
+				}
+			}
+			push(0, opensSendableFunction: false)
+			while let frame = frames.last {
+				let callees = variants.callees(of: frame.variant)
+				if frame.nextEdge < callees.count {
+					frames[frames.count - 1].nextEdge += 1
+					let callee = Int(callees[callees.startIndex + frame.nextEdge])
+					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
+					let calleeDepth = frames.count
+					let closedOnDepth = innermostDepthByIdentity[identity(of: callee)]
+					if closedOnDepth >= 0 {
+						close(on: closedOnDepth, sendableDepth: opens ? calleeDepth : frame.sendableDepth)
+					} else if state[callee] == 0 {
+						push(callee, opensSendableFunction: opens)
+					} else {
+						// Met again: its subtree's closings that leave it close on this path's stack.
+						let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
+						for escape in escapesByVariant[callee] where innermostDepthByIdentity[escape.identity] >= 0 {
+							close(on: innermostDepthByIdentity[escape.identity], sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
+						}
+						// A variant its first walk built beneath it, first of its identity there, closes instead on this
+						// path's innermost variant of that identity.
+						for (depth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == depth {
+							let pushed = pushedByIdentity[frame.identity]
+							var low = 0
+							var high = pushed.count
+							while low < high {
+								let middle = (low + high) / 2
+								if preorder[pushed[middle]] < preorder[callee] {
+									low = middle + 1
+								} else {
+									high = middle
+								}
+							}
+							var reaches = false
+							var passesSendableFunction = false
+							for builtBeneath in pushed[low...] {
+								guard preorder[builtBeneath] <= lastPreorderInSubtree[callee] else { break }
+								guard hiddenDepthAtPush[builtBeneath] < firstDepth[callee] else { continue }
+								reaches = true
+								passesSendableFunction = passesSendableFunction || callSendableDepth[builtBeneath] >= firstDepth[callee]
+							}
+							if reaches {
+								close(on: depth, sendableDepth: passesSendableFunction ? calleeDepth : calleeSendableDepth)
+							}
+						}
+					}
+					continue
+				}
+				let finished = frames.removeLast()
+				let depth = frames.count
+				state[finished.variant] = 2
+				lastPreorderInSubtree[finished.variant] = nextPreorder - 1
+				innermostDepthByIdentity[finished.identity] = finished.hiddenDepth
+				// In identity order, so the escapes a body is met again with never follow a dictionary's order.
+				for identity in finished.closingsByIdentity.keys.sorted() {
+					guard let closing = finished.closingsByIdentity[identity], closing.closedOnDepth < depth else { continue }
+					escapesByVariant[finished.variant].append(Escape(identity: identity, passesSendableFunction: closing.sendableDepth >= depth))
+					if let parent = frames.indices.last {
+						if let existing = frames[parent].closingsByIdentity[identity] {
+							frames[parent].closingsByIdentity[identity]?.sendableDepth = max(existing.sendableDepth, closing.sendableDepth)
+						} else {
+							frames[parent].closingsByIdentity[identity] = closing
+						}
+					}
+				}
+			}
+			for members in oneFunctionGroups where members.contains(where: { marks[$0] }) {
+				for member in members {
+					marks[member] = true
+				}
+			}
+			guard marks != marksBeforeWalk else { return marks }
+		}
 	}
 
 	/// The variants of twin declarations, one cycle identity's, that read the same values from above and share a key,

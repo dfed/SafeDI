@@ -464,6 +464,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		variantBuildsInSendableFunction[Int(variant)]
 	}
 
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool {
+		variantIsMadeSendableByClosingCall[Int(variant)]
+	}
+
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
 		variants.keys(of: Int(variant))
 	}

@@ -640,6 +640,24 @@ enum TypeFactsChecks {
 				add(34, "v\(variant) of \(node.description), keyed \(report.variantFamilies[variant]), is marked \(mark ? "inside" : "outside") a `@Sendable` function")
 			}
 		}
+		// Check 38.
+		// A variant is made `@Sendable` by a closing call exactly where one of its places' functions is: `@Sendable`
+		// without its own property being a `Sendable` wrapper, so only a cycle closed on it from inside a `@Sendable`
+		// function, or into a `Sendable` wrapper, made it so.
+		var placesMadeSendableByClosingCall = [Bool?](repeating: nil, count: report.variantNodes.count)
+		// A fill's sendability is its own fold's (check 37).
+		for case let (index, variant?) in factsVariantByPlace.enumerated() where !places[index].closesCycle && !places[index].isFill {
+			// A place whose own `Sendable` wrapper makes its function `@Sendable` cannot say whether a closing call does too.
+			guard let generator = places[index].generator, generator.isMadeSendableByClosingCall || !generator.buildsInSendableFunction else { continue }
+			placesMadeSendableByClosingCall[variant] = (placesMadeSendableByClosingCall[variant] ?? false) || generator.isMadeSendableByClosingCall
+		}
+		for case let (variant, placesMark?) in placesMadeSendableByClosingCall.enumerated() {
+			compared[38, default: 0] += 1
+			let mark = report.variantIsMadeSendableByClosingCall[variant]
+			if placesMark != mark {
+				add(38, "v\(variant) of \(report.nodes[report.variantNodes[variant]].description) is \(mark ? "" : "not ")made `@Sendable` by a closing call where its places say it is\(placesMark ? "" : " not")")
+			}
+		}
 		// A member made again in a marked body is built inside that body's `@Sendable` function, so its body is marked too:
 		// the fold over edges marks it as its parent's call of it (check 32), which `sendableMarks` relies on. Where no
 		// parent of the maker is marked, the maker's edge opens the function and the maker receives a plain member's builder
@@ -813,7 +831,7 @@ enum TypeFactsChecks {
 		return reads
 	}
 
-	/// The last check's number; 38 is unused, so its count stays 0.
+	/// The last check's number.
 	static let lastCheck = 39
 
 	/// Checks 11 to 31: each column of the graph against what the generator decided at each place.
@@ -849,6 +867,8 @@ enum TypeFactsChecks {
 	/// 37. Each fill a place passes builds in a `@Sendable` function (`ScopeGenerator.buildsInSendableFunction(ofFill:)`)
 	///     exactly where the facts' fold says so (`TypeFactsFill.buildsInSendableFunction`, `TypeFactsFillSendability`),
 	///     the fill's edge found by the fill's key, since two fills of one call can fill places of one property.
+	/// 38. A variant is made `@Sendable` by a closing call (`TypeFactsGraph.closingCallSendableMarks`) exactly where one
+	///     of its places' functions is `@Sendable` though its property is no `Sendable` wrapper.
 	/// 39. Each fill a place passes takes the memos the place's generator hands it (`Scope.Fill.labelsHandedAsMemo`, the
 	///     fill's fields of those labels), exactly the facts' column (`TypeFactsFill.handedMemoStart`): which labels, each
 	///     memo's property, and its deferral, the `SendableLazilyInstantiated` its tree reads beside the value applied
