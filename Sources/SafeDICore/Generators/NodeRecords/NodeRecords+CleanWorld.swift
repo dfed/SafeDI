@@ -68,13 +68,7 @@ struct FrontierRowRecords: Sendable {
 				let place: GeneratedCode = if case let .alias(aliasRecord) = child {
 					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
 				} else {
-					.place(PlacePlan(code: .empty, record: {
-						if case let .built(childBuilt) = child {
-							.built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))
-						} else {
-							child
-						}
-					}()))
+					.place(PlacePlan(code: .empty, record: child.resolvingBuiltRecordsHandedToChildren(to: overrides)))
 				}
 				let boundPlace: GeneratedCode = binding.map { .sequence([.place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))), place]) } ?? place
 				children.append(.indented(boundPlace, by: ScopeGenerator.standardIndent))
@@ -122,5 +116,18 @@ extension NodeRecords {
 			rowByVariant[Int(call.frontierVariant)] = rowOfVariant[Int(call.sharedVariant)]
 		}
 		try self.init(world: topGraph, seamTree: nil, seamHoles: nil, outerDeclarations: outerDeclarations, declaredTypeNames: nil, frontierRows: FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, mockRootNames: topGraph.mockRootNames))
+	}
+}
+
+extension PlaceRecord {
+	/// The record with the overrides its placing body hands its children resolved to `overrides`
+	/// (`BuiltPlaceRecord.resolvingHandedToChildrenByPlacingBody(to:)`), where it is built; a rename or a closer holds none.
+	func resolvingBuiltRecordsHandedToChildren(to overrides: ValuePath) -> PlaceRecord {
+		switch self {
+		case let .built(built):
+			.built(built.resolvingHandedToChildrenByPlacingBody(to: overrides))
+		case .alias, .closer:
+			self
+		}
 	}
 }

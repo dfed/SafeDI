@@ -21,14 +21,15 @@
 /// The mock worlds' pre-pass: what a module's mock generation decides once, before it lowers any mock root, where
 /// `NodeRecordsObservation.sharesMockWorlds` is on and the module has two mock roots or more. It holds the worlds'
 /// table and shared graph (`MockWorldsTable`, `MockWorldsSharedGraph`), the rows of the shared graph made with each
-/// world's names (`MockWorldsRows`), and the complete names of each mock root left unbuilt
+/// world's names (`MockWorldsRows`), what each world pins (`TypeFactsMockRootPins`, its frontier read from the pin
+/// columns the module folds once, `MockWorldsPinColumns`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
 /// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
-/// that lowers the roots. It holds the shared graph, every row's record, every world's top graph and the rows'
+/// that lowers the roots. It holds the shared graph, every row's record, every world's top graph and pins, and the rows'
 /// configuration records with no entry for as long as `generateMockCode` keeps it: one module's mock generation. The
 /// driver fills a copy of those records once every root is lowered (`MockWorldsConfigurationRecords`).
 struct MockWorldsSharing: Sendable {
@@ -56,6 +57,17 @@ struct MockWorldsSharing: Sendable {
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		self.worlds = worlds
 		self.shared = shared
+		// What each world pins, from its top graph, each frontier standing for its shared subtree with what the pin columns
+		// fold beneath it once for the module, which the top graph's frontier rows carry.
+		pinsByWorld = shared.worlds.map { world in
+			TypeFactsMockRootPins(
+				graph: world.topGraph.graph,
+				root: 0,
+				edgeIsFill: world.topGraph.edgeFacts.map(\.isFill),
+				requiredSetsBeneath: world.topGraph.frontierRequiredSetsBeneath(of:),
+				countingWorkAs: .findingMockRootPins,
+			)
+		}
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
 		var indexByMockedType = [TypeDescription: Int]()
 		var outerDeclarationsByWorld = [[Property]?]()
@@ -164,6 +176,10 @@ struct MockWorldsSharing: Sendable {
 	let configurations: MockWorldsConfigurationRecords
 	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
 	let rootTableDeclarations: [Int32]
+	/// What each world pins (`TypeFactsMockRootPins`), from its top graph and the mock worlds' pin columns
+	/// (`MockWorldsPinColumns`), in the order of `worlds`. Read today only where a test observes the sharing, which
+	/// compares it with the world built whole.
+	let pinsByWorld: [TypeFactsMockRootPins]
 
 	/// The complete names of the root of `mockedType`'s world, `nil` for a root that keeps its generator tree and its world
 	/// does not name.
@@ -191,13 +207,17 @@ extension DependencyTreeGenerator {
 	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
 	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
 	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in type order, the order
-	/// the module lowers its mock roots. `treeRootRefusals` holds why each root that keeps its tree does, only where a test
-	/// observes the roots' names from facts (`MockRootNamesFromFactsObservation`), whose report is made here.
+	/// the module lowers its mock roots. `treeRootRefusals` holds why each root that keeps its tree does, and
+	/// `promotedReceivedByType` what each root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`),
+	/// both only where a test observes the roots' names from facts (`MockRootNamesFromFactsObservation`), whose report is
+	/// made here, naming each clean root again from its top graph with `flatParameterMockDefaults`.
 	static func mockWorldsSharing(
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeWorldRootsByType: [TypeDescription: ConstructionScope],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
 		treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal],
+		promotedReceivedByType: [TypeDescription: Set<Property>],
+		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
 	) -> MockWorldsSharing? {
@@ -222,7 +242,17 @@ extension DependencyTreeGenerator {
 		let sharing = MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
-			observer(MockRootNamesFromFactsReport(sharing: sharing, unbuiltMockRoots: unbuiltMockRoots, treeRootRefusals: treeRootRefusals))
+			observer(MockRootNamesFromFactsReport(
+				sharing: sharing,
+				unbuiltMockRoots: unbuiltMockRoots,
+				treeRootRefusals: treeRootRefusals,
+				topGraphNaming: MockRootNamesFromFactsReport.TopGraphNaming(
+					promotedReceivedByType: promotedReceivedByType,
+					flatParameterMockDefaults: flatParameterMockDefaults,
+					cycleEdges: cycleEdges,
+					sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+				),
+			))
 		}
 		return sharing
 	}
