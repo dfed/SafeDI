@@ -964,10 +964,22 @@ struct TypeFactsGraph: Sendable {
 		for (property, label) in propertyFacts.labels.enumerated() {
 			propertiesByLabel[Int(label)].append(Int32(property))
 		}
+		// Only a declaration of a receive's label answers a read of it, a binding or a child built at its edge, so a receive
+		// of a label nothing in the world declares is asked about nowhere: folding it, it climbed to the root and every row
+		// on its way held it, which grew with the world's declarations times its receives.
+		var labelIsDeclared = [Bool](repeating: false, count: ids.labels.values.count)
+		for binding in bindings {
+			labelIsDeclared[Int(binding.label)] = true
+		}
+		for property in nodeProperties where property >= 0 {
+			labelIsDeclared[Int(propertyFacts.labels[Int(property)])] = true
+		}
 		let onlyIfAvailableReceives = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, columnCount: propertyFacts.labels.count) { index, insert in
-				ownOnlyIfAvailable[index].forEach(insert)
+				for property in ownOnlyIfAvailable[index] where labelIsDeclared[Int(propertyFacts.labels[Int(property)])] {
+					insert(property)
+				}
 			},
 			hidden: BitRows(rowCount: nodes.count, columnCount: propertyFacts.labels.count) { index, insert in
 				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
