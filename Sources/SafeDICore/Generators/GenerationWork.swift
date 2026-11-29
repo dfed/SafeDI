@@ -223,6 +223,14 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Folding what the fold of received properties reads of every scope it may meet (`FulfillmentFold`'s
+		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
+		/// promotion's validation the map does not hold.
+		case foldingReceivedCycleFacts
+		/// Asking a mock root's world a question of its promotion its scopes leave to it
+		/// (`MockRootTreeChecks.asksWorldForSendableCaptures`, `asksWorldForCycleLabels`): each question asked, one per
+		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
+		case askingMockRootWorld
 	}
 
 	/// The step that did the work.

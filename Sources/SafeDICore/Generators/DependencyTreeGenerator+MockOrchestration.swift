@@ -236,7 +236,7 @@ extension DependencyTreeGenerator {
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
-						worldAnswers: Self.worldAnswers(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
+						worldAnswers: Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
@@ -895,10 +895,11 @@ extension DependencyTreeGenerator {
 	struct MockScopes {
 		/// These scopes, with the tree of a public mock built from `publicMockTypeDescriptionToScopeMap`.
 		func forMockRoot(_ instantiable: Instantiable) -> MockScopes {
-			guard instantiable.generateMock == .public, let publicMockTypeDescriptionToScopeMap, let frozenPublicMockScopeMap else { return self }
+			guard instantiable.generateMock == .public, let publicMockTypeDescriptionToScopeMap, let frozenPublicMockScopeMap, let publicMockReceivedCycleFacts else { return self }
 			var mockScopes = self
 			mockScopes.typeDescriptionToScopeMap = publicMockTypeDescriptionToScopeMap
 			mockScopes.frozenScopeMap = frozenPublicMockScopeMap
+			mockScopes.receivedCycleFacts = publicMockReceivedCycleFacts
 			return mockScopes
 		}
 
@@ -918,6 +919,11 @@ extension DependencyTreeGenerator {
 		var frozenScopeMap: FrozenScopeMap
 		/// `publicMockTypeDescriptionToScopeMap`, frozen.
 		let frozenPublicMockScopeMap: FrozenScopeMap?
+		/// The facts of `typeDescriptionToScopeMap`'s scopes the fold of received properties reads, folded once for every
+		/// mock root's promotion.
+		var receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts
+		/// The facts of `publicMockTypeDescriptionToScopeMap`'s scopes, folded once.
+		let publicMockReceivedCycleFacts: FulfillmentFold.ReceivedCycleFacts?
 		/// The hand-written mock a flat parameter of `mock()` of each type defaults to
 		/// (`flatParameterMockDefaults(in:emittingModule:)`).
 		var flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]
@@ -1063,9 +1069,27 @@ extension DependencyTreeGenerator {
 			publicMockTypeDescriptionToScopeMap: publicMockTypeDescriptionToScopeMap,
 			frozenScopeMap: FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace),
 			frozenPublicMockScopeMap: publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) },
+			receivedCycleFacts: Self.receivedCycleFacts(of: typeDescriptionToScopeMap),
+			publicMockReceivedCycleFacts: publicMockTypeDescriptionToScopeMap.map(Self.receivedCycleFacts(of:)),
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
+	}
+
+	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`, counting each question the root's scopes
+	/// leave to its world (`GenerationWork.Step.askingMockRootWorld`).
+	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>) -> MockRootWorldAnswers? {
+		let checks = promoted.scopeTreeChecks
+		GenerationWork.record((checks.asksWorldForSendableCaptures ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0), by: .askingMockRootWorld)
+		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters)
+	}
+
+	/// The facts the fold of received properties reads of `typeDescriptionToScopeMap`'s scopes, folded once for every mock
+	/// root's promotion.
+	private static func receivedCycleFacts(of typeDescriptionToScopeMap: [TypeDescription: Scope]) -> FulfillmentFold.ReceivedCycleFacts {
+		let facts = FulfillmentFold.ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
+		GenerationWork.record(facts.foldedScopes.count, by: .foldingReceivedCycleFacts)
+		return facts
 	}
 
 	/// The scopes in `typeDescriptionToScopeMap` of the types named `typeNames`, as `additionalMocksToGenerate` names them.
@@ -1202,6 +1226,7 @@ extension DependencyTreeGenerator {
 			for: instantiable,
 			scope: scope,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
+			receivedCycleFacts: mockScopes.receivedCycleFacts,
 			frozenScopeMap: mockScopes.frozenScopeMap,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,
@@ -1236,6 +1261,7 @@ extension DependencyTreeGenerator {
 			for: instantiable,
 			scope: scope,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
+			receivedCycleFacts: mockScopes.receivedCycleFacts,
 			frozenScopeMap: mockScopes.frozenScopeMap,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,

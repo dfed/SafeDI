@@ -96,6 +96,42 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		#expect(sharingDifferences == [])
 	}
 
+	/// The facts the fold of received properties reads of every scope of the mock scope map (`FulfillmentFold`'s
+	/// `ReceivedCycleFacts`) are folded once per module, over the map, and a mock root's promotion adds only the scopes of
+	/// its own validation the map does not hold.
+	@Test(arguments: [2, 4, 8], [4, 16])
+	mutating func generate_foldsReceivedCycleFactsOncePerModule_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
+		let (workBefore, _, _, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
+		let (workAfter, _, _, _) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false)
+		let t = Self.ownLeafCount + 3
+		// The added root and its own leaves join the map: t − 2 (before, every promotion folded the whole map, which grows
+		// with the roots).
+		#expect(workAfter[.foldingReceivedCycleFacts, default: 0] - workBefore[.foldingReceivedCycleFacts, default: 0] == t - 2)
+	}
+
+	/// A mock root's promotion folds the facts of no scope the map holds, so what an added root costs there does not grow
+	/// with the plain chain beneath it.
+	@Test(arguments: [16, 64, 256])
+	mutating func generate_foldsReceivedCycleFactsInWorkNotGrowingWithChain_whenMockRootIsAdded(chainLength: Int) async throws {
+		let (workBefore, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false)
+		let (workAfter, _, _, _) = try await work(rootCount: 3, chainLength: chainLength, isFeatured: false)
+		let t = Self.ownLeafCount + 3
+		let s = chainLength
+		var added = [GenerationWork.Step: Int]()
+		for step in [GenerationWork.Step.foldingReceivedCycleFacts, .askingMockRootWorld, .promotingMockRoot] {
+			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
+		}
+		#expect(added == [
+			// The added root and its own leaves join the map, which is folded once.
+			.foldingReceivedCycleFacts: t - 2,
+			// The root's scopes hold no `Sendable` wrapper and no call, so they ask its world nothing.
+			.askingMockRootWorld: 0,
+			// Three walks of the promoted scope's whole tree, which grow with the chain, and the forwarded-property check of
+			// the root and its own leaves.
+			.promotingMockRoot: 3 * (t - 1 + s) + 3,
+		])
+	}
+
 	@Test(arguments: [2, 4, 8], [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {

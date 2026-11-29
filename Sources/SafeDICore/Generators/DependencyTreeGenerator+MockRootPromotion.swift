@@ -38,6 +38,8 @@ extension DependencyTreeGenerator {
 	/// - Parameter emittingModule: The module the mock's code compiles in, whose access to each type the mock constructs
 	///   is checked, or `nil` to check none. It also decides which dependencies the mock promotes: one the calls in its
 	///   tree build when passed `nil` is promoted only where the module can construct it.
+	/// - Parameter receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes the fold of received properties
+	///   reads, folded once for every mock root (`MockScopes.receivedCycleFacts`).
 	/// - Parameter checksConstructions: Whether an inaccessible construction is an error. A module that computes the plan
 	///   of another module's public mock passes `false` with that module: the declaring module's own run checked its
 	///   constructions, and the plan must promote what that run promoted.
@@ -45,6 +47,7 @@ extension DependencyTreeGenerator {
 		for instantiable: Instantiable,
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
 		frozenScopeMap: FrozenScopeMap,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
@@ -61,6 +64,7 @@ extension DependencyTreeGenerator {
 			for: instantiable,
 			scope: scope,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+			receivedCycleFacts: receivedCycleFacts,
 			frozenScopeMap: frozenScopeMap,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
@@ -82,6 +86,7 @@ extension DependencyTreeGenerator {
 		for instantiable: Instantiable,
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
 		frozenScopeMap: FrozenScopeMap,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
@@ -386,6 +391,7 @@ extension DependencyTreeGenerator {
 				: [],
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: true,
+			receivedCycleFacts: receivedCycleFacts,
 		)
 		// That walk does not follow a received `Instantiator` to the scope it builds, and
 		// promoted scopes' trees are walked by no cycle validation (below, each is walked for
@@ -485,6 +491,7 @@ extension DependencyTreeGenerator {
 				additionalMockRootScopes: promotedScopesToValidate,
 				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 				cyclesOnly: true,
+				receivedCycleFacts: receivedCycleFacts,
 			)
 			promotedScopesValidatedForHiddenReceives.formUnion(promotedScopeIdentifiersToValidate)
 		}
@@ -617,7 +624,7 @@ extension DependencyTreeGenerator {
 		// with the tree's on every root where a test asks. It reads what the mock root binds once the tree is final: what it
 		// binds once the values only calls of public mocks receive inside `@Sendable` functions are left out, and the
 		// wrappers a public mock takes whose instances its tree reads, which the tree declares above its root.
-		let worldAnswers = Self.worldAnswers(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters)
+		let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters)
 		let treeChecks = worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
 		// The labels the facts of the mock root's world find no one parameter can pass, beside those its tree reports,
 		// where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).

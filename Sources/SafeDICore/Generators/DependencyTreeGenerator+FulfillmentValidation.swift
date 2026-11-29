@@ -810,19 +810,38 @@ extension DependencyTreeGenerator {
 	///   `additionalMocksToGenerate` lists them. Their trees are validated for hidden received dependencies only.
 	///
 	/// The fold over the facts of each type decides first (`FulfillmentFold`): where it finds no route that may fail, no
-	/// route is walked. Otherwise the walk of every route judges the trees and reports what it finds.
+	/// route is walked. Otherwise the walk of every route judges the trees and reports what it finds. With no tree to
+	/// validate, nothing is folded or walked.
+	/// - Parameter receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes, folded once for every call that
+	///   shares them, or `nil` for the fold to fold them itself.
 	func validatePropertiesAreFulfillable(
 		onRootScopes rootScopes: [ValidatedRootScope],
 		additionalMockRootScopes: [ValidatedRootScope] = [],
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		cyclesOnly: Bool,
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
+		guard !rootScopes.isEmpty || !additionalMockRootScopes.isEmpty else { return }
 		let routeThatMayFail = FulfillmentFold(
 			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
+			receivedCycleFacts: receivedCycleFacts,
 		).firstRouteThatMayFail()
+		// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
+		// the two.
+		if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
+			let routeFoldingItsOwnFacts = GenerationWork.$observer.withValue(nil) {
+				FulfillmentFold(
+					rootScopes: rootScopes,
+					additionalMockRootScopes: additionalMockRootScopes,
+					typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+					cyclesOnly: cyclesOnly,
+				).firstRouteThatMayFail()
+			}
+			factsComparison(ReceivedCycleFactsComparison(routeReadingSharedFacts: routeThatMayFail?.rawValue, routeFoldingItsOwnFacts: routeFoldingItsOwnFacts?.rawValue))
+		}
 		let comparison = ValidationWalkObservation.foldComparison
 		guard routeThatMayFail != nil || comparison != nil else { return }
 		do {
