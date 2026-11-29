@@ -50,7 +50,9 @@ struct SafeDIToolSeamBuildersFromCasesTests: ~Copyable {
 		// reaches first and the `@Sendable` builder reaches too, so each case takes the plain builder.
 		let observed = try #require(try await lastPlaceLevels(of: Self.files(splitInto: 1)[0]))
 		let comparison = try #require(observed.buildersFromCasesComparison)
-		let places = try #require(observed.placesObservation?.places)
+		// The cases `builderByCase` follows, which are the observed walk's only while the walk's graph is the one the builders
+		// read: each case is found by its owner, never by its index.
+		let places = comparison.placesOfCases
 
 		#expect(comparison.builderLabels == Self.partNumbers.flatMap { ["part\($0)Builder", "part\($0)SendableBuilder"] })
 		#expect(places.cases.count == 48)
