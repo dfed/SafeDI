@@ -216,6 +216,7 @@ extension TypeFactsGraph {
 				enterVisit(child)
 			}
 		}
+		GenerationWork.record(visitedPlaces.count, by: .walkingCycleFunctionBodies)
 
 		var parameters = [CyclePlace: [String: (property: Property, passedForms: Set<Property>, requiredForms: Set<Property>)]]()
 		// The labels declared between each place's function and a call that closes a cycle on it, with those of every
@@ -293,6 +294,7 @@ extension TypeFactsGraph {
 						enterWalk(child, hidden: frame.hiddenBeneath, declaredBelow: frame.declaredBeneath)
 					}
 				}
+				GenerationWork.record(visited.count, by: .walkingCycleFunctionBodies)
 				let declaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]])
 				for closedOn in closedOnPlaces {
 					let handedOn = merging(labelsDeclaredBeforeACloser[closedOn, default: [:]], declaredBeforeACloser)

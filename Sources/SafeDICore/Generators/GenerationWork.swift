@@ -160,6 +160,12 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
+		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
+		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
+		/// every member above and by the labels declared above, places and states were one per path.
+		case walkingCycleFunctionBodies
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.

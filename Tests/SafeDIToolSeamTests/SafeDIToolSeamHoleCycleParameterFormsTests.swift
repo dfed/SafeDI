@@ -135,6 +135,35 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
+		// `A` builds `left` and `right`, the two builders of the first layer, and each builder of a layer builds both of the
+		// next, the last building `B`, which builds `A` again: every layer is inside the function the cycle closes on, and
+		// the paths to `B` double with each layer. The function's body visits each declaration once, and a builder of a
+		// layer, which no call beneath it builds again, is no place of a function, nor part of one beneath it. Keyed by
+		// every member of the cycle above it and walked along every path, the work grew with the paths.
+		var workByLayerCount = [Int]()
+		for layerCount in [4, 6, 8, 10] {
+			let modules = Self.modules(
+				readerReceive: "@Received public let tag: LazilyInstantiated<Tag>",
+				liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
+				layerCount: layerCount,
+			)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work += counted.elementCount
+			}
+			workByLayerCount.append(work)
+		}
+		#expect(workByLayerCount == [40, 52, 64, 76])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsFromFactsTheLabelTheInlineTreeReports_whenFillReceivesFormTheRequiredParameterCannotCarry() async {
 		// `Reader` requires `tag: Tag` and `LiveApi` receives `tag: LazilyInstantiated<Tag>?`: the facts of `Hub`'s inline
 		// world in `App` find the label with the receive, forms and declaration its inline tree reports.
@@ -369,7 +398,9 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	/// `Feature`, in package `Shop`, whose `Reader` receives `tag` as `readerReceive` declares it, and `App`, in package
 	/// `Other`, which declares `LiveApi`, receiving `tag` as `liveApiReceive` declares it, and `Root`. With
 	/// `fulfillerInFeature`, `Feature` declares `LiveApi` instead, so no hole is left and `Hub`'s tree is built inline.
-	private static func modules(readerReceive: String, liveApiReceive: String, fulfillerInFeature: Bool = false) -> [ModuleFixture] {
+	/// With `layerCount` layers, `A` builds the two builders of the first layer, `left` and `right`, in place of `bBuilder`,
+	/// each builder of a layer builds both of the next, and those of the last build `B`.
+	private static func modules(readerReceive: String, liveApiReceive: String, fulfillerInFeature: Bool = false, layerCount: Int = 0) -> [ModuleFixture] {
 		let tag = """
 		@Instantiable
 		public final class Tag: Instantiable {
@@ -383,11 +414,16 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			"public protocol Api {}",
 			tag,
 			seamFixtureType(named: "Reader", declarations: [readerReceive]),
-			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api", "@Instantiated public let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"] + Self.builders(ofLayer: 1, layerCount: layerCount)),
 			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
 		]
 		var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])]
+		for layer in stride(from: 1, through: layerCount, by: 1) {
+			for side in ["Left", "Right"] {
+				feature.append(seamFixtureType(named: "Layer\(layer)\(side)", declarations: Self.builders(ofLayer: layer + 1, layerCount: layerCount)))
+			}
+		}
 		if fulfillerInFeature {
 			feature.append(liveApi(liveApiReceive))
 		} else {
@@ -400,6 +436,12 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	}
 
 	private static let stamp = DifferentialValueCreationStamp.property(counterNamed: "Counter")
+
+	/// What a scope above `layer` builds: both builders of the layer, or `bBuilder` past the last.
+	private static func builders(ofLayer layer: Int, layerCount: Int) -> [String] {
+		guard layer <= layerCount else { return ["@Instantiated public let bBuilder: Instantiator<B>"] }
+		return ["@Instantiated public let left: Instantiator<Layer\(layer)Left>", "@Instantiated public let right: Instantiator<Layer\(layer)Right>"]
+	}
 
 	/// Expects the build with `LiveApi` in `App` to generate `featureFile` and `appFile`, to compile, and to construct the
 	/// values the same graph builds with `LiveApi` in `Feature`, where no hole is left: the `A` `Hub` builds, and the one its
