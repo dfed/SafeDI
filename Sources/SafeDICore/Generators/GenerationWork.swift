@@ -160,6 +160,10 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
+		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
+		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
+		case foldingPlanCaptures
 	}
 
 	/// The step that did the work.
