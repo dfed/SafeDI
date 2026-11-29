@@ -60,7 +60,9 @@ struct MockWorldParents: Sendable {
 		}
 	}
 
-	/// Whether the world reaches `declaration` through exactly one parent.
+	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
+	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
+	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:)`).
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).count == 1
 	}
@@ -74,7 +76,9 @@ struct MockWorldParents: Sendable {
 	/// (`MockWorldsTable`), never by the root alone. A parent the world keeps top is asked of the top graph, which lacks
 	/// a shared parent of it (a child of the root a shared declaration builds too); such a node built in a `@Sendable`
 	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:)`), so its answer is
-	/// never read.
+	/// never read. A deliberate gap: a world that takes rows keeps refusing a child of a `@Sendable` node that builds children
+	/// of its own, since rows answer parents from the shared graph, which no world logs; a world built whole lays it out,
+	/// reading this answer of the child's parent (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`).
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
 		switch parents(of: declaration).first {
 		case let .top(tableID):
