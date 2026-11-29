@@ -1808,45 +1808,45 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
 		        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
 		        let __safeDI_trackerBuilder_next0Builder = __safeDI_trackerBuilder.next0Builder(service, tracker)
-		        @inline(never) func __safeDI_next0Builder_(__safeDI_trackerBuilder_next0Builder_: __safeDI_TrackerCarrier_Screen2x0<any Tracker>) -> Screen2x0 {
-		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder_.tracker()
+		        @inline(never) func __safeDI_next0Builder_(__safeDI_trackerBuilder_next0Builder_Screen2x0: __safeDI_TrackerCarrier_Screen2x0<any Tracker>) -> Screen2x0 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder_Screen2x0.tracker()
 		            return Screen2x0(tracker: tracker, service: service)
 		        }
-		        @inline(never) func __safeDI_next1Builder(__safeDI_trackerBuilder_next1Builder: __safeDI_TrackerCarrier_Screen2x1<any Tracker>) -> Screen2x1 {
-		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder.tracker()
+		        @inline(never) func __safeDI_next1Builder(__safeDI_trackerBuilder_next1Builder_Screen2x1: __safeDI_TrackerCarrier_Screen2x1<any Tracker>) -> Screen2x1 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder_Screen2x1.tracker()
 		            return Screen2x1(tracker: tracker, service: service)
 		        }
 		        @inline(never) func __safeDI_next0Builder() -> Screen1x0 {
 		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder.tracker()
-		            let __safeDI_trackerBuilder_next0Builder_ = __safeDI_trackerBuilder_next0Builder.next0Builder(tracker)
+		            let __safeDI_trackerBuilder_next0Builder_Screen2x0 = __safeDI_trackerBuilder_next0Builder.next0Builder(tracker)
 		            let next0Builder = Instantiator<Screen2x0> {
-		                __safeDI_next0Builder_(__safeDI_trackerBuilder_next0Builder_: __safeDI_trackerBuilder_next0Builder_)
+		                __safeDI_next0Builder_(__safeDI_trackerBuilder_next0Builder_Screen2x0: __safeDI_trackerBuilder_next0Builder_Screen2x0)
 		            }
-		            let __safeDI_trackerBuilder_next1Builder = __safeDI_trackerBuilder_next0Builder.next1Builder(tracker, next0Builder)
+		            let __safeDI_trackerBuilder_next1Builder_Screen2x1 = __safeDI_trackerBuilder_next0Builder.next1Builder(tracker, next0Builder)
 		            let next1Builder = Instantiator<Screen2x1> {
-		                __safeDI_next1Builder(__safeDI_trackerBuilder_next1Builder: __safeDI_trackerBuilder_next1Builder)
+		                __safeDI_next1Builder(__safeDI_trackerBuilder_next1Builder_Screen2x1: __safeDI_trackerBuilder_next1Builder_Screen2x1)
 		            }
 		            return Screen1x0(tracker: tracker, service: service, next0Builder: next0Builder, next1Builder: next1Builder)
 		        }
 		        let next0Builder = Instantiator<Screen1x0>(__safeDI_next0Builder)
 		        let __safeDI_trackerBuilder_next1Builder = __safeDI_trackerBuilder.next1Builder(service, tracker, next0Builder)
-		        @inline(never) func __safeDI_next0Builder__(__safeDI_trackerBuilder_next0Builder: __safeDI_TrackerCarrier_Screen2x1<any Tracker>) -> Screen2x1 {
-		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder.tracker()
+		        @inline(never) func __safeDI_next0Builder__(__safeDI_trackerBuilder_next0Builder_Screen2x1: __safeDI_TrackerCarrier_Screen2x1<any Tracker>) -> Screen2x1 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder_Screen2x1.tracker()
 		            return Screen2x1(tracker: tracker, service: service)
 		        }
-		        @inline(never) func __safeDI_next1Builder__(__safeDI_trackerBuilder_next1Builder_: __safeDI_TrackerCarrier_Screen2x0<any Tracker>) -> Screen2x0 {
-		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder_.tracker()
+		        @inline(never) func __safeDI_next1Builder__(__safeDI_trackerBuilder_next1Builder_Screen2x0: __safeDI_TrackerCarrier_Screen2x0<any Tracker>) -> Screen2x0 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder_Screen2x0.tracker()
 		            return Screen2x0(tracker: tracker, service: service)
 		        }
 		        @inline(never) func __safeDI_next1Builder_() -> Screen1x1 {
 		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder.tracker()
-		            let __safeDI_trackerBuilder_next0Builder = __safeDI_trackerBuilder_next1Builder.next0Builder(tracker)
+		            let __safeDI_trackerBuilder_next0Builder_Screen2x1 = __safeDI_trackerBuilder_next1Builder.next0Builder(tracker)
 		            let next0Builder = Instantiator<Screen2x1> {
-		                __safeDI_next0Builder__(__safeDI_trackerBuilder_next0Builder: __safeDI_trackerBuilder_next0Builder)
+		                __safeDI_next0Builder__(__safeDI_trackerBuilder_next0Builder_Screen2x1: __safeDI_trackerBuilder_next0Builder_Screen2x1)
 		            }
-		            let __safeDI_trackerBuilder_next1Builder_ = __safeDI_trackerBuilder_next1Builder.next1Builder(tracker, next0Builder)
+		            let __safeDI_trackerBuilder_next1Builder_Screen2x0 = __safeDI_trackerBuilder_next1Builder.next1Builder(tracker, next0Builder)
 		            let next1Builder = Instantiator<Screen2x0> {
-		                __safeDI_next1Builder__(__safeDI_trackerBuilder_next1Builder_: __safeDI_trackerBuilder_next1Builder_)
+		                __safeDI_next1Builder__(__safeDI_trackerBuilder_next1Builder_Screen2x0: __safeDI_trackerBuilder_next1Builder_Screen2x0)
 		            }
 		            return Screen1x1(tracker: tracker, service: service, next0Builder: next0Builder, next1Builder: next1Builder)
 		        }
@@ -1991,15 +1991,15 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let tag = Tag()
 		        let __safeDI_serviceBuilder_child = __safeDI_serviceBuilder.child(tag)
-		        @inline(never) func __safeDI_child_(__safeDI_serviceBuilder_child_: __safeDI_ServiceCarrier_Y<any Service>) -> Y {
-		            let service: any Service = __safeDI_serviceBuilder_child_.service()
+		        @inline(never) func __safeDI_child_(__safeDI_serviceBuilder_child_Y: __safeDI_ServiceCarrier_Y<any Service>) -> Y {
+		            let service: any Service = __safeDI_serviceBuilder_child_Y.service()
 		            return Y(service: service)
 		        }
 		        @inline(never) func __safeDI_child() -> X {
 		            let logger = Logger()
-		            let __safeDI_serviceBuilder_child_ = __safeDI_serviceBuilder_child.child(logger)
+		            let __safeDI_serviceBuilder_child_Y = __safeDI_serviceBuilder_child.child(logger)
 		            let child = Instantiator<Y> {
-		                __safeDI_child_(__safeDI_serviceBuilder_child_: __safeDI_serviceBuilder_child_)
+		                __safeDI_child_(__safeDI_serviceBuilder_child_Y: __safeDI_serviceBuilder_child_Y)
 		            }
 		            return X(logger: logger, child: child)
 		        }

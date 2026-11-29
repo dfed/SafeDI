@@ -1389,6 +1389,16 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func acceptedDrawFeatureCounts_holdAtLeastTenGraphs_forEachRepeatedLabelChainShape() {
+		// A chain of levels that each bind one label above a place of a hole stands in for unit tests of the names a seam
+		// gives its member bindings apart along a path only while each case lands in at least ten graphs the tool accepts,
+		// which the corpus runs pin exactly.
+		for feature in GraphFuzzerSeamDrawFeature.allCases where feature.isRepeatedLabelChainShape {
+			#expect(Self.seamCorpusAcceptedDrawFeatureCounts[feature, default: 0] >= Self.gatingDrawJudgedGraphFloor, "\(feature.rawValue) is pinned in fewer than ten accepted graphs")
+		}
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func toolRuns_acceptErasedPlaceOfForwardedPropertiesOfHandConformingType_whenSeamCorpusDrawsItBesideInstantiatorPlace() async throws {
 		// Seed 135 holds `HoleHanded`, which declares that it forwards an `Int`, in a `SendableErasedInstantiator` of
@@ -7753,7 +7763,7 @@ struct SafeDIToolGraphFuzzerTests {
 		omittedValueGraphCount: seamCorpusOmittedValueGraphCount,
 		errorMarkers: seamCorpusErrorMarkers,
 		errorGraphCounts: seamCorpusErrorGraphCounts,
-		drawFeaturesCountedWhenAccepted: Set(GraphFuzzerSeamDrawFeature.allCases.filter { $0.isTwinShape || $0.isAliasSpellingRollShape || $0.isCycleParameterShape || $0.isForwardedLabelAcrossSeamCallShape || $0.isRetentionShape || $0.isErasurePlaceShape || $0.isForwardingPlaceShape || $0.isPassedUpPlaceReadingPassingSeamsValueShape || $0.isFixedSeamCallDefectShape || $0.isOptionalPlaceShape || $0.isReadThroughViewShape || $0.isSeamCallReachedOnTwoPathsShape || $0.isSendableFillKeptInItsCallShape || $0.isRootDispatcherHandingCallersValueShape || $0.isSharedFillBodyShape || $0.isScreenPlaceShape || $0.isLazyRouteShape }),
+		drawFeaturesCountedWhenAccepted: Set(GraphFuzzerSeamDrawFeature.allCases.filter { $0.isTwinShape || $0.isAliasSpellingRollShape || $0.isCycleParameterShape || $0.isForwardedLabelAcrossSeamCallShape || $0.isRetentionShape || $0.isErasurePlaceShape || $0.isForwardingPlaceShape || $0.isPassedUpPlaceReadingPassingSeamsValueShape || $0.isFixedSeamCallDefectShape || $0.isOptionalPlaceShape || $0.isReadThroughViewShape || $0.isSeamCallReachedOnTwoPathsShape || $0.isSendableFillKeptInItsCallShape || $0.isRootDispatcherHandingCallersValueShape || $0.isSharedFillBodyShape || $0.isScreenPlaceShape || $0.isLazyRouteShape || $0.isRepeatedLabelChainShape }),
 		acceptedDrawFeatureCounts: seamCorpusAcceptedDrawFeatureCounts,
 		readTwinGraphCount: seamCorpusReadTwinGraphCount,
 		retentionCounts: seamCorpusRetentionCounts,
@@ -7948,6 +7958,9 @@ struct SafeDIToolGraphFuzzerTests {
 		.reenteredFill: 148,
 		.reenteredFillCallBeneathFilledType: 41,
 		.reenteredFillCallThroughSeamPassingPlaceUp: 61,
+		.holeRepeatedLabelChain: 0,
+		.holeRepeatedLabelChainBesideSibling: 0,
+		.holeRepeatedLabelChainOfThreeLevels: 0,
 		.holeScreenPlace: 86,
 		.holeScreenValueBuiltBySeam: 27,
 		.holeScreenValueLostOnReentry: 0,
@@ -8453,6 +8466,9 @@ struct SafeDIToolGraphFuzzerTests {
 		.holePassedUpPlaceReadsValueTwoSeamsUp: 153,
 		.holePassedUpPlaceReadsLazyValue: 153,
 		.holePassedUpPlaceReadsOptionalField: 152,
+		.holeRepeatedLabelChain: 156,
+		.holeRepeatedLabelChainBesideSibling: 80,
+		.holeRepeatedLabelChainOfThreeLevels: 77,
 		.holeScreenPlace: 300,
 		.holeScreenValueLostOnReentry: 10,
 		.holeScreenValueRequiredLostOnReentry: 2,
