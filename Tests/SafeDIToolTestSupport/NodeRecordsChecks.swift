@@ -129,10 +129,14 @@ enum NodeRecordsChecks {
 		}
 		let enclosingRefusalFoldObserver = NodeRecordsObservation.refusalFoldObserver
 		// Every root the refusal fold refuses must be one its records refuse. A test of the fold's skip itself pins the
-		// check off (`pinnedChecksRefusalFold`), so the root keeps its tree as in a run no test observes.
+		// check off (`pinnedChecksRefusalFold`), so the root keeps its tree as in a run no test observes. The census counts
+		// each root the fold refuses as a line of its own, of kind `refusedByFold`, naming the predicate's refusal.
 		let refusalFoldObserver = (pinnedChecksRefusalFold ?? true) ? TaskLocalFunction<@Sendable (String, Bool) -> Void> { root, recordsLayItOut in
 			if recordsLayItOut {
 				Issue.record(Comment(rawValue: "The refusal fold refuses mock root \(root), which its node records lay out"))
+			}
+			if let reportPath {
+				append("\(testName)\t\(root)\trefusedByFold\t0\tmockDefaultValuedParameter\tmock\t\n", toFileAt: reportPath)
 			}
 			enclosingRefusalFoldObserver?(root, recordsLayItOut)
 		} : enclosingRefusalFoldObserver
