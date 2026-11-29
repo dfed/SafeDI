@@ -70,6 +70,70 @@ struct TypeFactsModuleSet: Sendable {
 
 	fileprivate let viewsByRoot: [Key: Entry]
 
+	/// The call part of a call of another module's public mock that fills places of the mock it calls: what the call's
+	/// records hold that no root's spelling decides, made once per module and key in the serial phase
+	/// (`Builder.publicMockCallPart(for:make:)`), or the refusal of the call. Retargeted to `PublicMockCallFillRecords` when
+	/// node records split the records into the call part and the caller's part.
+	typealias PublicMockCallPart = Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+
+	/// The call part made for `key`, or `nil` where the driver made none. Reads only: the set is frozen.
+	func publicMockCallPart(for key: PublicMockCallKey) -> PublicMockCallPart? {
+		callPartsByKey[key]
+	}
+
+	/// What a call part reads of a call of another module's public mock, spelled so that two calls with equal keys make
+	/// equal call parts whichever roots make them: the called mock's type, the call's fill arguments in their order (each
+	/// fill's site and the declaration that fulfills it, each place passed up by its site), and the labels and forms the
+	/// caller hands (`PublicMockCall.passedParameters`), in signature order. An explicit projection of what the parts read,
+	/// never a synthesized `==` of a type that carries diagnostic payload.
+	struct PublicMockCallKey: Hashable, Sendable {
+		/// The key of `scope`'s call, or `nil` for a scope that calls no public mock.
+		init?(callOf scope: ConstructionScope) {
+			guard let call = scope.publicMockCall else { return nil }
+			calledType = call.type.asSource
+			fillArguments = scope.holeArguments.map { argument in
+				switch argument {
+				case let .fill(hole, fill, _):
+					FillArgument(site: Site(hole.site), fulfillingType: fill.instantiable.concreteInstantiable.asSource)
+				case let .passUp(hole):
+					FillArgument(site: Site(hole.site), fulfillingType: nil)
+				}
+			}
+			handedParameters = call.passedParameters.map { parameter in
+				HandedParameter(name: parameter.name, type: parameter.type.asSource, property: parameter.dependency.property.asSource)
+			}
+		}
+
+		struct Site: Hashable, Sendable {
+			init(_ site: SeamSignature.Hole.Site) {
+				seamType = site.seamType.asSource
+				path = site.path.map(\.asSource)
+			}
+
+			let seamType: String
+			let path: [String]
+		}
+
+		/// A fill argument: a place the call fills, with the type of the declaration that fulfills it, or passes up.
+		struct FillArgument: Hashable, Sendable {
+			let site: Site
+			let fulfillingType: String?
+		}
+
+		/// A parameter the caller hands, by name, with its type and the form of the dependency that stands for it.
+		struct HandedParameter: Hashable, Sendable {
+			let name: String
+			let type: String
+			let property: String
+		}
+
+		let calledType: String
+		let fillArguments: [FillArgument]
+		let handedParameters: [HandedParameter]
+	}
+
+	fileprivate let callPartsByKey: [PublicMockCallKey: PublicMockCallPart]
+
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
 		init() {}
@@ -97,10 +161,24 @@ struct TypeFactsModuleSet: Sendable {
 
 		/// The set, which takes no more worlds.
 		func frozen() -> TypeFactsModuleSet {
-			TypeFactsModuleSet(viewsByRoot: viewsByRoot)
+			TypeFactsModuleSet(viewsByRoot: viewsByRoot, callPartsByKey: callPartsByKey)
+		}
+
+		/// The call part for `key`, made now by `make` unless the builder holds it already: calls of one key, however many
+		/// roots make them, make it once for the module.
+		@discardableResult
+		mutating func publicMockCallPart(for key: PublicMockCallKey, make: () -> PublicMockCallPart) -> PublicMockCallPart {
+			if let part = callPartsByKey[key] {
+				return part
+			} else {
+				let part = make()
+				callPartsByKey[key] = part
+				return part
+			}
 		}
 
 		private var viewsByRoot = [Key: Entry]()
+		private var callPartsByKey = [PublicMockCallKey: PublicMockCallPart]()
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}
