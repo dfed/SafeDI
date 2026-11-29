@@ -79,9 +79,7 @@ final class SeamFactsNode: SeamShapingNode {
 		[]
 	}
 
-	var onlyIfAvailableUnwrappedReceivedProperties: Set<Property> {
-		[]
-	}
+	let onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
 
 	var fillKey: String? {
 		fillHole.map(ScopeGenerator.fillKey(of:))
