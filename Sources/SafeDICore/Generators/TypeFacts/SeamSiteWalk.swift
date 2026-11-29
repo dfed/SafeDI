@@ -156,8 +156,12 @@ struct SeamRouteChild: Sendable {
 
 /// One site of a seam's own tree, the key every per-site reader shares (the per-site hole contents, the shaped
 /// builders, the per-path places): the site's position among the `.place` events of the seam's walk, so the walk's order.
-struct SeamSiteID: Hashable, Sendable {
+struct SeamSiteID: Hashable, Comparable, Sendable {
 	let ordinal: Int32
+
+	static func < (lhs: Self, rhs: Self) -> Bool {
+		lhs.ordinal < rhs.ordinal
+	}
 }
 
 /// What the walk reaches, in the order the generated code reaches it.
