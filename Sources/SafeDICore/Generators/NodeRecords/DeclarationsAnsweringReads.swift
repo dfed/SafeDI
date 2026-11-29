@@ -207,6 +207,19 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// than the tree's rule reads the instance.
 	let renameReadsWrappersInstance: Bool
 
+	/// What these answers refuse the world as, in the order its records check them, from one definition that
+	/// `NodeRecords.init` (which throws the first) and `NodeRecords.refusals(in:seamTree:declaredTypeNames:)` (which lists
+	/// each) both read: a capture of a wrapper that is not `Sendable`, then a rename that reads a wrapper's instance.
+	var refusals: [NodeRecordRefusal] {
+		[sendableFunctionCapturesWrapper ? .sendableFunctionCapturesWrapper : nil, renameReadsWrappersInstance ? .lazy : nil].compactMap(\.self)
+	}
+
+	/// - Throws: The first of `refusals`, where there is one.
+	func checkRefusesNothing() throws(NodeRecordRefusal) {
+		guard let refusal = refusals.first else { return }
+		throw refusal
+	}
+
 	/// The variants of renames that the tree binds from the instance of a wrapper, which their records read too.
 	let renamesReadingWrappersInstance: Set<VariantID>
 

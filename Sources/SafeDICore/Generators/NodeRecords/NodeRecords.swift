@@ -55,8 +55,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The node is a hole of a seam's tree held in, or reached through, a wrapper but an `Instantiator`: an erased, lazy or
 	/// `@Sendable` one, whose builder function binds what the hole's place reads apart, which hole records do not write yet.
 	case holeInWrapper
-	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`), or the world's
-	/// edges close a cycle that `NodeBuildOrder` meets.
+	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
 	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
@@ -221,11 +220,9 @@ struct NodeRecords: Sendable {
 			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [],
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
 		)
-		// The tree reports the capture as an error, which the records cannot.
-		guard !answeringDeclarations.sendableFunctionCapturesWrapper else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
-		// A rename's record binds it from its fulfilling property's label, or from a wrapper's instance as the tree's rule
-		// reads it, never from an instance read otherwise.
-		guard !answeringDeclarations.renameReadsWrappersInstance else { throw NodeRecordRefusal.lazy }
+		// The tree reports the capture as an error, which the records cannot. A rename's record binds it from its fulfilling
+		// property's label, or from a wrapper's instance as the tree's rule reads it, never from an instance read otherwise.
+		try answeringDeclarations.checkRefusesNothing()
 		func edgeIndices(of declaration: DeclarationID) -> [Int] {
 			order?.edgeIndices(of: declaration) ?? world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
 		}
@@ -753,12 +750,7 @@ struct NodeRecords: Sendable {
 			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [],
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
 		)
-		if answeringDeclarations.sendableFunctionCapturesWrapper {
-			refusals.insert(.sendableFunctionCapturesWrapper)
-		}
-		if answeringDeclarations.renameReadsWrappersInstance {
-			refusals.insert(.lazy)
-		}
+		refusals.formUnion(answeringDeclarations.refusals)
 		return NodeRecordRefusal.allCases.filter(refusals.contains)
 	}
 
