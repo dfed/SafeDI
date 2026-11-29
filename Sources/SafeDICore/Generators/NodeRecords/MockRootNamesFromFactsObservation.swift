@@ -67,6 +67,24 @@ public struct MockRootNamesProjection: Equatable, Sendable {
 	/// The members of the root's loops of builders its level binds no wrapper of (`UnbuiltMockRoot.loopMembersBoundNowhere`),
 	/// sorted.
 	public var loopMembersBoundNowhere: [String]
+	/// The properties of the property nodes at the root's level of the tree's names (`ScopeGenerator.MockTreeNames.rootProperties`), in order.
+	public var treeRootProperties: [String]
+	/// The mocked type's own dependencies the mock cannot build (`MockTreeNames.mockedTypeUncoveredDependencies`), in its
+	/// declaration order, each `<label>: <type> instantiates <type>`.
+	public var mockedTypeUncoveredDependencies: [String]
+	/// Every dependency the mock cannot build (`MockTreeNames.uncoveredDependencies`), in the order the tree's walk first
+	/// meets it, each `<label>: <type> instantiates <type>`, then whether it is hidden where referenced, whether a type built
+	/// in a `@Sendable` builder function instantiates it, and the types that create it, in order.
+	public var uncoveredDependencies: [String]
+	/// The labels the tree's builder functions declare (`MockTreeNames.namesDeclaredInBuilderFunctions`), sorted.
+	public var namesDeclaredInBuilderFunctions: [String]
+	/// The names of the tree's builder functions (`MockTreeNames.builderFunctionNames`), sorted.
+	public var builderFunctionNames: [String]
+	/// What the tree instantiates only if available that nothing fulfills, outside every `@Sendable` builder function
+	/// (`MockTreeNames.unavailableDependencyProperties`), in the order the tree's walk first meets them.
+	public var unavailableDependencyProperties: [String]
+	/// The sites of holes at the root's level (`MockTreeNames.rootHoleSiteProperties`), in order.
+	public var rootHoleSiteProperties: [String]
 
 	/// Each field, named, in the order `differences(from:ofMockedType:)` compares them.
 	public var fields: [(name: String, values: [String])] {
@@ -84,6 +102,13 @@ public struct MockRootNamesProjection: Equatable, Sendable {
 			("rootBindings", rootBindings),
 			("typesDeclaredEscaping", typesDeclaredEscaping),
 			("loopMembersBoundNowhere", loopMembersBoundNowhere),
+			("treeRootProperties", treeRootProperties),
+			("mockedTypeUncoveredDependencies", mockedTypeUncoveredDependencies),
+			("uncoveredDependencies", uncoveredDependencies),
+			("namesDeclaredInBuilderFunctions", namesDeclaredInBuilderFunctions),
+			("builderFunctionNames", builderFunctionNames),
+			("unavailableDependencyProperties", unavailableDependencyProperties),
+			("rootHoleSiteProperties", rootHoleSiteProperties),
 		]
 	}
 
@@ -129,10 +154,18 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// How many declarations the graph the root's names from facts are read from holds: its world's top graph, the root's
 		/// own declarations and its frontier's leaves, never a declaration beneath a frontier. 0 where no fact names the root.
 		public let declarationsVisitedNamingFromFacts: Int
+		/// How many declarations the walks of the root's tree names from facts visited
+		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)` over its top graph), a frontier once for its
+		/// whole subtree. 0 where no fact names the root.
+		public let treeNamesDeclarationVisits: Int
 	}
 
 	/// Each mock root of the module, in mocked type order.
 	public let roots: [Root]
+	/// How many declarations the one pass of the mock worlds' shared graph that computes what a root's tree names read
+	/// beneath each shared declaration visited (`MockWorldsSharedGraph.treeNamesDeclarationVisits`): one per shared
+	/// declaration, whatever the number of roots that share it.
+	public let treeNamesBeneathDeclarationVisits: Int
 }
 
 extension MockRootNamesProjection {
@@ -146,13 +179,14 @@ extension MockRootNamesProjection {
 			receivesPassedNil: root.worldRoot.receivesPassedNil,
 			names: names,
 			loopMembersBoundNowhere: root.loopMembersBoundNowhere,
+			treeNames: root.treeNames.names,
 		)
 	}
 
 	/// The projection of a mock root's names: `signature`, what `mock()` takes, `inputs` and `childrenInBuildOrder`, what its
 	/// tree receives and its level builds, `receivesPassedNil`, what its promotion passes `nil`, `names`, its complete
-	/// names, and `loopMembersBoundNowhere`.
-	init(signature: MockLowering.RootSignature, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], receivesPassedNil: MockReceivesPassedNil, names: UnbuiltMockRootNames, loopMembersBoundNowhere: Set<Property>) {
+	/// names, `loopMembersBoundNowhere`, and `treeNames`, the names of its tree the signature is lowered from.
+	init(signature: MockLowering.RootSignature, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], receivesPassedNil: MockReceivesPassedNil, names: UnbuiltMockRootNames, loopMembersBoundNowhere: Set<Property>, treeNames: ScopeGenerator.MockTreeNames) {
 		var flatParameters = [String]()
 		for (kind, parameters) in [
 			("forwarded", signature.forwardedParameters),
@@ -175,6 +209,13 @@ extension MockRootNamesProjection {
 				receivesPassedNilLines += properties.map { "\($0.asSource) pinned wherever \(type.asSource) is built" }
 			}
 		}
+		// Every uncovered dependency is instantiated, so its property and the type it instantiates name it.
+		func dependency(_ dependency: Dependency) -> String {
+			"\(dependency.property.asSource) instantiates \(dependency.asInstantiatedType.asSource)"
+		}
+		let uncoveredDependencies = treeNames.uncoveredDependencies.map { uncovered in
+			"\(dependency(uncovered.dependency)) hidden: \(uncovered.isHiddenWhereReferenced) sendable: \(uncovered.isInstantiatedInSendableFunction) creatingTypes: [\(uncovered.creatingTypes.map(\.asSource).joined(separator: ", "))]"
+		}
 		self.init(
 			flatParameters: flatParameters,
 			childrenInBuildOrder: childrenInBuildOrder.map(\.asSource),
@@ -189,6 +230,13 @@ extension MockRootNamesProjection {
 			rootBindings: names.rootBindings.map(\.asSource),
 			typesDeclaredEscaping: signature.typesDeclaredEscaping.map(\.asSource).sorted(),
 			loopMembersBoundNowhere: loopMembersBoundNowhere.map(\.asSource).sorted(),
+			treeRootProperties: treeNames.rootProperties.map(\.asSource),
+			mockedTypeUncoveredDependencies: treeNames.mockedTypeUncoveredDependencies.map(dependency),
+			uncoveredDependencies: uncoveredDependencies,
+			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.sorted(),
+			builderFunctionNames: treeNames.builderFunctionNames.sorted(),
+			unavailableDependencyProperties: treeNames.unavailableDependencyProperties.map(\.asSource),
+			rootHoleSiteProperties: treeNames.rootHoleSiteProperties.map(\.asSource),
 		)
 	}
 
@@ -224,17 +272,18 @@ extension MockRootNamesFromFactsReport {
 		roots = sharing.worlds.enumerated().map { index, world in
 			let mockedType = world.mockedType.asSource
 			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
-				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0)
+				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0)
 			}
 			let today = MockRootNamesProjection(namesOf: unbuilt, names: names)
 			// Only a world the pre-pass decides clean has rows to read the facts from.
 			let builtWholeReason = sharing.reasonWorldIsBuiltWhole(ofWorld: index)
 			guard builtWholeReason == nil else {
-				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0)
+				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0)
 			}
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
 			let topGraph = sharing.shared.worlds[index].topGraph
-			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming)
+			var treeNamesDeclarationVisits = 0
+			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits)
 			return Root(
 				mockedType: mockedType,
 				keepsTreeReason: nil,
@@ -242,13 +291,16 @@ extension MockRootNamesFromFactsReport {
 				builtWholeReason: nil,
 				today: today,
 				fromFacts: fromFacts,
-				differences: fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph receives a property its promotion binds no spelling of"],
+				differences: fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"],
 				rowsReceivedProperties: rowsReceivedProperties,
 				rowReadsVisited: rowReadsVisited,
 				declarationsVisitedNamingFromFacts: topGraph.declarationCount,
+				treeNamesDeclarationVisits: treeNamesDeclarationVisits,
 			)
 		}
+		treeNamesBeneathDeclarationVisits = sharing.shared.treeNamesDeclarationVisits
 	}
+
 
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean
 	/// world's top graph, with no world built whole: what its tree receives and its level builds
@@ -256,33 +308,41 @@ extension MockRootNamesFromFactsReport {
 	/// lower, the level's nodes, the complete names, and the loop members bound nowhere, each by the rule today's names are
 	/// read by from the world built whole. A frontier of the top graph is a leaf that holds its shared subtree's rows by value
 	/// (`TypeFactsGraph.FrontierRows`), and every reader here reads the root's record and its edges, whose children are the
-	/// root's own (`MockWorldsTable.topDeclarations(ofWorld:)`), and row 0, which folds the frontier's rows. The one input
-	/// read from the world built whole is the signature's tree names (`UnbuiltMockRoot.treeNames`), which no top graph names
-	/// yet. `nil` where the top graph's root receives a property `promotedReceived` holds no spelling of.
-	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> MockRootNamesProjection? {
-		MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived).map { rootInputs in
-			let signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: naming.flatParameterMockDefaults, tree: root.treeNames, inputs: rootInputs.inputs)
-			let rootLevelNodes = MockLowering.rootLevelNodes(ofWorld: topGraph)
-			let loopMembersBoundNowhere = UnbuiltMockRoot.loopMembersBoundNowhere(of: instantiable, inWorld: topGraph)
-			let names = UnbuiltMockRoot.completeNames(
-				of: instantiable,
-				signature: signature,
-				rootLevelNodes: rootLevelNodes,
-				loopMembersBoundNowhere: loopMembersBoundNowhere,
-				receivesPassedNil: root.worldRoot.receivesPassedNil,
-				inWorld: topGraph,
-				cycleEdges: naming.cycleEdges,
-				sendableConfigurationTypeNames: naming.sendableConfigurationTypeNames,
-			)
-			return MockRootNamesProjection(
-				signature: signature,
-				inputs: rootInputs.inputs,
-				childrenInBuildOrder: rootInputs.childrenInBuildOrder,
-				receivesPassedNil: root.worldRoot.receivesPassedNil,
-				names: names,
-				loopMembersBoundNowhere: loopMembersBoundNowhere,
-			)
-		}
+	/// root's own (`MockWorldsTable.topDeclarations(ofWorld:)`), and row 0, which folds the frontier's rows. The signature's
+	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`), in which a
+	/// frontier answers for its subtree from the shared graph's one pass (`TypeFactsGraph.FrontierRows.TreeNames`), so no
+	/// input is read from the world built whole. `treeNamesDeclarationVisits` counts the declarations those names' walks
+	/// visit. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
+	/// holds no spelling of.
+	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int) -> MockRootNamesProjection? {
+		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
+		return projection(ofRoot: root, of: instantiable, fromTopGraph: topGraph, treeNames: treeNames, rootInputs: rootInputs, naming: naming)
+	}
+
+	/// The projection of `root`'s names lowered from `topGraph`'s `treeNames` and `rootInputs`.
+	private static func projection(ofRoot root: UnbuiltMockRoot, of instantiable: Instantiable, fromTopGraph topGraph: TypeFactsGraph, treeNames: ScopeGenerator.TreeNames, rootInputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]), naming: TopGraphNaming) -> MockRootNamesProjection {
+		let signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: naming.flatParameterMockDefaults, tree: treeNames, inputs: rootInputs.inputs)
+		let rootLevelNodes = MockLowering.rootLevelNodes(ofWorld: topGraph)
+		let loopMembersBoundNowhere = UnbuiltMockRoot.loopMembersBoundNowhere(of: instantiable, inWorld: topGraph)
+		let names = UnbuiltMockRoot.completeNames(
+			of: instantiable,
+			signature: signature,
+			rootLevelNodes: rootLevelNodes,
+			loopMembersBoundNowhere: loopMembersBoundNowhere,
+			receivesPassedNil: root.worldRoot.receivesPassedNil,
+			inWorld: topGraph,
+			cycleEdges: naming.cycleEdges,
+			sendableConfigurationTypeNames: naming.sendableConfigurationTypeNames,
+		)
+		return MockRootNamesProjection(
+			signature: signature,
+			inputs: rootInputs.inputs,
+			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
+			receivesPassedNil: root.worldRoot.receivesPassedNil,
+			names: names,
+			loopMembersBoundNowhere: loopMembersBoundNowhere,
+			treeNames: treeNames.names,
+		)
 	}
 
 	/// What the subtree of the root of the clean world at `index` receives from above it, each `<label>: <type>`, sorted, read

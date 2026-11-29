@@ -67,6 +67,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [store: SessionStore]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [clock]
+		  builderFunctionNames: [__safeDI_clock, __safeDI_store]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		BetaScreen: left unbuilt
@@ -83,6 +90,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [store: SessionStore]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [clock]
+		  builderFunctionNames: [__safeDI_clock, __safeDI_store]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		""")
@@ -115,6 +129,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [logger: Logger, panel: Panel]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [logger, ticker]
+		  builderFunctionNames: [__safeDI_logger, __safeDI_panel, __safeDI_ticker]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		BetaScreen: left unbuilt
@@ -131,6 +152,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: [logger: Logger?]
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [panel: Panel]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [logger, ticker]
+		  builderFunctionNames: [__safeDI_panel, __safeDI_ticker]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [logger: Logger?], rows read 1
 		  differences: []
 		""")
@@ -164,6 +192,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [logger: Instantiator<Logger>, panel: Panel]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [gauge, logger, ticker]
+		  builderFunctionNames: [__safeDI_gauge, __safeDI_logger, __safeDI_panel, __safeDI_ticker]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		GammaScreen: left unbuilt
@@ -180,6 +215,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: [id: Int, count: Int, clock: Clock]
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [logger: Instantiator<Logger>, panel: Panel, tracer: Instantiator<Tracer>, meter: Meter, tracer: Tracer, dial: Dial]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [gauge, logger, probe, ticker, tracer]
+		  builderFunctionNames: [__safeDI_dial, __safeDI_gauge, __safeDI_logger, __safeDI_meter, __safeDI_panel, __safeDI_probe, __safeDI_ticker, __safeDI_tracer]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [clock: Clock], rows read 1
 		  differences: []
 		""")
@@ -566,6 +608,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [detailBuilder: Instantiator<Detail>]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [dashboardBuilder, detailBuilder]
+		  builderFunctionNames: [__safeDI_dashboardBuilder, __safeDI_detailBuilder]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: none
 		  differences: []
 		Sidebar: left unbuilt
@@ -582,6 +631,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [icon: Icon]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: [__safeDI_icon]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 0
 		  differences: []
 		""")
@@ -722,6 +778,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: [logger: Int]
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [logger: Logger, panel: Panel]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [consumer, logger, section]
+		  builderFunctionNames: [__safeDI_consumer, __safeDI_logger, __safeDI_panel, __safeDI_section]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: none
 		  differences: []
 		BetaScreen: left unbuilt
@@ -738,6 +801,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: [logger: Int]
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
+		  treeRootProperties: [logger: Logger, panel: Panel]
+		  mockedTypeUncoveredDependencies: []
+		  uncoveredDependencies: []
+		  namesDeclaredInBuilderFunctions: [consumer, logger, section]
+		  builderFunctionNames: [__safeDI_consumer, __safeDI_logger, __safeDI_panel, __safeDI_section]
+		  unavailableDependencyProperties: []
+		  rootHoleSiteProperties: []
 		  from facts: none
 		  differences: []
 		""")
@@ -796,6 +866,217 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// level as its world built whole does.
 		#expect(report.roots.map { $0.fromFacts?.namesApart } == [["logger: Logger as logger_Logger"], ["logger: Logger as logger_Logger"]])
 		#expect(report.roots.map { $0.fromFacts?.childrenInBuildOrder } == [["logger: Logger", "badge: Badge", "panel: Panel"], ["logger: Logger", "badge: Badge", "panel: Panel"]])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
+	@Test(arguments: SharedSubtreeHoldingUncoveredDependency.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesTreeFromTopGraphAsToday_whenSharedSubtreeInstantiatesTypeNothingBuildsTwoLevelsBeneathFrontier(shape: SharedSubtreeHoldingUncoveredDependency) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: shape.declarations,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `section` is the frontier: `meter` and `dial`, two levels beneath it, instantiate `gadget`, which nothing builds, and
+		// `meter` instantiates `tracker` only if available, which nothing fulfills. The top graph's walk takes both from the
+		// frontier's rows, with whether a declaration of the frontier's subtree hides it.
+		#expect(report.roots.map { $0.fromFacts?.uncoveredDependencies } == [[shape.expectedUncoveredDependency], [shape.expectedUncoveredDependency]])
+		#expect(report.roots.map { $0.fromFacts?.unavailableDependencyProperties } == [["tracker: Tracker?"], ["tracker: Tracker?"]])
+		#expect(report.roots.map { $0.today?.flatParameters } == [shape.expectedFlatParameters, shape.expectedFlatParameters])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [shape.expectedTopGraphDeclarationCount, shape.expectedTopGraphDeclarationCount])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesUncoveredDependenciesField_whenOneIsDroppedFromTopGraphsTreeNames() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: SharedSubtreeHoldingUncoveredDependency.plain.declarations,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let alpha = try #require(report.roots.first { $0.mockedType == "AlphaScreen" })
+		let today = try #require(alpha.today)
+		var fromFacts = try #require(alpha.fromFacts)
+		#expect(today.differences(from: fromFacts, ofMockedType: "AlphaScreen") == [])
+		fromFacts.uncoveredDependencies.removeFirst()
+		#expect(today.differences(from: fromFacts, ofMockedType: "AlphaScreen") == [
+			"AlphaScreen uncoveredDependencies: today [\(SharedSubtreeHoldingUncoveredDependency.plain.expectedUncoveredDependency)], from facts []",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesUncoveredParameterApartFromNamesBeneathFrontierAsToday_whenSharedSubtreeDeclaresNameRootWouldTake() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.declarations,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `panel` declares `gadget`, so `mock()` names the `gadget` `meter` and `dial` instantiate apart, away from every name
+		// the tree's builder functions declare: `holder`, beneath the frontier `section`, declares `gadget_Gadget`, which
+		// reaches the root's allocator only through the frontier's rows.
+		let namesDeclared = ["dial", "gadget", "gadget_Gadget", "holder", "meter", "section", "tracker"]
+		let functionNames = ["__safeDI_dial", "__safeDI_gadget", "__safeDI_gadget_Gadget", "__safeDI_holder", "__safeDI_meter", "__safeDI_panel", "__safeDI_section"]
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [namesDeclared, namesDeclared])
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [functionNames, functionNames])
+		#expect(report.roots.map { $0.fromFacts?.flatParameters } == [SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.expectedFlatParameters, SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.expectedFlatParameters])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_computesTreeNamesBeneathEachSharedDeclarationOnce_whenMockRootsShareSubtree(rootCount: Int) async throws {
+		var declarations = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			"""
+		}
+		declarations += [
+			"""
+			@Instantiable
+			public struct Shared: Instantiable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			}
+			""",
+			"""
+			@Instantiable
+			public struct First: Instantiable {
+			    public init(second: Second) {
+			        self.second = second
+			    }
+
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Second: Instantiable {
+			    public init(third: Third) {
+			        self.third = third
+			    }
+
+			    @Instantiated let third: Third
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Third: Instantiable {
+			    public init(gadget: Gadget) {
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let gadget: Gadget
+			}
+			""",
+			"""
+			public struct Gadget {}
+			""",
+		]
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": declarations.joined(separator: "\n\n")],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == (0..<rootCount).map { "Screen\($0): differences []" })
+		// The shared graph computes what lies beneath each of `first`, `second` and `third` once, however many roots share them.
+		#expect(report.treeNamesBeneathDeclarationVisits == 3)
+		// Each root's tree names visit only the root, its own child `shared` and the frontier leaf `first`, in each of their
+		// walks (the reach, the walk in generation order, the fold of hidden labels and the walk of creating types), never a
+		// declaration beneath the frontier, and its names are read from a top graph of those three.
+		#expect(report.roots.map(\.treeNamesDeclarationVisits) == [Int](repeating: 10, count: rootCount))
+		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [Int](repeating: 3, count: rootCount))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsCycleInTopGraph_whenSubtreeTwoRootsShareHoldsCycleHidingUncoveredDependency() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(section: Section) {
+					        self.section = section
+					    }
+
+					    @Instantiated let section: Section
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Section: Instantiable {
+					    public init(pageBuilder: Instantiator<Page>, gadget: Widget) {
+					        self.pageBuilder = pageBuilder
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					    @Instantiated let gadget: Widget
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Page: Instantiable {
+					    public init(sectionBuilder: Instantiator<Section>, meter: Meter) {
+					        self.sectionBuilder = sectionBuilder
+					        self.meter = meter
+					    }
+
+					    @Instantiated let sectionBuilder: Instantiator<Section>
+					    @Instantiated let meter: Meter
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Meter: Instantiable {
+					    public init(gadget: Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated let gadget: Gadget
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Widget: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					public struct Gadget {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `section` and `pageBuilder` are on a cycle, beneath which the table shares nothing, so the top graph holds the whole
+		// world, all seven of its declarations: the cycle's bounds on what `section`'s `gadget` hides (`hiddenOnCycle`) and a `Sendable` wrapper on a cycle
+		// (`sendableCycle`) are read where they are today, and no frontier is beneath them.
+		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [7, 7])
+		#expect(report.roots.map { $0.fromFacts?.uncoveredDependencies } == [["gadget: Gadget instantiates Gadget hidden: true sendable: false creatingTypes: [Meter]"], ["gadget: Gadget instantiates Gadget hidden: true sendable: false creatingTypes: [Meter]"]])
 		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
@@ -1102,5 +1383,152 @@ extension MockRootNamesFromFactsReport {
 			lines.append("  differences: [\(root.differences.joined(separator: "; "))]")
 		}
 		return lines.joined(separator: "\n")
+	}
+}
+
+/// Two mock roots that build `panel`, whose `section`, the frontier, builds `holder`, which builds `meter` and `dial`,
+/// two levels beneath the frontier, each of which instantiates `gadget`, a type nothing builds, and `meter` `tracker`
+/// only if available, which nothing fulfills: as it is, with a type between the root and the frontier declaring `gadget`,
+/// with a type inside the subtree declaring it, with `holder` also declaring `gadget_Gadget`, the name `mock()` names the
+/// hidden `gadget` by.
+enum SharedSubtreeHoldingUncoveredDependency: CaseIterable, Sendable {
+	case plain
+	case declaredAboveFrontier
+	case declaredInsideSubtree
+	case declaredAboveFrontierBesideNameApart
+
+	var declarations: [String] {
+		let panelDeclaresGadget = self == .declaredAboveFrontier || self == .declaredAboveFrontierBesideNameApart
+		var holderDeclarations = [(label: String, type: String)]()
+		if self == .declaredInsideSubtree {
+			holderDeclarations.append(("gadget", "Widget"))
+		}
+		if self == .declaredAboveFrontierBesideNameApart {
+			holderDeclarations.append(("gadget_Gadget", "Widget"))
+		}
+		holderDeclarations += [("meter", "Meter"), ("dial", "Dial")]
+		var declarations = ["Alpha", "Beta"].map { name in
+			"""
+			@Instantiable(generateMock: true)
+			public struct \(name)Screen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			"""
+		}
+		declarations.append(panelDeclaresGadget ? """
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(gadget: Widget, section: Section) {
+		        self.gadget = gadget
+		        self.section = section
+		    }
+
+		    @Instantiated let gadget: Widget
+		    @Instantiated let section: Section
+		}
+		""" : """
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""")
+		declarations.append("""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(holder: Holder) {
+		        self.holder = holder
+		    }
+
+		    @Instantiated let holder: Holder
+		}
+		""")
+		declarations.append("""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(\(holderDeclarations.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(holderDeclarations.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(holderDeclarations.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		""")
+		declarations += [
+			"""
+			@Instantiable
+			public struct Meter: Instantiable {
+			    public init(gadget: Gadget, tracker: Tracker?) {
+			        self.gadget = gadget
+			        self.tracker = tracker
+			    }
+
+			    @Instantiated let gadget: Gadget
+			    @Instantiated(onlyIfAvailable: true) let tracker: Tracker?
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Dial: Instantiable {
+			    public init(gadget: Gadget) {
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let gadget: Gadget
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Widget: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			public struct Gadget {}
+			""",
+			"""
+			public struct Tracker {}
+			""",
+		]
+		return declarations
+	}
+
+	/// The one uncovered dependency the roots' tree names hold, projected (`MockRootNamesProjection.uncoveredDependencies`).
+	var expectedUncoveredDependency: String {
+		switch self {
+		case .plain:
+			"gadget: Gadget instantiates Gadget hidden: false sendable: false creatingTypes: [Meter, Dial]"
+		case .declaredAboveFrontier, .declaredInsideSubtree, .declaredAboveFrontierBesideNameApart:
+			"gadget: Gadget instantiates Gadget hidden: true sendable: false creatingTypes: [Meter, Dial]"
+		}
+	}
+
+	/// The parameters each root's `mock()` takes.
+	var expectedFlatParameters: [String] {
+		switch self {
+		case .plain:
+			["uncovered gadget: Gadget named gadget"]
+		case .declaredAboveFrontier, .declaredInsideSubtree:
+			["uncovered gadget: Gadget named gadget_Gadget"]
+		case .declaredAboveFrontierBesideNameApart:
+			["uncovered gadget: Gadget named gadget_Gadget_"]
+		}
+	}
+
+	/// How many declarations each root's top graph holds: the root, `panel`, `panel`'s `gadget` where it declares one, and the
+	/// frontier `section`.
+	var expectedTopGraphDeclarationCount: Int {
+		switch self {
+		case .plain, .declaredInsideSubtree:
+			3
+		case .declaredAboveFrontier, .declaredAboveFrontierBesideNameApart:
+			4
+		}
 	}
 }

@@ -97,6 +97,34 @@ enum MockTreeNamesFromWorld {
 		var labels = Set<String>()
 	}
 
+	/// The children `declaration`, whose type declares `dependencies`, builds in `world`, as the tree generates them.
+	private static func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency], in world: TypeFactsGraph) -> Children {
+		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
+		// The reach refuses a world with a fill before it reads any declaration’s children.
+		for edge in world.edgeFacts(from: declaration) {
+			guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
+			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
+		}
+		candidates.sort { $0.generationIndex < $1.generationIndex }
+		var result = Children()
+		var listed = Set<Property>()
+		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
+		for candidate in candidates where listed.insert(candidate.property).inserted {
+			result.labels.insert(candidate.property.label)
+			if candidate.isUnavailable {
+				result.unavailable.append(candidate.property)
+			} else {
+				result.built.append((
+					declaration: candidate.declaration,
+					property: candidate.property,
+					declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
+					generationIndex: candidate.generationIndex,
+				))
+			}
+		}
+		return result
+	}
+
 	/// The names of `instantiable`'s mock's tree, read from the world whose root is `worldRoot`
 	/// (`MockRootPlan.freezingRoot()`).
 	/// - Parameters:
@@ -116,30 +144,7 @@ enum MockTreeNamesFromWorld {
 		// Each reached declaration's children, read once; the reach refuses what the world cannot answer.
 		var childrenByDeclaration = [Children?](repeating: nil, count: declarationCount)
 		func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency]) -> Children {
-			var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
-			// The reach refuses a world with a fill before it reads any declaration’s children.
-			for edge in world.edgeFacts(from: declaration) {
-				guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
-				candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
-			}
-			candidates.sort { $0.generationIndex < $1.generationIndex }
-			var result = Children()
-			var listed = Set<Property>()
-			// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
-			for candidate in candidates where listed.insert(candidate.property).inserted {
-				result.labels.insert(candidate.property.label)
-				if candidate.isUnavailable {
-					result.unavailable.append(candidate.property)
-				} else {
-					result.built.append((
-						declaration: candidate.declaration,
-						property: candidate.property,
-						declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
-						generationIndex: candidate.generationIndex,
-					))
-				}
-			}
-			return result
+			Self.children(of: declaration, declaredBy: dependencies, in: world)
 		}
 		func dependencies(of declaration: DeclarationID) -> [Dependency] {
 			declaration == 0 ? instantiable.dependencies : world.scope(of: declaration).instantiable.dependencies
@@ -173,8 +178,10 @@ enum MockTreeNamesFromWorld {
 		func childrenOf(_ declaration: DeclarationID) -> Children {
 			childrenByDeclaration[Int(declaration)] ?? Children()
 		}
-		/// The dependencies a declaration's type instantiates that none of its children builds.
+		/// The dependencies a declaration's type instantiates that none of its children builds. A frontier of a mock world's
+		/// top graph is a leaf there, whose own and whose subtree's are the shared graph's (`frontierTreeNames(of:)`).
 		func uncoveredDependencies(of declaration: DeclarationID) -> [Dependency] {
+			guard world.frontierTreeNames(of: declaration) == nil else { return [] }
 			let labels = childrenOf(declaration).labels
 			return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
 		}
@@ -243,6 +250,22 @@ enum MockTreeNamesFromWorld {
 					propertiesInstantiatedInSendableFunction.insert(dependency.property)
 				}
 			}
+			// A frontier answers for its whole subtree, whose walk from the frontier the shared graph made once.
+			if let beneath = world.frontierTreeNames(of: visit.declaration) {
+				builderFunctionNames.formUnion(beneath.builderFunctionNamesBeneath)
+				namesDeclaredInBuilderFunctions.formUnion(beneath.namesDeclaredInBuilderFunctionsBeneath)
+				for uncovered in beneath.uncoveredDependencies where dependencyByProperty[uncovered.dependency.property] == nil {
+					properties.append(uncovered.dependency.property)
+					dependencyByProperty[uncovered.dependency.property] = uncovered.dependency
+				}
+				// Inside a `@Sendable` function where the walk enters the frontier inside one, or where the subtree builds it in one.
+				propertiesInstantiatedInSendableFunction.formUnion(beneath.uncoveredDependencies.lazy.filter { visit.isInside || $0.isInstantiatedInSendableFunctionBeneath }.map(\.dependency.property))
+				if !visit.isInside {
+					for property in beneath.unavailablePropertiesOutsideSendableFunctions where !unavailableProperties.contains(property) {
+						unavailableProperties.append(property)
+					}
+				}
+			}
 			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
 				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable)
 			})
@@ -255,10 +278,20 @@ enum MockTreeNamesFromWorld {
 			for dependency in uncoveredDependencies(of: declaration) {
 				uncoveredLabels.insert(dependency.property.label)
 			}
+			for uncovered in world.frontierTreeNames(of: declaration)?.uncoveredDependencies ?? [] {
+				uncoveredLabels.insert(uncovered.dependency.property.label)
+			}
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {
-			switch hidden(in: built, uncoveredLabels: uncoveredLabels, dependenciesOf: dependencies(of:), uncoveredDependenciesOf: uncoveredDependencies(of:), declarationVisits: &declarationVisits) {
+			switch hidden(
+				in: built,
+				uncoveredLabels: uncoveredLabels,
+				dependenciesOf: dependencies(of:),
+				uncoveredDependenciesOf: uncoveredDependencies(of:),
+				uncoveredBeneathFrontier: { world.frontierTreeNames(of: $0)?.uncoveredDependencies ?? [] },
+				declarationVisits: &declarationVisits,
+			) {
 			case let .some(hidden):
 				hiddenProperties = hidden
 			case .none:
@@ -284,6 +317,11 @@ enum MockTreeNamesFromWorld {
 			let type = world.scope(of: declaration).instantiable.concreteInstantiable
 			for dependency in uncoveredDependencies(of: declaration) where !(creatingTypesByProperty[dependency.property]?.contains(type) ?? false) {
 				creatingTypesByProperty[dependency.property, default: []].append(type)
+			}
+			for uncovered in world.frontierTreeNames(of: declaration)?.uncoveredDependencies ?? [] {
+				for creatingType in uncovered.creatingTypes where !(creatingTypesByProperty[uncovered.dependency.property]?.contains(creatingType) ?? false) {
+					creatingTypesByProperty[uncovered.dependency.property, default: []].append(creatingType)
+				}
 			}
 			creators.append(contentsOf: inDeclarationOrder(childrenOf(declaration).built).reversed())
 		}
@@ -312,12 +350,16 @@ enum MockTreeNamesFromWorld {
 
 	/// The uncovered dependencies a builder function around their creators hides, over `built`, the world's built edges:
 	/// exact where the labels are declared on no cycle, and `nil` where a declaration on a cycle hides one on some
-	/// bound of the paths that repeat no declaration and not on the other.
+	/// bound of the paths that repeat no declaration and not on the other. `uncoveredBeneathFrontier` gives what a frontier
+	/// of a mock world's top graph leaves uncovered in its subtree, hidden where the subtree hides it or where a label
+	/// handed down to the frontier names it: the table shares nothing on or beneath a cycle (`MockWorldsTable`), so no
+	/// declaration on a cycle reaches a frontier.
 	private static func hidden(
 		in built: OrderedGraph<DeclarationID>,
 		uncoveredLabels: Set<String>,
 		dependenciesOf: (DeclarationID) -> [Dependency],
 		uncoveredDependenciesOf: (DeclarationID) -> [Dependency],
+		uncoveredBeneathFrontier: (DeclarationID) -> [TypeFactsGraph.FrontierRows.TreeNames.UncoveredDependency],
 		declarationVisits: inout Int,
 	) -> Set<Property>? {
 		let nodeCount = built.nodes.count
@@ -340,6 +382,9 @@ enum MockTreeNamesFromWorld {
 				declarationVisits += 1
 				for dependency in uncoveredDependenciesOf(built.nodes[node]) where declaredAroundByComponent[component].contains(dependency.property.label) {
 					hidden.insert(dependency.property)
+				}
+				for uncovered in uncoveredBeneathFrontier(built.nodes[node]) where uncovered.isHiddenBeneath || declaredAroundByComponent[component].contains(uncovered.dependency.property.label) {
+					hidden.insert(uncovered.dependency.property)
 				}
 				var handedDown = declaredAroundByComponent[component]
 				if node != 0, !built.isOnCycle(node) {
@@ -408,6 +453,109 @@ enum MockTreeNamesFromWorld {
 }
 
 extension MockTreeNamesFromWorld {
+	/// What a mock root's tree names read beneath each declaration of `graph`, the mock worlds' shared graph built for its
+	/// rows, by its position there (`TypeFactsGraph.FrontierRows.TreeNames`), so that a world's top graph, which holds a
+	/// shared declaration as a leaf, names its root's tree as the world built whole does
+	/// (`treeNames(of:world:declarationVisits:)`).
+	///
+	/// One pass over the built edges, each declaration after every declaration it builds: the table shares nothing on or
+	/// beneath a cycle (`MockWorldsTable`), so each declaration is a component of its own, and its walk from it is its own
+	/// facts, then each child's walk in generation order, each property once. That is the order a depth-first walk with a
+	/// visited set meets them in, since what such a walk visited before it reaches a declaration is closed under the edges
+	/// it took: the first meetings left are those of the walk from the declaration, in that walk's order. The facts depend
+	/// on the subtree alone, never on a world or on the keys a world's call hands a variant, so they are one per shared
+	/// declaration.
+	/// - Parameter declarationVisits: Incremented once per declaration the pass computes.
+	static func treeNamesBeneath(eachDeclarationOf graph: TypeFactsGraph, declarationVisits: inout Int) -> [TypeFactsGraph.FrontierRows.TreeNames] {
+		typealias TreeNames = TypeFactsGraph.FrontierRows.TreeNames
+		let declarationCount = graph.declarationCount
+		var childrenByDeclaration = [Children](repeating: Children(), count: declarationCount)
+		let built = OrderedGraph<DeclarationID>(roots: (0..<Int32(declarationCount)).filter { graph.kind(of: $0) != .alias }) { declaration in
+			childrenByDeclaration[Int(declaration)] = children(of: declaration, declaredBy: graph.scope(of: declaration).instantiable.dependencies, in: graph)
+			return childrenByDeclaration[Int(declaration)].built.map(\.declaration)
+		}
+		var membersByComponent = [[Int]](repeating: [], count: built.componentCount)
+		for node in built.nodes.indices {
+			membersByComponent[Int(built.componentByNode[node])].append(node)
+		}
+		var treeNamesByDeclaration = [TreeNames](repeating: TreeNames(), count: declarationCount)
+		// A component's number is lower than that of every other component that reaches it, so each declaration is computed
+		// after every declaration it builds.
+		for members in membersByComponent {
+			for node in members {
+				declarationVisits += 1
+				let declaration = built.nodes[node]
+				let scope = graph.scope(of: declaration)
+				let declarationChildren = childrenByDeclaration[Int(declaration)]
+				let dependencies = scope.instantiable.dependencies
+				let ownUncovered = dependencies.filter { $0.source.isInstantiated && !declarationChildren.labels.contains($0.property.label) }
+				let ownUncoveredLabels = Set(ownUncovered.map(\.property.label))
+				// The labels the declaration hides from what it builds: those it declares and does not leave uncovered.
+				let declaredLabels = Set(dependencies.map(\.property.label).filter { !ownUncoveredLabels.contains($0) })
+				var treeNames = TreeNames()
+				var indexByProperty = [Property: Int]()
+				func meet(_ uncovered: TreeNames.UncoveredDependency) {
+					if let index = indexByProperty[uncovered.dependency.property] {
+						treeNames.uncoveredDependencies[index].isHiddenBeneath = treeNames.uncoveredDependencies[index].isHiddenBeneath || uncovered.isHiddenBeneath
+						treeNames.uncoveredDependencies[index].isInstantiatedInSendableFunctionBeneath = treeNames.uncoveredDependencies[index].isInstantiatedInSendableFunctionBeneath || uncovered.isInstantiatedInSendableFunctionBeneath
+					} else {
+						indexByProperty[uncovered.dependency.property] = treeNames.uncoveredDependencies.count
+						treeNames.uncoveredDependencies.append(TreeNames.UncoveredDependency(dependency: uncovered.dependency, isHiddenBeneath: uncovered.isHiddenBeneath, isInstantiatedInSendableFunctionBeneath: uncovered.isInstantiatedInSendableFunctionBeneath, creatingTypes: []))
+					}
+				}
+				for dependency in ownUncovered {
+					meet(TreeNames.UncoveredDependency(dependency: dependency, isHiddenBeneath: false, isInstantiatedInSendableFunctionBeneath: false, creatingTypes: []))
+				}
+				treeNames.unavailablePropertiesOutsideSendableFunctions = declarationChildren.unavailable
+				var builderFunctionNames = Set<String>()
+				var namesDeclaredInBuilderFunctions = Set<String>()
+				for child in declarationChildren.built {
+					let isSendable = child.property.propertyType.isSendable
+					let beneath = treeNamesByDeclaration[Int(child.declaration)]
+					for uncovered in beneath.uncoveredDependencies {
+						meet(TreeNames.UncoveredDependency(
+							dependency: uncovered.dependency,
+							isHiddenBeneath: uncovered.isHiddenBeneath || declaredLabels.contains(uncovered.dependency.property.label),
+							isInstantiatedInSendableFunctionBeneath: uncovered.isInstantiatedInSendableFunctionBeneath || isSendable,
+							creatingTypes: [],
+						))
+					}
+					// A child built in a `@Sendable` builder function binds to `nil` there nothing the walk outside lists.
+					if !isSendable {
+						for property in beneath.unavailablePropertiesOutsideSendableFunctions where !treeNames.unavailablePropertiesOutsideSendableFunctions.contains(property) {
+							treeNames.unavailablePropertiesOutsideSendableFunctions.append(property)
+						}
+					}
+					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: child.property.label))
+					builderFunctionNames.formUnion(beneath.builderFunctionNamesBeneath)
+					namesDeclaredInBuilderFunctions.formUnion(graph.scope(of: child.declaration).instantiable.dependencies.map(\.property.label))
+					namesDeclaredInBuilderFunctions.formUnion(beneath.namesDeclaredInBuilderFunctionsBeneath)
+				}
+				treeNames.builderFunctionNamesBeneath = builderFunctionNames.sorted()
+				treeNames.namesDeclaredInBuilderFunctionsBeneath = namesDeclaredInBuilderFunctions.sorted()
+				// The creating types in declaration order: the declaration's own type, then each child's, its children sorted by
+				// declaration index, then generation index.
+				let type = scope.instantiable.concreteInstantiable
+				for dependency in ownUncovered {
+					if let index = indexByProperty[dependency.property] {
+						treeNames.uncoveredDependencies[index].creatingTypes.append(type)
+					}
+				}
+				for child in declarationChildren.built.sorted(by: { ($0.declarationIndex, $0.generationIndex) < ($1.declarationIndex, $1.generationIndex) }) {
+					for uncovered in treeNamesByDeclaration[Int(child.declaration)].uncoveredDependencies {
+						for creatingType in uncovered.creatingTypes {
+							if let index = indexByProperty[uncovered.dependency.property], !treeNames.uncoveredDependencies[index].creatingTypes.contains(creatingType) {
+								treeNames.uncoveredDependencies[index].creatingTypes.append(creatingType)
+							}
+						}
+					}
+				}
+				treeNamesByDeclaration[Int(declaration)] = treeNames
+			}
+		}
+		return treeNamesByDeclaration
+	}
+
 	/// The inputs the world whose root is `worldRoot` holds for its root: what the root's subtree receives from above it,
 	/// the names it declares `@escaping`, and its children in the order the world builds them; or `nil` where a property
 	/// the subtree receives has no spelling in `bound`.
