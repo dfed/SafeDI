@@ -2827,6 +2827,64 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsEarlierRootsTreeError_whenEarlierRootsTreeBuildFailsAndLaterRootsPromotionFails() async {
+		// Every mock root is promoted before any builds its tree, so `AScreen`'s tree, whose build reports its erased
+		// instantiator's mismatch and ends the run, is built after `BScreen`'s promotion failed. `BScreen`'s error waits in
+		// its slot, which the run never reaches: the run ends at `AScreen`, as it did when `BScreen` was promoted after it.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["AScreen.swift"]):7:5: error: The first generic argument of `serviceBuilder: ErasedInstantiator<Void, any Service>` on `AScreen` must be the @Forwarded properties of `NamedService`, which it builds. Declare it as `ErasedInstantiator<String, any Service>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class AScreen: Instantiable {
+					    public init(serviceBuilder: ErasedInstantiator<Void, any Service>) {
+					        self.serviceBuilder = serviceBuilder
+					    }
+
+					    @Instantiated(fulfilledByType: "NamedService") let serviceBuilder: ErasedInstantiator<Void, any Service>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BScreen: Instantiable {
+					    public init(child: Child) { self.child = child }
+					    @Instantiated let child: Child
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Child: Instantiable {
+					    public init(name: String) { self.name = name }
+					    @Forwarded let name: String
+					}
+					""",
+					"""
+					@Instantiable
+					public final class NamedService: Service, Instantiable {
+					    public init(name: String) {
+					        self.name = name
+					    }
+
+					    @Forwarded let name: String
+					}
+
+					public protocol Service {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsReceivedCycleError_whenChildOfMockRootReceivesAliasOfItself() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in

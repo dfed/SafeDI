@@ -41,13 +41,18 @@ struct MockWorldsSharing: Sendable {
 		let names: UnbuiltMockRootNames?
 	}
 
-	/// - Parameter worlds: Every mock root's world, in the order the module lowers its mock roots.
-	init(worlds: [World]) {
-		let table = MockWorldsTable(worlds: worlds.map { (mockedType: $0.mockedType, root: $0.root) })
-		let shared = MockWorldsSharedGraph(table: table)
+	/// - Parameters:
+	///   - graph: The worlds' table, shared graph and columns, built once before any root decided whether it keeps its tree.
+	///   - names: Each world's names, by mocked type, `nil` for a root that keeps its generator tree and its world does
+	///     not name.
+	init(graph: MockWorldsGraph, names: [TypeDescription: UnbuiltMockRootNames]) {
+		let table = graph.table
+		let shared = graph.shared
+		let worlds = graph.worlds.map { World(mockedType: $0.mockedType, root: $0.root, names: names[$0.mockedType]) }
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		self.worlds = worlds
 		self.shared = shared
+		columns = graph.columns
 		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: worlds.map { $0.names?.rootBindings ?? [] })
 		// What each world pins, from its top graph, each frontier standing for its shared subtree with what the pin columns
 		// fold beneath it once for the module.
@@ -76,6 +81,8 @@ struct MockWorldsSharing: Sendable {
 	let worlds: [World]
 	/// The worlds' shared graph.
 	let shared: MockWorldsSharedGraph
+	/// The columns of the shared graph, which each world's answers join (`MockWorldColumnsJoin`).
+	let columns: MockWorldsColumns
 	/// The rows of the shared graph, made with each world's names.
 	let rows: MockWorldsRows
 	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
@@ -95,26 +102,51 @@ struct MockWorldsSharing: Sendable {
 }
 
 extension DependencyTreeGenerator {
-	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), or `nil` where `NodeRecordsObservation.sharesMockWorlds`
-	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
-	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
-	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in type order, the order
-	/// the module lowers its mock roots.
+	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`) over `graph`, the worlds of every promoted mock root, or
+	/// `nil` where there is no such graph (`MockWorldsGraph`: sharing is off or the module has fewer than two mock roots).
+	/// Each root left unbuilt is named here, and each root that keeps its tree where `treeMockRootsNamedFromWorld` holds the
+	/// root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`).
+	/// The pre-pass runs only where no root reported an error, so that every promoted root's world is one of the two.
 	static func mockWorldsSharing(
+		graph: MockWorldsGraph?,
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
-		treeWorldRootsByType: [TypeDescription: ConstructionScope],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
 	) -> MockWorldsSharing? {
-		guard NodeRecordsObservation.sharesMockWorlds, unbuiltMockRoots.count + treeWorldRootsByType.count >= 2 else { return nil }
-		var worlds = unbuiltMockRoots.map { instantiable, unbuilt in
-			MockWorldsSharing.World(mockedType: instantiable.concreteInstantiable, root: unbuilt.worldRoot.scope, names: unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames))
+		guard let graph else { return nil }
+		var names = [TypeDescription: UnbuiltMockRootNames]()
+		for (instantiable, unbuilt) in unbuiltMockRoots {
+			names[instantiable.concreteInstantiable] = unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		}
-		for (mockedType, root) in treeWorldRootsByType {
-			let names = treeMockRootsNamedFromWorld[mockedType].map { $0.named.completeNames(of: $0.instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) }
-			worlds.append(MockWorldsSharing.World(mockedType: mockedType, root: root, names: names))
+		for (mockedType, named) in treeMockRootsNamedFromWorld {
+			names[mockedType] = named.named.completeNames(of: named.instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		}
-		return MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
+		return MockWorldsSharing(graph: graph, names: names)
 	}
+}
+
+/// The mock worlds' table, shared graph and columns (`MockWorldsTable`, `MockWorldsSharedGraph`, `MockWorldsColumns`) of a
+/// module, built once from the world of every promoted mock root, in type order, before any root decides whether it
+/// keeps its tree, where `NodeRecordsObservation.sharesMockWorlds` is on and the module has two mock roots or more. The
+/// mock worlds' pre-pass (`MockWorldsSharing`) takes them rather than building them again. Immutable and `Sendable`; it
+/// holds the shared graph and every world's top graph for as long as `generateMockCode` keeps it.
+struct MockWorldsGraph: Sendable {
+	/// - Parameter worlds: The mocked type and world root of each promoted mock root, in any order.
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
+		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
+		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
+		let table = MockWorldsTable(worlds: worlds)
+		let shared = MockWorldsSharedGraph(table: table)
+		self.worlds = worlds
+		self.table = table
+		self.shared = shared
+		columns = MockWorldsColumns(shared: shared)
+	}
+
+	/// Each world's mocked type and root, in type order, the table's order of worlds.
+	let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
+	let table: MockWorldsTable
+	let shared: MockWorldsSharedGraph
+	let columns: MockWorldsColumns
 }

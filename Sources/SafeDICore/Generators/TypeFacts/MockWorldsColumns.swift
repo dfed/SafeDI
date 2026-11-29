@@ -38,9 +38,9 @@
 /// is a fact of the declarations a world holds together, which no subtree decides, so the column is conservative: it
 /// refuses wherever a declaration shares its cycle identity with one of any world, a superset of the world's own twins.
 ///
-/// Built only where a test compares the join with the worlds built whole (`MockWorldColumnsObservation`), on one task,
-/// after the shared graph; immutable and `Sendable`. It holds its columns and tables for as long as its owner keeps
-/// them: today, the comparison of one module's mock generation.
+/// Built once per module with the shared graph, before any mock root decides whether it keeps its tree
+/// (`MockWorldsGraph`), on one task; immutable and `Sendable`. It holds its columns and tables for as long as its owner
+/// keeps them: one module's mock generation.
 struct MockWorldsColumns: Sendable {
 	/// An uncovered dependency a subtree lists, by its position in `dependencies`.
 	struct UncoveredEntry: Sendable {
@@ -385,7 +385,7 @@ struct MockWorldColumnsJoin: Sendable {
 }
 
 /// The comparison of every mock world's joined answers (`MockWorldColumnsJoin`) with the answers of the world built
-/// whole, handed to `comparesWorldBuiltWhole`, which only a test sets: a run that sets none folds no column. It runs
+/// whole, handed to `comparesWorldBuiltWhole`, which only a test sets. It runs
 /// where the mock worlds' pre-pass does (`MockWorldsSharing`).
 public enum MockWorldColumnsObservation {
 	@TaskLocal public static var comparesWorldBuiltWhole: TaskLocalFunction<@Sendable (MockWorldColumnsReport) -> Void>?
@@ -396,10 +396,11 @@ public enum MockWorldColumnsObservation {
 		let received: Set<Property>
 	}
 
-	/// The report over the worlds of `sharing`, each compared where `comparedRoots` holds its root's promotion. The worlds
-	/// built whole are built here, and their work is no step of the run's (`GenerationWork`); the columns' fold is.
+	/// The report over the worlds of `sharing`, each compared where `comparedRoots` holds its root's promotion, joined from
+	/// the columns the module folded once (`MockWorldsGraph`). The worlds built whole are built here, and their work is no
+	/// step of the run's (`GenerationWork`).
 	static func report(of sharing: MockWorldsSharing, comparedRoots: [TypeDescription: ComparedRoot]) -> MockWorldColumnsReport {
-		let columns = MockWorldsColumns(shared: sharing.shared)
+		let columns = sharing.columns
 		var differences = [String]()
 		var unionTwinRefusals = [String]()
 		var worldsCompared = 0
