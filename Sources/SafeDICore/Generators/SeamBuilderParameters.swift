@@ -3339,19 +3339,38 @@ extension DependencyTreeGenerator {
 			self.root = root
 			var reads = [Read]()
 			var openScopes = [OpenScope]()
-			typealias Frame = (generator: ScopeGenerator, parent: Instantiable, providedProperties: Set<Property>, fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor], judgesClosers: Bool)
+			/// A scope to visit, or the end of the scopes beneath one, where what it added to the path is taken off again.
+			enum Frame {
+				case visit(generator: ScopeGenerator, parent: Instantiable, judgesClosers: Bool)
+				case leave(providedProperties: Set<Property>, addedFillAncestor: Bool)
+			}
 			var framesToVisit = [Frame]()
+			// What the scopes on the path to the current one provide, each with the number of those scopes that provide it, and
+			// the scopes of the fill built along it: kept for the path as the walk enters and leaves each scope, never copied
+			// for each scope, so a fill nested deep is walked in the time its scopes take.
+			var providedOnPath = [Property: Int]()
+			var fillAncestors = [DependencyTreeGeneratorError.FillFinding.FillAncestor]()
 			var work = 0
 			defer { GenerationWork.record(work, by: .readingFillTrees) }
-			func isProvided(_ property: Property, by providedProperties: Set<Property>) -> Bool {
-				providedProperties.contains(property)
-					|| (property.typeDescription.isOptional && providedProperties.contains(property.asUnwrappedProperty))
+			func isProvided(_ property: Property, alsoBy ownProperties: Set<Property> = []) -> Bool {
+				providedOnPath[property] != nil || ownProperties.contains(property)
+					|| (property.typeDescription.isOptional && (providedOnPath[property.asUnwrappedProperty] != nil || ownProperties.contains(property.asUnwrappedProperty)))
 			}
 			/// Records the receives of `generator`'s scope and queues the scopes beneath it. A fill nested in this one is no scope
 			/// of its own: what it builds is judged for receives as this tree's, and its closers by `validateFills`.
-			func visit(_ generator: ScopeGenerator, parent: Instantiable?, providedProperties: Set<Property>, fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor], judgesClosers: Bool) {
-				let childProvidedProperties = providedProperties.union(generator.providedProperties)
-				work += 1 + generator.children.count + childProvidedProperties.count
+			func visit(_ generator: ScopeGenerator, parent: Instantiable?, judgesClosers: Bool) {
+				/// Enters the scopes beneath `generator`, whose path then holds what it provides and, where it builds a type, that type.
+				func enterChildren(parent: Instantiable, judgesClosers: Bool, fillAncestor: DependencyTreeGeneratorError.FillFinding.FillAncestor?) {
+					for property in generator.providedProperties {
+						providedOnPath[property, default: 0] += 1
+					}
+					if let fillAncestor {
+						fillAncestors.append(fillAncestor)
+					}
+					framesToVisit.append(.leave(providedProperties: generator.providedProperties, addedFillAncestor: fillAncestor != nil))
+					framesToVisit.append(contentsOf: generator.children.reversed().map { .visit(generator: $0, parent: parent, judgesClosers: judgesClosers) })
+				}
+				work += 1 + generator.children.count + generator.providedProperties.count
 				if let instantiable = generator.builtInstantiable {
 					// A seam's call receives what it passes on to the seam's tree.
 					let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall? = if generator.seamCall != nil, let parent, let property = generator.property {
@@ -3359,50 +3378,70 @@ extension DependencyTreeGenerator {
 					} else {
 						nil
 					}
-					let childFillAncestors = fillAncestors + (generator.property.map { [DependencyTreeGeneratorError.FillFinding.FillAncestor(property: $0, builtType: instantiable.concreteInstantiable)] } ?? [])
-					work += instantiable.dependencies.count + childFillAncestors.count
+					let fillAncestor = generator.property.map { DependencyTreeGeneratorError.FillFinding.FillAncestor(property: $0, builtType: instantiable.concreteInstantiable) }
+					// The scopes of the fill a receive here is made beneath, this scope's own last.
+					func receiveFillAncestors() -> [DependencyTreeGeneratorError.FillFinding.FillAncestor] {
+						work += fillAncestors.count + 1
+						return fillAncestors + (fillAncestor.map { [$0] } ?? [])
+					}
+					work += instantiable.dependencies.count
 					for dependency in instantiable.dependencies {
 						switch dependency.source {
 						case let .received(onlyIfAvailable):
-							guard !isProvided(dependency.property, by: providedProperties) else { continue }
-							reads.append(.receive(.init(property: dependency.property, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: passingCall, fillAncestors: childFillAncestors)))
+							guard !isProvided(dependency.property) else { continue }
+							reads.append(.receive(.init(property: dependency.property, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: passingCall, fillAncestors: receiveFillAncestors())))
 						case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-							guard !isProvided(fulfillingProperty, by: childProvidedProperties) else { continue }
-							reads.append(.receive(.init(property: fulfillingProperty, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: nil, fillAncestors: childFillAncestors)))
+							guard !isProvided(fulfillingProperty, alsoBy: generator.providedProperties) else { continue }
+							reads.append(.receive(.init(property: fulfillingProperty, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: nil, fillAncestors: receiveFillAncestors())))
 						case .instantiated, .forwarded:
 							continue
 						}
 					}
-					framesToVisit.append(contentsOf: generator.children.reversed().map { ($0, instantiable, childProvidedProperties, childFillAncestors, judgesClosers) })
+					enterChildren(parent: instantiable, judgesClosers: judgesClosers, fillAncestor: fillAncestor)
 				} else if let parent {
-					framesToVisit.append(contentsOf: generator.children.reversed().map { ($0, parent, childProvidedProperties, fillAncestors, judgesClosers && generator.fillHole == nil) })
+					enterChildren(parent: parent, judgesClosers: judgesClosers && generator.fillHole == nil, fillAncestor: nil)
 				}
 			}
-			visit(root, parent: nil, providedProperties: [], fillAncestors: [], judgesClosers: true)
-			while let (generator, parent, providedProperties, fillAncestors, judgesClosers) = framesToVisit.popLast() {
-				if generator.closesPropertyCycle {
-					// A scope in the fill that closes a cycle on a property of the seam's path refers to a builder function
-					// the seam's initializer declares, which code generated outside the seam's module cannot refer to.
-					if judgesClosers, generator.closesCycleOnFillPath, let property = generator.property, let closedOnDeclaration = generator.closedOnDeclaration {
-						reads.append(.closer(.init(
-							property: property,
-							closingType: parent.concreteInstantiable,
-							declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
-							fillAncestors: fillAncestors,
-							closedOnDeclaration: closedOnDeclaration,
-						)))
+			visit(root, parent: nil, judgesClosers: true)
+			while let frame = framesToVisit.popLast() {
+				switch frame {
+				case let .visit(generator, parent, judgesClosers):
+					if generator.closesPropertyCycle {
+						// A scope in the fill that closes a cycle on a property of the seam's path refers to a builder function
+						// the seam's initializer declares, which code generated outside the seam's module cannot refer to.
+						if judgesClosers, generator.closesCycleOnFillPath, let property = generator.property, let closedOnDeclaration = generator.closedOnDeclaration {
+							work += fillAncestors.count
+							reads.append(.closer(.init(
+								property: property,
+								closingType: parent.concreteInstantiable,
+								declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
+								fillAncestors: fillAncestors,
+								closedOnDeclaration: closedOnDeclaration,
+							)))
+						}
+					} else {
+						if recordsOpenScopes, judgesClosers, let property = generator.property, let instantiable = generator.builtInstantiable {
+							work += fillAncestors.count
+							openScopes.append(.init(
+								property: property,
+								builtType: instantiable.concreteInstantiable,
+								closingType: parent.concreteInstantiable,
+								declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
+								fillAncestors: fillAncestors,
+							))
+						}
+						visit(generator, parent: parent, judgesClosers: judgesClosers)
 					}
-				} else {
-					if recordsOpenScopes, judgesClosers, let property = generator.property, let instantiable = generator.builtInstantiable {
-						openScopes.append(.init(
-							property: property,
-							builtType: instantiable.concreteInstantiable,
-							closingType: parent.concreteInstantiable,
-							declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
-							fillAncestors: fillAncestors,
-						))
+				case let .leave(providedProperties, addedFillAncestor):
+					for property in providedProperties {
+						providedOnPath[property, default: 0] -= 1
+						if providedOnPath[property] == 0 {
+							providedOnPath[property] = nil
+						}
 					}
-					visit(generator, parent: parent, providedProperties: providedProperties, fillAncestors: fillAncestors, judgesClosers: judgesClosers)
+					if addedFillAncestor {
+						fillAncestors.removeLast()
+					}
 				}
 			}
 			self.reads = reads
@@ -3914,8 +3953,26 @@ extension DependencyTreeGenerator {
 		// the order of their builders' labels, so the first path met for a label, which a diagnostic names, never depends
 		// on names.
 		for case let (pathHole?, fulfiller?) in children.withFillsSortedByDeclarationLocations.map({ ($0.fillHole, $0.children.first) }) {
-			var generatorsToVisit = [(generator: fulfiller, callingType: TypeDescription?.none, pathDeclarations: [SeamSignature.Hole.UncarriedDeclaration]())]
-			while let (generator, callingType, pathDeclarations) = generatorsToVisit.popLast() {
+			/// A scope to visit, or the end of the scopes beneath one, where the path is cut back to what it declared above it.
+			enum Frame {
+				case visit(generator: ScopeGenerator, callingType: TypeDescription?)
+				case leave(pathDeclarationCount: Int)
+			}
+			// What the scopes on the path to the current one declare: kept for the path as the walk enters and leaves each
+			// scope, never copied for each scope, so a fill nested deep is walked in the time its scopes take.
+			var pathDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			var framesToVisit = [Frame.visit(generator: fulfiller, callingType: nil)]
+			while let frame = framesToVisit.popLast() {
+				let generator: ScopeGenerator
+				let callingType: TypeDescription?
+				switch frame {
+				case let .visit(visitedGenerator, visitedCallingType):
+					generator = visitedGenerator
+					callingType = visitedCallingType
+				case let .leave(pathDeclarationCount):
+					pathDeclarations.removeLast(pathDeclarations.count - pathDeclarationCount)
+					continue
+				}
 				guard !generator.closesPropertyCycle else { continue }
 				for (fillKey, calledHole) in generator.enclosingFillsPassed {
 					// Taken out of the dictionary while it grows, so appending to its lists never copies them.
@@ -3926,6 +3983,7 @@ extension DependencyTreeGenerator {
 					if let callProperty = generator.property, let calledSeam = generator.builtInstantiable?.concreteInstantiable {
 						// The fill's root declares what is on every path, so a call that is the root itself has no scope above it.
 						if let callingType {
+							work += pathDeclarations.count
 							var labelsOfThisPath = Set<String>()
 							for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
 								hidden.pathDeclarations[declaration.property.label, default: []].append(DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
@@ -3938,10 +3996,12 @@ extension DependencyTreeGenerator {
 					}
 					hiddenByFillKey[fillKey] = hidden
 				}
-				let childPathDeclarations = pathDeclarations + declarationsBound(by: generator, includingForwardedProperties: true, reason: .other)
-				work += 1 + generator.children.count + childPathDeclarations.count
+				let pathDeclarationCount = pathDeclarations.count
+				pathDeclarations.append(contentsOf: declarationsBound(by: generator, includingForwardedProperties: true, reason: .other))
+				work += 1 + generator.children.count + pathDeclarations.count - pathDeclarationCount
 				let childCallingType = generator.builtInstantiable?.concreteInstantiable ?? callingType
-				generatorsToVisit.append(contentsOf: generator.children.withFillsSortedByDeclarationLocations.reversed().map { ($0, childCallingType, childPathDeclarations) })
+				framesToVisit.append(.leave(pathDeclarationCount: pathDeclarationCount))
+				framesToVisit.append(contentsOf: generator.children.withFillsSortedByDeclarationLocations.reversed().map { .visit(generator: $0, callingType: childCallingType) })
 			}
 		}
 		return hiddenByFillKey
