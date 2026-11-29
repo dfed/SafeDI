@@ -128,12 +128,14 @@ struct MockWorldsRows: Sendable {
 		let arrivals = TypeFactsReadArrivals(world: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
 		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
+		var answersALabelApartByWorld = [Bool](repeating: false, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
 			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
 			defer { rowOfVariantByWorld.append(rowOfVariant) }
 			guard let names, world.builtWholeReason == nil else { continue }
 			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
 			walkStepCountByWorld[worldIndex] = parents.walkStepCount
+			answersALabelApartByWorld[worldIndex] = parents.answersALabelApart
 			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
 			// module has types.
 			for call in world.frontierCalls where rowOfVariant[Int(call.sharedVariant)] == nil {
@@ -198,6 +200,7 @@ struct MockWorldsRows: Sendable {
 		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
 		self.rowOfVariantByWorld = rowOfVariantByWorld
 		self.walkStepCountByWorld = walkStepCountByWorld
+		self.answersALabelApartByWorld = answersALabelApartByWorld
 		self.shared = shared
 	}
 
@@ -210,6 +213,9 @@ struct MockWorldsRows: Sendable {
 	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
 	/// order of `shared.worlds`; 0 for a world that takes no row. Read only by a test's report.
 	let walkStepCountByWorld: [Int]
+	/// Whether each world's calls answer a label it reads only if available apart at a shared declaration
+	/// (`MockWorldParents.answersALabelApart`), in the order of `shared.worlds`; `false` for a world that takes no row.
+	let answersALabelApartByWorld: [Bool]
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
 	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).

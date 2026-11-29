@@ -44,7 +44,9 @@ struct MockWorldParents: Sendable {
 		self.shared = shared
 		answersByRead = [:]
 		walkStepCount = 0
+		answersALabelApart = false
 		(answersByRead, walkStepCount) = answersOfReadsOnlyIfAvailable(by: world.parentsByDeclaration.map(\.declaration))
+		answersALabelApart = callsAnswerALabelApart(atAnyOf: world.parentsByDeclaration.map(\.declaration))
 	}
 
 	/// Whether some parent the world reaches `declaration` through is an actor the mock builds with its initializer
@@ -133,6 +135,60 @@ struct MockWorldParents: Sendable {
 	/// How many steps of the walk the world's table took (`answersOfReadsOnlyIfAvailable(by:)`): one per parent's edge to
 	/// a declaration above a read only if available, per property read. Read only by a test (`MockWorldsRowsReport`).
 	private(set) var walkStepCount: Int
+
+	/// Whether the calls by which the world reaches some shared declaration see declarations of a label the world reads
+	/// only if available that the world built whole cannot pass one variant together: the world built whole follows every
+	/// such label of the world through every variant's calls (`OnlyIfAvailableAnswers`), so it refuses at a variant whose
+	/// calls answer the label apart even where no read beneath it asks (a declaration between them declares the label
+	/// again), which `answersAbove(_:reading:)` asks only of the declaration that reads. The world is then built whole
+	/// (`MockWorldSharingReport.BuiltWholeReason.answersOnlyIfAvailableLabelApart`).
+	private(set) var answersALabelApart: Bool
+
+	/// Whether, at any of `declarations`, shared declarations the world reaches, the world's calls answer a label apart
+	/// (`answersALabelApart`): each label read only if available by a declaration of the world, its top graph's or one of
+	/// `declarations`, folded as `isAnsweredApart(_:label:table:)` folds it; and for a label a rename only if available is
+	/// fulfilled by, also one call that sees a declaration of it beside one that sees none, which the world built whole
+	/// refuses too. Each label's walk is kept in one table, so each node is walked once per label.
+	private func callsAnswerALabelApart(atAnyOf declarations: [DeclarationID]) -> Bool {
+		var labels = Set<String>()
+		var renamedLabels = Set<String>()
+		func collectLabels(of declaration: DeclarationID, in graph: TypeFactsGraph) {
+			guard graph.kind(of: declaration) != .alias, graph.kind(of: declaration) != .hole else { return }
+			for dependency in graph.scope(of: declaration).instantiable.dependencies {
+				switch dependency.source {
+				case .received(onlyIfAvailable: true):
+					labels.insert(dependency.property.label)
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable: true):
+					labels.insert(fulfillingProperty.label)
+					renamedLabels.insert(fulfillingProperty.label)
+				case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
+					break
+				}
+			}
+		}
+		for declaration in 0..<Int32(topGraph.declarationCount) {
+			collectLabels(of: declaration, in: topGraph)
+		}
+		for declaration in declarations {
+			collectLabels(of: declaration, in: shared)
+		}
+		var table = [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]()
+		for label in labels.sorted() {
+			for declaration in declarations {
+				let node = WalkNode.shared(declaration)
+				if isAnsweredApart(node, label: label, table: &table) {
+					return true
+				}
+				if renamedLabels.contains(label) {
+					let seen = seenByCalls(of: node, label: label, table: &table)
+					if seen.contains(where: \.isEmpty), seen.contains(where: { !$0.isEmpty }) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
 
 	/// A read only if available of a shared declaration: the declaration, the property it reads, and whether it is a
 	/// rename's, which its scope binds from what it creates first.

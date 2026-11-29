@@ -216,14 +216,14 @@ extension MockWorldsSharing {
 	}
 
 	/// Whether the world at `index` is clean, and its records where it is: built whole for the pre-pass's reason
-	/// (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`), but for a shared variant with no row, which yields to
+	/// (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`), but for a shared variant with no row and for calls that answer a label apart, which yield to
 	/// records refused built whole, beside which no clean records can be compared, as it did before the pre-pass decided;
 	/// then records refused built whole; and last a refusal of the clean records themselves.
 	private func outcome(ofWorld index: Int, builtWhole: MockWorldBuiltWhole?) -> WorldOutcome {
 		let sharedWorld = shared.worlds[index]
 		var topGraph = sharedWorld.topGraph
 		let reason = reasonWorldIsBuiltWhole(ofWorld: index)
-		if let reason, reason != .reachesSharedVariantThatIsNoRow {
+		if let reason, reason != .reachesSharedVariantThatIsNoRow, reason != .answersOnlyIfAvailableLabelApart {
 			return .builtWhole(reason)
 		}
 		guard let builtWhole, let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
