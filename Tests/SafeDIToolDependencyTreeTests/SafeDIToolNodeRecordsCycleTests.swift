@@ -1537,6 +1537,85 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRecordsOfTheTree_whenLoopMemberRebindsLabelReadOnlyIfAvailableInWorldWithCycle() async throws {
+		// `A` makes `aBuilder` again for `B`, which receives it, and `Logger` beneath `B` receives it only if available: the
+		// walk that follows such labels for calls into the cycle `T` and `M` make finds the rebinding as `aBuilder`'s
+		// nearest declaration inside `A`'s function, and the records match the tree's place for place.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let tBuilder: Instantiator<T>
+					    public init(aBuilder: Instantiator<A>, tBuilder: Instantiator<T>) { self.aBuilder = aBuilder; self.tBuilder = tBuilder }
+					}
+
+					@Instantiable public final class T: Instantiable {
+					    @Instantiated let m: M
+					    public init(m: M) { self.m = m }
+					}
+
+					@Instantiable public final class M: Instantiable {
+					    @Instantiated let tBuilder: Instantiator<T>
+					    public init(tBuilder: Instantiator<T>) { self.tBuilder = tBuilder }
+					}
+
+					@Instantiable public final class A: Instantiable {
+					    @Instantiated let b: B
+					    public init(b: B) { self.b = b }
+					}
+
+					@Instantiable public final class B: Instantiable {
+					    @Received let aBuilder: Instantiator<A>
+					    @Instantiated let logger: Logger
+					    public init(aBuilder: Instantiator<A>, logger: Logger) { self.aBuilder = aBuilder; self.logger = logger }
+					}
+
+					@Instantiable public final class Logger: Instantiable {
+					    @Received(onlyIfAvailable: true) let aBuilder: Instantiator<A>?
+					    public init(aBuilder: Instantiator<A>?) { self.aBuilder = aBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            func __safeDI_b() -> B {
+			                let logger = Logger(aBuilder: aBuilder)
+			                return B(aBuilder: aBuilder, logger: logger)
+			            }
+			            let b: B = __safeDI_b()
+			            return A(b: b)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_tBuilder() -> T {
+			            func __safeDI_m() -> M {
+			                let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+			                return M(tBuilder: tBuilder)
+			            }
+			            let m: M = __safeDI_m()
+			            return T(m: m)
+			        }
+			        let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+			        self.init(aBuilder: aBuilder, tBuilder: tBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == ["notLaidOut"])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
