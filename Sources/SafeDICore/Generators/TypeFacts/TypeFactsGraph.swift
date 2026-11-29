@@ -1621,6 +1621,7 @@ struct TypeFactsGraph: Sendable {
 	var rootReceives: TypeFactsReceives {
 		rootLevelReceives ?? receives
 	}
+
 	/// The types each node's subtree builds, the node's own included, by the world's type ID.
 	let typesBeneath: BitRows
 	/// The names each node's subtree declares `@escaping`, by the world's type ID.
