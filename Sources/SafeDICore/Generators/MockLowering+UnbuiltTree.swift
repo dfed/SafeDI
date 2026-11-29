@@ -117,8 +117,8 @@ struct UnbuiltMockRoot: Sendable {
 		guard instantiable.generateMock != .public else { return .keepsTree(.publicMock) }
 		let treeChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
-		// A root the module's fold refuses keeps its tree before its top graph or its world names it, so it costs exactly
-		// its tree. Where a test observes the fold, the root is laid out as before, and the driver checks that its records
+		// A root the module's fold refuses keeps its tree before its top graph or its world names it, so, where the mock
+		// worlds are not shared, it costs exactly its tree; where they are, the driver has built its top graph already. Where a test observes the fold, the root is laid out as before, and the driver checks that its records
 		// refuse it (`NodeRecordsObservation.refusalFoldObserver`).
 		guard NodeRecordsObservation.refusalFoldObserver != nil || !refusalFold.refusesMockRoot(rootedAt: promoted.worldRoot) else { return .keepsTree(.refusedByFold) }
 		// A root whose world the pre-pass can decide clean before it is named is named from its top graph, with no world

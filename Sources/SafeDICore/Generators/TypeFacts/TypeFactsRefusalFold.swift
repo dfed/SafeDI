@@ -18,14 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Whether node records refuse a root, decided from facts of the declarations its world reaches before anything is built
-/// for it: whether a declaration beneath the root holds a kind node records refuse, folded once per declaration for the
-/// module, children before parents, over the declarations' own edges (`TypeFactsDeclaration.edges`), the walk a world's
-/// graph takes. A root the fold refuses keeps its tree and builds no world, so it costs exactly its tree. Each kind's
-/// predicate reads the declaration alone and comes from the kind's owner with its lift; today it holds one, a mock root's
-/// node whose construction takes a value no record makes (`NodeRecordRefusal.mockDefaultValuedParameter`, site A,
-/// `NodeRecords.mockOverrideDischargesAndRefusals(of:in:)`). The fold never refuses a root its records lay out, which a test
-/// observing node records checks (`NodeRecordsObservation.refusalFoldObserver`).
+/// Whether node records refuse a root, decided from facts of the declarations its world reaches before anything is
+/// built for it: whether a declaration beneath the root holds a kind node records refuse, folded once per declaration
+/// for the module, children before parents, over the declarations' own edges (`TypeFactsDeclaration.edges`), the walk a
+/// world's graph takes. A root the fold refuses keeps its tree and builds no world, so, where the mock worlds are not
+/// shared, it costs exactly its tree; where they are, the driver builds its top graph before it is asked. Each kind's
+/// predicate reads the declaration alone and comes from the kind's owner with its lift; today it holds one, a mock
+/// root's node whose construction takes a value no record makes (`NodeRecordRefusal.mockDefaultValuedParameter`, site
+/// A, `NodeRecords.mockOverrideDischargesAndRefusals(of:in:)`). The fold never refuses a root its records lay out,
+/// which a test observing node records checks (`NodeRecordsObservation.refusalFoldObserver`).
 ///
 /// A declaration's bit is a fact of the graph beneath it, the same whichever root reaches it first, so a root's answer
 /// never depends on the order the roots are asked in. It holds one bit per declaration the roots asked about reach, and
