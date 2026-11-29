@@ -125,6 +125,14 @@ struct MockWorldsRows: Sendable {
 				.map { calls[$0.offset] }
 		}
 		let mockLoopLevels = NodeRecords.mockLoopLevels(in: graph)
+		// No variant that reads a name apart is a row, so the names read apart are none: made once for every row, since
+		// each of its columns is as long as the shared graph has variants.
+		let noNamesReadApart = NodeRecords.MockNamesReadApart(
+			receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: graph.variantCount),
+			wrapperArgumentNames: [[Property: String]](repeating: [:], count: graph.variantCount),
+			wrapperNamesReadByRenames: [:],
+			receivesPassedNil: [Set<Property>](repeating: [], count: graph.variantCount),
+		)
 		let arrivals = TypeFactsReadArrivals(world: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
 		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
@@ -157,8 +165,9 @@ struct MockWorldsRows: Sendable {
 					} else {
 						let log = MockRootNamesLog()
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
-						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
-						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels, arrivals: arrivals)
+						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
+						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
+						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
 						let calleesLeftOut: [Bool]? = if case .success = content {
 							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
@@ -213,7 +222,7 @@ struct MockWorldsRows: Sendable {
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
 	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
@@ -232,13 +241,7 @@ struct MockWorldsRows: Sendable {
 		let maker = NodeRecords.VariantRecordMaker(
 			world: world,
 			seamCallRoutes: SeamCallRoutes(),
-			// No variant that reads a name apart is a row, so the names read apart are none.
-			mockNamesReadApart: NodeRecords.MockNamesReadApart(
-				receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
-				wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
-				wrapperNamesReadByRenames: [:],
-				receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
-			),
+			mockNamesReadApart: noNamesReadApart,
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
@@ -375,7 +378,7 @@ struct MockWorldsRows: Sendable {
 				}
 			}
 		}
-		return OnlyIfAvailableAnswers(answering: variant, amongVariantCount: world.variantCount, unavailableProperties: unavailableProperties, renameBinding: renameBinding)
+		return OnlyIfAvailableAnswers(answering: variant, unavailableProperties: unavailableProperties, renameBinding: renameBinding)
 	}
 
 	/// Whether the module's configurations leave out the edge from `variant`'s node to each of `callees`, asked of the

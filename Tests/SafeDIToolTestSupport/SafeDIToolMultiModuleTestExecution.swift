@@ -958,17 +958,21 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// Whether node records lay a root out is no observer but the mode the observed run generated in, a test's or the
-		// sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`), so the unobserved run takes it again.
+		// Whether node records lay a root out, and whether mocks write homes, is no observer but the mode the observed run
+		// generated in, a test's or the sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`,
+		// `MockBuilderHomesObservation.writesHomes`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
+		let writesHomes = MockBuilderHomesObservation.writesHomes
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				let output: Generate.Output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 						try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-							try await Generate.parse(unobservedArguments).generate()
+							try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+								try await Generate.parse(unobservedArguments).generate()
+							}
 						}
 					}
 				}

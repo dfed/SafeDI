@@ -24,6 +24,9 @@
 struct PrelaidClass: Sendable {
 	/// The row the class's representative builds, `nil` for a class that is no row's.
 	let row: Int32?
+	/// The rows the class's members build, each once, in the order its members first build them: the representative's
+	/// first. A row the module's pass reaches at two places is two members of one class.
+	let rows: [Int32]
 	/// The name the class's function is claimed under before the allocator names it apart.
 	let functionBaseName: String
 	/// The names of the parameters the representative's calls hand it, which every layout reserves.
@@ -59,6 +62,7 @@ extension TypeKeyLayout {
 			let firstMember = owner == 0 ? 0 : membersByClass[owner][0]
 			return PrelaidClass(
 				row: representative?.row,
+				rows: owner == 0 ? [] : rows(ofClass: owner),
 				functionBaseName: representative.map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label) } ?? "",
 				reservedParameterNames: representative?.passedArguments.map(\.parameterName) ?? [],
 				isSendableOfItself: owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true },
@@ -66,6 +70,14 @@ extension TypeKeyLayout {
 				calleeClasses: statements(ofClass: owner).map(calleeClass(of:)),
 				header: owner == 0 ? nil : structuralHeaderText(of: firstMember),
 			)
+		}
+	}
+
+	/// The rows `owner`'s members build, each once, in member order.
+	private func rows(ofClass owner: Int) -> [Int32] {
+		var seen = Set<Int32>()
+		return membersByClass[owner].compactMap { member in
+			bodies[member].record?.row.flatMap { seen.insert($0).inserted ? $0 : nil }
 		}
 	}
 
