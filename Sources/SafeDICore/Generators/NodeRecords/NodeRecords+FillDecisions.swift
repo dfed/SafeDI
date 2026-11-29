@@ -193,14 +193,14 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		parametersByKey: [String: [SeamSignature.Hole.Field]],
 		inlinedFillKeys: Set<String>,
 		fillsTakingPayloadFields: Set<String>,
-		callerArguments: [Property: ArgumentSource],
+		callerArguments _: [Property: ArgumentSource],
 		callerMemoArguments: [Property: ArgumentSource],
 	) -> Bool {
 		let dispatcher = record.dispatcher
 		// A level that takes the values of outer types hands its own parameters, under their names.
 		// The root dispatcher hands the caller's declaration of every other value, which its function captures, whatever the
 		// declaration is spelled (`FillDispatcher.declarationAndCaptures`).
-		func handsCallersDeclaration(of parameter: SeamSignature.Hole.Field) -> Bool {
+		func handsCallersDeclaration(of _: SeamSignature.Hole.Field) -> Bool {
 			!dispatcher.takesValuesOfOuterTypes
 		}
 		let carriedNames = Set(dispatcher.carriedInnerScopes.map(\.name))
