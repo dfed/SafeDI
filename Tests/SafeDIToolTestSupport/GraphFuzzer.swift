@@ -17205,11 +17205,18 @@ enum GraphFuzzerOracle {
 	/// - Parameter concurrentToolRuns: How many seeds' graphs the tool runs at once. The results are in the order of
 	///   `seeds` whatever it is. A long run passes 1: its batches already run side by side, and with one seed running
 	///   per batch the last seed a batch recorded is the one a crash interrupted.
+	/// - Parameter comparesLastSettlingPassOnly: Whether the place graph of each seam is compared with its per-site walk
+	///   only on the last pass that settles its signature (`collectingPlaceLevelDisagreements`), as the long run asks. A
+	///   seam is computed again on every pass, five or six times a seam on seed 614, and comparing each ran the seam
+	///   coverage shards past their step's limit. The smoke seeds and the seam suite compare every pass, which is where a
+	///   case whose chain ends at a place of another pass (`SeamPlacesOracle.Report.passedUpCasesOfAnotherPass`,
+	///   `passedUpReasonsOfAnotherPass`) stays proven.
 	static func results(
 		forSeeds seeds: [UInt64],
 		features: Set<GraphFuzzerGeneratorFeature> = [],
 		isolatingValueGraphsOf isolatedSeeds: Set<UInt64> = [],
 		concurrentToolRuns: Int = ProcessInfo.processInfo.activeProcessorCount,
+		comparesLastSettlingPassOnly: Bool = false,
 		willRunSeed: @escaping @Sendable (UInt64) -> Void = { _ in },
 	) async throws -> [GraphFuzzerResult] {
 		await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -17218,7 +17225,7 @@ enum GraphFuzzerOracle {
 		let toolRuns = try await valuesInOrder(of: seeds, concurrent: concurrentToolRuns) { seed in
 			try await GraphFuzzerPhaseAccount.measuring(.toolRuns) {
 				willRunSeed(seed)
-				return try await self.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features))
+				return try await self.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features), comparesLastSettlingPassOnly: comparesLastSettlingPassOnly)
 			}
 		}
 		return try await results(of: toolRuns, isolatingValueGraphsOf: isolatedSeeds)
@@ -18097,11 +18104,13 @@ enum GraphFuzzerOracle {
 
 	/// Runs the tool twice over `fixture`, once over it renamed by each of `renamings`, and, when it declares no seam and
 	/// no public mock, split across modules by `GraphFuzzerPartition` and renamed by each of `multiModuleRenamings`, once
-	/// through each multi-module integration.
+	/// through each multi-module integration. The place graph is compared on the first run only, on its last settling pass
+	/// where it `comparesLastSettlingPassOnly` (`results(forSeeds:features:isolatingValueGraphsOf:concurrentToolRuns:comparesLastSettlingPassOnly:willRunSeed:)`).
 	static func toolRuns(
 		of fixture: GraphFuzzerFixture,
 		renamings: [GraphFuzzerRenaming] = GraphFuzzerRenaming.all,
 		multiModuleRenamings: [GraphFuzzerRenaming?] = multiModuleRenamings,
+		comparesLastSettlingPassOnly: Bool = false,
 	) async throws -> GraphFuzzerToolRuns {
 		var renamedOutcomes = [(renaming: GraphFuzzerRenaming, outcome: GraphFuzzerToolOutcome)]()
 		for renaming in renamings {
@@ -18136,7 +18145,7 @@ enum GraphFuzzerOracle {
 		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
 		let (((firstRun, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
 			try await collectingPlaceFacts(during: {
-				try await collectingPlaceLevelDisagreements(during: {
+				try await collectingPlaceLevelDisagreements(comparesLastSettlingPassOnly: comparesLastSettlingPassOnly, during: {
 					try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
 						if case .skippedCleanSubtree = observation {
 							skippedSubtreesContinuation.yield()
@@ -18383,6 +18392,8 @@ enum GraphFuzzerOracle {
 				activeCompilationConditions: fixture.activeCompilationConditions,
 				// The fuzzer's graphs are no test's expectations, so a record run never writes them.
 				recordDirectory: nil,
+				// The graph's first run compares the place graph (`collectingPlaceLevelDisagreements`).
+				placeGraphComparison: .none,
 			)
 			let normalize = try normalizer(fixtureDirectory: fixtureDirectory(of: fileNames ?? fixture.fileNames, in: output.fixtures, seed: fixture.seed).path)
 			return GraphFuzzerToolRun(outcome: .accepted(
@@ -18433,7 +18444,7 @@ enum GraphFuzzerOracle {
 		}
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
-			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
 			let normalize = normalizer(fixtureDirectory: output.fixtureRoot.path)
 			var generatedFiles = [String: String]()
 			var warnings = [String]()

@@ -59,6 +59,12 @@ public enum NodeRecordsObservation {
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?
 
+	/// Handed, for each production root whose records a test makes, the root, whether the walk of its world's declarations
+	/// finds a cycle member may be built two ways (`TypeFactsWalk.cycleShape`), and whether the records' per-type plan of cycles holds a variant (`NodeRecords.cycleVariants`): a
+	/// test fails where the plan holds one and the walk finds none, so a run no test observes never keeps a root on its
+	/// tree that the plan would lay out. Only a test sets it.
+	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
+
 	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
 	/// plan is observed: set by the generator around one root's plan.
 	@TaskLocal static var rootBodyObserver: TaskLocalFunction<@Sendable (_ rootBody: [GeneratedCode]) -> Void>?

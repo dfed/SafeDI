@@ -346,9 +346,9 @@ struct MockWorldColumnsJoin: Sendable {
 
 	/// The names of `instantiable`'s mock's tree, as the world built whole answers them, but where a declaration has a twin
 	/// in another world.
-	func treeNames(of instantiable: Instantiable, passesNilToPinnedReceives: Bool) -> MockTreeNamesFromWorld.Answer {
+	func treeNames(of instantiable: Instantiable) -> MockTreeNamesFromWorld.Answer {
 		var declarationVisits = 0
-		return MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits, frontiers: self)
+		return MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &declarationVisits, frontiers: self)
 	}
 
 	/// The root's inputs: its top graph's row 0 already joins its frontiers' rows.
@@ -393,7 +393,6 @@ public enum MockWorldColumnsObservation {
 	/// What a mock root's promotion decides that its tree's names read (`MockTreeNamesFromWorld`), by mocked type.
 	struct ComparedRoot: Sendable {
 		let instantiable: Instantiable
-		let passesNilToPinnedReceives: Bool
 		let received: Set<Property>
 	}
 
@@ -412,8 +411,8 @@ public enum MockWorldColumnsObservation {
 			GenerationWork.$observer.withValue(nil) {
 				let whole = TypeFactsGraph(root: world.root, forMockGeneration: true)
 				var declarationVisits = 0
-				let wholeAnswer = MockTreeNamesFromWorld.treeNames(of: root.instantiable, world: whole, passesNilToPinnedReceives: root.passesNilToPinnedReceives, declarationVisits: &declarationVisits)
-				let joinedAnswer = join.treeNames(of: root.instantiable, passesNilToPinnedReceives: root.passesNilToPinnedReceives)
+				let wholeAnswer = MockTreeNamesFromWorld.treeNames(of: root.instantiable, world: whole, declarationVisits: &declarationVisits)
+				let joinedAnswer = join.treeNames(of: root.instantiable)
 				// The union of the worlds' twins refuses where the world's own may not (`MockWorldsColumns`): no difference.
 				let refusesForUnionTwinAlone = refusal(of: joinedAnswer) == .twin && refusal(of: wholeAnswer) != .twin
 				unionTwinRefusals += refusesForUnionTwinAlone && refusal(of: wholeAnswer) == nil ? [name] : []

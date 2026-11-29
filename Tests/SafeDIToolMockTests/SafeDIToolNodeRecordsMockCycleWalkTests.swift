@@ -1291,6 +1291,77 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"session\""), "\(comparison.featureDescription)")
 	}
 
+	/// `ShareService` builds `ShareTicker`, whose `shareApi` its hand-written mock fulfills: by type a cycle, whose edge
+	/// from `ShareTicker` to `ShareService` the module's configurations leave out, so `ShareTicker`'s configuration has no
+	/// field for `shareApi`; by declaration none, since the hand-written mock builds nothing. The laid-out mock builds
+	/// `shareApi` with no override, as the walk does, and reads no field the configuration lacks.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenHandWrittenMockFulfillsPropertyAlongEdgeConfigurationsLeaveOutInWorldWithNoCycle() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"ShareHolder.swift": """
+				@Instantiable(generateMock: true)
+				public final class ShareHolder: Instantiable, Marked {
+				    public init(anyShareApi: AnyShareApi) {
+				        self.anyShareApi = anyShareApi
+				    }
+				    @Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true) let anyShareApi: AnyShareApi
+				    public var marker = ""
+				}
+				""",
+				"ShareService.swift": """
+				public protocol ShareApi {}
+
+				@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+				public final class ShareService: Instantiable, ShareApi, Marked {
+				    public init(shareTickerBuilder: Instantiator<ShareTicker>, shareName: String = "share") {
+				        self.shareTickerBuilder = shareTickerBuilder
+				        self.shareName = shareName
+				    }
+				    @Instantiated let shareTickerBuilder: Instantiator<ShareTicker>
+				    let shareName: String
+				    public var marker = ""
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+				extension ShareService {
+				    public static func mock(shareName: String = "share", shareMood: String? = "calm") -> ShareApi {
+				        ShareStub(shareName: shareName, shareMood: shareMood)
+				    }
+				}
+
+				public struct ShareStub: ShareApi {
+				    let shareName: String
+				    let shareMood: String?
+				}
+
+				public struct AnyShareApi: ShareApi {
+				    public init(_ value: any ShareApi) {
+				        self.value = value
+				    }
+				    public let value: any ShareApi
+				}
+				""",
+				"ShareTicker.swift": """
+				@Instantiable
+				public final class ShareTicker: Instantiable, Marked {
+				    public init(shareApi: ShareApi) {
+				        self.shareApi = shareApi
+				    }
+				    @Instantiated let shareApi: ShareApi
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("(ShareHolder.mock().anyShareApi.value as! ShareService).shareTickerBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden service", expression: #"(ShareHolder.mock(safeDIOverrides: .init(anyShareApi: .init(shareName: "named", { marked(ShareService(shareTickerBuilder: $0, shareName: $1), "service") }))).anyShareApi.value as! ShareService)"#),
+			],
+			markers: ["service"],
+		)
+	}
+
 	/// The mock's own overrides are not `Sendable`, since they hold a value it receives only if available, and the root's
 	/// body enters the cycle at `A`, which a `@Sendable` function builds: the body binds `A`'s configuration to a local
 	/// before that function, which captures the local and not the overrides.

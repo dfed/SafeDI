@@ -132,7 +132,7 @@ public struct GenerationWork: Sendable {
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
 		/// roots share as long as each root builds its whole world.
 		case buildingMockRootWorld
-		/// Reaching the declarations of a mock root's world that its tree names read (`MockTreeNamesFromWorld.treeNames(of:world:passesNilToPinnedReceives:declarationVisits:frontiers:)`):
+		/// Reaching the declarations of a mock root's world that its tree names read (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:frontiers:)`):
 		/// each declaration the reach visits.
 		case readingMockTreeNamesReach
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
@@ -204,6 +204,10 @@ public struct GenerationWork: Sendable {
 		/// Finding what a mock world pins (`TypeFactsMockRootPins`) over its top graph, where the mock worlds' pre-pass runs:
 		/// each node each walk visits, a frontier standing for its shared subtree with the sets its pin column holds.
 		case findingMockRootPins
+		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:)`):
+		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
+		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
+		case orderingCycleParameters
 	}
 
 	/// The step that did the work.

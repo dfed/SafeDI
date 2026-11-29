@@ -309,6 +309,9 @@ protocol TypeFactsWorld {
 	/// received, never on their spelling.
 	/// Walked when asked, never while the world is built.
 	func parameterOrder(of declaration: DeclarationID) -> [WorldLabelID]
+	/// `parameterOrder(of:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a few
+	/// labels pays for the part of the body that comes before them, not for the whole body each time it asks.
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>) -> [WorldLabelID]
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -531,7 +534,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func parameterOrder(of declaration: DeclarationID) -> [WorldLabelID] {
-		parameterOrder(of: declaration, walking: [])
+		parameterOrder(of: declaration, among: nil, walking: [])
+	}
+
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>) -> [WorldLabelID] {
+		parameterOrder(of: declaration, among: labels, walking: [])
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
@@ -547,16 +554,14 @@ extension TypeFactsGraph: TypeFactsWorld {
 		}
 		let keys = keys(of: variant)
 		// The wrapper that answers the read's unwrapped value, where the variant is keyed by one.
-		let wrapperName: String?
-		switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
-		case .none, .beingBuilt, .madeAgain:
-			return nil
-		case .declared, .optionalParameter:
-			wrapperName = nil
+		let wrapperName: String? = switch answer(keys[keys.startIndex + (position - reads.startIndex)]).form {
+		case .none, .beingBuilt, .madeAgain, .declared, .optionalParameter:
+			// No wrapper answers the read: the parameter takes the forms the declaration receives, whatever binding keys it.
+			nil
 		case .optionalLazilyInstantiatedParameter:
-			wrapperName = Dependency.lazilyInstantiatedType
+			Dependency.lazilyInstantiatedType
 		case .optionalSendableLazilyInstantiatedParameter:
-			wrapperName = Dependency.sendableLazilyInstantiatedType
+			Dependency.sendableLazilyInstantiatedType
 		}
 		var forms = Set<Property>()
 		for received in receives.received.columns(inRow: Int(declaration)) where propertyFacts.labels[Int(received)] == label {
@@ -622,7 +627,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 			readByLabel[label] = (read, isAnsweredByWrapper)
 		}
 		let madeAgainParameters = madeAgainParameters(of: declaration)
-		return parameterOrder(of: declaration).compactMap { label in
+		// Only the labels the function takes are ordered: the walk stops once each is met, so a declaration that takes none
+		// walks nothing.
+		let takenLabels = Set(readByLabel.keys).union(madeAgainParameters.keys)
+		guard !takenLabels.isEmpty else { return [] }
+		return parameterOrder(of: declaration, among: takenLabels).compactMap { label in
 			if let read = readByLabel[label] {
 				parameterType(of: variant, read.read, arrivals: arrivals)
 			} else {
@@ -669,29 +678,36 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return labels
 	}
 
-	/// `parameterOrder(of:)`, inside the walks of `walking`, whose orders a call that closes on one of them meets in
-	/// `labels(of:)` order instead.
-	private func parameterOrder(of declaration: DeclarationID, walking: Set<DeclarationID>) -> [WorldLabelID] {
+	/// `parameterOrder(of:)` filtered to `among` where it is set, inside the walks of `walking`, whose orders a call that
+	/// closes on one of them meets in `labels(of:)` order instead. Filtering keeps the order of the labels it keeps, since
+	/// each comes where the walk first meets it, so a call that closes a cycle asks the closed-on declaration only for the
+	/// labels this walk has yet to meet.
+	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, walking: Set<DeclarationID>) -> [WorldLabelID] {
 		// The declaration's own label is no parameter: every call is made where a declaration of it is being built.
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameters(of: declaration).keys)
+		if let wanted {
+			unmet.formIntersection(wanted)
+		}
 		var order = [WorldLabelID]()
 		func meet(_ label: WorldLabelID) {
 			if unmet.remove(label) != nil {
 				order.append(label)
 			}
 		}
-		var labelIDs = [String: WorldLabelID]()
-		for (index, text) in labelTexts.enumerated() where labelIDs[text] == nil {
-			labelIDs[text] = WorldLabelID(index)
-		}
+		let labelIDs = GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters)
 		let walking = walking.union([declaration])
 		var visited = Set<Int>()
+		defer {
+			GenerationWork.record(visited.count, by: .orderingCycleParameters)
+		}
 		// Each node with whether a call reaches it. The node visited next is the last on the stack, so the first child goes
 		// last: a call that closes a cycle is met where the walk reaches it among its siblings, after the earlier siblings'
 		// subtrees, as the plan meets a closing scope.
 		var pending = [(node: Int(declaration), isCall: false)]
-		while !unmet.isEmpty, let (node, isCall) = pending.popLast() {
+		while !unmet.isEmpty, let (reached, isCall) = pending.popLast() {
+			// A call targets a node on a cycle, which is its own target, as every node is in a world without a cycle.
+			let node = orderWalkTargets.isEmpty ? reached : Int(orderWalkTargets[reached])
 			guard visited.insert(node).inserted else {
 				// A call that closes a cycle receives the closed-on declaration's parameters, in their order, where its body does.
 				if isCall {
@@ -699,35 +715,13 @@ extension TypeFactsGraph: TypeFactsWorld {
 					if walking.contains(closedOn) {
 						labels(of: closedOn).forEach(meet)
 					} else {
-						parameterOrder(of: closedOn, walking: walking).forEach(meet)
+						parameterOrder(of: closedOn, among: unmet, walking: walking).forEach(meet)
 					}
 				}
 				continue
 			}
-			let scope = graph.nodes[node].scope
-			if graph.nodes[node].key.leaf == .none {
-				var declaredLabels = Set<String>()
-				for dependency in scope.instantiable.dependencies {
-					switch dependency.source {
-					case .instantiated, .forwarded:
-						declaredLabels.insert(dependency.property.label)
-					case .received, .aliased:
-						break
-					}
-				}
-				for dependency in scope.instantiable.dependencies {
-					switch dependency.source {
-					case .received:
-						labelIDs[dependency.property.label].map(meet)
-					case let .aliased(fulfillingProperty, _, _):
-						// An alias of a property its own type declares reads that declaration: it receives nothing.
-						if !declaredLabels.contains(fulfillingProperty.label) {
-							labelIDs[fulfillingProperty.label].map(meet)
-						}
-					case .instantiated, .forwarded:
-						break
-					}
-				}
+			for label in Self.ownParameterOrderLabels(of: graph.nodes[node]) {
+				labelIDs.existingID(of: label).map(meet)
 			}
 			let targets = graph.edges(from: node)
 			let facts = edgeFacts(from: Int32(node))

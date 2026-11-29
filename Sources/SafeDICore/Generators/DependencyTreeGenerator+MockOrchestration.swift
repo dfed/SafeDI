@@ -188,7 +188,7 @@ extension DependencyTreeGenerator {
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 				)
 				if MockWorldColumnsObservation.comparesWorldBuiltWhole != nil {
-					columnsComparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, passesNilToPinnedReceives: promoted.passesNilToPinnedReceives, received: promoted.allReceived)
+					columnsComparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, received: promoted.allReceived)
 				}
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true), mockedTypes: typesMockedByThisRun) {

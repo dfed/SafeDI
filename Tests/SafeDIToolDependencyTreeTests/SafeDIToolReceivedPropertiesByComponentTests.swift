@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The received properties of the scopes of a cycle are completed in passes over the cycle, once per scope and pass,
-/// before any walk along the cycle's paths (`cycle-generation.md`, "Walks"). Each test runs `generate` with the passes and
+/// before any walk along the cycle's paths (`cycle-edges.md`, "Memoized walks"). Each test runs `generate` with the passes and
 /// without them and requires the same outcome, the generated code or the diagnostics, byte for byte, and counts the
 /// scopes whose received properties were collected, so that a test of a shape left to the walk shows the walk ran.
 struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
