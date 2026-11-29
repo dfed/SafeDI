@@ -193,6 +193,8 @@ struct MockWorldsRows: Sendable {
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none.
 	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels) -> Result<PlaceRecord, NoRowError> {
+		// The shared graph's closing-call marks are short where its fold dropped a closing of a variant met again.
+		guard !world.dropsClosingOfVariantMetAgain else { return .failure(NoRowError(reason: .refused(.closingOfVariantMetAgainDropped))) }
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return .failure(NoRowError(reason: .readsNameMockRootBindsApart)) }
@@ -326,6 +328,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.hasExactlyOneParent(declaration), $0.hasExactlyOneParent(declaration)) } ?? graph.hasExactlyOneParent(declaration)
+	}
+
+	var dropsClosingOfVariantMetAgain: Bool {
+		graph.dropsClosingOfVariantMetAgain
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {

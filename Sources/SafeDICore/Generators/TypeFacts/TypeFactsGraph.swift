@@ -995,7 +995,7 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		variantBuildsInSendableFunction = Self.sendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		variantIsMadeSendableByClosingCall = Self.closingCallSendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
+		(variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = Self.closingCallSendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
 		let isBeingBuilt = answers.isBeingBuilt
 		let variantsOfAnswers = answers.variants
 		let readsByID = readInterner.values
@@ -1066,6 +1066,12 @@ struct TypeFactsGraph: Sendable {
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
 	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
 	let variantIsMadeSendableByClosingCall: [Bool]
+
+	/// Whether the fold of closing calls dropped a closing of a variant met again
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`): a path on which the variant's subtree
+	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
+	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`), so no mark of it is read.
+	let dropsClosingOfVariantMetAgain: Bool
 
 	/// What each read of each variant comes to in its body.
 	let outcomes: TypeFactsOutcomes
@@ -2217,7 +2223,9 @@ struct TypeFactsGraph: Sendable {
 	/// another path is not walked again: its subtree's closings that leave it, each cycle identity once with whether a
 	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
 	/// no path's answer is the first met. Where the new path holds no variant of an identity, the tree builds that node
-	/// there rather than closing on it, which a shared variant cannot say, and the closing is dropped. The other way
+	/// there rather than closing on it, which a shared variant cannot say: the closing is dropped, and where some call opens
+	/// a `@Sendable` function, without which nothing is marked on any path, the fold says so (`dropsClosingOfVariantMetAgain`),
+	/// so that the world is refused rather than marked short. The other way
 	/// round, a variant the first walk built beneath the shared one, first of its identity there, is a closing call on
 	/// a path whose stack holds that identity: each such identity on the stack is found in the first walk's preorder
 	/// interval of the shared variant, so a meeting again costs the stack's depth times a binary search, a known cost
@@ -2227,9 +2235,12 @@ struct TypeFactsGraph: Sendable {
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it. Marks only grow, so
 	/// the walks end. Each walk visits every call once, and each body hands up its closings that leave it, at most one
 	/// per cycle identity on the stack above it, as the tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> [Bool] {
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
-		guard variants.count >= 1 else { return marks }
+		guard variants.count >= 1 else { return (marks, false) }
+		var dropsClosingOfVariantMetAgain = false
+		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
+		var someCallOpensSendableFunction = false
 		let identityCount = Int(cycleIDs.max() ?? -1) + 1
 		/// A closing in a body's subtree that leaves the body: the depth of the variant it closes on, and the depth of the
 		/// deepest `@Sendable` function at or above the closing call, its own wrapper counted.
@@ -2312,6 +2323,7 @@ struct TypeFactsGraph: Sendable {
 					frames[frames.count - 1].nextEdge += 1
 					let callee = Int(callees[callees.startIndex + frame.nextEdge])
 					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
+					someCallOpensSendableFunction = someCallOpensSendableFunction || opens
 					let calleeDepth = frames.count
 					let closedOnDepth = innermostDepthByIdentity[identity(of: callee)]
 					if closedOnDepth >= 0 {
@@ -2321,6 +2333,10 @@ struct TypeFactsGraph: Sendable {
 					} else {
 						// Met again: its subtree's closings that leave it close on this path's stack.
 						let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
+						// An escape whose identity this path's stack lacks builds its node again here (the drop above).
+						if escapesByVariant[callee].contains(where: { innermostDepthByIdentity[$0.identity] < 0 }) {
+							dropsClosingOfVariantMetAgain = true
+						}
 						for escape in escapesByVariant[callee] where innermostDepthByIdentity[escape.identity] >= 0 {
 							close(on: innermostDepthByIdentity[escape.identity], sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
 						}
@@ -2376,7 +2392,7 @@ struct TypeFactsGraph: Sendable {
 					marks[member] = true
 				}
 			}
-			guard marks != marksBeforeWalk else { return marks }
+			guard marks != marksBeforeWalk else { return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction) }
 		}
 	}
 
