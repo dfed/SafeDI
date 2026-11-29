@@ -617,7 +617,8 @@ extension DependencyTreeGenerator {
 				)
 			},
 		)
-		if let assembledPlaces, let factsView {
+		// The facts site walk runs beside the tree's only where the levels are observed, until it replaces the tree's walk.
+		if draftsPlaceLevels, let assembledPlaces, let factsView {
 			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
 			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
 				treeSitePaths: sites.map(\.sitePath),
