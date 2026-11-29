@@ -86,6 +86,13 @@ public enum SeamPlacesWalkedOnceChecks {
 				if ownDiffer {
 					differing.append("\(path): uncarried \(ownFacts.map(\.property.label)), per site \(treeUncarried.map(\.property.label))")
 				}
+				// What the hole holds after its own: the copies inside the fills on its route leave uncarried. The calls that
+				// present the site add theirs before those (not from facts yet), so only a hole without them is compared.
+				let treeAdded = treeUncarried.dropFirst(ownFacts.count).map(uncarriedJSON)
+				let factsAdded = contents.calledCopyDeclarations.map(uncarriedJSON)
+				if !factsAdded.isEmpty || !treeAdded.isEmpty, treeAdded != factsAdded {
+					differing.append("\(path): called copies \(contents.calledCopyDeclarations.map(\.property.label)), per site \(treeUncarried.dropFirst(ownFacts.count).map(\.property.label))")
+				}
 				if contents.declarationsHiddenByFields.map({ json($0) }) != hole.declarationsHiddenByFields.map({ json($0) }) {
 					differing.append("\(path): hidden by fields")
 				}

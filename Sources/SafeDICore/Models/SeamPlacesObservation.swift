@@ -121,6 +121,7 @@ extension SeamSignature.Places {
 				public let fields: [SeamSignature.Hole.Field]
 				public let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 				public let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+				public let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 			}
 
 			/// The graph the seam's facts assemble, without the walk's presentation additions.

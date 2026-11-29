@@ -104,6 +104,9 @@ struct SeamSiteWalk {
 
 	/// The route to the scope the last event is at, root first.
 	private(set) var route = [SeamSiteWalkStep]()
+	/// For a `.reenteringCall`, the hole of the called seam its call passes the reused fill for: what the copy of the place
+	/// inside the call leaves uncarried hides it from the fill; `nil` at every other event.
+	private(set) var reenteredHole: SeamSignature.Hole?
 
 	/// The next event, or `nil` once the walk is done.
 	mutating func next() -> SeamSiteWalkEvent? {
@@ -113,8 +116,10 @@ struct SeamSiteWalk {
 		}
 		if let pending = pendingEvents.popLast() {
 			popsBeforeNext = pending == .leave
+			reenteredHole = pendingReenteredHoles.popLast() ?? nil
 			return pending
 		}
+		reenteredHole = nil
 		guard let frame = frames.last else { return nil }
 		if let filled = frame.filled, frame.next == 0 {
 			frames[frames.count - 1].next = 1
@@ -174,35 +179,168 @@ struct SeamSiteWalk {
 		/// The site's own uncarried declarations, in binding order.
 		let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+		/// What the copies of the site's place inside the fills on its route leave uncarried, which the hole holds after its
+		/// own (`SeamBuilderParameters.unreadableInsideFills`): of a label no scope from the fill's root down reads, nor the
+		/// filled hole carries.
+		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 	}
 
 	/// The seam's own sites, in the order the walk reaches them, placed in `places`, each with its hole's contents: one
 	/// query over the graph per seam, one pass up each site's route.
-	static func ownSites(of places: SeamAssembledPlaces) -> [PlacedSite] {
+	/// - Parameters:
+	///   - seamType: The seam whose tree the world is, which a call that presents one of its own places back names in what
+	///     the path to the call binds (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`).
+	///   - seamModule: The seam's module.
+	static func ownSites(of places: SeamAssembledPlaces, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
+		let world = places.drafts.world
 		let query = SeamSignature.Places.Query(of: places.places)
-		var walk = SeamSiteWalk(world: places.drafts.world)
-		var sites = [PlacedSite]()
-		while let event = walk.next() {
-			guard case let .place(site, hole) = event else { continue }
-			let key = SeamPlacesCaseAssembly.OwnKey(declaration: places.drafts.world.declaration(of: hole.level.variant), edge: hole.level.edge, isSendable: hole.isInSendableFunction)
-			let route = places.route(of: walk, to: hole)
-			let caseIndex = places.ownCaseByKey[key]
-			let contents = route.flatMap { route in
-				caseIndex.map { caseIndex in
-					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places)
-					return HoleContents(
-						declaredPathToOwner: query.declaredPathToOwner(along: route),
-						typesToOwner: query.typesToOwner(along: route),
-						stack: query.stack(along: route),
-						fields: answers.fields,
-						uncarriedDeclarations: answers.uncarried.compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) },
-						declarationsHiddenByFields: answers.hiddenByFields,
-					)
+		var walk = SeamSiteWalk(world: world)
+		/// A fill of a call on a site's route: the hole it fills, and the labels the scopes from its root down to the site's
+		/// owner declare.
+		struct FillContext {
+			let fill: Int32
+			let hole: SeamSignature.Hole?
+			let declaredLabels: Set<String>
+		}
+		var sites = [(placed: PlacedSite, contents: HoleContents?, fillContexts: [FillContext])]()
+		// What the calls inside each fill that pass an enclosing call's fill again leave uncarried in their copies of its
+		// place, by the reused fill and label, in the order the walk reaches the calls.
+		var hiddenCopiesByFill = [Int32: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
+		/// the fills around it, with its position in the order the tree's walk of calls reaches it (`holesPassedUp`), which
+		/// visits each scope's children in the order the scope lists them, a call before what its fills build.
+		struct PresentingCall {
+			let order: [Int32]
+			let hole: SeamSignature.Hole
+			let boundOnPath: [SeamSignature.Hole.UncarriedDeclaration]
+			let fillContexts: [FillContext]
+		}
+		var presentingCalls = [PresentingCall]()
+		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
+			var contexts = [FillContext]()
+			var declaredBeneath = Set<String>()
+			for step in route.reversed() {
+				switch step.kind {
+				case let .fill(fill, _):
+					contexts.append(FillContext(fill: fill, hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
+				case .property, .filled:
+					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
+						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
+					}
 				}
 			}
-			sites.append(PlacedSite(site: site, path: walk.sitePath(to: hole), route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, contents: contents))
+			return contexts.reversed()
 		}
-		return sites
+		while let event = walk.next() {
+			switch event {
+			case let .call(call):
+				let ownCopies = world.graph.nodes[Int(call)].scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+					switch argument {
+					case let .passUp(hole):
+						hole.site.seamType == seamType ? hole : nil
+					case .fill:
+						nil
+					}
+				}
+				guard !ownCopies.isEmpty, let levels = places.levels(of: walk.route) else { break }
+				for hole in ownCopies {
+					let reason = SeamSignature.Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam(seam: seamType, module: seamModule, place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole))
+					var boundOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
+					for (position, level) in levels.enumerated() {
+						// The seam's own forwarded properties come from its caller, which fills the builder.
+						for declaration in places.places.declarationsBeforeAnyNextProperty(ofLevel: level) where !(position == 0 && declaration.isSeamParameter) {
+							boundOnPath.append(SeamSignature.Hole.UncarriedDeclaration(
+								property: declaration.field.property,
+								declaringType: declaration.field.declaringType,
+								declarationLocation: declaration.field.declarationLocation,
+								parameterTakingType: declaration.field.parameterTakingType,
+								builtAfter: nil,
+								reason: reason,
+							))
+						}
+					}
+					presentingCalls.append(PresentingCall(order: walk.route.map(\.level.edge), hole: hole, boundOnPath: boundOnPath, fillContexts: fillContexts(along: walk.route)))
+				}
+			case let .reenteringCall(_, reusedFill):
+				for declaration in walk.reenteredHole?.uncarriedDeclarations ?? [] {
+					hiddenCopiesByFill[reusedFill, default: [:]][declaration.property.label, default: []].append(declaration)
+				}
+			case let .place(site, hole):
+				let key = SeamPlacesCaseAssembly.OwnKey(declaration: world.declaration(of: hole.level.variant), edge: hole.level.edge, isSendable: hole.isInSendableFunction)
+				let route = places.route(of: walk, to: hole)
+				let caseIndex = places.ownCaseByKey[key]
+				let contents = route.flatMap { route in
+					caseIndex.map { caseIndex in
+						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places)
+						return HoleContents(
+							declaredPathToOwner: query.declaredPathToOwner(along: route),
+							typesToOwner: query.typesToOwner(along: route),
+							stack: query.stack(along: route),
+							fields: answers.fields,
+							uncarriedDeclarations: answers.uncarried.compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) },
+							declarationsHiddenByFields: answers.hiddenByFields,
+							calledCopyDeclarations: [],
+						)
+					}
+				}
+				let placed = PlacedSite(site: site, path: walk.sitePath(to: hole), route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, contents: contents)
+				sites.append((placed, contents, fillContexts(along: walk.route)))
+			case .enter, .leave:
+				break
+			}
+		}
+		// `SeamBuilderParameters.unreadableInsideFills`: of each fill around a place, outermost first, the declarations the
+		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
+		func copiesInsideFills(_ contexts: [FillContext], placeFields: [SeamSignature.Hole.Field]) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			var copies = [SeamSignature.Hole.UncarriedDeclaration]()
+			for context in contexts {
+				guard let hidden = hiddenCopiesByFill[context.fill] else { continue }
+				var labelsReadElsewhere = context.declaredLabels.union(placeFields.map(\.property.label))
+				if let hole = context.hole {
+					labelsReadElsewhere.formUnion(hole.fields.map(\.property.label))
+					labelsReadElsewhere.formUnion(hole.cycleReentryDeclarations.map(\.property.label))
+					labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
+				}
+				for label in hidden.keys.sorted() where !labelsReadElsewhere.contains(label) {
+					copies += hidden[label] ?? []
+				}
+			}
+			return copies
+		}
+		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each label, in the
+		// order the tree's walk of calls reaches them.
+		var presentedBySitePath = [[Property]: [SeamSignature.Hole.UncarriedDeclaration]]()
+		for call in presentingCalls.sorted(by: { $0.order.lexicographicallyPrecedes($1.order) }) {
+			let insideFills = copiesInsideFills(call.fillContexts, placeFields: call.hole.fields)
+			var added = presentedBySitePath[call.hole.site.path, default: []]
+			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property.label == declaration.property.label }) {
+				added.append(declaration)
+			}
+			presentedBySitePath[call.hole.site.path] = added
+		}
+		return sites.map { placed, contents, fillContexts in
+			guard let contents else { return placed }
+			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
+			var calledCopies = (presentedBySitePath[placed.path] ?? []).filter { !ownLabels.contains($0.property.label) }
+			let presentedLabels = ownLabels.union(calledCopies.map(\.property.label))
+			calledCopies += copiesInsideFills(fillContexts, placeFields: []).filter { !presentedLabels.contains($0.property.label) }
+			return PlacedSite(
+				site: placed.site,
+				path: placed.path,
+				route: placed.route,
+				opensSendableFunction: placed.opensSendableFunction,
+				caseIndex: placed.caseIndex,
+				contents: HoleContents(
+					declaredPathToOwner: contents.declaredPathToOwner,
+					typesToOwner: contents.typesToOwner,
+					stack: contents.stack,
+					fields: contents.fields,
+					uncarriedDeclarations: contents.uncarriedDeclarations,
+					declarationsHiddenByFields: contents.declarationsHiddenByFields,
+					calledCopyDeclarations: calledCopies,
+				),
+			)
+		}
 	}
 
 	// MARK: Private
@@ -238,6 +376,8 @@ struct SeamSiteWalk {
 	private let leadsOn: [Bool]
 	private var frames: [Frame]
 	private var placeCount: Int32 = 0
+	/// Beside each of `pendingEvents`, the hole of a `.reenteringCall`'s.
+	private var pendingReenteredHoles = [SeamSignature.Hole?]()
 	/// Whether the last event handed was `.leave`, whose step the next call pops.
 	private var popsBeforeNext = false
 	/// By call declaration, each of its fills' hole, in edge order, read once per call.
@@ -249,6 +389,7 @@ struct SeamSiteWalk {
 		let frame = frames.removeLast()
 		guard frame.stepCount > 0 else { return nil }
 		var events = [SeamSiteWalkEvent]()
+		var reenteredHoles = [(event: Int, hole: SeamSignature.Hole?)]()
 		let declaration = world.declaration(of: frame.variant)
 		if frame.filled == nil, passesUpBuilders(declaration) {
 			events.append(.call(declaration))
@@ -257,14 +398,21 @@ struct SeamSiteWalk {
 		// entry, in the order the call takes its builders; only a fill whose tree leads on counts
 		// (`SeamBuilderFamilies.emittingFillsByKey(inTreeRootedAt:)`).
 		if frame.filled == nil {
-			for (edge, callee) in zip(world.edgeFacts(from: declaration), world.calls(of: frame.variant)) where edge.isFill {
+			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: frame.variant)).enumerated() where edge.isFill {
 				guard let reused = frame.above.fillsTakenAbove[world.declaration(of: callee)], reused.fill >= 0, leadsOn[Int(reused.variant)] else { continue }
 				events.append(.reenteringCall(call: declaration, reusedFill: reused.fill))
+				reenteredHoles.append((events.count - 1, filledHole(ofEdge: SeamPlacesLevelID(variant: frame.variant, edge: Int32(index)))))
 			}
 		}
 		events.append(.leave)
+		var holes = [SeamSignature.Hole?](repeating: nil, count: events.count)
+		for (event, hole) in reenteredHoles {
+			holes[event] = hole
+		}
 		pendingEvents = events.reversed()
+		pendingReenteredHoles = holes.reversed()
 		let event = pendingEvents.popLast()
+		reenteredHole = pendingReenteredHoles.popLast() ?? nil
 		popsBeforeNext = event == .leave
 		return event
 	}
@@ -391,7 +539,7 @@ struct SeamSiteWalk {
 	}
 
 	/// The hole the fill edge at `level` fills, read from the call's scope: only text reads it.
-	private func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
+	func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
 		let declaration = world.declaration(of: level.variant)
 		let scope = world.graph.nodes[Int(declaration)].scope
 		let propertyCount = scope.propertiesToGenerate.count

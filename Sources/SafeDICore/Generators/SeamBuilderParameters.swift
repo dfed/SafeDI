@@ -616,7 +616,7 @@ extension DependencyTreeGenerator {
 			},
 		)
 		if let assembledPlaces {
-			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces)
+			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces, seamType: seam.concreteInstantiable, seamModule: seamModule)
 			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
 				treeSitePaths: sites.map(\.sitePath),
 				factsSitePaths: factsSites.map(\.path),
@@ -633,6 +633,7 @@ extension DependencyTreeGenerator {
 							fields: contents.fields,
 							uncarriedDeclarations: contents.uncarriedDeclarations,
 							declarationsHiddenByFields: contents.declarationsHiddenByFields,
+							calledCopyDeclarations: contents.calledCopyDeclarations,
 						)
 					}
 				},

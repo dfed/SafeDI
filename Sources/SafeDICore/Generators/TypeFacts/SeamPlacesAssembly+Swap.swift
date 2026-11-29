@@ -61,8 +61,15 @@ struct SeamAssembledPlaces {
 	/// each scope's level before its next edge, root first, a fill's call's level followed by the fill's entry level, the
 	/// hole's owner level last; `nil` where a level was not assembled.
 	func route(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> SeamSignature.Places.Route? {
+		guard let levels = levels(of: walk.route), let owner = inLineLevelByDraft[hole.level] else { return nil }
+		return SeamSignature.Places.Route(levels: levels + [owner])
+	}
+
+	/// The levels of the scopes `route` steps from, root first: each scope's level before the step's edge, a fill's call's
+	/// level followed by the fill's entry level; `nil` where a level was not assembled.
+	func levels(of route: [SeamSiteWalkStep]) -> [Int]? {
 		var levels = [Int]()
-		for step in walk.route {
+		for step in route {
 			switch step.kind {
 			case .property:
 				guard let level = inLineLevelByDraft[step.level] else { return nil }
@@ -74,8 +81,7 @@ struct SeamAssembledPlaces {
 				break
 			}
 		}
-		guard let owner = inLineLevelByDraft[hole.level] else { return nil }
-		return SeamSignature.Places.Route(levels: levels + [owner])
+		return levels
 	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
