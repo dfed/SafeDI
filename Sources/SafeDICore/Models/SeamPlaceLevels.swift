@@ -40,6 +40,27 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The place graph's test read, deleted when places come from facts: whether these are a public mock's places rather than
 	/// a seam's, which a type with both computes apart. Left out of `==`.
 	public var isPublicMock = false
+	/// The places the signature stores, the facts drafts' where a test turns the switch on, and the case of each of its holes
+	/// in builder order (`SeamSignature.caseIndexByHole`), which the tests check a reader of the stored form can map every
+	/// case to its hole from. Held on the heap: a run copies the levels into each observer, and a report held inline
+	/// crashed copying them into a test's `AsyncStream` on Linux (Swift 6.2.4: signal 11, a bad pointer dereference in
+	/// `swift_retain`).
+	public var storedPlaces: StoredPlaces? {
+		get {
+			storedPlacesStorage.first
+		}
+		set {
+			storedPlacesStorage = newValue.map { [$0] } ?? []
+		}
+	}
+
+	var storedPlacesStorage = [StoredPlaces]()
+
+	/// A signature's places and the case of each of its holes (`SeamSignature.places`, `SeamSignature.caseIndexByHole`).
+	public struct StoredPlaces: Sendable {
+		public let places: SeamSignature.Places
+		public let caseIndexByHole: [Int]
+	}
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
