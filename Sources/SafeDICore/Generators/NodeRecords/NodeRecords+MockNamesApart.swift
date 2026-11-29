@@ -250,8 +250,13 @@ extension NodeRecords {
 
 	/// The property the rename `declaration` reads, as its scope declares it.
 	static func renamedProperty(of declaration: DeclarationID, in world: some NodeRecordSources) -> Property? {
-		world.scope(of: declaration).propertiesToGenerate.lazy.compactMap { propertyToGenerate in
-			if case let .aliased(property, fulfillingProperty, _, _, _) = propertyToGenerate, property == world.property(of: declaration) {
+		renamedProperty(of: world.property(of: declaration), declaredBy: world.scope(of: declaration))
+	}
+
+	/// The property the alias leaf built as `aliasProperty`, which `scope` declares, renames.
+	static func renamedProperty(of aliasProperty: Property?, declaredBy scope: ConstructionScope) -> Property? {
+		scope.propertiesToGenerate.lazy.compactMap { propertyToGenerate in
+			if case let .aliased(property, fulfillingProperty, _, _, _) = propertyToGenerate, property == aliasProperty {
 				fulfillingProperty
 			} else {
 				nil

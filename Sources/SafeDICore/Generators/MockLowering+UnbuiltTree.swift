@@ -67,7 +67,7 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldAnswers` are the world's
-	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`).
+	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:)`).
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
 	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
@@ -83,7 +83,7 @@ struct UnbuiltMockRoot: Sendable {
 	/// keeps its tree but a public mock, a call of another module's public mock in the module, and a check of its tree
 	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`, whose
 	/// `foreignPublicMockTypes` it takes for the types the world builds inline). The mock worlds' pre-pass names a
-	/// root that keeps its tree with it (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:cycleEdges:sendableConfigurationTypeNames:)`),
+	/// root that keeps its tree with it (`DependencyTreeGenerator.mockWorldsSharing(over:unbuiltMockRoots:treeMockRootsNamedFromWorld:cycleEdges:sendableConfigurationTypeNames:)`),
 	/// since those reasons are the tree's own, not the world's names': the world names a public mock or a root that
 	/// calls one no more than it does unbuilt (`MockTreeNamesFromWorld.Refusal`).
 	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, foreignPublicMockTypes: Set<TypeDescription>) -> Outcome {

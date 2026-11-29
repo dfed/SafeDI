@@ -98,8 +98,58 @@ struct DeclarationsAnsweringReads: Sendable {
 			lazilyInstantiatedInstancePropertiesByVariant = []
 			return
 		}
+		let (capturesWrapper, variantsVisited, instancePropertiesByVariant) = Self.findsCapture(in: WholeWorld(world: world), rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties, rootNonSendableWrapperLabels: rootNonSendableWrapperLabels, mockRoot: mockRoot)
+		GenerationWork.record(declarationsScanned + variantsVisited, by: step)
+		sendableFunctionCapturesWrapper = capturesWrapper
+		lazilyInstantiatedInstancePropertiesByVariant = instancePropertiesByVariant
+	}
+
+	/// The check of a mock world of the mock worlds' pre-pass over its top graph and the shared variants its calls reach
+	/// (`MockWorldCaptureSources`), with no graph of the world built whole: the walk meets the same variants in the same
+	/// order, each variant's first caller included, so every answer, `isPassedNil`'s too, is the whole world's. It scans
+	/// the top graph's declarations for a `@Sendable` function, a frontier by what the shared graph opens beneath it
+	/// (`MockWorldsCaptureColumn`), and walks only where one opens.
+	///
+	/// - Parameters:
+	///   - world: The world's top graph, frontier and calls into the shared graph.
+	///   - shared: The mock worlds' shared graph.
+	///   - column: Whether each shared declaration opens a `@Sendable` function, itself or beneath it.
+	///   - mockRoot: What the mock root's `mock()` binds above its tree.
+	///   - step: The step whose work this check counts: each top declaration it scans, each variant the walk reaches, and
+	///     each variant it visits.
+	init(world: MockWorldsSharedGraph.World, shared: TypeFactsGraph, column: MockWorldsCaptureColumn, mockRoot: MockRoot, countingWorkAs step: GenerationWork.Step) {
+		let topGraph = world.topGraph
+		var sharedNodeByTopNode = [Int32: Int32]()
+		for (topNode, sharedNode) in world.frontierNodes {
+			sharedNodeByTopNode[topNode] = sharedNode
+		}
+		var declarationsScanned = 0
+		guard (0..<Int32(topGraph.declarationCount)).contains(where: { declaration in
+			declarationsScanned += 1
+			return sharedNodeByTopNode[declaration].map(column.opensSendableFunction(atOrBeneath:)) ?? topGraph.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
+		}) else {
+			GenerationWork.record(declarationsScanned, by: step)
+			sendableFunctionCapturesWrapper = false
+			lazilyInstantiatedInstancePropertiesByVariant = []
+			return
+		}
+		let sources = MockWorldCaptureSources(world: world, shared: shared)
+		// Only the capture is asked of a mock world here: no record reads the instances its variants read.
+		let (capturesWrapper, variantsVisited, _) = Self.findsCapture(in: sources, rootLazilyInstantiatedInstanceProperties: [], rootNonSendableWrapperLabels: [], mockRoot: mockRoot)
+		GenerationWork.record(declarationsScanned + sources.sharedVariantsReached + variantsVisited, by: step)
+		sendableFunctionCapturesWrapper = capturesWrapper
+		lazilyInstantiatedInstancePropertiesByVariant = []
+	}
+
+	/// Whether a `@Sendable` function of `world` reads, from outside it, a wrapper that is not `Sendable`, how many variants
+	/// the walk visited, and the by-value properties each variant's tree reads as a wrapper's instance.
+	private static func findsCapture(
+		in world: some SendableCaptureSources,
+		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		rootNonSendableWrapperLabels: Set<String>,
+		mockRoot: MockRoot?,
+	) -> (capturesWrapper: Bool, variantsVisited: Int, lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]) {
 		var variantsVisited = 0
-		defer { GenerationWork.record(declarationsScanned + variantsVisited, by: step) }
 		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// The root's own body reads what it is handed.
 		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
@@ -206,8 +256,7 @@ struct DeclarationsAnsweringReads: Sendable {
 				}
 			}
 		}
-		self.sendableFunctionCapturesWrapper = sendableFunctionCapturesWrapper
-		self.lazilyInstantiatedInstancePropertiesByVariant = lazilyInstantiatedInstancePropertiesByVariant
+		return (sendableFunctionCapturesWrapper, variantsVisited, lazilyInstantiatedInstancePropertiesByVariant)
 	}
 
 	/// The by-value properties `variant`'s body reads as a wrapper's instance, of the labels its whole tree reads from
@@ -247,7 +296,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		aboveCallOf callee: VariantID,
 		by caller: VariantID,
 		callerByVariant: [VariantID],
-		in world: some NodeRecordSources,
+		in world: some SendableCaptureSources,
 	) -> Bool {
 		switch channel {
 		case .optional, .optionalValue:
@@ -291,7 +340,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a receive up among them (`ScopeGenerator.nonSendableWrapperCaptures`): what its type forwards, what a mock root
 	/// cannot build, then its children in the order it builds them (`TypeFactsEdge.buildPosition`), each with the instance
 	/// it offers (`Dependency.lazilyInstantiatedInstanceProperty`, and an alias's of its declared binding).
-	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordSources) -> [String: [Declaration]] {
+	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some SendableCaptureSources) -> [String: [Declaration]] {
 		let scope = world.scope(of: declaration)
 		var declarations = [String: [Declaration]]()
 		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {
@@ -315,7 +364,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// type's (`ownReceiveTypes(of:in:)`), and each callee's whose read of the label the call passes through, never one
 	/// the call binds. Folded by a worklist over the calls into each variant, which may close cycles: a variant is queued
 	/// again only when its types grow, so the fold costs the calls times the types of a label.
-	private static func receiveTypesReadFromAbove(in world: some NodeRecordSources) -> [[WorldLabelID: Set<TypeDescription>]] {
+	private static func receiveTypesReadFromAbove(in world: some SendableCaptureSources) -> [[WorldLabelID: Set<TypeDescription>]] {
 		var types = [[WorldLabelID: Set<TypeDescription>]](repeating: [:], count: world.variantCount)
 		var callsInto = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: world.variantCount)
 		var ownTypesByDeclaration = [DeclarationID: [WorldLabelID: Set<TypeDescription>]]()
@@ -355,7 +404,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// The types in which `declaration`'s own type receives each label it reads from above, as the graph reads them
 	/// (`TypeFactsGraph.ownReads`): a node's received dependencies, the fulfilling property of each alias of a label its
 	/// type creates no property of, and what the fills of its calls receive; an alias's fulfilling property; a hole's none.
-	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordSources) -> [WorldLabelID: Set<TypeDescription>] {
+	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some SendableCaptureSources) -> [WorldLabelID: Set<TypeDescription>] {
 		var labelIDs = [String: WorldLabelID]()
 		for readID in world.reads(of: declaration) {
 			let label = world.read(readID).label
@@ -371,7 +420,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		switch world.kind(of: declaration) {
 		case .alias:
 			// A leaf's scope is its parent's, which declares the alias.
-			if let fulfillingProperty = NodeRecords.renamedProperty(of: declaration, in: world) {
+			if let fulfillingProperty = NodeRecords.renamedProperty(of: world.property(of: declaration), declaredBy: scope) {
 				insert(fulfillingProperty)
 			}
 		case .hole:
@@ -397,7 +446,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		return types
 	}
 
-	private static func opensSendableFunction(_ edge: TypeFactsEdge) -> Bool {
+	static func opensSendableFunction(_ edge: TypeFactsEdge) -> Bool {
 		switch edge.opens {
 		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
 			true

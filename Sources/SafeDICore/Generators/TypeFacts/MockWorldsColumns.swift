@@ -404,6 +404,8 @@ public enum MockWorldColumnsObservation {
 		var differences = [String]()
 		var unionTwinRefusals = [String]()
 		var worldsCompared = 0
+		var foldedWorlds = [(root: ConstructionScope, mockedTypeIsActor: Bool, frontier: Set<TypeFactsDeclaration.Key>)]()
+		var wholeSendableConfigurations = Set<String>()
 		for (world, sharedWorld) in zip(sharing.worlds, sharing.shared.worlds) {
 			guard let root = comparedRoots[world.mockedType] else { continue }
 			worldsCompared += 1
@@ -425,8 +427,27 @@ public enum MockWorldColumnsObservation {
 				differences += difference(of: name, "erased instantiator", joined: ["\(join.holdsErasedInstantiator)"], builtWhole: ["\(wholeHoldsErased)"])
 				let wholeFulfillers = TypeFactsImports(root: world.root, buildingMock: true).fulfillers
 				differences += difference(of: name, "fulfillers", joined: join.fulfillers.map { "\($0)" }.sorted(), builtWhole: wholeFulfillers.map { "\($0)" }.sorted())
+				// The capture check over the top graph and the shared variants the world reaches, where the world takes its
+				// facts from the shared graph, against the check over the world built whole.
+				let captureCheckMockRoot = DependencyTreeGenerator.captureCheckMockRoot(boundProperties: root.received, instancesReadThroughWrapperParameters: [])
+				if let joinedCapture = sharing.sendableCaptureFound(inWorldOf: world.mockedType, mockRoot: captureCheckMockRoot) {
+					let wholeCapture = DeclarationsAnsweringReads(world: whole, mockRoot: captureCheckMockRoot).sendableFunctionCapturesWrapper
+					differences += difference(of: name, "sendable capture", joined: ["\(joinedCapture)"], builtWhole: ["\(wholeCapture)"])
+				}
+				foldedWorlds.append((
+					root: world.root,
+					mockedTypeIsActor: root.instantiable.declarationType == .actorType,
+					frontier: Set(sharedWorld.frontierNodes.map { sharedWorld.topGraph.graph.nodes[Int($0.topNode)].key }),
+				))
+				wholeSendableConfigurations.formUnion(TypeFactsSendableConfigurations(root: world.root, mockedTypeIsActor: root.instantiable.declarationType == .actorType).typeNames)
 			}
 		}
+		// The module's `Sendable` configurations, each world folded to its frontier and each shared declaration once per
+		// context, against the union of every compared world folded whole.
+		let joinedSendableConfigurations = GenerationWork.$observer.withValue(nil) {
+			TypeFactsSendableConfigurations(worlds: foldedWorlds).typeNames
+		}
+		differences += difference(of: "the module", "sendable configurations", joined: joinedSendableConfigurations.sorted(), builtWhole: wholeSendableConfigurations.sorted())
 		return MockWorldColumnsReport(worldsCompared: worldsCompared, differences: differences.sorted(), unionTwinRefusals: unionTwinRefusals.sorted())
 	}
 }

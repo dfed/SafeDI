@@ -441,15 +441,271 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		""")
 	}
 
+	/// An actor's mock and a struct's share the chain: the actor's initializer is handed the shared type, so its world
+	/// enters the frontier inside an actor's argument and the struct's outside, and the module folds each shared type in
+	/// both contexts, as each world built whole does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsSendableConfigurationsAsBuiltWhole_whenActorRootAndStructRootShareChain() async throws {
+		let roots = [
+			"""
+			@Instantiable(generateMock: true)
+			public actor StoreScreen: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public struct PlainScreen: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""",
+		]
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: roots + Self.chain(length: 3), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A type of the chain is built again beneath a lazy cycle above the frontier, under another label: its declaration
+	/// there repeats a cycle key of the chain's on the cycle's paths, which the module's fold of `Sendable` configurations
+	/// never meets on a shared declaration, since everything beneath a cycle stays in the world's own graph
+	/// (`MockWorldsTable`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsSendableConfigurationsAsBuiltWhole_whenLazyCycleAboveFrontierBuildsChainTypeUnderAnotherLabel() async throws {
+		let screens = (0..<2).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(hub: Hub, shared: Shared) {
+			        self.hub = hub
+			        self.shared = shared
+			    }
+
+			    @Instantiated let hub: Hub
+			    @Instantiated let shared: Shared
+			}
+			"""
+		}
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: screens + [
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(spokeBuilder: Instantiator<Spoke>) {
+					        self.spokeBuilder = spokeBuilder
+					    }
+
+					    @Instantiated let spokeBuilder: Instantiator<Spoke>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Spoke: Instantiable {
+					    public init(hubBuilder: Instantiator<Hub>, spokeLink: Chain3) {
+					        self.hubBuilder = hubBuilder
+					        self.spokeLink = spokeLink
+					    }
+
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    @Instantiated let spokeLink: Chain3
+					}
+					""",
+				] + Self.featuredChain,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A `@Sendable` builder function of the chain reads an `Instantiator` each root declares above the frontier: the
+	/// capture check over the top graph and the shared variants finds the capture the world built whole finds, and the
+	/// tree reports it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableCaptureAsBuiltWhole_whenSharedSendableFunctionReadsInstantiatorRootsDeclare() async throws {
+		let screens = (0..<2).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(logBuilder: Instantiator<Log>, shared: Shared) {
+			        self.logBuilder = logBuilder
+			        self.shared = shared
+			    }
+
+			    @Instantiated let logBuilder: Instantiator<Log>
+			    @Instantiated let shared: Shared
+			}
+			"""
+		}
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			await Self.expectingCaptureError(of: screens + Self.sinkChain(declaringLog: false, logWrapper: "Instantiator"), expectedError: { fixtures in
+				"""
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen0 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen1 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Screen1`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen1.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				"""
+			}, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A `@Sendable` builder function of the chain reads an `Instantiator` a type of the chain declares: the capture lies
+	/// in the shared variants alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableCaptureAsBuiltWhole_whenSharedSendableFunctionReadsInstantiatorChainDeclares() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			await Self.expectingCaptureError(of: Self.screens(count: 2) + Self.sinkChain(declaringLog: true, logWrapper: "Instantiator"), expectedError: { fixtures in
+				"""
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen0 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Chain0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Chain0`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Chain0.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				\(fixtures["Sink.swift"]):7:5: error: @Received property `logBuilder: Instantiator<Log>` cannot be received inside a `@Sendable` function in chain: Screen1 -> Shared -> Chain0 -> Sink. SafeDI builds `sinkBuilder: SendableInstantiator<Sink>` on `Chain0` in a `@Sendable` function, which cannot capture `logBuilder: Instantiator<Log>` on `Chain0`, because `Instantiator<Log>` is not `Sendable`. Declare `logBuilder` on `Chain0`, and this property, as `SendableInstantiator<Log>` to fix. `SendableInstantiator<Log>` builds `Log` in a `@Sendable` function, so what the tree of `Log` receives from outside that function must be `Sendable` too.
+				\(fixtures["Chain0.swift"]):8:5: note: `logBuilder: Instantiator<Log>` is declared here
+				"""
+			}, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A `@Sendable` builder function of the chain reads a `SendableInstantiator` the chain declares, which it may capture.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsNoSendableCaptureAsBuiltWhole_whenSharedSendableFunctionReadsSendableInstantiator() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screens(count: 2) + Self.sinkChain(declaringLog: true, logWrapper: "SendableInstantiator"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// Each root is a public mock, which keeps its tree, and no scope holds a `Sendable` wrapper, so only the comparison of
+	/// the tree's checks asks the world's capture check, which reads the top graph and the shared graph's column once the
+	/// pre-pass has run.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersTreeChecksCaptureComparisonFromSharedGraph_whenPublicMockRootsKeepTrees() async throws {
+		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
+		let (work, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: Self.screens(count: 2, generateMock: ".public") + Self.chain(length: 2), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		workContinuation.finish()
+		var findings = [String]()
+		for await comparison in comparisons {
+			findings.append("\(comparison.root): world \(comparison.sendableCaptureFinding.world.map(String.init) ?? "unchecked") tree \(comparison.sendableCaptureFinding.tree)")
+		}
+		var worldsBuilt = 0
+		for await work in work where work.step == .buildingMockRootWorld {
+			worldsBuilt += work.elementCount
+		}
+		#expect(findings.sorted() == [
+			"Screen0: world false tree false",
+			"Screen1: world false tree false",
+		])
+		// Two worlds per root, six declarations each (the root, its two leaves, `Shared`, `Chain0` and `Chain1`): the one
+		// the comparison's cycle-label answer reads (`DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:)`)
+		// and the one that names the root for the pre-pass (`UnbuiltMockRoot.namedFromWorld`). The comparison's capture
+		// check answers from each world's top graph and the shared graph's column, with no third world built whole.
+		#expect(worldsBuilt == 2 * 2 * 6)
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
+	/// `Shared`, instantiating `Chain0`, which builds a `Sink` in a `@Sendable` builder function that receives a `logBuilder`
+	/// of `logWrapper`, which `Chain0` declares where `declaringLog`, and else the roots above.
+	private static func sinkChain(declaringLog: Bool, logWrapper: String) -> [String] {
+		[
+			chainLink(-1, next: "chain0: Chain0", typeName: "Shared"),
+			declaringLog
+				? """
+				@Instantiable
+				public struct Chain0: Instantiable {
+				    public init(logBuilder: \(logWrapper)<Log>, sinkBuilder: SendableInstantiator<Sink>) {
+				        self.logBuilder = logBuilder
+				        self.sinkBuilder = sinkBuilder
+				    }
+
+				    @Instantiated let logBuilder: \(logWrapper)<Log>
+				    @Instantiated let sinkBuilder: SendableInstantiator<Sink>
+				}
+				"""
+				: chainLink(0, next: "sinkBuilder: SendableInstantiator<Sink>"),
+			"""
+			@Instantiable
+			public struct Sink: Instantiable {
+			    public init(logBuilder: \(logWrapper)<Log>) {
+			        self.logBuilder = logBuilder
+			    }
+
+			    @Received let logBuilder: \(logWrapper)<Log>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+	}
+
+	/// Generates `swiftFileContent`, whose tree reports a `@Sendable` builder function that captures a wrapper that is not
+	/// `Sendable`.
+	private static func expectingCaptureError(of swiftFileContent: [String], expectedError: (_ fixtures: FixturePaths) -> String, filesToDelete: inout [URL]) async {
+		await assertThrowsError(diagnostics: expectedError) {
+			try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `count` mock roots, each instantiating the shared type and two leaves of its own.
-	private static func screens(count: Int) -> [String] {
+	private static func screens(count: Int, generateMock: String = "true") -> [String] {
 		var screens = (0..<count).map { index in
 			"""
-			@Instantiable(generateMock: true)
+			@Instantiable(generateMock: \(generateMock))
 			public struct Screen\(index): Instantiable {
 			    public init(shared: Shared, first: First\(index), second: Second\(index)) {
 			        self.shared = shared

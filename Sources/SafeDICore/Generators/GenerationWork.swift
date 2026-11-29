@@ -157,7 +157,10 @@ public struct GenerationWork: Sendable {
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.leavingTreeUnbuilt`, `DependencyTreeGenerator.worldFindsSendableCapture(of:boundProperties:instancesReadThroughWrapperParameters:)`):
+		/// (`UnbuiltMockRoot.leavingTreeUnbuilt`, `UnbuiltMockRoot.namedFromWorld`,
+		/// `DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:)`, and
+		/// `DependencyTreeGenerator.sendableCaptureFound(inWorldBuiltWholeFrom:mockRoot:)` where a test compares a tree's
+		/// checks with no mock worlds' pre-pass):
 		/// each declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
 		/// roots share as long as each root builds its whole world.
@@ -180,12 +183,15 @@ public struct GenerationWork: Sendable {
 		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.leavingTreeUnbuilt`): each declaration
 		/// scanned.
 		case scanningMockWorldForErased
-		/// Folding the types whose configuration takes the `Sendable` form over a mock root's world
-		/// (`TypeFactsSendableConfigurations`): each declaration of the world, and each (declaration, context) state folded.
+		/// Folding the types whose configuration takes the `Sendable` form over a mock root's world, or over a module's worlds
+		/// of the mock worlds' pre-pass (`TypeFactsSendableConfigurations`): each declaration of each world up to its
+		/// frontier, and each (declaration, context) state folded, a shared declaration's once per module.
 		case foldingMockSendableConfigurations
 		/// Finding whether a `@Sendable` function of a mock root's world captures a wrapper that is not `Sendable`
-		/// (`DeclarationsAnsweringReads`, where `worldFindsSendableCapture` asks it): each declaration the check scans for a
-		/// `@Sendable` function, and each variant it visits.
+		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:)`
+		/// asks it, or a test's comparison of the tree's checks): each declaration the check scans for a `@Sendable` function,
+		/// each shared variant a world of the mock worlds' pre-pass reaches, and each variant it visits; and, once per module
+		/// of that pre-pass, each shared declaration (`MockWorldsCaptureColumn`).
 		case findingMockSendableCapture
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
