@@ -674,8 +674,43 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenTreeDeclaresLabelItReceivesInTwoForms() async throws {
-		try await expectTreeKept(of: "Screen", outcome: "treeCheck", in: [
+	mutating func mock_keepsTree_whenLazyCycleRedeclaresLabelItsFunctionReceivesInTwoForms() async throws {
+		// `S` declares `x` again on the cycle that closes on `A`, whose tree receives `x: X` and `x: X?`: the world may hold
+		// a label no one parameter passes, so the tree's walk judges it.
+		try await expectTreeKept(of: "Root", outcome: "treeCheck", in: [
+			"""
+			@Instantiable(generateMock: true) public final class Root: Instantiable {
+			    @Instantiated let x: X
+			    @Instantiated let aBuilder: Instantiator<A>
+			    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
+			}
+
+			@Instantiable public final class X: Instantiable { public init() {} }
+
+			@Instantiable public final class A: Instantiable {
+			    @Received let x: X
+			    @Instantiated let b: B
+			    @Instantiated let sBuilder: Instantiator<S>
+			    public init(x: X, b: B, sBuilder: Instantiator<S>) { self.x = x; self.b = b; self.sBuilder = sBuilder }
+			}
+
+			@Instantiable public final class B: Instantiable {
+			    @Received(onlyIfAvailable: true) let x: X?
+			    public init(x: X?) { self.x = x }
+			}
+
+			@Instantiable public final class S: Instantiable {
+			    @Instantiated let x: X
+			    @Instantiated let aBuilder: Instantiator<A>
+			    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesTreeUnbuilt_whenTreeDeclaresLabelItReceivesInTwoFormsOnNoCycle() async throws {
+		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {

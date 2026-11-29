@@ -371,6 +371,83 @@ struct SafeDIToolMockHomeTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mockHome_reportsNothingBeneathHome_whenUnisolatedMockedTypeSpellingMainActorBuildsMainActorType() async throws {
+		// Cell 10: an unisolated mocked type that builds a main-actor type compiles only where it spells `@MainActor`, which
+		// its home copies. Its caller spells the same, so it calls the home, and the main-actor type is built in the home,
+		// as the mocked type's own mock builds it, which reports it.
+		let fixture = [
+			"""
+			@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(detail: Detail) {
+			        self.detail = detail
+			    }
+
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+			public final class Detail: Instantiable {
+			    public init(badge: Badge) {
+			        self.badge = badge
+			    }
+
+			    @Instantiated let badge: Badge
+			}
+			""",
+			"""
+			@MainActor
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		#expect(try await homeReports(of: "Screen", in: fixture) == [
+			MockHomeReport(caller: "Screen", calledType: "Detail", isInsideSendableFunction: false, outcome: MockHomeReport.callsHome),
+		])
+		#expect(try await homeReports(of: "Detail", in: fixture) == [
+			MockHomeReport(caller: "Detail", calledType: "Badge", isInsideSendableFunction: false, outcome: "notMockedByThisModule"),
+		])
+	}
+
+	@Test
+	mutating func mockHome_callsHome_whenCallerAndMockedTypeSpellSameAvailability() async throws {
+		// Cell 5e: both mocks spell the same `@available`, both on the main actor through their superclass.
+		let reports = try await homeReports(of: "Screen", in: [
+			"""
+			@MainActor
+			open class MainActorBase {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable(mockAttributes: "@available(macOS 13.0, iOS 16.0, *)", generateMock: true)
+			public final class Screen: MainActorBase, Instantiable {
+			    public init(detail: Detail) {
+			        self.detail = detail
+			        super.init()
+			    }
+
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable(mockAttributes: "@available(macOS 13.0, iOS 16.0, *)", generateMock: true)
+			public final class Detail: MainActorBase, Instantiable {
+			    public override init() {
+			        super.init()
+			    }
+			}
+			""",
+		])
+		#expect(reports == [
+			MockHomeReport(caller: "Screen", calledType: "Detail", isInsideSendableFunction: false, outcome: MockHomeReport.callsHome),
+		])
+	}
+
+	@Test
 	mutating func mockHome_buildsInline_whenMockedTypeIsAnotherModules() async throws {
 		// Cell 7: the type's own module writes its `mock()`, so this module writes no home for it.
 		let otherModuleOutput = try await executeSafeDIToolTest(
