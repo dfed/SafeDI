@@ -1011,6 +1011,89 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [Int](repeating: 3, count: rootCount))
 	}
 
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachSharedDeclarationsOwnNamesOnce_whenSharedChainAndRootsGrowTogether(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: depth, depth: depth, uncoveredDependencies: nil)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == (0..<depth).map { "Screen\($0): differences []" })
+		// The shared declarations are `link1` through the last link. Each holds its own names alone: the builder function it
+		// is built in, and the label of the next link it declares, which the last link has none of. So the names held grow
+		// with the shared chain, never with the chain times its depth, nor with the roots.
+		#expect(report.treeNameListsHeld == 2 * depth - 1)
+		// Each root reads every shared declaration strictly beneath its frontier `link1` once: `link2` through the last.
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [Int](repeating: depth - 1, count: depth))
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [[String]](repeating: ((1...depth).map { "__safeDI_link\($0)" } + ["__safeDI_shared"]).sorted(), count: depth))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesBuilderFunctionNamesField_whenOwnNameOfDeepestSharedDeclarationIsDropped() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let screen = try #require(report.roots.first)
+		let today = try #require(screen.today)
+		var fromFacts = try #require(screen.fromFacts)
+		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [])
+		// `link4` is three declarations beneath the frontier `link1`: its builder function's name reaches the root only
+		// through the union read beneath the frontier.
+		fromFacts.builderFunctionNames.removeAll { $0 == "__safeDI_link4" }
+		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [
+			"Screen0 builderFunctionNames: today [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_link4, __safeDI_shared], from facts [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_shared]",
+		])
+	}
+
+	@Test(arguments: [2, 4, 8], [ChainUncoveredDependencies.twoInDeepestLink, .oneInEachLink])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsCopyOfSubtreesUncoveredDependenciesPerSharedDeclaration_whenDeepChainLeavesThemUncovered(depth: Int, uncoveredDependencies: ChainUncoveredDependencies) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: depth, uncoveredDependencies: uncoveredDependencies)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// Each shared declaration still holds a copy of the uncovered dependencies of its whole subtree: the two of the deepest
+		// link once per link (linear in the depth), or one per link, which every link above it copies (quadratic).
+		switch uncoveredDependencies {
+		case .twoInDeepestLink:
+			#expect(report.uncoveredDependencyEntriesHeld == 2 * depth)
+		case .oneInEachLink:
+			#expect(report.uncoveredDependencyEntriesHeld == depth * (depth + 1) / 2)
+		}
+		#expect(report.unavailablePropertyEntriesHeld == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesNoRootFromFacts_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensWhoseSectionHoldsClockTwins,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Each world built whole refuses its root's names on the twins `x` and lazy `x`, so each root keeps its tree, and the
+		// table shares neither twin nor what reaches them, so no top graph could name the root otherwise.
+		#expect(report.namesFromTopGraph == ["AlphaScreen: not named from facts (treeNames)", "BetaScreen: not named from facts (treeNames)"])
+		#expect(report.roots.map(\.differences) == [[], []])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsCycleInTopGraph_whenSubtreeTwoRootsShareHoldsCycleHidingUncoveredDependency() async throws {
@@ -1348,9 +1431,563 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsSendableConfigurationsBeneathFrontierAsWorldsFoldedWhole_whenTypesBeneathFrontierAreBuiltInsideSendableInstantiatorAboveIt() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingPanelInsideSendableInstantiator],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Each root builds `panelBuilder` itself, so `panel`'s `section` is each world's frontier, built inside the
+		// `SendableInstantiator` above it: `section`, `holder` and `gauge`, which takes a default-valued parameter two
+		// declarations beneath the frontier, take the `Sendable` form only for the context the frontier is built in.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge", "Holder", "Panel", "Section"])
+		#expect(report.sendableConfigurationTypeNamesFoldedWhole == ["Gauge", "Holder", "Panel", "Section"])
+		#expect(report.sendableConfigurationsDifference == nil)
+		// The module folds `section`, `holder` and `gauge` once, in the one context both worlds build them in.
+		#expect(report.sharedDeclarationsFoldedForSendableConfigurations == 3)
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsSharedDeclarationsOncePerContext_whenOneRootIsActorAndOtherIsNot() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.actorAndStructScreensSharingSection],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen` is an actor, so what its initializer is handed, `panel` and down through constants `section`, takes
+		// the `Sendable` form; `BetaScreen` builds the same `section`, the frontier, outside any `Sendable` scope.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Panel", "Section"])
+		#expect(report.sendableConfigurationTypeNamesFoldedWhole == ["Panel", "Section"])
+		#expect(report.sendableConfigurationsDifference == nil)
+		// `section` and `holder`, each once in an actor's argument and once outside it.
+		#expect(report.sharedDeclarationsFoldedForSendableConfigurations == 4)
+	}
+
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsEachSharedDeclarationOnceForSendableConfigurations_whenMockRootsShareChain(rootCount: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: rootCount, depth: 3, uncoveredDependencies: nil)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The shared declarations are `link1`, `link2` and `link3`, built in one context: three folds, however many roots.
+		#expect(report.sharedDeclarationsFoldedForSendableConfigurations == 3)
+		#expect(report.sendableConfigurationsDifference == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesSendableConfigurations_whenNamesFromFactsLeaveOutTypeBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingPanelInsideSendableInstantiator],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(MockRootNamesFromFactsReport.sendableConfigurationsDifference(foldedWhole: report.sendableConfigurationTypeNamesFoldedWhole, fromFacts: report.sendableConfigurationTypeNamesFromFacts.filter { $0 != "Gauge" }) == "Sendable configurations: folded whole [Gauge, Holder, Panel, Section], from facts [Holder, Panel, Section]")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableFieldBeneathActorFromFrontierBits_whenActorRootSharesDeclarationWithDefaultValuedParameterBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.actorAndStructScreensSharingGaugeBeneathFrontier],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen`, an actor, is its own world's actor; `gauge`, beneath the frontier `section`, takes a default-valued
+		// parameter and the `Sendable` form, which only the shared graph's bit beneath `section` says.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge", "Panel", "Section"])
+		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen"])
+		#expect(report.actorScanDifferences == [])
+		// `section` and `gauge`, once each, however many worlds reach them.
+		#expect(report.actorScanDeclarationsVisited == 2)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsActorBeneathFrontierFromSharedBits_whenStructRootsShareActorBuildingDeclarationWithDefaultValuedParameter() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.structScreensSharingActorBeneathFrontier],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The actor `Store` and the `gauge` it is handed are both beneath the frontier `store`, so each root reads both bits
+		// from the shared graph.
+		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen", "BetaScreen"])
+		#expect(report.actorScanDifferences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesActorScan_whenActorScanFromFactsDiffersFromWorldBuiltWhole() {
+		#expect(MockRootNamesFromFactsReport.actorScanDifference(wholeWorld: true, fromFacts: false, ofMockedType: "AlphaScreen") == "AlphaScreen reads a Sendable field beneath an actor: world built whole true, from facts false")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsErrorOfFirstRootsTree_whenErasedInstantiatorWithIncorrectFirstGenericIsTwoDeclarationsBeneathFrontier(sharesMockWorlds: Bool) async {
+		// `holder`'s `childBuilder` is two declarations beneath `section`, each world's frontier, so the shared graph holds it:
+		// sharing on or off, `AlphaScreen`'s tree reports it first, and alone.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Holder.swift"]):7:5: error: The first generic argument of `childBuilder: ErasedInstantiator<Int, AnyChild>` on `Holder` must be the @Forwarded properties of `Child`, which it builds. Declare it as `ErasedInstantiator<String, AnyChild>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(generateMock: true)
+							public struct AlphaScreen: Instantiable {
+							    public init(panel: Panel) {
+							        self.panel = panel
+							    }
+
+							    @Instantiated let panel: Panel
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public struct BetaScreen: Instantiable {
+							    public init(panel: Panel) {
+							        self.panel = panel
+							    }
+
+							    @Instantiated let panel: Panel
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Panel: Instantiable {
+							    public init(section: Section) {
+							        self.section = section
+							    }
+
+							    @Instantiated let section: Section
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Section: Instantiable {
+							    public init(holder: Holder) {
+							        self.holder = holder
+							    }
+
+							    @Instantiated let holder: Holder
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Holder: Instantiable {
+							    public init(childBuilder: ErasedInstantiator<Int, AnyChild>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let childBuilder: ErasedInstantiator<Int, AnyChild>
+							}
+							""",
+							"""
+							public final class AnyChild {
+							    public init(_ child: Child) {}
+							}
+
+							@Instantiable
+							public final class Child: Instantiable {
+							    public init(name: String) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Forwarded let name: String
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `AlphaScreen`, an actor, and `BetaScreen`, a struct, each building `panel: Panel`, whose `section`, the frontier,
+	/// builds `gauge`, whose initializer takes a default-valued parameter.
+	private static let actorAndStructScreensSharingGaugeBeneathFrontier = """
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public actor AlphaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable(generateMock: true)
+	public struct BetaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public struct Panel: Instantiable {
+	    public init(section: Section) {
+	        self.section = section
+	    }
+
+	    @Instantiated let section: Section
+	}
+
+	@Instantiable
+	public struct Section: Instantiable {
+	    public init(gauge: Gauge) {
+	        self.gauge = gauge
+	    }
+
+	    @Instantiated let gauge: Gauge
+	}
+
+	@Instantiable
+	public struct Gauge: Instantiable {
+	    public init(scale: Int = 1) {
+	        self.scale = scale
+	    }
+
+	    let scale: Int
+	}
+	"""
+
+	/// `AlphaScreen` and `BetaScreen`, structs, each building `panel: Panel`, whose `store`, the frontier, is an actor
+	/// handed `gauge`, whose initializer takes a default-valued parameter.
+	private static let structScreensSharingActorBeneathFrontier = """
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public struct AlphaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable(generateMock: true)
+	public struct BetaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public struct Panel: Instantiable {
+	    public init(store: Store) {
+	        self.store = store
+	    }
+
+	    @Instantiated let store: Store
+	}
+
+	@Instantiable
+	public actor Store: Instantiable {
+	    public init(gauge: Gauge) {
+	        self.gauge = gauge
+	    }
+
+	    @Instantiated let gauge: Gauge
+	}
+
+	@Instantiable
+	public struct Gauge: Instantiable {
+	    public init(scale: Int = 1) {
+	        self.scale = scale
+	    }
+
+	    let scale: Int
+	}
+	"""
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panelBuilder: SendableInstantiator<Panel>`, whose `section`, the
+	/// frontier, builds `holder`, which builds `gauge`, whose initializer takes a default-valued parameter.
+	private static let screensBuildingPanelInsideSendableInstantiator = """
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public struct AlphaScreen: Instantiable {
+	    public init(panelBuilder: SendableInstantiator<Panel>) {
+	        self.panelBuilder = panelBuilder
+	    }
+
+	    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+	}
+
+	@Instantiable(generateMock: true)
+	public struct BetaScreen: Instantiable {
+	    public init(panelBuilder: SendableInstantiator<Panel>) {
+	        self.panelBuilder = panelBuilder
+	    }
+
+	    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+	}
+
+	@Instantiable
+	public struct Panel: Instantiable {
+	    public init(section: Section) {
+	        self.section = section
+	    }
+
+	    @Instantiated let section: Section
+	}
+
+	@Instantiable
+	public struct Section: Instantiable {
+	    public init(holder: Holder) {
+	        self.holder = holder
+	    }
+
+	    @Instantiated let holder: Holder
+	}
+
+	@Instantiable
+	public struct Holder: Instantiable {
+	    public init(gauge: Gauge) {
+	        self.gauge = gauge
+	    }
+
+	    @Instantiated let gauge: Gauge
+	}
+
+	@Instantiable
+	public struct Gauge: Instantiable {
+	    public init(scale: Int = 1) {
+	        self.scale = scale
+	    }
+
+	    let scale: Int
+	}
+	"""
+
+	/// `AlphaScreen`, an actor, and `BetaScreen`, a struct, each building `panel`, whose `section`, the frontier, builds
+	/// `holder`.
+	private static let actorAndStructScreensSharingSection = """
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public actor AlphaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable(generateMock: true)
+	public struct BetaScreen: Instantiable {
+	    public init(panel: Panel) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public struct Panel: Instantiable {
+	    public init(section: Section) {
+	        self.section = section
+	    }
+
+	    @Instantiated let section: Section
+	}
+
+	@Instantiable
+	public struct Section: Instantiable {
+	    public init(holder: Holder) {
+	        self.holder = holder
+	    }
+
+	    @Instantiated let holder: Holder
+	}
+
+	@Instantiable
+	public struct Holder: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	/// Which links of `chainFixture(rootCount:depth:uncoveredDependencies:)` instantiate types nothing builds.
+	enum ChainUncoveredDependencies: CustomTestStringConvertible {
+		case twoInDeepestLink
+		case oneInEachLink
+
+		var testDescription: String {
+			switch self {
+			case .twoInDeepestLink: "two in the deepest link"
+			case .oneInEachLink: "one in each link"
+			}
+		}
+	}
+
+	/// `rootCount` mock roots `Screen0`, `Screen1`, …, each building `shared: Shared`, which builds a chain of `depth`
+	/// links, `link1: Link1` to `Link<depth>`, each building the next; the frontier of every root is `link1`. The links
+	/// instantiate types nothing builds as `uncoveredDependencies` says, none where it is `nil`.
+	private static func chainFixture(rootCount: Int, depth: Int, uncoveredDependencies: ChainUncoveredDependencies?) -> String {
+		var declarations = ["import SafeDI"]
+		for index in 0..<rootCount {
+			declarations.append("""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""")
+		}
+		declarations.append("""
+		@Instantiable
+		public struct Shared: Instantiable {
+		    public init(link1: Link1) {
+		        self.link1 = link1
+		    }
+
+		    @Instantiated let link1: Link1
+		}
+		""")
+		var gadgetNames = [String]()
+		for link in 1...depth {
+			var properties = [(label: String, type: String)]()
+			if link < depth {
+				properties.append((label: "link\(link + 1)", type: "Link\(link + 1)"))
+			}
+			switch uncoveredDependencies {
+			case nil:
+				break
+			case .twoInDeepestLink:
+				if link == depth {
+					properties.append((label: "gadgetA", type: "GadgetA"))
+					properties.append((label: "gadgetB", type: "GadgetB"))
+					gadgetNames += ["GadgetA", "GadgetB"]
+				}
+			case .oneInEachLink:
+				properties.append((label: "gadget\(link)", type: "Gadget\(link)"))
+				gadgetNames.append("Gadget\(link)")
+			}
+			var lines = ["@Instantiable", "public struct Link\(link): Instantiable {"]
+			lines.append("    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {")
+			for property in properties {
+				lines.append("        self.\(property.label) = \(property.label)")
+			}
+			lines.append("    }")
+			for property in properties {
+				lines.append("")
+				lines.append("    @Instantiated let \(property.label): \(property.type)")
+			}
+			lines.append("}")
+			declarations.append(lines.joined(separator: "\n"))
+		}
+		for gadget in gadgetNames {
+			declarations.append("public struct \(gadget) {}")
+		}
+		return declarations.joined(separator: "\n\n")
+	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panel`, whose `section` builds `x: Clock` and `holder`, which builds
+	/// `x` again as a `LazilyInstantiated<Clock>`: twins beneath what would be each world's frontier, `section`.
+	private static let screensWhoseSectionHoldsClockTwins = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(x: Clock, holder: Holder) {
+		        self.x = x
+		        self.holder = holder
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(x: LazilyInstantiated<Clock>) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: LazilyInstantiated<Clock>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Clock: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `panel`, whose `section` builds `holder`, which builds
 	/// `worker` as `any Working`, fulfilled by `CoreWorker` of `Core`.
@@ -1807,7 +2444,12 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			reports.append(report)
 		}
 		#expect(reports.count <= 1, "The module’s mock generation handed the names observer \(reports.count) reports")
-		return try #require(reports.first, "The mock worlds’ pre-pass never called the names observer")
+		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the names observer")
+		// Every fixture's `Sendable` configuration names from facts are those of the worlds folded whole, and every root's
+		// actor scan from facts is its world's built whole.
+		#expect(report.sendableConfigurationsDifference == nil)
+		#expect(report.actorScanDifferences == [])
+		return report
 	}
 }
 

@@ -300,6 +300,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
 		#expect(report.worlds.map(\.recordCountBuiltWhole).reduce(0, +) == 4 * rootCount)
 		#expect(report.differences == [])
+		// Each root's world is decided clean before it is named, so it is named from its top graph, and no world is built
+		// whole for any root's names.
+		#expect(report.worldsBuiltWholeForNames == 0)
 	}
 
 	@Test
@@ -1947,6 +1950,42 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensWhoseSectionHoldsClockTwins, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `section`'s `x` and `holder`'s lazy `x` are twins, which the table shares nothing of nor of what reaches them
+		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does, which cannot name its
+		// root (`MockTreeNamesFromWorld.Refusal.twin`): each root keeps its tree and its world takes no row.
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensBuildingClockBesidePanelWhoseHolderBuildsItLazily, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// Each screen's own `x` and the lazy `x` its `panel`'s `holder` builds are twins, so the table shares nothing that
+		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does, which
+		// cannot name its root (`MockTreeNamesFromWorld.Refusal.twin`). Each root keeps its tree and its world takes no row.
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		differences:
+		""")
+	}
+
 	/// `Root` and `Store` are mock roots, and `Root`'s world builds the actor `Store` beneath its root, so the shared graph
 	/// holds `Store`'s subtree and `workerBuilder`, a wrapper the actor is sent, is a frontier of `Root`'s clean world: a
 	/// leaf of its top graph. Its override is read into a local before the actor's function, named and typed as a
@@ -3364,6 +3403,134 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		return work
 	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building `x: Clock` and `panel`, whose `section` builds `holder`, which builds `x`
+	/// again as a `LazilyInstantiated<Clock>`: twins on either side of what would be each world's frontier, `panel`.
+	private static let screensBuildingClockBesidePanelWhoseHolderBuildsItLazily = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(x: Clock, panel: Panel) {
+		        self.x = x
+		        self.panel = panel
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(x: Clock, panel: Panel) {
+		        self.x = x
+		        self.panel = panel
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(holder: Holder) {
+		        self.holder = holder
+		    }
+
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(x: LazilyInstantiated<Clock>) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: LazilyInstantiated<Clock>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Clock: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panel`, whose `section` builds `x: Clock` and `holder`, which builds
+	/// `x` again as a `LazilyInstantiated<Clock>`: twins beneath what would be each world's frontier, `section`.
+	private static let screensWhoseSectionHoldsClockTwins = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(x: Clock, holder: Holder) {
+		        self.x = x
+		        self.holder = holder
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(x: LazilyInstantiated<Clock>) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: LazilyInstantiated<Clock>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Clock: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the

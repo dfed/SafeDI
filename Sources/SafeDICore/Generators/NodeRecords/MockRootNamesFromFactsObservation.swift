@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
@@ -158,6 +158,10 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)` over its top graph), a frontier once for its
 		/// whole subtree. 0 where no fact names the root.
 		public let treeNamesDeclarationVisits: Int
+		/// How many shared declarations the root's tree names from facts read the builder function names and declared labels
+		/// of (`MockWorldsTreeNameListReader`): each declaration beneath one of the root's frontiers, once, however many
+		/// paths or frontiers reach it. 0 where no fact names the root.
+		public let sharedDeclarationsVisited: Int
 		/// What the root's world needs imported for the types it builds as today's fold over its world reads it
 		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
 		/// sorted; empty for a root that keeps its tree.
@@ -174,6 +178,40 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		today == fromFacts ? nil : "\(mockedType) imports: today [\(today.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
 	}
 
+	/// The concrete types whose configuration the mocks of the roots left unbuilt read in a `Sendable` scope, as the module
+	/// reads them: folded in two steps, each world's own declarations and then the shared declarations once for the module
+	/// (`TypeFactsSendableConfigurations.typeNames(ofWorlds:of:sharedDeclarationFolds:)`), sorted.
+	public let sendableConfigurationTypeNamesFromFacts: [String]
+	/// The same as the union of the folds of each of those roots' worlds whole (`TypeFactsSendableConfigurations.init(root:mockedTypeIsActor:)`),
+	/// as the module read them before, sorted.
+	public let sendableConfigurationTypeNamesFoldedWhole: [String]
+	/// How the two differ (`sendableConfigurationsDifference(foldedWhole:fromFacts:)`), `nil` where they agree.
+	public let sendableConfigurationsDifference: String?
+	/// How many folds of a shared declaration the module's second step made: each shared declaration at most once per
+	/// context it is built in, however many roots reach it.
+	public let sharedDeclarationsFoldedForSendableConfigurations: Int
+
+	/// The line `sendableConfigurationsDifference` holds where the module's `Sendable` configuration names from facts differ
+	/// from the union of the worlds' folds whole, `nil` where they agree.
+	public static func sendableConfigurationsDifference(foldedWhole: [String], fromFacts: [String]) -> String? {
+		foldedWhole == fromFacts ? nil : "Sendable configurations: folded whole [\(foldedWhole.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
+	}
+
+	/// For each root left unbuilt whose lowering's actor scan answered from its top graph and the shared graph's bits
+	/// (`MockWorldsActorScan.readsSendableFieldBeneathActor(ofWorld:)`) differs from the scan of its world built whole,
+	/// the line `actorScanDifference(wholeWorld:fromFacts:ofMockedType:)` makes, in mocked type order.
+	public let actorScanDifferences: [String]
+	/// The roots left unbuilt whose actor scan from facts finds a `Sendable` field beneath an actor, in mocked type order.
+	public let rootsReadingSendableFieldBeneathActor: [String]
+	/// How many declarations the actor scan's one pass over the shared graph visited: each shared declaration once.
+	public let actorScanDeclarationsVisited: Int
+
+	/// The line in `actorScanDifferences` where a root's actor scan from facts differs from its world's built whole, `nil`
+	/// where they agree.
+	public static func actorScanDifference(wholeWorld: Bool, fromFacts: Bool, ofMockedType mockedType: String) -> String? {
+		wholeWorld == fromFacts ? nil : "\(mockedType) reads a Sendable field beneath an actor: world built whole \(wholeWorld), from facts \(fromFacts)"
+	}
+
 	/// How many declarations of the mock worlds' shared graph have their own imports read (`MockWorldsOwnImports`): each
 	/// once, however many roots reach it.
 	public let sharedDeclarationsImportsAreFoldedFor: Int
@@ -187,6 +225,14 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 	/// beneath each shared declaration visited (`MockWorldsSharedGraph.treeNamesDeclarationVisits`): one per shared
 	/// declaration, whatever the number of roots that share it.
 	public let treeNamesBeneathDeclarationVisits: Int
+	/// How many own names the shared declarations hold for the roots' builder function names and declared labels
+	/// (`MockWorldsTreeNameLists.namesHeld`): each declaration's own, never a copy of its subtree's.
+	public let treeNameListsHeld: Int
+	/// How many entries the shared declarations' rows of uncovered dependencies, and of properties bound to `nil` outside
+	/// every `@Sendable` builder function, hold together (`MockWorldsSharedGraph.uncoveredDependencyEntriesHeld`,
+	/// `unavailablePropertyEntriesHeld`): each a copy of its subtree's.
+	public let uncoveredDependencyEntriesHeld: Int
+	public let unavailablePropertyEntriesHeld: Int
 }
 
 extension MockRootNamesProjection {
@@ -272,6 +318,19 @@ extension MockRootNamesProjection {
 extension MockRootNamesFromFactsReport {
 	/// What naming a clean root from its world's top graph reads beside the pre-pass, which the driver hands it only where a
 	/// test observes the names from facts.
+	/// How the module's `Sendable` configuration names were folded, which the driver hands the report: from facts in two
+	/// steps, and as the union of the folds of each root left unbuilt's world whole, which only the report's oracle folds.
+	struct SendableConfigurations: Sendable {
+		let fromFacts: Set<String>
+		let foldedWhole: Set<String>
+		let sharedDeclarationFolds: Int
+		/// The actor scan's differences and visits (`MockRootNamesFromFactsReport.actorScanDifferences`), set once the
+		/// module's names are known.
+		var actorScanDifferences = [String]()
+		var rootsReadingSendableFieldBeneathActor = [String]()
+		var actorScanDeclarationsVisited = 0
+	}
+
 	struct TopGraphNaming {
 		/// What each root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`), by mocked type, which
 		/// spells what the top graph's root receives as it spells what the world built whole's does.
@@ -284,12 +343,21 @@ extension MockRootNamesFromFactsReport {
 	/// The report of `sharing`'s mock roots: each root left unbuilt among `unbuiltMockRoots`, projected from today's names,
 	/// and, where the pre-pass decides its world clean, from the names `topGraphNaming` makes of its world's top graph; and
 	/// each root that keeps its tree with `treeRootRefusals`' reason for it, in the order of `sharing.worlds`, mocked type
-	/// order.
-	init(sharing: MockWorldsSharing, unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal], topGraphNaming: TopGraphNaming) {
+	/// order; and the module's `Sendable` configuration names as `sendableConfigurations` holds them.
+	init(sharing: MockWorldsSharing, unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal], topGraphNaming: TopGraphNaming, sendableConfigurations: SendableConfigurations) {
+		sendableConfigurationTypeNamesFromFacts = sendableConfigurations.fromFacts.sorted()
+		sendableConfigurationTypeNamesFoldedWhole = sendableConfigurations.foldedWhole.sorted()
+		sendableConfigurationsDifference = Self.sendableConfigurationsDifference(foldedWhole: sendableConfigurationTypeNamesFoldedWhole, fromFacts: sendableConfigurationTypeNamesFromFacts)
+		sharedDeclarationsFoldedForSendableConfigurations = sendableConfigurations.sharedDeclarationFolds
+		actorScanDifferences = sendableConfigurations.actorScanDifferences
+		rootsReadingSendableFieldBeneathActor = sendableConfigurations.rootsReadingSendableFieldBeneathActor
+		actorScanDeclarationsVisited = sendableConfigurations.actorScanDeclarationsVisited
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
 		for (instantiable, unbuilt) in unbuiltMockRoots {
 			unbuiltByType[instantiable.concreteInstantiable] = (instantiable, unbuilt)
 		}
+		// One reader of the shared declarations' name lists for every root, in turn.
+		var nameListReader: MockWorldsTreeNameListReader? = MockWorldsTreeNameListReader(lists: sharing.shared.treeNameLists)
 		roots = sharing.worlds.enumerated().map { index, world in
 			let mockedType = world.mockedType.asSource
 			// No root reaches this report that keeps its tree because its world holds an erased instantiator whose first generic
@@ -299,25 +367,35 @@ extension MockRootNamesFromFactsReport {
 			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
 			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
 			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
-				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, importsToday: [], importsFromFacts: nil)
+				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: [], importsFromFacts: nil)
 			}
-			let today = MockRootNamesProjection(namesOf: unbuilt, names: names)
+			// Today's names are those of the root's world built whole: where production named the root from its top graph, the
+			// world is built whole here, for the oracle alone.
+			let promotedReceived = topGraphNaming.promotedReceivedByType[world.mockedType] ?? []
+			// `nil` where that world refuses the tree names its top graph gave production.
+			let namedWhole: UnbuiltMockRoot? = switch unbuilt.namedFrom {
+			case .worldBuiltWhole: unbuilt
+			case .topGraph: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
+			}
+			let today = namedWhole.map { MockRootNamesProjection(namesOf: $0, names: $0.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames)) }
 			let importsToday = GenerationWork.$observer.withValue(nil) {
 				TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.map(\.line).sorted()
 			}
 			// Only a world the pre-pass decides clean has rows to read the facts from.
 			let builtWholeReason = sharing.reasonWorldIsBuiltWhole(ofWorld: index)
 			guard builtWholeReason == nil else {
-				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, importsToday: importsToday, importsFromFacts: nil)
+				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: importsToday, importsFromFacts: nil)
 			}
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
 			let topGraph = sharing.shared.worlds[index].topGraph
 			var treeNamesDeclarationVisits = 0
-			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits)
+			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
 			// The clean root's imports as its file reads them, from its top graph and beneath its frontiers.
-			var sharedDeclarationsVisited = 0
-			let importsFromFacts = sharing.imports(ofCleanMockedType: world.mockedType, sharedDeclarationsVisited: &sharedDeclarationsVisited).map { $0.map(\.line).sorted() }
-			let namesDifferences = fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
+			var sharedDeclarationsVisitedForImports = 0
+			let importsFromFacts = sharing.imports(ofCleanMockedType: world.mockedType, sharedDeclarationsVisited: &sharedDeclarationsVisitedForImports).map { $0.map(\.line).sorted() }
+			let namesDifferences = today.map { today in
+				fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
+			} ?? ["\(mockedType): its top graph names its tree, but its world built whole refuses its tree names"]
 			return Root(
 				mockedType: mockedType,
 				keepsTreeReason: nil,
@@ -330,13 +408,36 @@ extension MockRootNamesFromFactsReport {
 				rowReadsVisited: rowReadsVisited,
 				declarationsVisitedNamingFromFacts: topGraph.declarationCount,
 				treeNamesDeclarationVisits: treeNamesDeclarationVisits,
+				sharedDeclarationsVisited: nameListReader?.sharedDeclarationsVisited ?? 0,
 				importsToday: importsToday,
 				importsFromFacts: importsFromFacts,
 			)
 		}
 		treeNamesBeneathDeclarationVisits = sharing.shared.treeNamesDeclarationVisits
+		treeNameListsHeld = sharing.shared.treeNameLists.namesHeld
+		uncoveredDependencyEntriesHeld = sharing.shared.uncoveredDependencyEntriesHeld
+		unavailablePropertyEntriesHeld = sharing.shared.unavailablePropertyEntriesHeld
 		sharedDeclarationsImportsAreFoldedFor = sharing.shared.graph.graph.nodes.count
 		sharedImportsHeld = sharing.shared.ownImports.heldCount
+	}
+
+	/// The root of `instantiable` that production named from its top graph, `root`, named again from its world built whole
+	/// (`UnbuiltMockRoot.worldBuiltWhole(of:)`), as the oracle's today, or `nil` where that world refuses its tree names.
+	private static func namedFromWorldBuiltWhole(of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> UnbuiltMockRoot? {
+		GenerationWork.$observer.withValue(nil) {
+			var declarationVisits = 0
+			var noNameListReader: MockWorldsTreeNameListReader?
+			return UnbuiltMockRoot.named(
+				instantiable,
+				worldRoot: root.worldRoot,
+				spelledAs: promotedReceived,
+				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope)),
+				flatParameterMockDefaults: naming.flatParameterMockDefaults,
+				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
+				declarationVisits: &declarationVisits,
+				nameListReader: &noNameListReader,
+			)
+		}
 	}
 
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean
@@ -349,10 +450,10 @@ extension MockRootNamesFromFactsReport {
 	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`), in which a
 	/// frontier answers for its subtree from the shared graph's one pass (`TypeFactsGraph.FrontierRows.TreeNames`), so no
 	/// input is read from the world built whole. `treeNamesDeclarationVisits` counts the declarations those names' walks
-	/// visit. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
+	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
 	/// holds no spelling of.
-	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int) -> MockRootNamesProjection? {
-		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
+	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?) -> MockRootNamesProjection? {
+		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
 		return projection(ofRoot: root, of: instantiable, fromTopGraph: topGraph, treeNames: treeNames, rootInputs: rootInputs, naming: naming)
 	}
 
