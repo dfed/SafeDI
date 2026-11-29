@@ -98,7 +98,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	@Test(arguments: [2, 4, 8], [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
+		let (work, reports, sharingDifferences, importComparisons) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
@@ -141,6 +141,12 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused) })
 		#expect(sharingDifferences == [])
+		// Each root's imports are joined when it is left unbuilt, against the fold over its world built whole, and its file
+		// takes them once its records refuse it and its tree is built, against the walk of that tree: twice each, `Impl`
+		// for `Chain3`'s `DefaultThing` among them.
+		#expect(importComparisons == (0...rootCount).flatMap { root in
+			Array(repeating: "mock of Screen\(root): joined [\(Self.featuredFulfillers)] built whole [\(Self.featuredFulfillers)]", count: 2)
+		})
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
@@ -518,6 +524,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		}
 		return fixture
 	}
+
+	/// The fulfillers of the featured chain, as a comparison of imports spells them.
+	private static let featuredFulfillers = #"Fulfiller(moduleName: "App", outermostTypeName: "LiveService", isMadeVisibleByImportOfItsType: true), Fulfiller(moduleName: "Impl", outermostTypeName: "DefaultThing", isMadeVisibleByImportOfItsType: true)"#
 
 	/// The fulfiller of `DefaultThing`, which `Impl` declares, as a comparison of imports spells it.
 	private static let implFulfiller = #"Fulfiller(moduleName: "Impl", outermostTypeName: "DefaultThing", isMadeVisibleByImportOfItsType: true)"#
