@@ -170,6 +170,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
 		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
 		case hashingWorldValues
+		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
+		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
+		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
+		case foldingPlanCaptures
 	}
 
 	/// The step that did the work.

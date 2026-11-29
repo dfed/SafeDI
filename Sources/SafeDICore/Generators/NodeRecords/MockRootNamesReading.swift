@@ -34,7 +34,6 @@ protocol MockRootNamesReading {
 	var namesBoundAgain: [String: [TypeDescription: String]] { get }
 	var namesApart: [String: [TypeDescription: String]] { get }
 	var namesUncoveredParameterApart: Bool { get }
-	var labelsOfUncoveredParametersNamedApart: Set<String> { get }
 	var wrapperBindingNames: [String: [TypeDescription: String]] { get }
 	var edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> { get }
 	var loopMembersBoundNowhere: Set<Property> { get }
