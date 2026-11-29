@@ -2336,7 +2336,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
+		// Where records of filled calls are on, they lay the call out.
+		#expect(reports.map(\.refusal) == (NodeRecordsChecks.recordsFilledCalls ? [nil] : ["publicMockCallFills"]))
 	}
 
 	@Test
