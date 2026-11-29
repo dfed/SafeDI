@@ -357,6 +357,16 @@ struct NodeRecords: Sendable {
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
 		}
+		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
+		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
+		var mockConfigurationPresenceStepCount = 0
+		let hasConfigurationByDeclaration: [Bool]? = if let enteredSlots {
+			enteredSlots.hasConfigurationByDeclaration
+		} else if world.isMockWorld, !world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty {
+			MockEnteredSlots.isReachedAlongKeptEdgesByDeclaration(in: world, walkStepCount: &mockConfigurationPresenceStepCount)
+		} else {
+			nil
+		}
 		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
@@ -383,6 +393,7 @@ struct NodeRecords: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: enteredSlots,
+			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 		)
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
@@ -432,7 +443,7 @@ struct NodeRecords: Sendable {
 			}
 			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
 			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:)`).
-			let binding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots).map { binding in
+			let binding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map { binding in
 				GeneratedCode.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
@@ -1108,6 +1119,8 @@ extension NodeRecords {
 		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
 		let mockLoopLevels: MockLoopLevels
 		let enteredSlots: MockEnteredSlots?
+		/// By declaration, whether it has a configuration to read its overrides from; `nil` where every declaration has one.
+		let hasConfigurationByDeclaration: [Bool]?
 
 		/// The record of `variant`, a node of `kind`, made of `children`, its children's places, and the types its function
 		/// spells `@escaping`. `instanceProperties` are what a receive by value reads as a wrapper's instance, which every
@@ -1164,7 +1177,7 @@ extension NodeRecords {
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
-					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], typesDeclaredEscaping: escaping, children: children))
+					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], typesDeclaredEscaping: escaping, children: children))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
