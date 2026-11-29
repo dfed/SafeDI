@@ -302,7 +302,16 @@ struct TypeFactsGraph: Sendable {
 			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingProperty.map { ids.id(of: $0) } ?? -1 : -1
 			return (instance, aliasFulfilling)
 		}
-		let propertyFactsOfNodes = Self.propertyFacts(of: &ids, extending: .empty)
+		// The forms a property provides and those a receive only if available of it reads are compared only where a receive
+		// only if available, an alias, a fill or a call another tree answers can read them; a production world with none of
+		// these, an ordinary module's, interns no form of its properties.
+		let comparesForms = forMockGeneration
+			|| ownOnlyIfAvailable.contains { !$0.isEmpty }
+			|| frontiers.contains { $0 != nil }
+			|| nodes.contains { node in
+				node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
+			}
+		let propertyFactsOfNodes = Self.propertyFacts(of: &ids, extending: .empty, comparesForms: comparesForms)
 
 		// The masks of what each node provides: a property it declares or forwards, the optional form of one, and, for a
 		// receive only if available, each form it reads.
@@ -849,7 +858,7 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 		}
-		let propertyFacts = Self.propertyFacts(of: &ids, extending: propertyFactsOfNodes)
+		let propertyFacts = Self.propertyFacts(of: &ids, extending: propertyFactsOfNodes, comparesForms: comparesForms)
 
 		// The reads each node makes itself, and those it hides: each read of a label it binds.
 		var readInterner = TypeFactsInterner<Read>()
@@ -2849,7 +2858,8 @@ struct TypeFactsGraph: Sendable {
 
 	/// The facts of every property the world holds, interning the forms they name, each of which gets facts too:
 	/// `existing`'s, then those of each property interned since.
-	private static func propertyFacts(of ids: inout TypeFactsWorldIDs, extending existing: TypeFactsPropertyFacts) -> TypeFactsPropertyFacts {
+	/// Without `comparesForms`, each property's runs of forms are empty, since nothing compares them.
+	private static func propertyFacts(of ids: inout TypeFactsWorldIDs, extending existing: TypeFactsPropertyFacts, comparesForms: Bool) -> TypeFactsPropertyFacts {
 		var labelIDs = existing.labels
 		var unwrapped = existing.unwrapped
 		var isOptional = existing.isOptional
@@ -2871,12 +2881,14 @@ struct TypeFactsGraph: Sendable {
 			unwrapped.append(ids.id(of: property.asUnwrappedProperty))
 			instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
 			formsReadOffsets.append(Int32(formsRead.count))
-			for form in property.formsReadByOnlyIfAvailableReceive {
-				formsRead.append(ids.id(of: form))
-			}
 			formsProvidedOffsets.append(Int32(formsProvided.count))
-			for form in CycleParameter.forms(providedBy: property).sorted() {
-				formsProvided.append(ids.id(of: form))
+			if comparesForms {
+				for form in property.formsReadByOnlyIfAvailableReceive {
+					formsRead.append(ids.id(of: form))
+				}
+				for form in CycleParameter.forms(providedBy: property).sorted() {
+					formsProvided.append(ids.id(of: form))
+				}
 			}
 			index += 1
 		}
