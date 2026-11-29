@@ -507,6 +507,137 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenChildAndGrandchildOfSendableNodeTakeDefaultValuedParameters() async throws {
+		// `Label` and `Dial` read their default-valued parameters through calls of their configurations' fields, of the
+		// local `panelBuilder`'s `@Sendable` function captures.
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(panelBuilder: SendableInstantiator<Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+			}
+
+			@Instantiable
+			public struct Panel: Instantiable, Sendable {
+			    public init(gauge: Gauge, label: Label) {
+			        self.gauge = gauge
+			        self.label = label
+			    }
+
+			    @Instantiated let gauge: Gauge
+			    @Instantiated let label: Label
+			}
+
+			@Instantiable
+			public struct Gauge: Instantiable, Sendable {
+			    public init(dial: Dial) {
+			        self.dial = dial
+			    }
+
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable
+			public struct Dial: Instantiable, Sendable {
+			    public init(size: Int = 1) {
+			        self.size = size
+			    }
+
+			    let size: Int
+			}
+
+			@Instantiable
+			public struct Label: Instantiable, Sendable {
+			    public init(text: String = "") {
+			        self.text = text
+			    }
+
+			    let text: String
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// One function per node, declared in the root's body, as approved mock differences 1, 2 and 24 lay a @Sendable
+		// function's children out.
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder
+		            )
+		        }
+
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                panelBuilder: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
+		        @Sendable nonisolated func __safeDI_gauge() -> Gauge {
+		            let dial: Dial = __safeDI_dial()
+		            return if let safeDIBuilder = __safeDI_panelBuilder__overrides.gauge.safeDIBuilder { safeDIBuilder(dial) } else { Gauge(dial: dial) }
+		        }
+		        @Sendable nonisolated func __safeDI_dial() -> Dial {
+		            return if let safeDIBuilder = __safeDI_panelBuilder__overrides.gauge.dial.safeDIBuilder { safeDIBuilder(__safeDI_panelBuilder__overrides.gauge.dial.size()) } else { Dial(size: __safeDI_panelBuilder__overrides.gauge.dial.size()) }
+		        }
+		        @Sendable nonisolated func __safeDI_label() -> Label {
+		            return if let safeDIBuilder = __safeDI_panelBuilder__overrides.label.safeDIBuilder { safeDIBuilder(__safeDI_panelBuilder__overrides.label.text()) } else { Label(text: __safeDI_panelBuilder__overrides.label.text()) }
+		        }
+		        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		            let gauge: Gauge = __safeDI_gauge()
+		            let label: Label = __safeDI_label()
+		            return if let safeDIBuilder = __safeDI_panelBuilder__overrides.safeDIBuilder { safeDIBuilder(gauge, label) } else { Panel(gauge: gauge, label: label) }
+		        }
+		        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		        return Root(panelBuilder: panelBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		let overridden = "Root.mock(safeDIOverrides: .init(panelBuilder: .init(gauge: .init(dial: .init(size: 7)), label: .init(text: \"seven\"))))"
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().panelBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden", expression: "\(overridden).panelBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("7") && comparison.featureDescription.contains("seven"), "No value takes the overrides:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenChildOfSendableNodeBuildsChildOfItsOwn() async throws {
 		let fixture = [
 			"Root.swift": """
