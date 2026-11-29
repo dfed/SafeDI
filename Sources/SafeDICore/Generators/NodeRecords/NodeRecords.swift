@@ -70,8 +70,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case cycleTakesParameters
 	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, in a shape whose one
 	/// `@Sendable` function the records do not lay out (`VariantSharedAcrossFamilies`): only places the root builds
-	/// itself, one of them `@Sendable`, whose function takes no cycle parameter, outside a seam's tree and outside a world
-	/// whose cycle members are built two ways.
+	/// itself, one of them `@Sendable`, whose function takes no cycle parameter, outside a seam's tree.
 	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
@@ -398,12 +397,9 @@ struct NodeRecords: Sendable {
 		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
 		// Where a type on a cycle is opened in both families, the variant built in a `@Sendable` function is laid out as one
 		// function, which every call of the type's places makes (`VariantSharedAcrossFamilies`). A mock's world keeps its
-		// tree for such a type (it writes today's two functions), and a world whose cycle members are built two ways keeps
-		// its plan, whose calls by index the shared variant's would collide with.
-		let sharedAcrossFamilies = try holdsCycle && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
-		guard sharedAcrossFamilies == nil || !isBuiltTwoWays else {
-			throw NodeRecordRefusal.cycleSharedAcrossFamilies
-		}
+		// tree for such a type (it writes today's two functions); a world whose cycle members are built two ways calls its
+		// own variants by index, and refuses a member built in a `@Sendable` function below (`cycleMemberBuiltTwoWays`).
+		let sharedAcrossFamilies = try holdsCycle && !isBuiltTwoWays && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
 		var cycleVariantIndex = [Int?](repeating: nil, count: world.variantCount)
 		var cycleVariants = [VariantID]()
