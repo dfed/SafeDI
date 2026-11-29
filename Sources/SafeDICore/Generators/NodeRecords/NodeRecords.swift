@@ -68,8 +68,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The node is a hole of a seam's tree held in, or reached through, a wrapper but an `Instantiator`: an erased, lazy or
 	/// `@Sendable` one, whose builder function binds what the hole's place reads apart, which hole records do not write yet.
 	case holeInWrapper
-	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`), or the world's
-	/// edges close a cycle that `NodeBuildOrder` meets.
+	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
 	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
@@ -207,19 +206,6 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 }
 
 extension NodeRecordSources {
-	var rootVariant: VariantID {
-		// The records lay out one root's world (`rootCount` is 1), whose root is the first.
-		rootVariant(0)
-	}
-
-	var rootDeclaration: DeclarationID {
-		declaration(of: rootVariant)
-	}
-
-	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -272,12 +258,12 @@ extension TypeFactsGraph: NodeRecordSources {
 	/// `MockWorldsSharedGraph`) answers a variant that is none of its own: it equals no variant, and nothing reads its
 	/// edges, since no body of such a graph is the root's.
 	var rootVariant: VariantID {
-		hasRoot ? rootVariant(0) : TypeFactsGraph.noRoot
+		hasRoot ? rootVariant(0) : -1
 	}
 
 	/// The root's declaration; a declaration that is none of its own for a graph with no root, as `rootVariant` is.
 	var rootDeclaration: DeclarationID {
-		hasRoot ? declaration(of: rootVariant(0)) : TypeFactsGraph.noRoot
+		hasRoot ? declaration(of: rootVariant(0)) : -1
 	}
 
 	/// A declaration of a mock world's top graph that the world also reaches through a parent of the shared graph answers
@@ -317,11 +303,6 @@ extension TypeFactsGraph: NodeRecordSources {
 
 	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {
 		parentsAcrossSharedGraph.isEmpty ? nil : parentsAcrossSharedGraph[Int(declaration)]
-	}
-
-	/// What a graph with no root answers for its root: no declaration and no variant has it.
-	static var noRoot: Int32 {
-		-1
 	}
 }
 

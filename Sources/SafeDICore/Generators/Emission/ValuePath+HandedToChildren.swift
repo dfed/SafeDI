@@ -22,53 +22,50 @@ extension ValuePath {
 	/// The path with `.handedToChildrenByPlacingBody` resolved to `handed`, the overrides the body that places the
 	/// path's record hands its children. A record reads its configuration as a member of the term, a chain of member reads
 	/// above it, which is walked without recursing, since it can be as deep as the configurations it reads through. A path
-	/// that holds the term anywhere else keeps it, and spells nothing (`TypeKeyLayout.spelledValuePath`), so that its root
-	/// keeps the path key's body. A body that hands a node no configuration is known before the node's record is made
+	/// that holds the term anywhere else keeps it. A body that hands a node no configuration is known before the node's record is made
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`), and the record then reads none.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ValuePath {
-		var members = [(name: String, throughOptional: Bool)]()
+		var members = [String]()
 		var current = self
-		while true {
-			switch current {
-			case let .memberRead(name, base):
-				members.append((name, false))
-				current = base.value
-			case let .optionalMemberRead(name, base):
-				members.append((name, true))
-				current = base.value
-			// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
-			// place, calls the field of its configuration that makes the called mock's overrides
-			// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
-			case let .spliced(segments) where members.isEmpty:
-				return .spliced(segments.map { segment in
-					switch segment {
-					case let .value(value):
-						.value(value.resolvingHandedToChildrenByPlacingBody(to: handed))
-					case .text,
-					     .declaredFunction:
-						segment
-					}
-				})
-			// No record holds the term beneath a call or any other splice: a record reads its configuration's field
-			// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
-			// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
-			// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
-			// argument instead.
-			case .rootDeclaration,
-			     .read,
-			     .passedArgument,
-			     .call,
-			     .implicitMemberCall,
-			     .emptyInitialization,
-			     .spliced:
-				return self
-			case .handedToChildrenByPlacingBody:
-				var resolved = handed
-				for member in members.reversed() {
-					resolved = member.throughOptional ? .optionalMember(member.name, of: resolved) : .member(member.name, of: resolved)
-				}
-				return resolved
+		while case let .memberRead(name, base) = current {
+			members.append(name)
+			current = base.value
+		}
+		switch current {
+		case .rootDeclaration(ReservedName.handedToChildrenByPlacingBody):
+			var resolved = handed
+			for member in members.reversed() {
+				resolved = .member(member, of: resolved)
 			}
+			return resolved
+		// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
+		// place, calls the field of its configuration that makes the called mock's overrides
+		// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
+		case let .spliced(segments) where members.isEmpty:
+			return .spliced(segments.map { segment in
+				switch segment {
+				case let .value(value):
+					.value(value.resolvingHandedToChildrenByPlacingBody(to: handed))
+				case .text,
+				     .declaredFunction:
+					segment
+				}
+			})
+		// No record holds the term beneath a call or any other splice: a record reads its configuration's field
+		// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
+		// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
+		// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
+		// argument instead.
+		// The loop above leaves no member read.
+		case .memberRead,
+		     .rootDeclaration,
+		     .read,
+		     .passedArgument,
+		     .call,
+		     .implicitMemberCall,
+		     .emptyInitialization,
+		     .spliced:
+			return self
 		}
 	}
 }
