@@ -362,6 +362,8 @@ func executeSafeDIToolTest(
 											try await TypeFactsImportsChecks.comparing(handingOn: TypeFactsImportsObservation.comparesWalk) {
 												// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
 												// (`TypeFactsReceivedValueSuppliesChecks`).
+												// Every root’s first forwarded-properties mismatch from the fold must be its tree’s (`ForwardedPropertiesFoldChecks`).
+												try await ForwardedPropertiesFoldChecks.comparing(handingOn: ForwardedPropertiesFoldObservation.comparesTree) {
 												try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
 													try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 														try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
@@ -400,6 +402,7 @@ func executeSafeDIToolTest(
 															}
 														}
 													}
+												}
 												}
 											}
 										}

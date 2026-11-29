@@ -555,6 +555,12 @@ public actor DependencyTreeGenerator {
 	/// The planned root of `rootInfo`, whose code is `code`, a root built from its place tree or from its node records,
 	/// comparing what the module folds of the root with a walk of `tree`, the root's place tree where this run built one,
 	/// where a test observes them.
+	/// The forwarded-properties mismatch `build` throws, or `nil` where it throws none.
+	private static func forwardedPropertiesMismatch(thrownBy build: () throws -> ScopeGenerator) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		guard case let .failure(error) = Result(catching: build) else { return nil }
+		return error as? ErasedInstantiatorForwardedPropertiesMismatchError
+	}
+
 	private static func plannedRoot(of rootInfo: RootScopeInfo, code: GeneratedCode, comparingWalkOf tree: ScopeGenerator?) async -> PlannedRoot {
 		// The imports are the root's union fact, read from its declarations where its tree was built, not from its generator
 		// tree.
@@ -993,9 +999,33 @@ public actor DependencyTreeGenerator {
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder walks a plan's bodies for a
 		// capture, as only such a module walks today's trees (`validateSendableBuildersCaptureNoNonSendableWrapper`).
 		let walksPlansForCaptures = namesNonSendableWrapperAndSendableBuilder
+		// The records every root's fold has finished, whose trees hold no mismatch (`ForwardedPropertiesFold`).
+		var recordsFinishedByForwardedPropertiesFold = Set<ObjectIdentifier>()
+		let forwardedPropertiesFoldObserver = ForwardedPropertiesFoldObservation.comparesTree
 		for (typeDescription, scope) in rootScopes {
 			let (table, record) = frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
+			// The first erased instantiator whose first generic argument is not the forwarded properties of the type it
+			// builds is the tree's error, found from the records, so no root builds a tree to report it.
+			let forwardedPropertiesFinding = ForwardedPropertiesFold.firstMismatch(inTreeOf: constructionScope, skipping: &recordsFinishedByForwardedPropertiesFold)
+			if case let .mismatch(mismatch) = forwardedPropertiesFinding {
+				if let forwardedPropertiesFoldObserver {
+					var comparisonMemo = ConstructionMemo()
+					let built = GenerationWork.$observer.withValue(nil) {
+						Self.forwardedPropertiesMismatch {
+							try record.createScopeGenerator(
+								in: table,
+								lazilyInstantiatedInstanceProperties: [],
+								erasedToConcreteExistential: false,
+								declaredTypeNames: declaredTypeNames,
+								constructionMemo: &comparisonMemo,
+							)
+						}
+					}
+					forwardedPropertiesFoldObserver(ForwardedPropertiesFoldComparison(root: typeDescription, finding: forwardedPropertiesFinding, built: built))
+				}
+				throw mismatch
+			}
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
 			var treeForcers: [TreeForcer] = [.seamWorld]
@@ -1057,6 +1087,10 @@ public actor DependencyTreeGenerator {
 				)
 			} catch is ScopeGeneratorLimitExceeded {
 				todaysTree = nil
+			} catch let mismatch as ErasedInstantiatorForwardedPropertiesMismatchError {
+				// The fold left this tree to decide, or missed the mismatch, which the comparison then reports.
+				forwardedPropertiesFoldObserver?(ForwardedPropertiesFoldComparison(root: typeDescription, finding: forwardedPropertiesFinding, built: mismatch))
+				throw mismatch
 			}
 			let passedLimit = todaysTree == nil
 			// The root's code laid out from the per-type plan of its cycles, where today's tree was abandoned, the root
