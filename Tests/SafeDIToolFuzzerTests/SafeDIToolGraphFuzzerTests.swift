@@ -7340,7 +7340,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x6DDD5931421115EA
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x087CB6452AB059E5
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7350,15 +7350,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xE034FF4EF3D72397
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xF676339ACEB81AFC
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0x4B3CED5B3C9C2BDB
+	static let corpusFixtureHash: UInt64 = 0x71AEAF6E81ADBD52
 
-	static let corpusPartitionHash: UInt64 = 0x607BC98E27DACCE6
+	static let corpusPartitionHash: UInt64 = 0x36886E316CBAB515
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7370,20 +7370,20 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_626,
+		.constantProperty: 2_630,
 		.erasedConstantProperty: 560,
-		.instantiatorProperty: 2_200,
+		.instantiatorProperty: 2_209,
 		.sendableInstantiatorProperty: 924,
-		.erasedInstantiatorProperty: 1_382,
+		.erasedInstantiatorProperty: 1_421,
 		.sendableErasedInstantiatorProperty: 493,
-		.lazilyInstantiatedProperty: 907,
+		.lazilyInstantiatedProperty: 968,
 		.sendableLazilyInstantiatedProperty: 218,
 		.erasedLazilyInstantiatedProperty: 216,
 		.forwardedLazilyInstantiatedProperty: 328,
 		.receivedLazilyInstantiatedInstance: 363,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
-		.requiredReceive: 2_533,
+		.requiredReceive: 2_535,
 		.requiredOptionalReceive: 371,
 		.onlyIfAvailableReceive: 2_293,
 		.requiredAlias: 1_365,
@@ -7416,7 +7416,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
 		.multipleRoots: 2_134,
-		.generateMock: 2_490,
+		.generateMock: 2_507,
 		.lazyCycle: 1_524,
 		.constantCycleCloser: 301,
 		.builderReceivedInsideItsTree: 179,
@@ -7432,14 +7432,14 @@ struct SafeDIToolGraphFuzzerTests {
 		.dependencyMockCannotBuildReceivedBeneathItsOwner: 267,
 		.dependencyMockCannotBuildReceivedLazilyBesideItsMockedOwner: 68,
 		.dependencyMockCannotBuildLazilyInstantiatedReceivedAsOtherKindBesideItsMockedOwner: 9,
-		.sendableAndNonSendableWrappers: 584,
+		.sendableAndNonSendableWrappers: 587,
 		.mockedTypeOnLazyCycle: 704,
 		.typesReceivingEachOtherOnlyIfAvailable: 298,
 		.labelReceivedAsInstanceAndAsInstantiator: 244,
 		.sameLabelReceivedAsDifferentUnbuildableWrappers: 134,
 		.receivedErasedInstantiator: 895,
 		.forwardedErasedInstantiator: 171,
-		.defaultValuedInstantiateParameter: 644,
+		.defaultValuedInstantiateParameter: 643,
 		.nonSendableValuesInsideSendableBuilder: 152,
 		.handWrittenMockUnderMockCondition: 723,
 		.customMockNameBesideGeneratedMock: 894,
@@ -7604,8 +7604,8 @@ struct SafeDIToolGraphFuzzerTests {
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
 		rootPairCount: 6_441,
 		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
-		mirroredPairCount: 5_290,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x10EC6065CFF8BC10),
+		mirroredPairCount: 5_641,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6248615DE537301D),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 182,
@@ -7614,7 +7614,7 @@ struct SafeDIToolGraphFuzzerTests {
 		],
 		shapeCounts: [
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
-			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 276,
+			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
 			.requiredAliasOfPromotedDependency: 402,
@@ -7622,23 +7622,23 @@ struct SafeDIToolGraphFuzzerTests {
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 945,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 954,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 7_462,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xE2677E3B34C93C98),
+		overridePairCount: 7_751,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x44E8098B590A2D06),
 		overrideFieldKindCounts: [
-			.builder: 4_630,
-			.configuration: 2_832,
+			.builder: 4_678,
+			.configuration: 3_073,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 0,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x0000000000000000),
-		everyDepthOverrideFieldCount: 0,
-		everyDepthOverrideNestedFieldCount: 0,
-		everyDepthOverrideInstantiatedFieldCount: 0,
-		everyDepthOverrideEveryLapFieldCount: 0,
-		everyDepthOverrideLeafPairCount: 0,
+		everyDepthOverridePairCount: 6_885,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xDC76D6A8759E9DC3),
+		everyDepthOverrideFieldCount: 25_092,
+		everyDepthOverrideNestedFieldCount: 8_103,
+		everyDepthOverrideInstantiatedFieldCount: 12_638,
+		everyDepthOverrideEveryLapFieldCount: 5_987,
+		everyDepthOverrideLeafPairCount: 3_952,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
@@ -7744,10 +7744,10 @@ struct SafeDIToolGraphFuzzerTests {
 	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 640, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 704, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 722, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
-	static let seamCorpusFixtureHash: UInt64 = 0x2A283B8C9C1EB706
+	static let seamCorpusFixtureHash: UInt64 = 0x264AC0E1C2EDB27B
 	static let seamCorpusAcceptedSeedCount = 609
 	static let seamCorpusAcceptedSeedsSum: UInt64 = 0x38D97AC726E69107
 	/// How many of the seam corpus's graphs the tool accepts with their seams and without them, which the value
@@ -9421,6 +9421,12 @@ struct SafeDIToolGraphFuzzerTests {
 		.twinsPublicMockScreenBuildsPanel: 38,
 		.twinsPublicMockFirstThroughInstantiator: 47,
 		.twinsPublicMockTopOpensSecond: 50,
+		.passThroughRingPublicMock: 233,
+		.passThroughRingPublicMockLinksArePublicMocks: 56,
+		.passThroughRingPublicMockLongRing: 121,
+		.passThroughRingPublicMockSelfLoop: 48,
+		.passThroughRingPublicMockSeveralCallers: 132,
+		.passThroughRingPublicMockValueUndeclared: 61,
 	]
 
 	/// The least share of the public mock corpus's accepted graphs, whether or not they fail, whose generated code shows
@@ -9459,7 +9465,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	static let publicMockCorpusSeedCount = 1_000
-	static let publicMockCorpusFixtureHash: UInt64 = 0x4B62019C2E64D2F1
+	static let publicMockCorpusFixtureHash: UInt64 = 0x32C6CEEE9631BE2D
 	static let publicMockCorpusAcceptedSeedCount = 854
 	static let publicMockCorpusAcceptedSeedsSum: UInt64 = 0xA0030516C7DF62F
 	/// How many of the public mock corpus's graphs the tool accepts as drawn and as their known-right path, which the
@@ -9521,7 +9527,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x4630BAEFC2B8DBD1
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xD7946BFEC47CB774
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.

@@ -26,17 +26,11 @@ extension ScopeGenerator.FillDispatcher {
 		let carriesPayload: Bool
 		/// Whether the body reads the scope; a case that binds a value it never reads draws a warning.
 		let readsScope: Bool
-		/// The name the fill's function gives the value an instantiator forwards, or `nil` for a place that forwards none.
-		let forwardedValueName: String?
-		/// Whether the body reads the forwarded value: a fill never reads a forwarded `Void`.
-		let readsForwardedValue: Bool
 		let body: [String]
 
-		init(carriesPayload: Bool, readsScope: Bool, forwardedValueName: String?, readsForwardedValue: Bool, body: [String]) {
+		init(carriesPayload: Bool, readsScope: Bool, body: [String]) {
 			self.carriesPayload = carriesPayload
 			self.readsScope = readsScope
-			self.forwardedValueName = forwardedValueName
-			self.readsForwardedValue = readsForwardedValue
 			self.body = body
 		}
 
@@ -66,11 +60,7 @@ extension ScopeGenerator.FillDispatcher {
 			// The fill binds the fields its tree reads first, each from the scope; nothing after them reads the scope.
 			// safedi-source-rule: allow stringScan — reads the first line of one inlined fill, once per fill.
 			let readsScope = carriesPayload && lines[1].hasPrefix(leadingMemberWhitespace + ScopeGenerator.standardIndent + "let ") && (lines[1].contains(" = scope.") || (argumentFields != nil && lines[1].contains(" = scope_")))
-			let forwardedValueName = hole?.forwardedType == nil ? nil : builtProperty.map(ScopeGenerator.forwardedValueParameterName(forBuilding:))
-			let readsForwardedValue = forwardedValueName.map { name in
-				body.contains { line in GeneratedCodeText.containsIdentifier(name, in: line) }
-			} ?? false
-			self.init(carriesPayload: carriesPayload, readsScope: readsScope, forwardedValueName: forwardedValueName, readsForwardedValue: readsForwardedValue, body: body)
+			self.init(carriesPayload: carriesPayload, readsScope: readsScope, body: body)
 		}
 	}
 
