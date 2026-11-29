@@ -39,7 +39,7 @@ extension ScopeGenerator.FillDispatcher {
 		/// case binds. `nil` for a fill whose scope parameter is named apart, because its place carries a field or its tree
 		/// reads a value labeled `scope`, which the dispatcher's own parameter would hide: it keeps its function.
 		/// - Parameter carrierUse: How a member of the seam's carrier takes the case's values, where it does.
-		init?(hole: SeamSignature.Hole?, carrierUse: SeamCarrierValues.Use?, builtProperty: Property?, code: String, leadingMemberWhitespace: String) {
+		init?(hole: SeamSignature.Hole?, carrierUse: SeamCarrierValues.Use?, builtProperty _: Property?, code: String, leadingMemberWhitespace: String) {
 			// A fill is its function's declaration, its body, and the line closing it.
 			let lines = GeneratedCodeText.lines(of: code)
 			let valuesType = hole?.valuesType(qualifiedBy: nil)
