@@ -56,7 +56,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			)
 		}
 		#expect(output.modules["App"]?.generatedFiles == [
-		"AlphaScreen+SafeDIMock.swift": generatedFileHeader + """
+			"AlphaScreen+SafeDIMock.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -113,7 +113,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			}
 			#endif
 			""",
-		"BetaScreen+SafeDIMock.swift": generatedFileHeader + """
+			"BetaScreen+SafeDIMock.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -158,7 +158,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			}
 			#endif
 			""",
-		"GammaScreen+SafeDIMock.swift": generatedFileHeader + """
+			"GammaScreen+SafeDIMock.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -199,7 +199,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			}
 			#endif
 			""",
-		"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -291,7 +291,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			)
 		}
 		#expect(output.modules["App"]?.generatedFiles == [
-		"AlphaScreen+SafeDIMock.swift": generatedFileHeader + """
+			"AlphaScreen+SafeDIMock.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -351,7 +351,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			}
 			#endif
 			""",
-		"BetaScreen+SafeDIMock.swift": generatedFileHeader + """
+			"BetaScreen+SafeDIMock.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -399,7 +399,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			}
 			#endif
 			""",
-		"GammaScreen+SafeDIMock.swift": generatedFileHeader + """
+			"GammaScreen+SafeDIMock.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
@@ -443,7 +443,7 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 			}
 			#endif
 			""",
-		"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if canImport(Contracts)
 			import Contracts
 			#endif
