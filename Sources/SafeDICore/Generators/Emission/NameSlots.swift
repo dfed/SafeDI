@@ -152,7 +152,25 @@ struct PrelaidFunctionText: Sendable {
 	/// The text as a layout writes it into an indented body, which leaves out every empty line: its lines that are not
 	/// empty, each but the last followed by a line feed.
 	var withoutEmptyLines: PrelaidFunctionText {
-		PrelaidFunctionText(text: text.split(separator: "\n", omittingEmptySubsequences: true).joined(separator: "\n"), roles: roles)
+		// The text's bytes, a line feed kept only after a line that is not empty, and none after the last line.
+		var bytes = [UInt8]()
+		bytes.reserveCapacity(text.utf8.count)
+		var isAtLineStart = true
+		for byte in text.utf8 {
+			if byte == UInt8(ascii: "\n") {
+				if !isAtLineStart {
+					bytes.append(byte)
+				}
+				isAtLineStart = true
+			} else {
+				bytes.append(byte)
+				isAtLineStart = false
+			}
+		}
+		if bytes.last == UInt8(ascii: "\n") {
+			bytes.removeLast()
+		}
+		return PrelaidFunctionText(text: String(decoding: bytes, as: UTF8.self), roles: roles)
 	}
 }
 
