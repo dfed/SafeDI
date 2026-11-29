@@ -2825,6 +2825,57 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		}
 	}
 
+	/// A module beneath the seam's module, which the filler reads only through the seam module's view, declares a type
+	/// of the name the hole's first generic argument spells bare. The filler's module cannot name that type when it is
+	/// `internal`, but the check counts every declaration SafeDI read, so it keeps inline's check either way, whether the
+	/// view copies the module's declarations or refers to its `.safedi`.
+	@Test(arguments: [
+		(beneathAccess: "", viewsReferToModules: false),
+		(beneathAccess: "", viewsReferToModules: true),
+		(beneathAccess: "public ", viewsReferToModules: false),
+		(beneathAccess: "public ", viewsReferToModules: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchAtHole_whenModuleBeneathSeamsModuleDeclaresTypeOfBareName(beneathAccess: String, viewsReferToModules: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Host.swift"]):8:5: error: The first generic argument of `part: ErasedInstantiator<Label, AnyGadget>` on `Host` must be the @Forwarded properties of `NamedGadget`, which it builds. Declare it as `ErasedInstantiator<Feature.Label, AnyGadget>`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Deep", packageName: "Shop", swiftFileContent: [
+						"""
+						@Instantiable
+						\(beneathAccess)struct Label: Instantiable {
+						    \(beneathAccess)init() {}
+						}
+						""",
+					]),
+					ModuleFixture(
+						name: "Feature",
+						packageName: "Shop",
+						swiftFileContent: Self.featureFiles(
+							hostDeclarations: [#"@Instantiated(fulfilledByType: "NamedGadget", erasedToConcreteExistential: true) let part: ErasedInstantiator<Label, AnyGadget>"#, "@Instantiated let analytics: Analytics"],
+							otherFiles: [Self.labelDeclaration],
+						),
+						dependencies: ["Deep"],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Other",
+						swiftFileContent: [seamFixtureType(named: "NamedGadget", declarations: ["@Forwarded let label: Feature.Label"], conformances: ", Gadget"), Self.root].map { "import Feature\n\n" + $0 },
+						dependencies: ["Feature"],
+					),
+				],
+				integration: .moduleInfo,
+				modulesBeneath: viewsReferToModules ? { $0 } : nil,
+				viewsReferToModules: viewsReferToModules,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsMismatchAtHole_whenAnotherSeamPassesHoleUp(moduleDeclaresItsOwnType: Bool) async {
