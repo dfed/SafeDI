@@ -238,6 +238,30 @@ struct SafeDIToolSeamDeferredParameterBesideReceivedWrapperTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesWhatReadingHolesByPathGenerates_whenHolesAreReadByCaseAndOneCaseHoldsHolesOfTwoRoutes() async {
+		// `Outer`'s two routes to `Gizmo`'s place, through `Inner` and `InnerB`, are one case of its signature that holds two
+		// holes, one for each route's builder. Read by case with places from facts, each route's fill still names its own
+		// route's builder, as the run that reads holes by path does.
+		await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["Core"]!["Token.swift"]):16:1: error: SafeDI cannot generate the dependency tree of `Inner`: its tree receives `token` as `token: Token` on `Leaf` and `token: Token` on `GizmoImpl` and `token: SendableLazilyInstantiated<Token>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `token` the same way in every type of the tree, or declare it on `Inner` as the form that provides the others: `@Received let token: SendableLazilyInstantiated<Token>`.
+				\(fixtures["Core"]!["Token.swift"]):11:2: note: `Leaf` receives `token: Token` here.
+				\(fixtures["App"]!["WrapperReader.swift"]):14:2: note: `GizmoImpl` receives `token: Token` here.
+				\(fixtures["App"]!["WrapperReader.swift"]):8:2: note: `WrapperReader` receives `token: SendableLazilyInstantiated<Token>?` here.
+				\(fixtures["Core"]!["Token.swift"]):23:1: error: SafeDI cannot generate the dependency tree of `InnerB`: its tree receives `token` as `token: Token` on `Leaf` and `token: Token` on `GizmoImpl` and `token: SendableLazilyInstantiated<Token>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `token` the same way in every type of the tree, or declare it on `InnerB` as the form that provides the others: `@Received let token: SendableLazilyInstantiated<Token>`.
+				\(fixtures["Core"]!["Token.swift"]):11:2: note: `Leaf` receives `token: Token` here.
+				\(fixtures["App"]!["WrapperReader.swift"]):14:2: note: `GizmoImpl` receives `token: Token` here.
+				\(fixtures["App"]!["WrapperReader.swift"]):8:2: note: `WrapperReader` receives `token: SendableLazilyInstantiated<Token>?` here.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modules(innerLeaf: "SendableInstantiator<Leaf>", buildsSecondInner: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsParametersShareLabelAtEachSeam_whenGraphOfPlaceReachedThroughTwoDeferringSeamsIsBuiltInOneModule() async {
 		// The graph of the cell above in one module.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
