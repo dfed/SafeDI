@@ -1690,6 +1690,16 @@ struct GraphFuzzerValueOraclePlan {
 		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.fixture(forSeed: fixture.seed, storingEveryParameter: true)
 		rootTypeNames = model.typeOrder.filter { model.types[$0]?.isRoot == true }
 		actorTypeNames = model.actorTypeNames
+		creationOrderScope = DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: model.types.mapValues { type in
+			Set(type.dependencies.filter { dependency in
+				switch dependency.source {
+				case .received, .aliased:
+					true
+				case .instantiated, .forwarded:
+					false
+				}
+			}.map(\.property.label))
+		})
 		let mockFileSuffix = "+SafeDIMock.swift"
 		var mirrors = [GraphFuzzerMockMirror]()
 		var skips = [(typeName: String, skip: GraphFuzzerMirrorSkip)]()
@@ -1867,6 +1877,9 @@ struct GraphFuzzerValueOraclePlan {
 	/// (`GraphFuzzerMirrorSkip.twoFormsOfOneLabel`), and must pass `nil` to the one `PinLeaf` a required receive pins, as
 	/// production does, and the other the `PinToken` it builds. `nil` in every other graph.
 	let pinnedPlacePair: DifferentialValueProbePair?
+	/// The instances whose creation order the value graph judges: what each mocked type's own subtree builds
+	/// (`DifferentialValueCreationOrderScope`), the received and renamed properties of each of the graph's types left out.
+	let creationOrderScope: DifferentialValueCreationOrderScope
 
 	/// In a graph that draws a type built again through a second lazy cycle (`addingTypeBuiltAgainThroughSecondLazyCycle`),
 	/// what the draw drew of `NestRoot`'s tree, read from the graph's source. `nil` in every other graph.
@@ -2280,6 +2293,7 @@ struct GraphFuzzerValueOracleRun {
 			path: DifferentialValuePath(fixture: plan.valueOracleFixture(storingEveryParameter: true), generatedFiles: generatedFiles),
 			probePairs: plan.probePairs + overrideProbes.map(\.pair) + everyDepthOverrideProbes.map(\.pair) + leafOverrideProbes.map(\.pair),
 			samples: plan.forwardedPropertiesSamples,
+			creationOrderScope: plan.creationOrderScope,
 		)
 	}
 

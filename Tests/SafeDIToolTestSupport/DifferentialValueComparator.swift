@@ -236,6 +236,17 @@ struct DifferentialValueProbePair: Equatable {
 	let knownRightExpression: String
 }
 
+/// The instances whose creation order a graph's comparison judges, where it judges only what the mocked type's own
+/// subtree builds: the instances the known-right path's description reaches from the probe's value without passing a
+/// property that its class does not build, as `labelsNotBuiltByTypeName` names them. A received property and a rename
+/// hold an instance built outside the class, before the mocked type in production, and an instance read last is a
+/// wrapper's, so neither is reached through them; one reached again through a property its holder builds is.
+/// Two orders a mock may keep while 2.4.9's engine does not exist yet (`.claude/rules/fuzzer-value-oracles.md`).
+struct DifferentialValueCreationOrderScope: Equatable {
+	/// The labels of each class's received and renamed properties, by the class's type name as the describer prints it.
+	let labelsNotBuiltByTypeName: [String: Set<String>]
+}
+
 /// One graph of a batch: its two paths, the probes that describe what each builds, and the differences between them
 /// that the comparison exempts. A batch compiles the graphs whose paths have one layout into one executable per path,
 /// so their declarations must not clash, as the graph fuzzer's per-seed type-name prefixes keep them apart; their
@@ -265,6 +276,7 @@ struct DifferentialValueGraph {
 		self.samples = samples
 		self.exemptions = exemptions
 		self.judgesRetention = judgesRetention
+		creationOrderScope = nil
 	}
 
 	/// A graph whose one path builds each pair's two expressions.
@@ -274,6 +286,7 @@ struct DifferentialValueGraph {
 		probePairs: [DifferentialValueProbePair],
 		samples: [DifferentialValueSample] = [],
 		exemptions: [DifferentialValueDifference] = [],
+		creationOrderScope: DifferentialValueCreationOrderScope? = nil,
 	) {
 		self.name = name
 		feature = path
@@ -283,6 +296,7 @@ struct DifferentialValueGraph {
 		self.samples = samples
 		self.exemptions = exemptions
 		judgesRetention = false
+		self.creationOrderScope = creationOrderScope
 	}
 
 	let name: String
@@ -298,6 +312,8 @@ struct DifferentialValueGraph {
 	/// Whether each probe's describer also judges what each wrapper the probe's value holds keeps alive once the value is
 	/// released (`DifferentialValueRetentionDifference`).
 	let judgesRetention: Bool
+	/// The instances whose creation order each probe's comparison judges, or `nil` for every instance it paired.
+	let creationOrderScope: DifferentialValueCreationOrderScope?
 
 	/// Whether the graph holds probe pairs in one path.
 	var isPaired: Bool {
@@ -907,7 +923,7 @@ enum DifferentialValueOracle {
 				let range = start..<(start + graph.probes.count)
 				start = range.upperBound
 				let probeComparisons = zip(featureProbes[range], knownRightProbes[range]).map { feature, knownRight in
-					var comparison = ProbeComparison(feature: feature, knownRight: knownRight)
+					var comparison = ProbeComparison(feature: feature, knownRight: knownRight, creationOrderScope: graph.creationOrderScope)
 					comparison.compare()
 					return comparison
 				}
@@ -2110,6 +2126,11 @@ private struct DescribedLine {
 	/// The value without its identity and `(seen)`.
 	let rest: Substring
 
+	/// The type the value's line names, before what the describer adds in parentheses: `A` in `<4> A (sample)`.
+	var typeName: String {
+		String(rest.range(of: " (").map { rest[..<$0.lowerBound] } ?? rest)
+	}
+
 	/// Whether the line is a wrapper the describer did not traverse because the probe's traversals were spent, so that
 	/// nothing beneath it is described.
 	var spendsTraversals: Bool {
@@ -2233,6 +2254,35 @@ private struct DescribedProbe {
 	}
 
 	/// A line as a difference shows it: a `(seen)` line names where the instance it refers to was first seen.
+	/// The identities `scope` judges the creation order of (`DifferentialValueCreationOrderScope`): those reached from the
+	/// probe's value through properties their holders build, each followed from its first visit.
+	func tokensBuilt(within scope: DifferentialValueCreationOrderScope) -> Set<String> {
+		var firstVisitIndexByToken = [String: Int]()
+		for (index, line) in lines.enumerated() where !line.isSeen {
+			if let identity = line.identity, firstVisitIndexByToken[identity] == nil {
+				firstVisitIndexByToken[identity] = index
+			}
+		}
+		var reached = Set<String>()
+		var visited = Set<Int>()
+		var pending = [topLevel[0]]
+		while let index = pending.popLast() {
+			guard visited.insert(index).inserted else { continue }
+			let line = lines[index]
+			if let identity = line.identity {
+				reached.insert(identity)
+				if line.isSeen, let firstVisit = firstVisitIndexByToken[identity] {
+					pending.append(firstVisit)
+				}
+			}
+			let labelsNotBuilt = scope.labelsNotBuiltByTypeName[line.typeName] ?? []
+			for child in children[index] where !labelsNotBuilt.contains(lines[child].label) {
+				pending.append(child)
+			}
+		}
+		return reached
+	}
+
 	func differenceText(of index: Int) -> String {
 		let line = lines[index]
 		guard line.isSeen, let identity = line.identity else { return String(line.text) }
@@ -2244,9 +2294,10 @@ private struct DescribedProbe {
 /// Compares one probe's two descriptions node by node, children by label, pairing the identity each path numbers at
 /// a node with the identity the other numbers there.
 private struct ProbeComparison {
-	init(feature: DescribedProbe, knownRight: DescribedProbe) {
+	init(feature: DescribedProbe, knownRight: DescribedProbe, creationOrderScope: DifferentialValueCreationOrderScope? = nil) {
 		self.feature = feature
 		self.knownRight = knownRight
+		self.creationOrderScope = creationOrderScope
 	}
 
 	/// A compared node at which the probe spent its traversals, on one path or both, so nothing beneath it is compared.
@@ -2288,6 +2339,7 @@ private struct ProbeComparison {
 
 	private let feature: DescribedProbe
 	private let knownRight: DescribedProbe
+	private let creationOrderScope: DifferentialValueCreationOrderScope?
 	private var knownRightTokenByFeatureToken = [String: String]()
 	private var featureTokenByKnownRightToken = [String: String]()
 	/// The known-right identities of the instances whose lines differ only in when the instance was built, a difference
@@ -2385,7 +2437,8 @@ private struct ProbeComparison {
 	/// built is that difference, so either is left out on both paths, so that one early build stays one difference.
 	/// Each object is named by its identity on the known-right path.
 	private mutating func compareCreationOrder() {
-		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) }
+		let judged = creationOrderScope.map(knownRight.tokensBuilt(within:))
+		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) && judged?.contains($0) != false }
 		let paired = Set(featureOrder)
 		let knownRightOrder = knownRight.creationOrder.filter(paired.contains)
 		let featureOrderOfBoth = featureOrder.filter(Set(knownRightOrder).contains)
