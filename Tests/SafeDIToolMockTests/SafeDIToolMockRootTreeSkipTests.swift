@@ -1183,6 +1183,59 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 	}
 
+	@Test
+	mutating func mock_foldsEachDeclarationOnce_whenTwoMockRootsReachChainThatGrows() async throws {
+		// `Root` and `Other` each build `Link0`, which builds a chain of `length` links ending at the refused `Leaf`: the
+		// fold opens each link and the leaf once, `Root`'s, and `Other` finds them folded, so the work grows with the chain.
+		var opened = [Int]()
+		for length in [4, 8, 16] {
+			var fixture = Array(Self.refusedLeafFixture.dropFirst())
+			fixture.append(Self.chainHead(named: "Root"))
+			fixture.append(Self.chainHead(named: "Other"))
+			for index in 0..<length {
+				let child = index + 1 < length ? "link\(index + 1): Link\(index + 1)" : "leaf: Leaf"
+				let label = String(child.prefix { $0 != ":" })
+				fixture.append("""
+				@Instantiable
+				public final class Link\(index): Instantiable {
+				    public init(\(child)) {
+				        self.\(label) = \(label)
+				    }
+
+				    @Instantiated let \(child)
+				}
+				""")
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await NodeRecordsChecks.$pinnedChecksRefusalFold.withValue(false) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					let (_, reports) = try await layingOutMockRoots(of: fixture)
+					#expect(reports.filter { $0.outcome == "refusedByFold" }.map(\.root).sorted() == ["Other", "Root"])
+				}
+			}
+			continuation.finish()
+			var count = 0
+			for await work in stream where work.step == .foldingMockRootRefusals {
+				count += work.elementCount
+			}
+			opened.append(count)
+		}
+		#expect(opened == [5, 9, 17])
+	}
+
+	private static func chainHead(named name: String) -> String {
+		"""
+		@Instantiable(generateMock: true)
+		public final class \(name): Instantiable {
+		    public init(link0: Link0) {
+		        self.link0 = link0
+		    }
+
+		    @Instantiated let link0: Link0
+		}
+		"""
+	}
+
 	/// A mock root whose one child the refusal fold refuses: `Leaf`'s construction takes a `@Sendable` `@autoclosure`
 	/// with a default, which no node record makes. `Root` is first, so a fixture can replace it.
 	private static let refusedLeafFixture = [

@@ -76,6 +76,9 @@ struct TypeFactsRefusalFold {
 			frames.append((visit: visit, targets: declaration.edges.map(\.target), nextTarget: 0))
 		}
 		open(start)
+		defer {
+			GenerationWork.record(keys.count, by: .foldingMockRootRefusals)
+		}
 		while let frame = frames.last {
 			if frame.nextTarget < frame.targets.count {
 				frames[frames.count - 1].nextTarget += 1

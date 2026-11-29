@@ -170,6 +170,9 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Folding whether node records refuse a mock root (`TypeFactsRefusalFold`): each declaration the fold opens, once
+		/// per module however many roots reach it, so the work grows with the declarations of the module's mock worlds.
+		case foldingMockRootRefusals
 	}
 
 	/// The step that did the work.
