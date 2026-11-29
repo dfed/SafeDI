@@ -2405,6 +2405,57 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func differences_areNone_whenRenamingMovesHomeOfTypeWithNoMockBetweenCallersFiles() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let moved = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(moved.isEmpty)
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingChangesHostedHomesText() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let changed = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5(other: ())"), renaming: renaming)
+
+		#expect(changed.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingDropsHostedHome() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let dropped = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: nil, homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(dropped.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	/// Two mock files, of `S47_T0` and `S47_T1`, the one `homeIn` names also holding the home of `S47_T5`, which has no mock
+	/// of its own, whose body is `homeBody`; neither file holds it where `homeIn` is `nil`.
+	private static func hostedHomeOutcome(homeIn host: String?, homeBody: String) -> GraphFuzzerToolOutcome {
+		let home = """
+
+		#if DEBUG
+		extension S47_T5 {
+		    static func __safeDI_mockBuilder(safeDIOverrides: S47_T5.SafeDIMockConfiguration) -> S47_T5 {
+		        \(homeBody)
+		    }
+		}
+		#endif
+		"""
+		func file(of type: String) -> String {
+			"""
+			#if DEBUG
+			extension \(type) {
+			    static func mock() -> \(type) {
+			        S47_T5.__safeDI_mockBuilder(safeDIOverrides: .init())
+			    }
+			}
+			#endif
+			""" + (type == host ? home : "")
+		}
+		return .accepted(generatedFiles: ["S47_T0+SafeDIMock.swift": file(of: "S47_T0"), "S47_T1+SafeDIMock.swift": file(of: "S47_T1")], warnings: [])
+	}
+
+	@Test
 	func finding_isFailure_whenKnownValueOracleRejectionIsFollowedByRenameFailureTheKnownIssueDoesNotDocument() {
 		// A known rejection of the value-oracle fixture masks nothing: the comparison does not run, and the wrapper and
 		// rename oracles judge the drawn graph, so a renamed graph that gives other results is reported as it would be alone.
