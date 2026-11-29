@@ -71,10 +71,11 @@ extension TypeFactsGraph {
 		frontierOnlyIfAvailable: [FrontierOnlyIfAvailable?],
 		properties: [Property],
 		unwrapped: [Int32],
+		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 	) -> TypeFactsReceives? {
-		let pins = TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill)
+		let pins = TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: requiredSetsBeneath)
 		guard pins.pinsAnyReceive else { return nil }
 		let nodes = graph.nodes
 		func isPinnable(_ property: Int32) -> Bool {

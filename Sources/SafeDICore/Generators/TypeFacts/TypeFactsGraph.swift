@@ -469,6 +469,7 @@ struct TypeFactsGraph: Sendable {
 			frontierOnlyIfAvailable: frontiers.indices.map { frontiers[$0] == nil ? nil : FrontierOnlyIfAvailable(exact: ownOnlyIfAvailable[$0], unwrapped: ownOnlyIfAvailableUnwrapped[$0]) },
 			properties: properties.values,
 			unwrapped: propertyFactsOfNodes.unwrapped,
+			requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] },
 			hiddenExactly: { node, insert in
 				provided(by: node, insert)
 				providesAFormRead(by: node, insert)
@@ -964,6 +965,7 @@ struct TypeFactsGraph: Sendable {
 			kinds: kinds,
 		)
 		frontierBuildsMockChildWithOverride = frontiers.contains { $0 != nil } ? frontiers.map { $0?.buildsMockChildWithOverride } : []
+		frontierRequiredSetsBeneath = frontiers.contains { $0 != nil } ? frontiers.map { $0?.requiredSetsBeneath ?? [] } : []
 		let edgeOpens = edgeFacts.map(\.opens)
 		let answers = Self.answers(
 			of: graph,
@@ -1065,6 +1067,16 @@ struct TypeFactsGraph: Sendable {
 	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
 	/// frontier.
 	let frontierBuildsMockChildWithOverride: [Bool?]
+	/// The required receives' sets beneath each frontier of a mock world's top graph, as the mock worlds' pin columns fold
+	/// them (`FrontierRows.requiredSetsBeneath`), empty for a node of the world's own; empty for a graph with no frontier.
+	private let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
+
+	/// The required receives' sets beneath the node at `node` where it is a frontier of a mock world's top graph, which a
+	/// world's pins read in place of the shared subtree the frontier stands for (`TypeFactsMockRootPins`); else none.
+	func frontierRequiredSetsBeneath(of node: Int) -> [MockWorldsPinColumns.RequiredSet] {
+		frontierRequiredSetsBeneath.isEmpty ? [] : frontierRequiredSetsBeneath[node]
+	}
+
 	/// What a mock world's top graph answers of the parents of each of its declarations the world also reaches through a
 	/// parent of the mock worlds' shared graph (`MockWorldsSharedGraph.ParentsAcrossSharedGraph`), which its own
 	/// `parents(of:)` lacks: a frontier a shared declaration builds too, or a declaration the world keeps top that a shared
