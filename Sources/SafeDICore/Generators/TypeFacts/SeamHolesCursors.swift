@@ -79,7 +79,11 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 		var holesNotFoundByCase = 0
 		var holesFoundByCaseEmittingOtherwise = 0
 		// The stored signature the tree was built from, and each of this pass's assembled cases' stored case.
-		let storedSignature: SeamSignature? = if case let .root(_, seamRoot) = tree.scopeData { seamRoot?.signature } else { nil }
+		let storedSignature: SeamSignature? = if case let .root(_, seamRoot) = tree.scopeData {
+			seamRoot?.signature
+		} else {
+			nil
+		}
 		var storedCaseOfAssembledCase = [Int: Int]()
 		var storedHoleOfCase = [Int: SeamSignature.Hole]()
 		if let storedSignature {
