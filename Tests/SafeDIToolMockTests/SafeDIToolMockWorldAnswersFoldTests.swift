@@ -45,7 +45,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 
 	@Test
 	mutating func mock_clearsBothQuestions_whenSendableFunctionReadsNoWrapperFromAbove() async throws {
-		// The worker built in a `@Sendable` function receives a value its root builds, which is no wrapper.
+		// The worker built in a `@Sendable` function receives a `Sendable` value its root builds, which is no wrapper.
 		let clearances = try await clearanceByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
@@ -60,7 +60,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 			}
 			""",
 			Self.worker(receiving: "clock: Clock"),
-			Self.leaf(named: "Clock"),
+			Self.leaf(named: "Clock", conformingToSendable: true),
 		])
 		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: false), cycleLabel: (foldClears: true, worldFinds: false))])
 	}
@@ -197,10 +197,10 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 		"""
 	}
 
-	private static func leaf(named name: String) -> String {
+	private static func leaf(named name: String, conformingToSendable: Bool = false) -> String {
 		"""
 		@Instantiable
-		public final class \(name): Instantiable {
+		public final class \(name): Instantiable\(conformingToSendable ? ", Sendable" : "") {
 		    public init() {}
 		}
 		"""
