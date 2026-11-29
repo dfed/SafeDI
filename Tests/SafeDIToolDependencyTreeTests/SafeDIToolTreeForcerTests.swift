@@ -171,7 +171,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		// The calls from `First`'s body resolve `token` to `Home`'s declaration and those from `Second`'s to `Second`'s own, so
 		// no one capture gives every call its value, and the world keeps its tree.
 		#expect(forcers == """
-		Home\tseam world, kind notLaidOut
+		Home\tseam world
 		roots that built a tree: 1 of 1
 
 		""")
@@ -184,7 +184,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		// Every call resolves `token` to `Middle`'s one declaration, which the root's body, where the variants' functions are
 		// declared, cannot see, so the world keeps its tree.
 		#expect(forcers == """
-		Home\tseam world, kind notLaidOut
+		Home\tseam world
 		roots that built a tree: 1 of 1
 
 		""")

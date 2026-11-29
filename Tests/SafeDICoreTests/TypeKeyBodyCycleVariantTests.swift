@@ -157,8 +157,8 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
-	func statements_keepsThePathKeysBody_whenAVariantReadsALabelItTakesNoCycleParameterOf() {
-		#expect(TypeKeyBody.statements(
+	func statements_capturesRootsStatement_whenEveryCallOfVariantResolvesLabelItTakesNoCycleParameterOfToIt() throws {
+		let statements = try #require(TypeKeyBody.statements(
 			ofRootBody: [
 				Self.alias("q", "Q"),
 				Self.call("aBuilder", building: "A", variant: 0, reading: []),
@@ -167,6 +167,37 @@ struct TypeKeyBodyCycleVariantTests {
 				Self.variant("aBuilder", building: "A", reading: [], children: [
 					Self.call("aBuilder", building: "A", variant: 0, reading: []),
 					Self.inline("k", "K", reading: "q", "Q"),
+				]),
+			],
+		))
+		// The function is declared after `q`, which it captures, as the path key's does.
+		#expect(GeneratedCode.lines(statements).spelled() == """
+		        let q = Q()
+		        func __safeDI_aBuilder() -> A {
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            let k = K(q: q)
+		            return A(aBuilder: aBuilder, k: k)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		""")
+	}
+
+	@Test
+	func statements_keepsThePathKeysBody_whenCallsOfVariantResolveLabelItTakesNoCycleParameterOfToOtherDeclarations() {
+		// `A`'s call from the root's body resolves `q` to the root's declaration, and its call from `B`'s body to `B`'s own.
+		#expect(TypeKeyBody.statements(
+			ofRootBody: [
+				Self.alias("q", "Q"),
+				Self.call("aBuilder", building: "A", variant: 0, reading: []),
+				Self.call("bBuilder", building: "B", variant: 1, reading: []),
+			],
+			variants: [
+				Self.variant("aBuilder", building: "A", reading: [], children: [
+					Self.inline("k", "K", reading: "q", "Q"),
+				]),
+				Self.variant("bBuilder", building: "B", reading: [], children: [
+					Self.alias("q", "Q"),
+					Self.call("aBuilder", building: "A", variant: 0, reading: []),
 				]),
 			],
 		) == nil)
@@ -574,16 +605,23 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
-	func statementsOfPlan_throwsVariantReadsLabelItTakesNoParameterOf_whenAVariantReadsALabelItTakesNoParameterOf() {
+	func statementsOfPlan_throwsVariantReadsLabelItTakesNoParameterOf_whenCallsOfVariantResolveLabelItTakesNoParameterOfApart() {
+		// The root's call of `A` resolves `q` to the root's declaration, and `B`'s call of it to `B`'s own.
 		let plan = FakePlan(
-			rootStatements: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A")],
-			records: [1: Self.variant("aBuilder", building: "A", reading: [], children: [Self.leaf("aBuilder", building: "A"), Self.inline("k", "K", reading: "q", "Q")]).record],
-			childIndices: [0: [[]: [0, 1]], 1: [[]: [0, 1]]],
-			calls: [
-				0: [Self.variantCall("aBuilder", building: "A", at: [1], calling: 1, reading: [])],
-				1: [Self.variantCall("aBuilder", building: "A", at: [0], calling: 1, reading: [])],
+			rootStatements: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A"), Self.leaf("bBuilder", building: "B")],
+			records: [
+				1: Self.variant("aBuilder", building: "A", reading: [], children: [Self.inline("k", "K", reading: "q", "Q")]).record,
+				2: Self.variant("bBuilder", building: "B", reading: [], children: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A")]).record,
 			],
-			labels: [1: []],
+			childIndices: [0: [[]: [0, 1, 2]], 1: [[]: [0]], 2: [[]: [0, 1]]],
+			calls: [
+				0: [
+					Self.variantCall("aBuilder", building: "A", at: [1], calling: 1, reading: []),
+					Self.variantCall("bBuilder", building: "B", at: [2], calling: 2, reading: []),
+				],
+				2: [Self.variantCall("aBuilder", building: "A", at: [1], calling: 1, reading: [])],
+			],
+			labels: [1: [], 2: []],
 		)
 		#expect(throws: TypeKeyRefusal.variantReadsLabelItTakesNoParameterOf) {
 			try TypeKeyBody.statements(ofPlan: plan)
