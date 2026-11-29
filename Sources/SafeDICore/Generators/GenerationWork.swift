@@ -176,6 +176,9 @@ public struct GenerationWork: Sendable {
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
 		case foldingPlanCaptures
+		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
+		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
+		case buildingTypeFactsGraphs
 	}
 
 	/// The step that did the work.
