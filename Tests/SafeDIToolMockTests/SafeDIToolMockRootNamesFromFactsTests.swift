@@ -1011,6 +1011,73 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [Int](repeating: 3, count: rootCount))
 	}
 
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachSharedDeclarationsOwnNamesOnce_whenSharedChainAndRootsGrowTogether(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: depth, depth: depth, uncoveredDependencies: nil)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == (0..<depth).map { "Screen\($0): differences []" })
+		// The shared declarations are `link1` through the last link. Each holds its own names alone: the builder function it
+		// is built in, and the label of the next link it declares, which the last link has none of. So the names held grow
+		// with the shared chain, never with the chain times its depth, nor with the roots.
+		#expect(report.treeNameListsHeld == 2 * depth - 1)
+		// Each root reads every shared declaration strictly beneath its frontier `link1` once: `link2` through the last.
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [Int](repeating: depth - 1, count: depth))
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [[String]](repeating: ((1...depth).map { "__safeDI_link\($0)" } + ["__safeDI_shared"]).sorted(), count: depth))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesBuilderFunctionNamesField_whenOwnNameOfDeepestSharedDeclarationIsDropped() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let screen = try #require(report.roots.first)
+		let today = try #require(screen.today)
+		var fromFacts = try #require(screen.fromFacts)
+		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [])
+		// `link4` is three declarations beneath the frontier `link1`: its builder function's name reaches the root only
+		// through the union read beneath the frontier.
+		fromFacts.builderFunctionNames.removeAll { $0 == "__safeDI_link4" }
+		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [
+			"Screen0 builderFunctionNames: today [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_link4, __safeDI_shared], from facts [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_shared]",
+		])
+	}
+
+	@Test(arguments: [2, 4, 8], [ChainUncoveredDependencies.twoInDeepestLink, .oneInEachLink])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsCopyOfSubtreesUncoveredDependenciesPerSharedDeclaration_whenDeepChainLeavesThemUncovered(depth: Int, uncoveredDependencies: ChainUncoveredDependencies) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: depth, uncoveredDependencies: uncoveredDependencies)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// Each shared declaration still holds a copy of the uncovered dependencies of its whole subtree: the two of the deepest
+		// link once per link (linear in the depth), or one per link, which every link above it copies (quadratic).
+		switch uncoveredDependencies {
+		case .twoInDeepestLink:
+			#expect(report.uncoveredDependencyEntriesHeld == 2 * depth)
+		case .oneInEachLink:
+			#expect(report.uncoveredDependencyEntriesHeld == depth * (depth + 1) / 2)
+		}
+		#expect(report.unavailablePropertyEntriesHeld == 0)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsCycleInTopGraph_whenSubtreeTwoRootsShareHoldsCycleHidingUncoveredDependency() async throws {
@@ -1334,6 +1401,84 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Which links of `chainFixture(rootCount:depth:uncoveredDependencies:)` instantiate types nothing builds.
+	enum ChainUncoveredDependencies: CustomTestStringConvertible {
+		case twoInDeepestLink
+		case oneInEachLink
+
+		var testDescription: String {
+			switch self {
+			case .twoInDeepestLink: "two in the deepest link"
+			case .oneInEachLink: "one in each link"
+			}
+		}
+	}
+
+	/// `rootCount` mock roots `Screen0`, `Screen1`, …, each building `shared: Shared`, which builds a chain of `depth`
+	/// links, `link1: Link1` to `Link<depth>`, each building the next; the frontier of every root is `link1`. The links
+	/// instantiate types nothing builds as `uncoveredDependencies` says, none where it is `nil`.
+	private static func chainFixture(rootCount: Int, depth: Int, uncoveredDependencies: ChainUncoveredDependencies?) -> String {
+		var declarations = ["import SafeDI"]
+		for index in 0..<rootCount {
+			declarations.append("""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""")
+		}
+		declarations.append("""
+		@Instantiable
+		public struct Shared: Instantiable {
+		    public init(link1: Link1) {
+		        self.link1 = link1
+		    }
+
+		    @Instantiated let link1: Link1
+		}
+		""")
+		var gadgetNames = [String]()
+		for link in 1...depth {
+			var properties = [(label: String, type: String)]()
+			if link < depth {
+				properties.append((label: "link\(link + 1)", type: "Link\(link + 1)"))
+			}
+			switch uncoveredDependencies {
+			case nil:
+				break
+			case .twoInDeepestLink:
+				if link == depth {
+					properties.append((label: "gadgetA", type: "GadgetA"))
+					properties.append((label: "gadgetB", type: "GadgetB"))
+					gadgetNames += ["GadgetA", "GadgetB"]
+				}
+			case .oneInEachLink:
+				properties.append((label: "gadget\(link)", type: "Gadget\(link)"))
+				gadgetNames.append("Gadget\(link)")
+			}
+			var lines = ["@Instantiable", "public struct Link\(link): Instantiable {"]
+			lines.append("    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {")
+			for property in properties {
+				lines.append("        self.\(property.label) = \(property.label)")
+			}
+			lines.append("    }")
+			for property in properties {
+				lines.append("")
+				lines.append("    @Instantiated let \(property.label): \(property.type)")
+			}
+			lines.append("}")
+			declarations.append(lines.joined(separator: "\n"))
+		}
+		for gadget in gadgetNames {
+			declarations.append("public struct \(gadget) {}")
+		}
+		return declarations.joined(separator: "\n\n")
+	}
 
 	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `panel`, whose `section` builds `holder`, which builds
 	/// `worker` as `any Working`, fulfilled by `CoreWorker` of `Core`.

@@ -158,6 +158,10 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)` over its top graph), a frontier once for its
 		/// whole subtree. 0 where no fact names the root.
 		public let treeNamesDeclarationVisits: Int
+		/// How many shared declarations the root's tree names from facts read the builder function names and declared labels
+		/// of (`MockWorldsTreeNameListReader`): each declaration beneath one of the root's frontiers, once, however many
+		/// paths or frontiers reach it. 0 where no fact names the root.
+		public let sharedDeclarationsVisited: Int
 		/// What the root's world needs imported for the types it builds as today's fold over its world reads it
 		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
 		/// sorted; empty for a root that keeps its tree.
@@ -183,6 +187,14 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 	/// beneath each shared declaration visited (`MockWorldsSharedGraph.treeNamesDeclarationVisits`): one per shared
 	/// declaration, whatever the number of roots that share it.
 	public let treeNamesBeneathDeclarationVisits: Int
+	/// How many own names the shared declarations hold for the roots' builder function names and declared labels
+	/// (`MockWorldsTreeNameLists.namesHeld`): each declaration's own, never a copy of its subtree's.
+	public let treeNameListsHeld: Int
+	/// How many entries the shared declarations' rows of uncovered dependencies, and of properties bound to `nil` outside
+	/// every `@Sendable` builder function, hold together (`MockWorldsSharedGraph.uncoveredDependencyEntriesHeld`,
+	/// `unavailablePropertyEntriesHeld`): each a copy of its subtree's.
+	public let uncoveredDependencyEntriesHeld: Int
+	public let unavailablePropertyEntriesHeld: Int
 }
 
 extension MockRootNamesProjection {
@@ -289,6 +301,8 @@ extension MockRootNamesFromFactsReport {
 		// Only this report reads what each shared declaration's subtree needs imported, so it folds the shared graph for it
 		// here, once per module, and holds the fold until the report is made: no production run pays for it.
 		let importsBeneath = Self.importsBeneath(ofSharedGraph: sharing.shared.graph.graph)
+		// One reader of the shared declarations' name lists for every root, in turn.
+		var nameListReader: MockWorldsTreeNameListReader? = MockWorldsTreeNameListReader(lists: sharing.shared.treeNameLists)
 		roots = sharing.worlds.enumerated().map { index, world in
 			let mockedType = world.mockedType.asSource
 			// No root reaches this report that keeps its tree because its world holds an erased instantiator whose first generic
@@ -298,7 +312,7 @@ extension MockRootNamesFromFactsReport {
 			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
 			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
 			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
-				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, importsToday: [], importsFromFacts: nil)
+				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: [], importsFromFacts: nil)
 			}
 			let today = MockRootNamesProjection(namesOf: unbuilt, names: names)
 			let importsToday = GenerationWork.$observer.withValue(nil) {
@@ -307,12 +321,12 @@ extension MockRootNamesFromFactsReport {
 			// Only a world the pre-pass decides clean has rows to read the facts from.
 			let builtWholeReason = sharing.reasonWorldIsBuiltWhole(ofWorld: index)
 			guard builtWholeReason == nil else {
-				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, importsToday: importsToday, importsFromFacts: nil)
+				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: importsToday, importsFromFacts: nil)
 			}
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
 			let topGraph = sharing.shared.worlds[index].topGraph
 			var treeNamesDeclarationVisits = 0
-			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits)
+			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
 			let importsFromFacts = Self.imports(ofCleanWorld: index, in: sharing, importsBeneath: importsBeneath)
 			let namesDifferences = fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
 			return Root(
@@ -327,11 +341,15 @@ extension MockRootNamesFromFactsReport {
 				rowReadsVisited: rowReadsVisited,
 				declarationsVisitedNamingFromFacts: topGraph.declarationCount,
 				treeNamesDeclarationVisits: treeNamesDeclarationVisits,
+				sharedDeclarationsVisited: nameListReader?.sharedDeclarationsVisited ?? 0,
 				importsToday: importsToday,
 				importsFromFacts: importsFromFacts,
 			)
 		}
 		treeNamesBeneathDeclarationVisits = sharing.shared.treeNamesDeclarationVisits
+		treeNameListsHeld = sharing.shared.treeNameLists.namesHeld
+		uncoveredDependencyEntriesHeld = sharing.shared.uncoveredDependencyEntriesHeld
+		unavailablePropertyEntriesHeld = sharing.shared.unavailablePropertyEntriesHeld
 		sharedDeclarationsImportsAreFoldedFor = sharing.shared.graph.graph.nodes.count
 	}
 
@@ -396,10 +414,10 @@ extension MockRootNamesFromFactsReport {
 	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`), in which a
 	/// frontier answers for its subtree from the shared graph's one pass (`TypeFactsGraph.FrontierRows.TreeNames`), so no
 	/// input is read from the world built whole. `treeNamesDeclarationVisits` counts the declarations those names' walks
-	/// visit. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
+	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
 	/// holds no spelling of.
-	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int) -> MockRootNamesProjection? {
-		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
+	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?) -> MockRootNamesProjection? {
+		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
 		return projection(ofRoot: root, of: instantiable, fromTopGraph: topGraph, treeNames: treeNames, rootInputs: rootInputs, naming: naming)
 	}
 
