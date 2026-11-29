@@ -30,6 +30,12 @@ public enum NodeRecordsObservation {
 	/// count twice. A run no test observes plans no tree beside the records.
 	@TaskLocal public static var laysOutRoots = false
 
+	/// Whether a root of a module with seams, a seam's own root included, is laid out from its node records where they
+	/// accept its world (`DependencyTreeGenerator.seamWorldRootLayout`, `ownSeamRootLayout`), rather than from its tree. On
+	/// by default: records lay a root out only where they write its tree's bytes. Off builds every such root's tree, which
+	/// only a test or a timing comparison asks for.
+	@TaskLocal public static var laysOutSeamWorldRoots = true
+
 	/// Whether a run no test observes lays out each root of a module with seams that built its tree, a seam's own root or a
 	/// root a `TreeForcer` holds of, from its node records where they accept its world and the engine lays every statement
 	/// out, without planning its tree's body. A root no `TreeForcer` holds of builds no tree and is laid out from its records

@@ -262,7 +262,7 @@ extension TypeKeyLayout {
 		// The labels a rename in each class reads, which the class takes as their declarations type them, so that the
 		// rename reads the type the path key binds it from. A cycle parameter is typed as the path key types it, optional
 		// where nothing requires it, whatever reads it.
-		var labelsReadByRenames = membersByClass.map { members in
+		let labelsReadByRenames = membersByClass.map { members in
 			Set(members.flatMap { member in
 				bodies[member].statements.compactMap { statement -> String? in
 					guard case let .alias(record) = statement, let label = record.fulfillingProperty?.label,
@@ -271,20 +271,6 @@ extension TypeKeyLayout {
 					return label
 				}
 			})
-		}
-		// A caller that passes a label a rename reads on, from its own caller, takes it as its declarations type it too:
-		// made optional there, the rename would read an optional the path key never binds it from.
-		var renameReadsChanged = true
-		while renameReadsChanged {
-			renameReadsChanged = false
-			for callee in membersByClass.indices.dropFirst() {
-				for label in labelsReadByRenames[callee] {
-					for site in callSitesByClass[callee] where site.owner != 0 && outcomes[site.owner][label] == .passed && !labelsReadByRenames[site.owner].contains(label) {
-						labelsReadByRenames[site.owner].insert(label)
-						renameReadsChanged = true
-					}
-				}
-			}
 		}
 		for _ in 0..<16 {
 			var changed = false

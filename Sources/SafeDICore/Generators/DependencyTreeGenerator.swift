@@ -1030,9 +1030,12 @@ public actor DependencyTreeGenerator {
 	///   - readersOfEveryTree: What the run reads of every root's tree beside its code, where a root whose world node
 	///     records accept may be laid out from them (`nodeRecordsLayout`); `nil` in a module that holds a seam, whose
 	///     roots no run lays out from node records yet.
+	/// - Parameter frozenRoots: The table and record of each root's scope frozen from `frozenScopeMap` already, in
+	///   `rootScopes` order, where the caller froze them, so that no root's scope is frozen twice; empty otherwise.
 	func rootTrees(
 		of rootScopes: [(typeDescription: TypeDescription, scope: Scope)],
 		frozenScopeMap: FrozenScopeMap,
+		frozenRoots: [(table: ScopeTable, record: ScopeRecord)] = [],
 		plansCyclesPerType: Bool,
 		drawsTrees: Bool,
 		readersOfEveryTree: [TreeForcer]?,
@@ -1060,8 +1063,8 @@ public actor DependencyTreeGenerator {
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder walks a plan's bodies for a
 		// capture, as only such a module walks today's trees (`validateSendableBuildersCaptureNoNonSendableWrapper`).
 		let walksPlansForCaptures = namesNonSendableWrapperAndSendableBuilder
-		for (typeDescription, scope) in rootScopes {
-			let (table, record) = frozenScopeMap.freezing(rootScope: scope)
+		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
+			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.

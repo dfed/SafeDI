@@ -93,6 +93,29 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEveryTreeOfSeamWorld_whenSeamWorldLayoutIsSwitchedOff() async throws {
+		let (forcers, _) = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
+			try await treeForcers(
+				of: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+					seamFixtureType(named: "Service", declarations: []),
+				],
+				moduleMembershipArguments: ["--module-name", "Feature"],
+			)
+		}
+		// The world node records lay out with the switch on (`generate_buildsNoTreeForSeamsOwnRoot_whenItsNodeRecordsAcceptItsWorld`)
+		// builds both trees with it off.
+		#expect(forcers == """
+		Root\tseam world
+		Screen\tseam world
+		roots that built a tree: 2 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreeForSeamsOwnRoot_whenItsWorldCallsAnotherSeam() async throws {
 		let (forcers, _) = try await treeForcers(
 			of: [
