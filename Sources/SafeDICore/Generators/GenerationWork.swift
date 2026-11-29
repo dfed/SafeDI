@@ -104,10 +104,12 @@ public struct GenerationWork: Sendable {
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
-		/// Placing each node of a seam's world on a route to a hole the tree reaches along several paths once for each
-		/// path (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each node of the tree on such a route, which
-		/// the tree builds too, so the paths count, not their lengths.
+		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
+		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
 		case placingHolesOnSeveralPaths
+		/// Placing each node on a route to such a hole once for each path the tree reaches it along: one place for each
+		/// node of the tree on such a route, which the tree builds too.
+		case placingRoutesToHolesOnSeveralPaths
 		/// Finding, for a child a scope on a site's path builds after the property that leads to the site, the first carrier
 		/// among its siblings that it requires (`DependencyTreeGenerator.fields(of:)`): the properties the child
 		/// requires, where they are fewer than the scope's carriers and each is looked up, or else the carriers compared

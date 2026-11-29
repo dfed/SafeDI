@@ -58,7 +58,8 @@ extension NodeRecords {
 	/// per path (`variantsPlacedPerPath`) makes each of their places once for each path the tree reaches it along, as the
 	/// tree builds it there, from the site at the end of the path and the payloads bound along it, keyed by the variant and
 	/// the first site beneath it (`SeamHolePathPlace`). Every other variant keeps its one place.
-	/// The work is one place for each node of the tree on a route to such a hole, which the tree builds too.
+	/// The work is one place for each of the tree's sites of such a hole, and one for each node of the tree on a route to
+	/// one, which the tree builds too.
 	/// - Parameters:
 	///   - makePlace: The place of a variant at the path given, from its body's places by variant, and what the scopes
 	///     above it hold as the instances of `LazilyInstantiated` properties; for a hole, its site's code.
@@ -77,6 +78,7 @@ extension NodeRecords {
 		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> [GeneratedCode],
 	) throws -> [GeneratedCode] {
 		var placesBySite = [SeamHolePathPlace: GeneratedCode]()
+		var holePlaceCount = 0
 		var isPlacedOnce = [Bool](repeating: false, count: world.variantCount)
 		func childPlaces(of frame: SeamHolePathFrame) -> [VariantID: GeneratedCode] {
 			frame.childSites.reduce(into: [:]) { places, child in
@@ -110,7 +112,8 @@ extension NodeRecords {
 					continue
 				}
 				stack.removeLast()
-				let site: SeamSiteID? = if kinds[Int(world.declaration(of: top.variant))] == .seamHole {
+				let isHole = kinds[Int(world.declaration(of: top.variant))] == .seamHole
+				let site: SeamSiteID? = if isHole {
 					seamHoles.siteID(at: sitePath)
 				} else {
 					top.firstSite
@@ -118,6 +121,7 @@ extension NodeRecords {
 				guard let site else { throw NodeRecordRefusal.holeOnSeveralPaths }
 				let made = try makePlace(top.variant, childPlaces(of: top), sitePath, top.instancePropertiesAbove)
 				placesBySite[SeamHolePathPlace(variant: top.variant, site: site)] = made.place
+				holePlaceCount += isHole ? 1 : 0
 				// The variant's record is its first path's, as the place its declaration's first parent builds is.
 				if !isPlacedOnce[Int(top.variant)] {
 					isPlacedOnce[Int(top.variant)] = true
@@ -132,7 +136,8 @@ extension NodeRecords {
 				}
 			}
 		}
-		GenerationWork.record(placesBySite.count, by: .placingHolesOnSeveralPaths)
+		GenerationWork.record(holePlaceCount, by: .placingHolesOnSeveralPaths)
+		GenerationWork.record(placesBySite.count - holePlaceCount, by: .placingRoutesToHolesOnSeveralPaths)
 		return try rootBody(childPlaces(of: root))
 	}
 
