@@ -287,6 +287,67 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		#expect(familiesByOrder[0]["Leaf as leaf: Leaf"] == ["plain", "sendable"], "\(familiesByOrder[0])")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksTwinGroupSendableByClosingCall_whenSendableLazyTwinClosesCycleOnConstantTwin() async throws {
+		// `Root` builds `b` as a constant and `X` builds it as a `SendableLazilyInstantiated`, twins of one cycle identity that
+		// one function serves; `C`'s `SendableLazilyInstantiated<B>` closes the cycle on each through a `Sendable` wrapper of
+		// its own, so the closing call makes the group's function `@Sendable`
+		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(b: B, x: X) {
+			        self.b = b
+			        self.x = x
+			    }
+
+			    @Instantiated let b: B
+			    @Instantiated let x: X
+			}
+			""",
+			"""
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(b: SendableLazilyInstantiated<B>) {
+			        self.b = b
+			    }
+
+			    @Instantiated let b: SendableLazilyInstantiated<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable, Sendable {
+			    public init(cBuilder: SendableInstantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: SendableInstantiator<C>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable, Sendable {
+			    public init(b: SendableLazilyInstantiated<B>) {
+			        self.b = b
+			    }
+
+			    @Instantiated let b: SendableLazilyInstantiated<B>
+			}
+			""",
+		]
+		let report = try await typeFactsReport(ofRoot: "Root", forMockGeneration: false) { filesToDelete in
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		let twins = report.variantOneFunctionGroups.indices.filter { report.variantOneFunctionGroups[$0] != nil }
+		#expect(twins.map { report.nodes[report.variantNodes[$0]].label } == ["b", "b"], "\(report.world)")
+		#expect(Set(twins.map { report.variantOneFunctionGroups[$0] }).count == 1, "\(report.world)")
+		#expect(twins.map { report.variantIsMadeSendableByClosingCall[$0] } == [true, true], "\(report.world)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

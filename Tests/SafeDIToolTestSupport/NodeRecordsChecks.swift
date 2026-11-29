@@ -43,15 +43,26 @@ enum NodeRecordsChecks {
 
 	/// Whether a run lays out from node records every internal mock root they accept, as `laysOutRoots` says of
 	/// production roots.
+	/// A mode the test pins (`pinnedLaysOutMockRoots`) wins over the sweep's switch.
 	static var laysOutMockRoots: Bool {
-		NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1"
+		pinnedLaysOutMockRoots ?? (NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1")
 	}
 
 	/// Whether a run's mock worlds share the rows of their module's shared graph: a test said so, or the sweep's switch
-	/// did, as `laysOutRoots` says of production roots.
+	/// did, as `laysOutRoots` says of production roots. A mode the test pins (`pinnedSharesMockWorlds`) wins over the
+	/// sweep's switch.
 	static var sharesMockWorlds: Bool {
-		NodeRecordsObservation.sharesMockWorlds || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS"] == "1"
+		pinnedSharesMockWorlds ?? (NodeRecordsObservation.sharesMockWorlds || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS"] == "1")
 	}
+
+	/// Whether the runs inside lay out every internal mock root from node records, whatever the sweep's switch says: set
+	/// by a test whose subject is one mode, such as a walk it compares with the records' layout. `nil` leaves the mode to
+	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
+	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
+
+	/// Whether the runs inside share their module's mock worlds, whatever the sweep's switch says, as
+	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
+	@TaskLocal static var pinnedSharesMockWorlds: Bool?
 
 	static func checking<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let reportPath = ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REPORT"]

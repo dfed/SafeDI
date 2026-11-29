@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
@@ -1806,111 +1807,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	mutating func mock_buildsWalksValues_whenOneTypeOfSevenTypeCycleHoldsSendableInstantiators() async throws {
 		// Seven types, each builds the next three, only `T4` through `SendableInstantiator`s.
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
-			"Types.swift": #"""
-			import SafeDI
-
-			@Instantiable(generateMock: true)
-			public final class Hub: Instantiable {
-				public init(id: String, t0Builder: Instantiator<T0>) {
-					self.id = id
-					self.t0Builder = t0Builder
-				}
-
-				@Forwarded public let id: String
-				@Instantiated public let t0Builder: Instantiator<T0>
-			}
-
-			@Instantiable
-			public final class T0: Instantiable {
-				public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
-					self.t1Builder = t1Builder
-					self.t2Builder = t2Builder
-					self.t3Builder = t3Builder
-				}
-
-				@Instantiated public let t1Builder: Instantiator<T1>
-				@Instantiated public let t2Builder: Instantiator<T2>
-				@Instantiated public let t3Builder: Instantiator<T3>
-			}
-
-			@Instantiable
-			public final class T1: Instantiable {
-				public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
-					self.t2Builder = t2Builder
-					self.t3Builder = t3Builder
-					self.t4Builder = t4Builder
-				}
-
-				@Instantiated public let t2Builder: Instantiator<T2>
-				@Instantiated public let t3Builder: Instantiator<T3>
-				@Instantiated public let t4Builder: Instantiator<T4>
-			}
-
-			@Instantiable
-			public final class T2: Instantiable {
-				public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>) {
-					self.t3Builder = t3Builder
-					self.t4Builder = t4Builder
-					self.t5Builder = t5Builder
-				}
-
-				@Instantiated public let t3Builder: Instantiator<T3>
-				@Instantiated public let t4Builder: Instantiator<T4>
-				@Instantiated public let t5Builder: Instantiator<T5>
-			}
-
-			@Instantiable
-			public final class T3: Instantiable {
-				public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t6Builder: Instantiator<T6>) {
-					self.t4Builder = t4Builder
-					self.t5Builder = t5Builder
-					self.t6Builder = t6Builder
-				}
-
-				@Instantiated public let t4Builder: Instantiator<T4>
-				@Instantiated public let t5Builder: Instantiator<T5>
-				@Instantiated public let t6Builder: Instantiator<T6>
-			}
-
-			@Instantiable
-			public final class T4: Instantiable {
-				public init(t5Builder: SendableInstantiator<T5>, t6Builder: SendableInstantiator<T6>, t0Builder: SendableInstantiator<T0>) {
-					self.t5Builder = t5Builder
-					self.t6Builder = t6Builder
-					self.t0Builder = t0Builder
-				}
-
-				@Instantiated public let t5Builder: SendableInstantiator<T5>
-				@Instantiated public let t6Builder: SendableInstantiator<T6>
-				@Instantiated public let t0Builder: SendableInstantiator<T0>
-			}
-
-			@Instantiable
-			public final class T5: Instantiable {
-				public init(t6Builder: Instantiator<T6>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
-					self.t6Builder = t6Builder
-					self.t0Builder = t0Builder
-					self.t1Builder = t1Builder
-				}
-
-				@Instantiated public let t6Builder: Instantiator<T6>
-				@Instantiated public let t0Builder: Instantiator<T0>
-				@Instantiated public let t1Builder: Instantiator<T1>
-			}
-
-			@Instantiable
-			public final class T6: Instantiable {
-				public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
-					self.t0Builder = t0Builder
-					self.t1Builder = t1Builder
-					self.t2Builder = t2Builder
-				}
-
-				@Instantiated public let t0Builder: Instantiator<T0>
-				@Instantiated public let t1Builder: Instantiator<T1>
-				@Instantiated public let t2Builder: Instantiator<T2>
-			}
-			"""#,
+			"Types.swift": Self.sevenTypeCycleTypes,
 			"Walks.swift": #"""
 			/// What a mock’s overrides recorded, in order: each step of a walk, then each override the step read.
 			public final class Recorder: @unchecked Sendable {
@@ -2046,6 +1943,37 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 28)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 28)"),
 		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsDroppedClosingOfVariantMetAgain_whenSevenTypeCycleHoldsSendableInstantiators() async throws {
+		// `t4Builder`'s variant is met again from `T1`, whose path holds no `T4`: there the tree builds `T4` again, and its
+		// subtree closes on `T2` inside `T5`'s `SendableInstantiator`, which the variant's first walk closed on `T4`. One
+		// variant cannot say that closing, so the fold says it dropped one, which check 38 skips. The walk refuses the world for
+		// a cycle member built two ways first, so the records keep the walk whichever refusal is read.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in factsContinuation.yield(report) }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": Self.sevenTypeCycleTypes], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		factsContinuation.finish()
+		var refusals = [String?]()
+		for await report in stream where report.isMockRoot {
+			refusals.append(report.refusal)
+		}
+		var drops = [Bool]()
+		for await report in factsStream where report.root == "Hub" && report.forMockGeneration {
+			drops.append(report.dropsClosingOfVariantMetAgain)
+		}
+
+		#expect(refusals == ["cycleMemberBuiltTwoWays"])
+		#expect(drops.contains(true), "\(drops)")
 	}
 
 	@Test
@@ -6184,6 +6112,114 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// Seven types, each building the next three through `Instantiator`s, but `T4`, which builds them through
+	/// `SendableInstantiator`s, beneath a mocked `Hub`.
+	private static let sevenTypeCycleTypes = #"""
+	import SafeDI
+
+	@Instantiable(generateMock: true)
+	public final class Hub: Instantiable {
+		public init(id: String, t0Builder: Instantiator<T0>) {
+			self.id = id
+			self.t0Builder = t0Builder
+		}
+
+		@Forwarded public let id: String
+		@Instantiated public let t0Builder: Instantiator<T0>
+	}
+
+	@Instantiable
+	public final class T0: Instantiable {
+		public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
+			self.t1Builder = t1Builder
+			self.t2Builder = t2Builder
+			self.t3Builder = t3Builder
+		}
+
+		@Instantiated public let t1Builder: Instantiator<T1>
+		@Instantiated public let t2Builder: Instantiator<T2>
+		@Instantiated public let t3Builder: Instantiator<T3>
+	}
+
+	@Instantiable
+	public final class T1: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+			self.t2Builder = t2Builder
+			self.t3Builder = t3Builder
+			self.t4Builder = t4Builder
+		}
+
+		@Instantiated public let t2Builder: Instantiator<T2>
+		@Instantiated public let t3Builder: Instantiator<T3>
+		@Instantiated public let t4Builder: Instantiator<T4>
+	}
+
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>) {
+			self.t3Builder = t3Builder
+			self.t4Builder = t4Builder
+			self.t5Builder = t5Builder
+		}
+
+		@Instantiated public let t3Builder: Instantiator<T3>
+		@Instantiated public let t4Builder: Instantiator<T4>
+		@Instantiated public let t5Builder: Instantiator<T5>
+	}
+
+	@Instantiable
+	public final class T3: Instantiable {
+		public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t6Builder: Instantiator<T6>) {
+			self.t4Builder = t4Builder
+			self.t5Builder = t5Builder
+			self.t6Builder = t6Builder
+		}
+
+		@Instantiated public let t4Builder: Instantiator<T4>
+		@Instantiated public let t5Builder: Instantiator<T5>
+		@Instantiated public let t6Builder: Instantiator<T6>
+	}
+
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(t5Builder: SendableInstantiator<T5>, t6Builder: SendableInstantiator<T6>, t0Builder: SendableInstantiator<T0>) {
+			self.t5Builder = t5Builder
+			self.t6Builder = t6Builder
+			self.t0Builder = t0Builder
+		}
+
+		@Instantiated public let t5Builder: SendableInstantiator<T5>
+		@Instantiated public let t6Builder: SendableInstantiator<T6>
+		@Instantiated public let t0Builder: SendableInstantiator<T0>
+	}
+
+	@Instantiable
+	public final class T5: Instantiable {
+		public init(t6Builder: Instantiator<T6>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+			self.t6Builder = t6Builder
+			self.t0Builder = t0Builder
+			self.t1Builder = t1Builder
+		}
+
+		@Instantiated public let t6Builder: Instantiator<T6>
+		@Instantiated public let t0Builder: Instantiator<T0>
+		@Instantiated public let t1Builder: Instantiator<T1>
+	}
+
+	@Instantiable
+	public final class T6: Instantiable {
+		public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
+			self.t0Builder = t0Builder
+			self.t1Builder = t1Builder
+			self.t2Builder = t2Builder
+		}
+
+		@Instantiated public let t0Builder: Instantiator<T0>
+		@Instantiated public let t1Builder: Instantiator<T1>
+		@Instantiated public let t2Builder: Instantiator<T2>
+	}
+	"""#
 
 	private var filesToDelete: [URL]
 }

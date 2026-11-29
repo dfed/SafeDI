@@ -174,6 +174,7 @@ public struct TypeFactsReport: Sendable {
 		variantFamilies = (0..<graph.variantCount).map { "\(graph.family(of: VariantID($0)))" }
 		variantBuildsInSendableFunction = (0..<graph.variantCount).map { graph.buildsInSendableFunction(VariantID($0)) }
 		variantIsMadeSendableByClosingCall = (0..<graph.variantCount).map { graph.isMadeSendableByClosingCall(VariantID($0)) }
+		dropsClosingOfVariantMetAgain = graph.dropsClosingOfVariantMetAgain
 		var variantOneFunctionGroups = [Int?](repeating: nil, count: graph.variantCount)
 		for (group, members) in graph.oneFunctionGroups.enumerated() {
 			for member in members {
@@ -546,6 +547,8 @@ public struct TypeFactsReport: Sendable {
 	public let variantBuildsInSendableFunction: [Bool]
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`.
 	public let variantIsMadeSendableByClosingCall: [Bool]
+	/// Whether the fold of closing calls dropped a closing of a variant met again, which refuses the world's records.
+	public let dropsClosingOfVariantMetAgain: Bool
 	/// Per variant, the group of twins' variants one function serves that it is in, which share the mark of any family.
 	public let variantOneFunctionGroups: [Int?]
 	/// The variant each edge of a variant's node calls, in edge order.

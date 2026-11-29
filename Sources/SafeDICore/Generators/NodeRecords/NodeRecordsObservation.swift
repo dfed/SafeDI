@@ -46,9 +46,15 @@ public enum NodeRecordsObservation {
 
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
-	/// the complete names of each mock root left unbuilt, which its lowering reads. The driver reads it once per module.
-	/// Off unless a test turns it on, so that no run's output can move while the pre-pass is built.
-	@TaskLocal public static var sharesMockWorlds = false
+	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
+	/// decides clean is laid out from its top graph and its rows, with no world built whole
+	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). The driver reads it once per module.
+	/// `sharesMockWorldsInProduction` unless a test turns it on.
+	@TaskLocal public static var sharesMockWorlds = sharesMockWorldsInProduction
+
+	/// Whether a run no test sets `sharesMockWorlds` in shares its mock worlds: the one switch of production's sharing, off
+	/// so that no run's output can move until the sharing path is proven byte-equal on every test and corpus graph.
+	static let sharesMockWorldsInProduction = false
 
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.

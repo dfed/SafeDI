@@ -195,7 +195,6 @@ struct TypeFactsGraph: Sendable {
 		var declared = [[Int32]]()
 		var ownEscapingTypeColumn = [Int32]()
 		var ownEscapingTypeOffsets = [Int32]()
-		var frontierTypesBeneath = [[Int32]?](repeating: nil, count: nodes.count)
 		ownRequired.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
 			if let frontier = frontiers[index] {
@@ -205,7 +204,6 @@ struct TypeFactsGraph: Sendable {
 				declared.append([])
 				ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
 				ownEscapingTypeColumn += frontier.typesDeclaredEscaping.map { ids.id(ofType: $0) }
-				frontierTypesBeneath[index] = frontier.typesBeneath.map { ids.id(ofType: $0) }
 				continue
 			}
 			var required = [Int32]()
@@ -875,7 +873,6 @@ struct TypeFactsGraph: Sendable {
 		self.receives = receives
 		self.ownEscapingTypeColumn = ownEscapingTypeColumn
 		self.ownEscapingTypeOffsets = ownEscapingTypeOffsets
-		self.frontierTypesBeneath = FrontierTypesBeneath(frontierTypesBeneath)
 		self.rootLevelReceives = rootLevelReceives
 		self.casesBeneath = casesBeneath
 		self.parentOffsets = parentOffsets
@@ -966,7 +963,6 @@ struct TypeFactsGraph: Sendable {
 				builtTypes: builtTypes,
 				typeCount: ids.types.values.count,
 				ownEscapingTypes: (column: ownEscapingTypeColumn, offsets: ownEscapingTypeOffsets),
-				frontierTypesBeneath: FrontierTypesBeneath(frontierTypesBeneath),
 			)
 			frontierRowsByNode = Self.frontierRows(
 				of: graph,
@@ -978,10 +974,11 @@ struct TypeFactsGraph: Sendable {
 				receives: receives,
 				onlyIfAvailable: onlyIfAvailableRows,
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
-				typesBeneath: unionFacts.typesBeneath,
 				typesDeclaredEscaping: unionFacts.typesDeclaredEscaping,
+				kinds: kinds,
 			)
 		}
+		frontierBuildsMockChildWithOverride = frontiers.contains { $0 != nil } ? frontiers.map { $0?.buildsMockChildWithOverride } : []
 		let edgeOpens = edgeFacts.map(\.opens)
 		let answers = Self.answers(
 			of: graph,
@@ -1023,7 +1020,7 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		variantBuildsInSendableFunction = Self.sendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		variantIsMadeSendableByClosingCall = Self.closingCallSendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
+		(variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = Self.closingCallSendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
 		let isBeingBuilt = answers.isBeingBuilt
 		let variantsOfAnswers = answers.variants
 		let readsByID = readInterner.values
@@ -1081,6 +1078,16 @@ struct TypeFactsGraph: Sendable {
 	/// Each node's rows by value where the graph is the mock worlds' shared graph, which a mock world's top graph copies
 	/// into a frontier of it (`FrontierRows`); empty for any other graph.
 	let frontierRowsByNode: [FrontierRows]
+	/// Whether each frontier of a mock world's top graph builds a child with an override of its own, as the shared graph's
+	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
+	/// frontier.
+	let frontierBuildsMockChildWithOverride: [Bool?]
+	/// What a mock world's top graph answers of the parents of each of its declarations the world also reaches through a
+	/// parent of the mock worlds' shared graph (`MockWorldsSharedGraph.ParentsAcrossSharedGraph`), which its own
+	/// `parents(of:)` lacks: a frontier a shared declaration builds too, or a declaration the world keeps top that a shared
+	/// one builds. `nil` for every other declaration; empty for any other graph. Set once, when the shared graph makes the
+	/// world, from the parents it found the world reaches each shared declaration through.
+	var parentsAcrossSharedGraph = [MockWorldsSharedGraph.ParentsAcrossSharedGraph?]()
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	let variants: TypeFactsVariants
@@ -1094,6 +1101,12 @@ struct TypeFactsGraph: Sendable {
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
 	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
 	let variantIsMadeSendableByClosingCall: [Bool]
+
+	/// Whether the fold of closing calls dropped a closing of a variant met again
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`): a path on which the variant's subtree
+	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
+	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`), so no mark of it is read.
+	let dropsClosingOfVariantMetAgain: Bool
 
 	/// What each read of each variant comes to in its body.
 	let outcomes: TypeFactsOutcomes
@@ -1647,7 +1660,8 @@ struct TypeFactsGraph: Sendable {
 		let holesBeneath: BitRows
 	}
 
-	/// The union facts, folded now over the edges that build children, never through a fill.
+	/// The union facts, folded now over the edges that build children, never through a fill. Nothing asks them of a top
+	/// graph, whose frontiers' subtrees are the shared graph's: a frontier's row would hold only its own type.
 	func unionFacts() -> UnionFacts {
 		Self.unionFacts(
 			of: graph,
@@ -1655,7 +1669,6 @@ struct TypeFactsGraph: Sendable {
 			builtTypes: builtTypes,
 			typeCount: typeTable.count,
 			ownEscapingTypes: (column: ownEscapingTypeColumn, offsets: ownEscapingTypeOffsets),
-			frontierTypesBeneath: frontierTypesBeneath,
 		)
 	}
 
@@ -1682,16 +1695,14 @@ struct TypeFactsGraph: Sendable {
 		return types
 	}
 
-	/// What `unionFacts()` folds, from the graph's parts, for a top graph's build, which reads them before the graph is
-	/// whole. A frontier of a top graph (one `frontierTypesBeneath` gives rows of) builds the types its shared subtree
-	/// builds, which the shared graph's rows hold.
+	/// What `unionFacts()` folds, from the graph's parts, for the build of a graph with seeds, whose rows a top graph's
+	/// frontiers take (`frontierRowsByNode`) before the graph is whole.
 	static func unionFacts(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeFacts: [TypeFactsEdge],
 		builtTypes: [Int32],
 		typeCount: Int,
 		ownEscapingTypes: (column: [Int32], offsets: [Int32]),
-		frontierTypesBeneath: FrontierTypesBeneath,
 	) -> UnionFacts {
 		let nodes = graph.nodes
 		func followsEdge(_ edge: Int) -> Bool {
@@ -1701,9 +1712,7 @@ struct TypeFactsGraph: Sendable {
 		let typesBeneath = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
-				if frontierTypesBeneath.isFrontier[node] {
-					frontierTypesBeneath.column[Int(frontierTypesBeneath.offsets[node])..<Int(frontierTypesBeneath.offsets[node + 1])].forEach(insert)
-				} else if nodes[node].key.leaf == .none {
+				if nodes[node].key.leaf == .none {
 					insert(builtTypes[node])
 				}
 			},
@@ -1730,39 +1739,6 @@ struct TypeFactsGraph: Sendable {
 		).rows
 		return UnionFacts(typesBeneath: typesBeneath, typesDeclaredEscaping: typesDeclaredEscaping, holesBeneath: holesBeneath)
 	}
-
-	/// The types each frontier of a top graph builds, from the shared graph's rows, by the world's type ID: whether each
-	/// node is a frontier, and each node's types in a run starting at its offset (the last offset is the count).
-	struct FrontierTypesBeneath: Sendable {
-		let isFrontier: [Bool]
-		let column: [Int32]
-		let offsets: [Int32]
-
-		init(_ typesByNode: [[Int32]?]) {
-			var isFrontier = [Bool]()
-			var column = [Int32]()
-			var offsets = [Int32]()
-			isFrontier.reserveCapacity(typesByNode.count)
-			offsets.reserveCapacity(typesByNode.count + 1)
-			for types in typesByNode {
-				isFrontier.append(types != nil)
-				offsets.append(Int32(column.count))
-				column += types ?? []
-			}
-			offsets.append(Int32(column.count))
-			self.isFrontier = isFrontier
-			self.column = column
-			self.offsets = offsets
-		}
-
-		/// The words and IDs it holds.
-		var count: Int {
-			isFrontier.count + column.count + offsets.count
-		}
-	}
-
-	/// The types of each top graph frontier's shared subtree, which only the union facts fold.
-	private let frontierTypesBeneath: FrontierTypesBeneath
 
 	/// In a mock root's world whose pins pin a receive, what the root and each of its children receive from above it with
 	/// the pins applied (`rootLevelReceives(of:…)`); `nil` elsewhere.
@@ -1980,7 +1956,7 @@ struct TypeFactsGraph: Sendable {
 		count += cycleIDs.count + twins.count + parentOffsets.count + 3 * parents.count
 		count += 14 * fills.count + 2 * fillPathEntries.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
-		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count + frontierTypesBeneath.count
+		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
 		count += madeAgain?.columnElementCount ?? 0
 		return count
 	}
@@ -2319,7 +2295,9 @@ struct TypeFactsGraph: Sendable {
 	/// another path is not walked again: its subtree's closings that leave it, each cycle identity once with whether a
 	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
 	/// no path's answer is the first met. Where the new path holds no variant of an identity, the tree builds that node
-	/// there rather than closing on it, which a shared variant cannot say, and the closing is dropped. The other way
+	/// there rather than closing on it, which a shared variant cannot say: the closing is dropped, and where some call opens
+	/// a `@Sendable` function, without which nothing is marked on any path, the fold says so (`dropsClosingOfVariantMetAgain`),
+	/// so that the world is refused rather than marked short. The other way
 	/// round, a variant the first walk built beneath the shared one, first of its identity there, is a closing call on
 	/// a path whose stack holds that identity: each such identity on the stack is found in the first walk's preorder
 	/// interval of the shared variant, so a meeting again costs the stack's depth times a binary search, a known cost
@@ -2329,9 +2307,12 @@ struct TypeFactsGraph: Sendable {
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it. Marks only grow, so
 	/// the walks end. Each walk visits every call once, and each body hands up its closings that leave it, at most one
 	/// per cycle identity on the stack above it, as the tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> [Bool] {
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
-		guard variants.count >= 1 else { return marks }
+		guard variants.count >= 1 else { return (marks, false) }
+		var dropsClosingOfVariantMetAgain = false
+		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
+		var someCallOpensSendableFunction = false
 		let identityCount = Int(cycleIDs.max() ?? -1) + 1
 		/// A closing in a body's subtree that leaves the body: the depth of the variant it closes on, and the depth of the
 		/// deepest `@Sendable` function at or above the closing call, its own wrapper counted.
@@ -2414,6 +2395,7 @@ struct TypeFactsGraph: Sendable {
 					frames[frames.count - 1].nextEdge += 1
 					let callee = Int(callees[callees.startIndex + frame.nextEdge])
 					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
+					someCallOpensSendableFunction = someCallOpensSendableFunction || opens
 					let calleeDepth = frames.count
 					let closedOnDepth = innermostDepthByIdentity[identity(of: callee)]
 					if closedOnDepth >= 0 {
@@ -2423,6 +2405,10 @@ struct TypeFactsGraph: Sendable {
 					} else {
 						// Met again: its subtree's closings that leave it close on this path's stack.
 						let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
+						// An escape whose identity this path's stack lacks builds its node again here (the drop above).
+						if escapesByVariant[callee].contains(where: { innermostDepthByIdentity[$0.identity] < 0 }) {
+							dropsClosingOfVariantMetAgain = true
+						}
 						for escape in escapesByVariant[callee] where innermostDepthByIdentity[escape.identity] >= 0 {
 							close(on: innermostDepthByIdentity[escape.identity], sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
 						}
@@ -2478,7 +2464,7 @@ struct TypeFactsGraph: Sendable {
 					marks[member] = true
 				}
 			}
-			guard marks != marksBeforeWalk else { return marks }
+			guard marks != marksBeforeWalk else { return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction) }
 		}
 	}
 
