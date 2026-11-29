@@ -1455,7 +1455,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
 	}
 
 	@Test
@@ -1503,7 +1503,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
 	}
 
 	@Test
@@ -1551,7 +1551,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
 	}
 
 	@Test
@@ -1601,7 +1601,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
 	}
 
 	@Test
@@ -1649,7 +1649,177 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCaptureOnceThroughFirstDeclaredPath_whenPlanLaysOutRootWhoseCapturingScreenIsReachedOnTwoPaths() async {
+		// `S1` builds `W` in the `@Sendable` builder function of `wBuilder`, and `W` receives the `Instantiator` `S1` declares
+		// beside it. `S0` opens `S1` through `Zed`, declared first, and through `Alpha`: today's walk of a tree per path reports
+		// the capture once per chain, the fold over the plan's bodies once, through `Zed`, whose name sorts after `Alpha`'s.
+		let swiftFileContent = [
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let s0Builder: Instantiator<S0>
+			    public init(s0Builder: Instantiator<S0>) { self.s0Builder = s0Builder }
+			}
+			""",
+			"""
+			@Instantiable public final class S0: Instantiable {
+			    @Instantiated let zedBuilder: Instantiator<Zed>
+			    @Instantiated let alphaBuilder: Instantiator<Alpha>
+			    public init(zedBuilder: Instantiator<Zed>, alphaBuilder: Instantiator<Alpha>) { self.zedBuilder = zedBuilder; self.alphaBuilder = alphaBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class Zed: Instantiable {
+			    @Instantiated let s1Builder: Instantiator<S1>
+			    public init(s1Builder: Instantiator<S1>) { self.s1Builder = s1Builder }
+			}
+			""",
+			"""
+			@Instantiable public final class Alpha: Instantiable {
+			    @Instantiated let s1Builder: Instantiator<S1>
+			    public init(s1Builder: Instantiator<S1>) { self.s1Builder = s1Builder }
+			}
+			""",
+			"""
+			@Instantiable public final class S1: Instantiable {
+			    @Instantiated let s0Builder: Instantiator<S0>
+			    @Instantiated let xBuilder: Instantiator<X>
+			    @Instantiated let wBuilder: SendableInstantiator<W>
+			    public init(s0Builder: Instantiator<S0>, xBuilder: Instantiator<X>, wBuilder: SendableInstantiator<W>) { self.s0Builder = s0Builder; self.xBuilder = xBuilder; self.wBuilder = wBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class W: Instantiable {
+			    @Received let xBuilder: Instantiator<X>
+			    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class X: Instantiable { public init() {} }
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+		await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
+			await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
+				continuation.yield((root, perPathReason))
+			}) {
+				await assertThrowsError(diagnostics: { fixtures in
+					"""
+					\(fixtures["W.swift"]):2:5: error: @Received property `xBuilder: Instantiator<X>` cannot be received inside a `@Sendable` function in chain: Root -> S0 -> Zed -> S1 -> W. SafeDI builds `wBuilder: SendableInstantiator<W>` on `S1` in a `@Sendable` function, which cannot capture `xBuilder: Instantiator<X>` on `S1`, because `Instantiator<X>` is not `Sendable`. Declare `xBuilder` on `S1`, and this property, as `SendableInstantiator<X>` to fix. `SendableInstantiator<X>` builds `X` in a `@Sendable` function, so what the tree of `X` receives from outside that function must be `Sendable` too.
+					\(fixtures["S1.swift"]):3:5: note: `xBuilder: Instantiator<X>` is declared here
+					"""
+				}) {
+					try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
+		for await (root, perPathReason) in stream {
+			choices[root] = perPathReason
+		}
+		#expect(choices == ["Root": nil])
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["W.swift"]):2:5: error: @Received property `xBuilder: Instantiator<X>` cannot be received inside a `@Sendable` function in chain: Root -> S0 -> Alpha -> S1 -> W. SafeDI builds `wBuilder: SendableInstantiator<W>` on `S1` in a `@Sendable` function, which cannot capture `xBuilder: Instantiator<X>` on `S1`, because `Instantiator<X>` is not `Sendable`. Declare `xBuilder` on `S1`, and this property, as `SendableInstantiator<X>` to fix. `SendableInstantiator<X>` builds `X` in a `@Sendable` function, so what the tree of `X` receives from outside that function must be `Sendable` too.
+			\(fixtures["S1.swift"]):3:5: note: `xBuilder: Instantiator<X>` is declared here
+			\(fixtures["W.swift"]):2:5: error: @Received property `xBuilder: Instantiator<X>` cannot be received inside a `@Sendable` function in chain: Root -> S0 -> Zed -> S1 -> W. SafeDI builds `wBuilder: SendableInstantiator<W>` on `S1` in a `@Sendable` function, which cannot capture `xBuilder: Instantiator<X>` on `S1`, because `Instantiator<X>` is not `Sendable`. Declare `xBuilder` on `S1`, and this property, as `SendableInstantiator<X>` to fix. `SendableInstantiator<X>` builds `X` in a `@Sendable` function, so what the tree of `X` receives from outside that function must be `Sendable` too.
+			\(fixtures["S1.swift"]):3:5: note: `xBuilder: Instantiator<X>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsCapturesWithWorkLinearInLayers_whenLayeredScreensLinkBackUpAndCapturingScreenReadsRootsInstantiator() async throws {
+		// Each layer opens the next through two screens, and the last opens the first again and builds `W` in a `@Sendable`
+		// function, where `W` receives the `Instantiator` the root declares: a tree per path doubles with each layer (2.4.3's
+		// capture walk did four times the work per layer), the fold's states and the reads and calls they take grow with the
+		// layers, and the capture is reported once.
+		var workByLayerCount = [Int: Int]()
+		var errorCounts = [Int]()
+		for layerCount in [3, 6] {
+			var swiftFileContent = ["""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let xBuilder: Instantiator<X>
+			    @Instantiated let l0Builder: Instantiator<L0>
+			    public init(xBuilder: Instantiator<X>, l0Builder: Instantiator<L0>) { self.xBuilder = xBuilder; self.l0Builder = l0Builder }
+			}
+			"""]
+			for layer in 0..<layerCount {
+				swiftFileContent.append("""
+				@Instantiable public final class L\(layer): Instantiable {
+				    @Instantiated let aBuilder: Instantiator<A\(layer)>
+				    @Instantiated let bBuilder: Instantiator<B\(layer)>
+				    public init(aBuilder: Instantiator<A\(layer)>, bBuilder: Instantiator<B\(layer)>) { self.aBuilder = aBuilder; self.bBuilder = bBuilder }
+				}
+				""")
+				for opener in ["A", "B"] {
+					swiftFileContent.append("""
+					@Instantiable public final class \(opener)\(layer): Instantiable {
+					    @Instantiated let nextBuilder: Instantiator<L\(layer + 1)>
+					    public init(nextBuilder: Instantiator<L\(layer + 1)>) { self.nextBuilder = nextBuilder }
+					}
+					""")
+				}
+			}
+			swiftFileContent.append("""
+			@Instantiable public final class L\(layerCount): Instantiable {
+			    @Instantiated let backBuilder: Instantiator<L0>
+			    @Instantiated let wBuilder: SendableInstantiator<W>
+			    public init(backBuilder: Instantiator<L0>, wBuilder: SendableInstantiator<W>) { self.backBuilder = backBuilder; self.wBuilder = wBuilder }
+			}
+			""")
+			swiftFileContent.append("""
+			@Instantiable public final class W: Instantiable {
+			    @Received let xBuilder: Instantiator<X>
+			    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
+			}
+			""")
+			swiftFileContent.append("""
+			@Instantiable public final class X: Instantiable { public init() {} }
+			""")
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (choiceStream, choiceContinuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+			let errorCount: Int = await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
+				await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
+					choiceContinuation.yield((root, perPathReason))
+				}) {
+					await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						do {
+							_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+							return 0
+						} catch {
+							return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }
+						}
+					}
+				}
+			}
+			continuation.finish()
+			choiceContinuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .foldingPlanCaptures {
+				work += counted.elementCount
+			}
+			var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
+			for await (root, perPathReason) in choiceStream {
+				choices[root] = perPathReason
+			}
+			#expect(choices == ["Root": nil])
+			workByLayerCount[layerCount] = work
+			errorCounts.append(errorCount)
+		}
+		#expect(errorCounts == [1, 1])
+		let smallerWork = try #require(workByLayerCount[3])
+		let largerWork = try #require(workByLayerCount[6])
+		#expect(smallerWork > 0)
+		#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "The fold does \(smallerWork) units of work over 3 layers and \(largerWork) over 6")
 	}
 
 	@Test
@@ -1780,7 +1950,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
 	}
 
 	@Test
@@ -1832,7 +2002,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			},
 		)
 
-		#expect(choices == ["Root": .mayCaptureNonSendableWrapper])
+		#expect(choices == ["Root": nil])
 	}
 
 	@Test
