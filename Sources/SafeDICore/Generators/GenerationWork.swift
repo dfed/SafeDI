@@ -172,6 +172,9 @@ public struct GenerationWork: Sendable {
 		/// and names every row beneath the homes it calls, so the work grows with the mock roots times those rows, and is
 		/// counted so that the change that stops it can show the work gone.
 		case claimingNamesBeneathHomes
+		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
+		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
+		case buildingTypeFactsGraphs
 	}
 
 	/// The step that did the work.

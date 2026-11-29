@@ -46,7 +46,7 @@ extension MockWorldsSharing {
 	///   - configurationEntriesExpandedCount: How many of them the module expanded into its roots' records.
 	///   - worldsWalkedForImports: How many roots left with no tree folded their imports over their world.
 	///   - sharedDeclarationsVisitedForImports: How many shared declarations the clean roots' imports visited.
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int) -> MockWorldSharingReport {
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
 		for world in shared.worlds {
@@ -146,6 +146,8 @@ extension MockWorldsSharing {
 			worldsWalkedForImports: worldsWalkedForImports,
 			sharedDeclarationsVisitedForImports: sharedDeclarationsVisitedForImports,
 			worldsBuiltWholeForNames: worldsBuiltWholeForNames,
+			topGraphDeclarationsVisitedForNames: topGraphNaming?.treeNamesDeclarationVisits ?? 0,
+			sharedDeclarationsReadForNames: topGraphNaming?.sharedDeclarationsRead ?? 0,
 		)
 	}
 
