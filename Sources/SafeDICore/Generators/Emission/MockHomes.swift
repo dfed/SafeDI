@@ -113,12 +113,106 @@ struct MockHomes: Sendable {
 		homeByType = Dictionary(homeByRow.values.map { ($0.type, $0) }, uniquingKeysWith: { first, _ in first })
 	}
 
-	/// The statement of a `mock()` that is one call of its own type's `home`, handing it a configuration made of each of
-	/// `fields`, the members of the mock's overrides, read from them, at `indent`.
-	static func ownHomeCall(of home: Home, fields: [MockLowering.OverridesField], indent: String) -> String {
+	/// A `mock()` that is one call of its own type's home: the home, and the name in `mock()`'s scope of the value it hands
+	/// each label the home captures, in the home's order.
+	struct OneCall {
+		let home: Home
+		let capturedArguments: [String]
+	}
+
+	/// Why a mocked type's `mock()` is not one call of its own type's home, though the type has one
+	/// (`oneCall(of:signature:overridesBoundBeforeNodes:)`).
+	enum OneCallRefusal: String, Error {
+		/// The mocked type's root enters a cycle, whose entered places its body hands (the cycles lane's arm).
+		case entersCycle
+		/// The mocked type's configuration is of the `Sendable` form.
+		case sendableConfiguration
+		/// The row has no home.
+		case noHome
+		/// The home spells other attributes than the mocked type's `mock()`.
+		case mockAttributesDiffer
+		/// `mock()` takes a `@Forwarded` value, which the home's row is handed as its own parameter.
+		case forwardedParameter
+		/// `mock()` takes a default-valued argument of the mocked type's initializer, which the home reads from its configuration.
+		case rootDefaultParameter
+		/// `mock()` wraps an instance it takes in a `LazilyInstantiated`, where the home's row reads the wrapper.
+		case lazilyInstantiatedBinding
+		/// `mock()` takes a builder.
+		case builder
+		/// `mock()` binds an override of a dependency instantiated only if available that nothing fulfills.
+		case unavailableDependencyOverride
+		/// `mock()` reads a parameter it takes as a `@Sendable` autoclosure into a local.
+		case sendableAutoclosure
+		/// The home captures a value `mock()` binds as a node of its level, such as one promoted to the mock, rather than one
+		/// its signature binds.
+		case captureBoundByNode
+		/// `mock()` takes a value the home does not capture, so the home's row was laid out in another variant.
+		case valueNotCaptured
+	}
+
+	/// Whether a mock root of a type is laid out, or is one call of its own type's home, as far as the facts of the type's
+	/// declaration and the module say, before any row exists.
+	enum OneCallDecision: Equatable, Sendable {
+		case oneCall
+		case laidOut(OneCallRefusal)
+	}
+
+	/// Why a mock root of `instantiable` is laid out whatever its row: it enters a cycle (`rootOnCycle`), or its
+	/// configuration is of the `Sendable` form; `nil` where its row decides (`oneCallRowFacts(ofRow:mockAttributes:)`).
+	static func oneCallDeclarationFacts(of instantiable: Instantiable, sendableConfigurationTypeNames: Set<String>, rootOnCycle: Bool) -> OneCallRefusal? {
+		guard !rootOnCycle else { return .entersCycle }
+		guard !sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) else { return .sendableConfiguration }
+		return nil
+	}
+
+	/// Whether a mock root whose `mock()` spells `mockAttributes` and whose own row is `row` is one call of its home, from
+	/// the homes table alone: the row has a home the root may call, and the home captures nothing. A home that captures a
+	/// value is one call only where `mock()` binds each from its signature (`oneCall(of:signature:overridesBoundBeforeNodes:)`),
+	/// which these facts do not class yet, so a caller deciding before the signature counts it laid out
+	/// (`OneCallRefusal.captureBoundByNode`).
+	func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
+		guard let home = homeByRow[row] else { return .laidOut(.noHome) }
+		guard Self.may(callFromAttributes: mockAttributes, home) else { return .laidOut(.mockAttributesDiffer) }
+		guard home.capturedLabels.isEmpty else { return .laidOut(.captureBoundByNode) }
+		return .oneCall
+	}
+
+	/// The call of `home`, its own type's, that a `mock()` taking `signature` and binding `overridesBoundBeforeNodes` before
+	/// its nodes is, or why it is none: each label the home captures is a flat received or uncovered parameter of `mock()`,
+	/// or an override it binds, of the captured type, handed under its name in `mock()`'s scope, and `mock()` takes nothing
+	/// the home does not capture. Linear in the home's captures and `mock()`'s parameters.
+	static func oneCall(of home: Home, signature: MockLowering.RootSignature, overridesBoundBeforeNodes: [ScopeGenerator.OnlyIfAvailableOverride]) -> Result<OneCall, OneCallRefusal> {
+		guard signature.forwardedParameters.isEmpty else { return .failure(.forwardedParameter) }
+		guard signature.rootDefaultParameters.isEmpty else { return .failure(.rootDefaultParameter) }
+		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
+		guard signature.passedUpBuilders.isEmpty else { return .failure(.builder) }
+		guard signature.unavailableDependencyOverrideNames.isEmpty else { return .failure(.unavailableDependencyOverride) }
+		guard signature.sendableAutoclosureBindings.isEmpty else { return .failure(.sendableAutoclosure) }
+		// The values `mock()` binds from its signature, by label and type: each is one of the home's captures.
+		var nameByCapture = [String: [TypeDescription: String]]()
+		for parameter in signature.flatReceivedParameters + signature.uncoveredParameters {
+			nameByCapture[parameter.property.label, default: [:]][parameter.property.typeDescription] = parameter.name
+		}
+		for override in overridesBoundBeforeNodes {
+			nameByCapture[override.receivedProperty.label, default: [:]][override.receivedProperty.typeDescription] = override.name
+		}
+		let boundCount = nameByCapture.values.reduce(0) { $0 + $1.count }
+		var capturedArguments = [String]()
+		for (label, type) in zip(home.capturedLabels, home.capturedTypes) {
+			guard let name = nameByCapture[label]?[type] else { return .failure(.captureBoundByNode) }
+			capturedArguments.append(name)
+		}
+		guard capturedArguments.count == boundCount else { return .failure(.valueNotCaptured) }
+		return .success(OneCall(home: home, capturedArguments: capturedArguments))
+	}
+
+	/// The statement of a `mock()` that is one call of its own type's home, handing it each value it captures and a
+	/// configuration made of each of `fields`, the members of the mock's overrides, read from them, at `indent`.
+	static func ownHomeCall(of oneCall: OneCall, fields: [MockLowering.OverridesField], indent: String) -> String {
 		let overrides = ReservedName.mockOverridesParameterName
-		let arguments = fields.map { "\($0.name): \(overrides).\($0.name)" }.joined(separator: ", ")
-		return "\(indent)return \(callOpening(of: home))\(overrides): .init(\(arguments)))"
+		var arguments = zip(oneCall.home.capturedLabels, oneCall.capturedArguments).map { "\($0): \($1)" }
+		arguments.append("\(overrides): .init(\(fields.map { "\($0.name): \(overrides).\($0.name)" }.joined(separator: ", ")))")
+		return "\(indent)return \(oneCall.home.type.asSource).\(ReservedName.mockBuilderFunctionName)(\(arguments.joined(separator: ", ")))"
 	}
 
 	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
@@ -594,4 +688,24 @@ public struct MockHomeClaims: Codable, Equatable, Sendable {
 public enum MockHomeClaimsObservation {
 	/// Handed, by mocked type, the claims of each `mock()` that calls homes, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?
+}
+
+/// What a test observes of whether each mock root of a clean world whose type has a home it may call is one call of that
+/// home (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:)`).
+public enum MockOneCallObservation {
+	/// Handed each such root and, where it is no call of its home, why (`MockHomes.OneCallRefusal`), where set. Only a test
+	/// sets it.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ refusal: String?) -> Void>?
+
+	/// The call `outcome` holds, if any, which `observer` is handed for `root` with the refusal otherwise.
+	static func observed(_ outcome: Result<MockHomes.OneCall, MockHomes.OneCallRefusal>, root: TypeDescription) -> MockHomes.OneCall? {
+		switch outcome {
+		case let .success(oneCall):
+			observer?(root.asSource, nil)
+			return oneCall
+		case let .failure(refusal):
+			observer?(root.asSource, refusal.rawValue)
+			return nil
+		}
+	}
 }
