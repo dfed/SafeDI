@@ -65,6 +65,11 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
 	/// for both.
 	case cycleMemberBuiltTwoWays
+	/// A type on a cycle is built inside a place of its own type built as another property: one built by value, or under
+	/// another label, that holds an instantiator of its own type. Today's tree writes a function for the inner property
+	/// and closes the cycle on it, where the type key engine closes it on the enclosing function of the same type, one
+	/// function fewer, which no approved difference covers. The root keeps the code the release writes for it.
+	case cycleReentersTypeAsAnotherProperty
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
@@ -329,6 +334,9 @@ struct NodeRecords: Sendable {
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
+		// In a world that holds a cycle, the cycle identities of the places on the path, by type, innermost last.
+		var cycleIdentitiesOnPathByType = [TypeID: [CycleID]]()
+		var reentersTypeAsAnotherProperty = false
 		// Whether a variant's place is held by two bodies whose trees close the cycle on different places above it. Today's
 		// tree builds it once for each, closing on what is above it; the records keep one place per variant and lay the
 		// root out from the per-type plan instead (`TypeKeyBody.statements(ofRootBody:variants:)`), in which every call of
@@ -367,6 +375,18 @@ struct NodeRecords: Sendable {
 					stack[stack.count - 1].variantsClosedOn.formUnion(variantsClosedOn[Int(callee)])
 					stack[stack.count - 1].cycleVariantsBuilt.formUnion(cycleVariantsBuilt[Int(callee)])
 				} else {
+					// The type key engine keys a function by its type, so a place of a type on a cycle beneath a place of the
+					// same type built as another property closes on that enclosing function where the root body holds each
+					// place (refused below).
+					if holdsCycle {
+						let calleeDeclaration = world.declaration(of: callee)
+						let concreteType = world.scope(of: calleeDeclaration).concreteTypeID
+						let identity = world.cycle(of: calleeDeclaration)
+						if world.isOnCycle(calleeDeclaration), (cycleIdentitiesOnPathByType[concreteType] ?? []).contains(where: { $0 != identity }) {
+							reentersTypeAsAnotherProperty = true
+						}
+						cycleIdentitiesOnPathByType[concreteType, default: []].append(identity)
+					}
 					try twins.enter(world.declaration(of: callee))
 					isOnPath[Int(callee)] = true
 					stack.append(PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee))))
@@ -375,6 +395,9 @@ struct NodeRecords: Sendable {
 			}
 			stack.removeLast()
 			isOnPath[Int(top.variant)] = false
+			if holdsCycle, top.variant != 0 {
+				cycleIdentitiesOnPathByType[world.scope(of: world.declaration(of: top.variant)).concreteTypeID]?.removeLast()
+			}
 			twins.leave(world.declaration(of: top.variant))
 			entries[Int(top.variant)] = top.entries
 			guard let parent = stack.indices.last else { continue }
@@ -400,6 +423,12 @@ struct NodeRecords: Sendable {
 		// tree for such a type (it writes today's two functions); a world whose cycle members are built two ways calls its
 		// own variants by index, and refuses a member built in a `@Sendable` function below (`cycleMemberBuiltTwoWays`).
 		let sharedAcrossFamilies = try holdsCycle && !isBuiltTwoWays && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
+		// The per-type plan writes one function per variant whichever property builds it, as the tree does in a world built
+		// two ways and as the shared variant's function is (approved difference 24). A world that holds each place as today's
+		// tree builds it keeps the release's code where a type re-enters itself as another property.
+		guard !reentersTypeAsAnotherProperty || isBuiltTwoWays || sharedAcrossFamilies != nil else {
+			throw NodeRecordRefusal.cycleReentersTypeAsAnotherProperty
+		}
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
 		var cycleVariantIndex = [Int?](repeating: nil, count: world.variantCount)
 		var cycleVariants = [VariantID]()
