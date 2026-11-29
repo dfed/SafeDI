@@ -45,11 +45,13 @@ extension NodeRecords {
 	}
 
 	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
-	/// with more than one parent, or a child with more than one, whose override is read from more than one place; a child
-	/// that builds children of its own, or one that reads its override into a local of its own (a node built in a
-	/// `@Sendable` function, or a wrapper an actor is sent), whose function would be handed the local's field across the
-	/// `@Sendable` function; and a local whose name a node's label or function takes, which the walk names apart. A child
-	/// wrapper that builds nothing captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`).
+	/// with more than one parent, whose override is read from more than one place; a child that builds children of its
+	/// own, or one that reads its override into a local of its own (a node built in a `@Sendable` function, or a wrapper
+	/// an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a local
+	/// whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
+	/// captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), unless it has another parent, when
+	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), in a world with no cycle
+	/// (`checkMockCycles(in:slots:)`).
 	///
 	/// A node on a cycle reads no local of its own: its function is handed its configuration with the places entered
 	/// (`NodeRecords+MockCycle.swift`), which each parent's call hands it and which `mock()` declares in their `Sendable`
@@ -65,8 +67,7 @@ extension NodeRecords {
 		guard !world.isOnCycle(declaration) else { return [] }
 		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
-			guard world.hasExactlyOneParent(child),
-			      world.edges(from: child).isEmpty,
+			guard world.edges(from: child).isEmpty,
 			      !isBuiltInSendableFunction(child, in: world),
 			      !isWrapperSentToActor(child, in: world)
 			else { return [.sendable] }
@@ -139,7 +140,19 @@ extension NodeRecords {
 	static func readsOverridesCapturedBySendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> Bool {
 		// Only a world with a cycle has slots, and the mock worlds share nothing a cycle reaches.
 		guard !(slots.map { slots in world.parents(of: declaration).first.map { takesMockEnteredPlaces($0.parent, in: slots) } ?? false } ?? false) else { return false }
+		guard !isSharedChildOfSendableFunction(declaration, in: world) else { return false }
 		return world.firstParentCapturesOverridesLocal(declaration)
+	}
+
+	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
+	/// another parent. (A node on a cycle built in a `@Sendable` function hands its children their configurations with
+	/// the places entered, `NodeRecords+MockCycle.swift`.) One function per family builds it (`TypeKeyLayout`), and each parent's call hands it its configuration,
+	/// of the `Sendable` form since the node's type is configured inside a `@Sendable` function, so no family's function
+	/// captures a parent's local: the `@Sendable` one is called inside the `@Sendable` function and the plain one
+	/// elsewhere, where the walk nests a copy of the function in each parent's that reads its parent's overrides
+	/// (approved mock difference 41).
+	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		!world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInSendableFunction($0.parent, in: world) }
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
