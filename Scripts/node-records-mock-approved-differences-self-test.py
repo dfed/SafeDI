@@ -252,6 +252,19 @@ CASES = [
      bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
     ('30-bound', 'the moved function reads another name mock()’s body binds',
      once('            let user: Draft? = user_Draft\n            return LiveApi(user: user)', '            let user: Draft? = user\n            return LiveApi(user: user)')),
+    ('35', 'a call hands the function another wrapper than the walk’s',
+     once('__safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(session: session_, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))')),
+    ('35', 'the function reads the wrapper before the statement that builds the node',
+     once('            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(',
+          '            _ = session.instance\n            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(')),
+    ('35', 'the function hands the wrapper itself to its initializer',
+     once('T3(session: session.instance, t0Builder: t0Builder)', 'T3(session: session, t0Builder: t0Builder)')),
+    ('35', 'the walk’s function captures the label, which the type between binds again before it closes on the function',
+     lambda text: once('                let t3Builder = Instantiator<T3> {\n                    __safeDI_t3Builder(session: session.instance)\n                }', '                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)')(
+         once('        let t3Builder = Instantiator<T3> {\n            __safeDI_t3Builder(session: session.instance)\n        }', '        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)')(
+         once('{ safeDIBuilder(session, t0Builder) } else { T3(session: session, t0Builder: t0Builder) }', '{ safeDIBuilder(session.instance, t0Builder) } else { T3(session: session.instance, t0Builder: t0Builder) }')(
+         once('        func __safeDI_t3Builder(session: Session) -> T3 {', '        func __safeDI_t3Builder() -> T3 {')(text)))), 'walk'),
     ('11-scopes', 'a body calls the function the records name for the other body',
      last('                __safeDI_r0_(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n', '                __safeDI_r0__(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n')),
     ('11-scopes', 'the walk’s second body uses a function of another name',
