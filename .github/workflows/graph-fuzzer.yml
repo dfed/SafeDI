@@ -108,7 +108,7 @@ on:
         type: boolean
         default: false
       targeted_slice:
-        description: With `targeted` and `targeted_mocks`, a slice of the mock gate that at most 10 runners finish in about 10 minutes after its builds, for every push. Seeds 0...4999 of the targeted fuzzer and seeds 0..<500 of the base, seam and public mock corpora with mocks laid out. It passes with the issues .github/scripts/switch-attack/slice-known-issues.txt lists and only those, and checks no pins. `first_seed`, `last_seed` and `targeted_shards` are ignored.
+        description: With `targeted` and `targeted_mocks`, a slice of the mock gate that at most 10 runners finish in about 10 minutes after its builds, for every push. Seeds 0...4999 of the targeted fuzzer and seeds 0..<500 of the base and public mock corpora and 0..<250 of the seam corpus with mocks laid out. It passes with the issues .github/scripts/switch-attack/slice-known-issues.txt lists and only those, and checks no pins. `first_seed`, `last_seed` and `targeted_shards` are ignored.
         type: boolean
         default: false
   # From verify.yml, in whose run the jobs below then run: they read the
@@ -828,24 +828,57 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # verify.yml's release arguments, so that its saved build is this one's.
+      SWIFT_BUILD_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
     steps:
       - name: Checkout the Commit Under Test
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.on_commit }}
+      # Before the patch, so that the files it changes keep the time of the
+      # patch and their targets are built again.
+      - name: Stamp Source Times
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          .github/scripts/stamp-source-times.sh
       - name: Checkout the Mock Layout Patch
         uses: actions/checkout@v7
         with:
           path: dispatch
-          sparse-checkout: .github/scripts/switch-attack
+          sparse-checkout: |
+            .github/scripts/switch-attack
+            .github/actions/retry
       - name: Lay Mocks Out From Node Records
         run: |
-          git config --global --add safe.directory "$PWD"
           dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
-          rm -rf dispatch
           git rev-parse HEAD
+      # The release build verify.yml saves for main's newest commit, or for
+      # the branch the run is dispatched on: the build compiles again only
+      # the targets whose files differ from that commit's and the targets
+      # that depend on them, and never the packages this one depends on. It
+      # reads the cache and never saves it. Keep the key and the arguments
+      # in step with verify.yml.
+      - name: Restore Build Directory
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ inputs.on_commit }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+      - name: Resolve Package Dependencies
+        uses: ./dispatch/.github/actions/retry
+        with:
+          command: swift package resolve
       - name: Build the Tests
-        run: swift build -c release -Xswiftc -enable-testing --traits sourceBuild --build-tests
+        env:
+          RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
+        run: |
+          echo "Restored build directory: ${RESTORED:-none}"
+          rm -rf dispatch
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          swift build $SWIFT_BUILD_ARGUMENTS --build-tests
       - name: Package Test Bundle
         run: |
           products=.build/x86_64-unknown-linux-gnu/release
@@ -863,8 +896,9 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # With `targeted_slice`, the value oracles over the first 500 seeds of each
-  # corpus, mocks laid out: eight shards of `slice-build`'s bundle, sized so
+  # With `targeted_slice`, the value oracles over the first 500 seeds of the
+  # base and public mock corpora and the first 250 of the seam corpus, mocks
+  # laid out: eight shards of `slice-build`'s bundle, sized so
   # that each takes about ten minutes (the seam corpus's graphs cost the most,
   # 4 to 11 minutes for 80 seeds in verify.yml's shards). A shard passes when
   # every seed's issue that the tests do not already record as known is one
@@ -877,9 +911,9 @@ jobs:
     if: ${{ inputs.targeted && inputs.targeted_mocks && inputs.targeted_slice }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # The corpus took 6 to 13 minutes in seven shards of run 46214239859 and
-    # more than 26 in the eighth (generateDependencyTree 300+100).
-    timeout-minutes: 45
+    # The corpus took 6 to 13 minutes in seven shards of run 46214239859,
+    # whose build had no coverage counters, and 21 in the eighth.
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -887,11 +921,12 @@ jobs:
       matrix:
         include:
           - { corpus: base, features: "", starting-seed: 0, iterations: 500 }
-          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 100 }
-          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 100, iterations: 100 }
-          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 200, iterations: 100 }
-          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 300, iterations: 100 }
-          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 400, iterations: 100 }
+          # 250 seeds of this corpus, whose 100 took 6 to 21 minutes.
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 50, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 100, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 150, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 200, iterations: 50 }
           - { corpus: generateMockPublic, features: generateMockPublic, starting-seed: 0, iterations: 250 }
           - { corpus: generateMockPublic, features: generateMockPublic, starting-seed: 250, iterations: 250 }
     defaults:
@@ -942,6 +977,8 @@ jobs:
           SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
           PLACE: values-${{ matrix.corpus }}
+          # The bundle counts coverage, which this job does not read.
+          LLVM_PROFILE_FILE: /dev/null
         run: |
           scripts="$RUNNER_TEMP/switch-attack"
           mkdir -p "$RUNNER_TEMP/swifttmp" "$RUNNER_TEMP/slice-counts"

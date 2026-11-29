@@ -12,8 +12,8 @@
 
   slice-known-issues.py total KNOWN COUNTS…
       Adds the jobs' COUNTS up and prints, as a Markdown table, each listed issue's count beside the count the list
-      gives. Exits 1 when an item was unlisted, when a listed issue was not seen at all (the list is stale: delete
-      its line), or when a count differs from the one listed.
+      gives. Exits 1 when an item was unlisted or when a listed issue was seen more often than listed. A listed
+      issue seen less often, or not at all, is noted and passes: a head that holds the issue's fix shows none.
 
   slice-known-issues.py other-issues LONG_RUN_OUTPUT
       Prints every issue of a long run that is neither a known issue nor a seed's (a seed's are `classify`'s) nor a
@@ -22,8 +22,8 @@
 
   slice-known-issues.py --self-test
 
-KNOWN holds one issue per line, four fields separated by ` | `: an identifier, the place, the count over the whole
-slice (or `any` for one or more), and a regular expression. A line that is empty or starts with `#` is a comment.
+KNOWN holds one issue per line, four fields separated by ` | `: an identifier, the place, the most the whole
+slice may show (or `any`), and a regular expression. A line that is empty or starts with `#` is a comment.
 """
 import collections
 import os
@@ -107,21 +107,24 @@ def total(known_path, counts_paths):
             identifier, count = line.rsplit(' ', 1)
             counts[identifier] += int(count)
     problems = []
+    notes = []
     print('| Known issue | Where | Listed | Seen |')
     print('|---|---|---|---|')
     for identifier, place, listed, _ in known:
         seen = counts[identifier]
         print('| %s | %s | %s | %d |' % (identifier, place, listed, seen))
-        if seen == 0:
-            problems.append('%s was not seen: delete its line from the list.' % identifier)
-        elif listed != 'any' and seen != int(listed):
-            problems.append('%s was seen %d times; the list says %s.' % (identifier, seen, listed))
+        if listed != 'any' and seen > int(listed):
+            problems.append('%s was seen %d times; the list allows %s.' % (identifier, seen, listed))
+        elif seen == 0:
+            notes.append('%s was not seen: its line can go once no head under test shows it.' % identifier)
+        elif listed != 'any' and seen < int(listed):
+            notes.append('%s was seen %d times, fewer than the %s listed.' % (identifier, seen, listed))
     print('| not in the list | | 0 | %d |' % counts['unlisted'])
     if counts['unlisted']:
         problems.append('%d issues are not in the list; the jobs that found them name them.' % counts['unlisted'])
     print()
-    for problem in problems:
-        print(problem)
+    for line in problems + notes:
+        print(line)
     return 1 if problems else 0
 
 
@@ -179,10 +182,12 @@ def self_test():
         assert total(known, [base, rewrite]) == 1
         clean = write('clean.counts', 'C 1\nunlisted 0\n')
         assert total(known, [base, clean]) == 0
-        stale = write('stale.counts', 'C 0\nunlisted 0\n')
-        assert total(known, [base, stale]) == 1
-        twice = write('twice.counts', 'A 1\nB 0\nunlisted 0\n')
-        assert total(known, [base, twice, clean]) == 1
+        fixed = write('fixed.counts', 'C 0\nunlisted 0\n')
+        assert total(known, [base, fixed]) == 0
+        more = write('more.counts', 'A 1\nB 0\nunlisted 0\n')
+        assert total(known, [base, more, clean]) == 1
+        fewer = write('fewer.counts', 'A 1\nB 0\nunlisted 0\n')
+        assert total(known, [fewer, clean]) == 0
         run = write('long-run.txt', '◇ Test longRun() started.\n✘ Test longRun() recorded an issue at X.swift:1:1: Issue recorded\n'
                     '↳ Graph fuzzer seed 3: does not compile\n  details\n'
                     '✘ Test longRun() recorded a known issue at X.swift:1:1: Issue recorded\n↳ something known\n'
