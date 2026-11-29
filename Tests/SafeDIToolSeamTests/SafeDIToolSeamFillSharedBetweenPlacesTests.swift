@@ -666,8 +666,11 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// The first pass judges the third place against the second's fill, and the pass after builds a fill for it too.
-		#expect(fills.suffix(2).map { [$0.builtFillCount, $0.placeStoodForCount] } == [[3, 1], [4, 0]])
+		// Main, which keeps a hole per site, judges the third place against the second's fill in the first pass and builds a
+		// fill for it in the pass after (`[[3, 1], [4, 0]]`). Here the three `api` places are one hole, of `Panel`'s `api`
+		// edge, so every call builds that hole's one fill and `gadget`'s, and no place's fill stands for another's.
+		// OWED (C2, by 2026-11-30): a shape on this line in which a later pass finds a fill that stood for another place.
+		#expect(fills.suffix(2).map { [$0.builtFillCount, $0.placeStoodForCount] } == [[2, 0], [2, 0]])
 	}
 
 	@Test
