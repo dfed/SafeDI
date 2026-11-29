@@ -339,7 +339,6 @@ struct NodeRecords: Sendable {
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
 	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
-		guard !world.dropsClosingOfVariantMetAgain else { throw NodeRecordRefusal.closingOfVariantMetAgainDropped }
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
@@ -869,6 +868,8 @@ struct NodeRecords: Sendable {
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
+		// After the walk, so that a world it refuses for a kind reports that kind.
+		guard !world.dropsClosingOfVariantMetAgain else { throw NodeRecordRefusal.closingOfVariantMetAgainDropped }
 		self.rootBody = rootBody
 		self.records = records
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
