@@ -103,7 +103,7 @@ extension NodeRecords {
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
 	/// make it yet, once a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and `nil`
 	/// where they do: a constant call, or one an `Instantiator` holds, whose function declares the fills and takes what the
-	/// call is forwarded, that the root alone builds, not erased, whose fills each build, at a place that is not
+	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build, at a place that is not
 	/// erased, a type of no hand-written mock that instantiates nothing, are handed nothing of the caller's scope, read from
 	/// above them only what they bind, take, or find declared by a type around the call (a value only `mock()` takes, which
 	/// no type declares, is left to the walk), and return the value they bind. Every other call is left to the walk, as is a
@@ -112,7 +112,6 @@ extension NodeRecords {
 		guard NodeRecordsObservation.recordsFilledCalls,
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
-		      world.isBuiltByRootAlone(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in
 		      	fill.signature.returnsBoundValue
@@ -284,6 +283,9 @@ extension NodeRecords {
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
 		// builder again; any other constant call is made where it is bound.
 		let hasFunction = isSpelledInPlace || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
+		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
+		// it reads its member of it as a call with no function does, and is handed nothing.
+		let readsOverridesAsFunction = hasFunction && !isSpelledInPlace
 		let argumentValues: [Int: ValuePath]
 		let alternatives: [ConstructionAlternative]
 		let passedArguments: [PassedArgument]
@@ -294,7 +296,7 @@ extension NodeRecords {
 			let overridesType = overrideType
 			let overridesProperty = Property(label: ReservedName.mockOverridesParameterName, typeDescription: overridesType)
 			// The called mock's overrides are its own: the node hands no configuration to children, since it has none.
-			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: overridesType, in: world, hasFunction: hasFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
+			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: overridesType, in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			var values = builderStructValues
 			// A configuration `@Sendable`-typed holds the overrides as a `@Sendable` closure that makes them, `nil` by default
 			// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
@@ -327,7 +329,7 @@ extension NodeRecords {
 			// under the node's label, called with what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
 			// `overrideClosureType`).
 			let closureType = overrideType
-			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: closureType, in: world, hasFunction: hasFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
+			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: closureType, in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			argumentValues = builderStructValues
 			// The closure takes a builder the call passes up as `mock()` takes it, where the called mock takes a struct made
 			// of it (`ScopeGenerator.publicMockOverrideBuilders`).

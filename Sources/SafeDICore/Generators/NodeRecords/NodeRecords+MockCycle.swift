@@ -155,8 +155,13 @@ extension NodeRecords {
 	/// resolves the record to its own, in the value it hands the node's function, or, for a node built in place, in the
 	/// closure the construction tries first. Every other place is the same in each body.
 	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> GeneratedCode {
-		guard let slots, case let .built(unresolved) = record else { return place }
+		guard let slots else { return place }
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
+		guard case let .built(unresolved) = record else {
+			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
+			guard case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
+			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
+		}
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		if takesMockEnteredPlaces(declaration, in: slots) {
 			let label = built.property.label

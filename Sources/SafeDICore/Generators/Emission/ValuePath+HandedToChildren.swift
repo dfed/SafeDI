@@ -114,3 +114,19 @@ extension BuiltPlaceRecord {
 		return record
 	}
 }
+
+extension AliasPlaceRecord {
+	/// The record with `.handedToChildrenByPlacingBody` resolved to `handed` in the call it writes where its place is
+	/// (`InPlaceCall`), whose function captures the configuration of the body that holds it. A record with no such call
+	/// is itself.
+	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> AliasPlaceRecord {
+		guard let call else { return self }
+		var record = self
+		record.call = InPlaceCall(
+			record: call.record.resolvingHandedToChildrenByPlacingBody(to: handed),
+			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
+			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
+		)
+		return record
+	}
+}
