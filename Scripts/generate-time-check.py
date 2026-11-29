@@ -242,6 +242,13 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                a chain of features, the row's number its length, each instantiating the next; the
                                first receives `mark`, and the last declares `mark` again and holds an `Instantiator`
                                of the first, a lazy cycle through the chain. It compares 300 features with 600.
+  DH-diamond-in-cycle-under-seam-hole
+                               module `Feature`: a seam whose tree builds `A`, which instantiates the seam's one hole,
+                               `any Api`, which only module `App` fulfills, and holds `Instantiator`s of both screens of
+                               the first of the row's number of layers of two screens, each holding `Instantiator`s of
+                               both screens of the next layer, the last layer's of `B`, which holds one of `A` and so
+                               closes a lazy cycle around the diamond. It compares 12 layers with 16: the last layer is
+                               reached along sixteen times as many paths while the graph grows by a third.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -967,6 +974,35 @@ def shape_deep_lazy_cycle(depth):
     return [("App", [], source)]
 
 
+def shape_diamond_in_cycle_under_seam_hole(layers):
+    """Module `Feature`: a seam `Hub` that instantiates `tag` lazily and holds an `Instantiator` of `A`. `A` instantiates
+    `Reader`, which receives `tag`, and `any Api`, the seam's one hole, and holds `Instantiator`s of both screens of the
+    first of `layers` layers of two screens, each holding `Instantiator`s of both screens of the next layer; the last
+    layer's screens hold one of `B`, which instantiates `tag` again and holds an `Instantiator` of `A`, so the diamond of
+    builders is inside the lazy cycle `B` closes on `A`, and a screen of the last layer is reached along 2^`layers` paths.
+    Module `App`: `LiveApi`, the hole's one fill, which receives `tag` only if available, and the root, which builds
+    `Hub`."""
+    def children(layer):
+        if layer == layers:
+            return [("@Instantiated", "bBuilder", "Instantiator<B>")]
+        return [("@Instantiated", "left", f"Instantiator<Screen{layer + 1}x0>"), ("@Instantiated", "right", f"Instantiator<Screen{layer + 1}x1>")]
+
+    feature = "import SafeDI\n\npublic protocol Api {}\n\n"
+    feature += declaration("@Instantiable", "Tag", [])
+    feature += declaration("@Instantiable", "Reader", [("@Received", "tag", "LazilyInstantiated<Tag>")])
+    feature += declaration("@Instantiable", "A", [("@Instantiated", "reader", "Reader"), ("@Instantiated", "api", "any Api")] + children(0))
+    for layer in range(1, layers + 1):
+        for position in range(2):
+            feature += declaration("@Instantiable", f"Screen{layer}x{position}", children(layer))
+    reopener = [("@Instantiated", "tag", "LazilyInstantiated<Tag>"), ("@Instantiated", "aBuilder", "Instantiator<A>")]
+    feature += declaration("@Instantiable", "B", reopener)
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Hub", reopener)
+    app = "import Feature\nimport SafeDI\n\n"
+    app += declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "LiveApi", [("@Received(onlyIfAvailable: true)", "tag", "Tag?")], conformances="Instantiable, Api")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "hub", "Hub")])
+    return [("Feature", [], feature), ("App", ["Feature"], app)]
+
+
 def shape_leaves_reached_from_two_screens(width):
     """One module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and `Third` each instantiate
     every one of `width` leaves, `Even` those at even positions and `Odd` the others, and each leaf instantiates a model
@@ -1350,6 +1386,9 @@ GROWTH_ROWS = {
     # chain with the root's mock writes 3.40 times the code at twice the features, since each feature's builder function
     # is nested in the one before it: the mock root's tree, listed debt.
     "DL-deep-lazy-cycle": (lambda features: shape_deep_lazy_cycle(features), (300, 600), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # DH: the diamond of builders inside a lazy cycle under a seam's one hole, at 12 and 16 layers, so the last layer is
+    # reached along 4,096 and 65,536 paths while the graph grows by a third.
+    "DH-diamond-in-cycle-under-seam-hole": (lambda layers: shape_diamond_in_cycle_under_seam_hole(layers), (12, 16), {}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
