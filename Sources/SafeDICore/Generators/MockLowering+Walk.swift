@@ -474,6 +474,9 @@ extension MockLowering {
 		/// (`generateFillCodeOfCalls()`): `mock()` declares only a body two or more call, and the one fill that calls any
 		/// other holds it.
 		var fillBodyCallCountByName = [String: Int]()
+		/// Whether any count in `fillBodyCallCountByName` is two or more, so that a mock no fill body is shared in skips
+		/// looking for one to declare at every call (`declareFillBodies(of:isInsideSendableFunction:)`).
+		var someFillBodyIsCalledTwice = false
 		/// The fill code of each call the tree makes that fills builders, by the call's generator, which a tree holds at
 		/// one place (`generateFillCodeOfCalls()`); held until the walk ends.
 		var fillCodesByCall = [ObjectIdentifier: [GeneratedCode]]()

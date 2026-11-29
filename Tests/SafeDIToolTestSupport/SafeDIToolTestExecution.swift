@@ -480,6 +480,9 @@ func executeSafeDIToolTest(
 			// apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16).
 			let membersReadApart = GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles)
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)
+			// A fill's shared body is a function only where two or more fills of its root call it (`FillBodyCallerChecks`).
+			let bodiesCalledFewerThanTwice = FillBodyCallerChecks.bodiesCalledFewerThanTwice(in: generatedFiles)
+			#expect(bodiesCalledFewerThanTwice.isEmpty, "\(bodiesCalledFewerThanTwice.joined(separator: "\n"))", sourceLocation: sourceLocation)
 		}
 
 		let moduleInfoFile = try moduleInfoOutput.map { try ModuleInfoFile(moduleInfoData: Data(contentsOf: $0)) }

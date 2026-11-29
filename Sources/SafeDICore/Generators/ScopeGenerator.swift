@@ -118,6 +118,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		seamAndFillFields.fillPlainMemoRoutesOfSendableWrapperReads = fill?.plainMemoRoutesOfSendableWrapperReads ?? [:]
 		seamAndFillFields.fillMemoOriginsByLabel = fill?.memoOriginsByLabel ?? [:]
 		seamAndFillFields.fillFields = fill?.fields ?? []
+		seamAndFillFields.fillBoundFields = fill.map { fill in fill.fields.filter { fill.boundLabels.contains($0.property.label) } } ?? []
 		seamAndFillFields.fillCarrierUse = fill?.carrierUse
 		seamAndFillFields.fillJudgementTree = fill?.judgementTree
 		seamAndFillFields.fillCaseHoles = fill?.caseHoles ?? []
@@ -1672,6 +1673,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"referencedFillNamesByKey": .copied,
 			"publicMockLevelReentries": .copied,
 			"fillStructBoundLabels": .copied,
+			"fillBoundFields": .copied,
 			"fillDeferredLabelsHiddenByReenteringCalls": .copied,
 			"fillDeferredLabelsReadInsideSendableFunction": .copied,
 			"fillSendableWrapperReads": .copied,
@@ -5283,6 +5285,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var referencedFillNamesByKey: [String: String] = [:]
 		var publicMockLevelReentries: [String: PublicMockLevelFunctions.Reentry] = [:]
 		var fillStructBoundLabels: Set<String> = []
+		/// A fill's fields it binds from its hole's struct, in field order, which `ScopeGenerator.fillBoundFields` reads:
+		/// found once when the fill is made, since every site of the fill reads them. One array per fill generator, held as
+		/// long as the generator.
+		var fillBoundFields: [SeamSignature.Hole.Field] = []
 		var fillDeferredLabelsHiddenByReenteringCalls: [String: Set<String>] = [:]
 		var fillDeferredLabelsReadInsideSendableFunction: [String: Set<String>] = [:]
 		var fillSendableWrapperReads: [String: [String: Property]] = [:]
@@ -5742,7 +5748,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// For a fill, the fields of its hole's struct it binds from the struct (see `fillStructBoundLabels`), in
 	/// field order. Empty for every other generator.
 	nonisolated var fillBoundFields: [SeamSignature.Hole.Field] {
-		fillFields.filter { fillStructBoundLabels.contains($0.property.label) }
+		seamAndFillFieldsStorage?.fields.fillBoundFields ?? []
 	}
 
 	/// For a fill of a place whose case is nested by type, the fields it binds that its tree reads, or that a site inside it

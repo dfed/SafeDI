@@ -229,7 +229,8 @@ extension MockLowering.Walk {
 	/// inside a `@Sendable` function of the fills' own trees where it is not `@Sendable` itself, stays where its fill wrote it.
 	mutating func declareFillBodies(of codes: [GeneratedCode], isInsideSendableFunction: Bool) -> Set<String> {
 		var names = Set<String>()
-		for record in RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).records where Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) && fillBodyCallCountByName[record.name, default: 0] >= 2 {
+		guard someFillBodyIsCalledTwice else { return names }
+		for record in RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).records where fillBodyCallCountByName[record.name, default: 0] >= 2 && Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) {
 			if let key = fillBodyKeysByName[record.name] {
 				if key == record.key {
 					names.insert(record.name)
@@ -253,6 +254,7 @@ extension MockLowering.Walk {
 			fillCodesByCall[ObjectIdentifier(call.generator)] = codes
 			fillBodyCallCountByName.merge(RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).occurrenceCountByName, uniquingKeysWith: +)
 		}
+		someFillBodyIsCalledTwice = fillBodyCallCountByName.values.contains { $0 >= 2 }
 	}
 
 	/// Whether `record` is a shared fill body `mock()` may declare once (`declareFillBodies(of:isInsideSendableFunction:)`):
