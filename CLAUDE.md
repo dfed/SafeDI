@@ -27,7 +27,7 @@ Formatting changes from `./CLI/lint.sh` go in a commit of their own, after the c
 
 - `./CLI/lint.sh --check` reports what SwiftFormat would change and changes nothing. The committed `PreToolUse` hook (`.claude/hooks/lint-before-push.sh`, wired in `.claude/settings.json`) runs it before `git push`, `gh stack` and `gh pr create`, in the worktree the command runs in, and blocks the command when it fails.
 - `.claude/hooks/pre-push` is the same check as a git hook, for a session that started outside the checkout, where Claude Code loads no hook: `git config core.hooksPath .claude/hooks` in a clone (never `--global`, which replaces every other repository’s hooks) makes git refuse a push while `./CLI/lint.sh --check` fails or cannot run. `--self-test` runs inside `pre-review.py --self-test`.
-- `Scripts/changed-line-coverage.sh [--full] [--first REGEX]… [BASE]` runs the suites the change touches with coverage (every other test only for lines those leave, `--full` for the whole suite at once; generated code is not compiled unless `--compile-checks`), and prints every added or changed line under `Sources/` and `Plugins/` that no test executed (default base `upstream/main` where that remote exists, else `origin/main`).
+- `Scripts/changed-line-coverage.sh [--full] [--first REGEX]… [--no-rest] [--debug] [BASE]` runs the suites the change touches with coverage (every other test only for lines those leave, `--full` for the whole suite at once; `--first OneTest --no-rest --debug` is the loop for covering a line, seconds a try; generated code is not compiled unless `--compile-checks`), and prints every added or changed line under `Sources/` and `Plugins/` that no test executed (default base `upstream/main` where that remote exists, else `origin/main`).
 - `Scripts/fuzz-corpus.sh [--features …] [--seed N] [--iterations M|corpus] [--seeds N,N…] [--release]` runs the graph fuzzer's long run and prints its pin lines.
 - `Scripts/fuzzer-coverage-report.sh RUN [BASE]` lists the changed generator lines no fuzzer corpus graph executed, from a run's `fuzzer-coverage` artifact, against another base; `graph-fuzzer.yml`'s `coverage` input makes the report for a commit before review ("Coverage of a change" in `.claude/rules/fuzzer-corpora.md`).
 - `Scripts/multi-module-repro.sh [--conditions DEBUG,X] ROOT MODULE…` runs `generate` per module as Bazel and Tuist do and compiles the modules in order.
@@ -163,6 +163,7 @@ If your session started outside the worktree you are editing, scoped rules and n
 | "Validation boundaries": a diagnostic, a macro check, a plugin check | `.claude/rules/validation-boundaries.md` |
 | reserved names, nested-type qualification, identifier spelling, `any` | `.claude/rules/reserved-names-and-spelling.md` |
 | "Cycle mechanisms": cycle closing, builder function names, sibling order, deep walks | `.claude/rules/cycle-generation.md` |
+| "Cycle mechanisms": `isPropertyCycle`, `cycleEdges`, memoized walks, erasure | `.claude/rules/cycle-edges.md` |
 | "Cycle mechanisms": a cycle or received-property walk | `.claude/rules/cycle-validation.md` |
 | "Mock generation specifics": `mock()` bodies, hand-written mocks, overrides | `.claude/rules/mock-generation.md` |
 | `mockRootParameters` or `seamMockBuilders` in `ScopeGenerator.swift`, which does not load it | `.claude/rules/mock-generation.md` |

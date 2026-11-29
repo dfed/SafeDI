@@ -169,6 +169,10 @@ extension DependencyTreeGenerator {
 			/// (`VariantAnswers.isInSendableFamily(calledInSendableFunction:property:)`): inside a `@Sendable` function on the
 			/// path to its call place, or of a property held in a `Sendable` wrapper.
 			let isInSendableFamily: Bool
+			/// The labels today's function of the called scope can take as parameters a lazy cycle passes it
+			/// (`CallPlaceShadow.parameterLabels(ofFunctionOf:)`): a call hands each such label as an argument it evaluates
+			/// at the call place, outside the called function.
+			let parameterLabels: Set<String>
 		}
 
 		/// - Parameter forMockGeneration: Whether each body is built as a place of a mock's tree is.
@@ -372,6 +376,7 @@ extension DependencyTreeGenerator {
 							// A label no receive of the walk names keeps its sorted place after the others.
 							argumentOrder: argumentOrder + bodies[calledBody].labels.indices.filter { !orderedPositions.contains($0) },
 							isInSendableFamily: context.isInSendableFamily,
+							parameterLabels: shadow.parameterLabels(ofFunctionOf: calledScope),
 						))
 						if bodiesInPlan.insert(calledBody).inserted {
 							bodiesOfPlan.append(calledBody)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Scripts/changed-line-coverage.sh [--full] [--compile-checks] [--first REGEX]… [--first-only] [BASE]
+# Scripts/changed-line-coverage.sh [--full] [--compile-checks] [--first REGEX]… [--first-only] [--no-rest] [--debug] [BASE]
 # (BASE defaults to upstream/main, or origin/main where no `upstream` remote exists)
 # Prints every added or changed line under Sources/ and Plugins/ that no test executed (the lines changed since the
 # merge base with BASE, so a BASE that has moved on adds none of its own), then every Swift file there that the
@@ -21,6 +21,13 @@
 # (or the --first patterns) and nothing else, and reports no lines: with --compile-checks it is the test verdict of
 # those suites with their generated code compiled, which a run that skips the compile cannot give.
 #
+# The loop for covering a line: `--first 'NameOfOneTest' --no-rest --debug`. --no-rest runs the --first patterns (or
+# the suites the change touches), reports the changed lines they leave unexecuted, and stops there, where the script
+# would otherwise go on to every other test. --debug builds in debug, where editing one test compiles one file again
+# and the counts are the same lines; without it the build is CI's release build. So: write the test, run it this
+# way, read whether the line is still listed, and repeat, in minutes and before any push; CI's check then confirms
+# what the loop already showed. The status file's `report` is that of the tests that ran.
+#
 # So a green exit says the changed lines are covered, and that the tests that ran passed; it does not say the suite
 # passes. A failing test does not stop the report: the lines are reported from what the tests that ran executed, and
 # the script then exits with `swift test`'s status. A test process that crashed wrote no counts, so its lines read as
@@ -31,12 +38,14 @@
 # under `set -u`, expanding an empty array is an "unbound variable" error, so an array that can be empty is expanded
 # as ${name[@]+"${name[@]}"}.
 set -euo pipefail
-full=0; compile_checks=0; first_only=0; first=(); base_argument=
+full=0; compile_checks=0; first_only=0; no_rest=0; configuration=release; first=(); base_argument=
 while (( $# > 0 )); do
 	case "$1" in
 		--full) full=1 ;;
 		--compile-checks) compile_checks=1 ;;
 		--first-only) first_only=1 ;;
+		--no-rest) no_rest=1 ;;
+		--debug) configuration=debug ;;
 		--first)
 			if (( $# < 2 )); then echo "--first needs a pattern" >&2; exit 2; fi
 			first+=("$2"); shift ;;
@@ -68,8 +77,8 @@ if (( first_only && ${#first[@]} == 0 )); then
 	exit 0
 fi
 if (( ${#first[@]} == 0 )); then full=1; fi
-swift_test=(swift test --build-system native -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild)
-bin=$(swift build --build-system native -c release --traits sourceBuild --show-bin-path)
+swift_test=(swift test --build-system native -c "$configuration" --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild)
+bin=$(swift build --build-system native -c "$configuration" --traits sourceBuild --show-bin-path)
 llvm_cov=(llvm-cov); llvm_profdata=(llvm-profdata)
 if command -v xcrun >/dev/null 2>&1; then llvm_cov=(xcrun llvm-cov); llvm_profdata=(xcrun llvm-profdata); fi
 profiles=()
@@ -141,6 +150,10 @@ else
 	run_tests first ${filters[@]+"${filters[@]}"}
 	if (( ${#profiles[@]} > 0 )) && report; then
 		echo "the suites the change touches execute every changed line; the other tests were not run" >&2
+	elif (( no_rest )); then
+		echo "the tests that ran leave these changed lines unexecuted; the other tests were not run (--no-rest):" >&2
+		if (( ${#profiles[@]} == 0 )); then echo "no test matched, so no counts were written" >.build/coverage/report.txt; fi
+		report_status=1
 	else
 		echo "the suites the change touches leave these; running every other test:" >&2
 		if (( ${#profiles[@]} > 0 )); then cat .build/coverage/report.txt >&2; fi
