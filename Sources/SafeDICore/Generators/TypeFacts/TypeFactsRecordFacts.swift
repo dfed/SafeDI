@@ -39,7 +39,13 @@ struct TypeFactsRecordFacts {
 		}
 		// Only an alias asks which labels the scope creates, so a scope without one builds no set of them.
 		var createdLabels = Set<String>()
-		if dependencies.contains(where: { if case .aliased = $0.source { true } else { false } }) {
+		if dependencies.contains(where: {
+			if case .aliased = $0.source {
+				true
+			} else {
+				false
+			}
+		}) {
 			for dependency in dependencies {
 				switch dependency.source {
 				case .instantiated, .forwarded:
