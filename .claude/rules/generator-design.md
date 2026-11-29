@@ -54,7 +54,7 @@ The production code path (`generatePropertyCode` with `.dependencyTree`) and moc
 
 - A tree emits a node for each path to a type, so an inline tree's code, and the time and memory to write it, grow with the paths; building each type once from node records and per-type facts removes it.
 - A type read in more than one form (as a value and through `LazilyInstantiated` or `SendableLazilyInstantiated`, under a rename or an only-if-available read) is written once per combination of the forms its labels are bound in, which can double with each such label. Production code and mocks both write it so, as released versions’ production code already does; the graph fuzzer draws such graphs, and the lifelike benchmark graphs have none.
-- Each mock root writes its own tree, so a module's mock code grows with its mock roots times their types.
+- Each mock root writes its own tree, so a module's mock code grows with its mock roots times their types. This is debt of the old tree only: no step of the per-type facts path may grow with mock roots times types ("Where the generator is going" in `CLAUDE.md`).
 - A mock root's tree build grows faster than its types.
 - The layout engine computes a partition twice.
 - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.

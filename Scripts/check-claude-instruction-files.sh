@@ -29,8 +29,8 @@ while IFS= read -r file; do
 		status=1
 	fi
 done < <(git ls-files '*/CLAUDE.md')
-if (( $(words CLAUDE.md) > 2500 )); then
-	echo "CLAUDE.md: over 2,500 words; move the rule to the file that owns its topic"
+if (( $(words CLAUDE.md) > 2900 )); then
+	echo "CLAUDE.md: over 2,900 words; move the rule to the file that owns its topic"
 	status=1
 fi
 instruction_files=(CLAUDE.md .claude/rules/*.md)

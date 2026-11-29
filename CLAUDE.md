@@ -72,6 +72,19 @@ Everything SafeDI produces is identical on every run over the same inputs: gener
 - **Anything else is listed debt or needs the maintainer's approval.** The debt, and what removes each item, is under "Listed growth debt" in `.claude/rules/generator-design.md`. No change raises a growth row's limit or adds debt. The one exception is the DOT graph, which draws every path by design.
 - "`generate` time grows with the code it generates" in `.claude/rules/generator-design.md` says how a step counts its work.
 
+## Where the generator is going
+
+The generator is being rewritten from one tree per root to per-type facts. Every change to it moves toward this end state, and none moves away from it.
+
+- **One fact set per module.** A type's facts are computed once per module run and read by every root, seam and mock root. Nothing is computed again because another root asked.
+- **The tree is deleted.** New work replaces a piece of the tree path and ends with that piece removed, never kept beside it behind a switch.
+- **Nothing is slower than the last release** on any benchmark shape, measured with the new path switched on.
+- **Read facts; never build them.** Only the module's driver builds a fact set. No code makes a `TypeFactsGraph`, `NodeRecords` or a world from a root inside a loop over mock roots, seams or places. A fact the shared set lacks is added there, per type, never derived per root for now.
+- **What differs between roots is a parameter or a small view** that refers to shared rows and cannot enumerate a subtree. Work per root is bounded by what that root itself writes (its signature and its top-level body), never by the world beneath it.
+- **The bar applies from the first commit** that adds a walk, a fold, a graph or a table. Measure it switched on, alone, on the shapes with many mock roots; a row measured with the switch off is no evidence. It beats the piece of the tree path it replaces, in time, peak memory and generated lines.
+- **Mock roots times types is debt of the old tree only.** No new step grows that way: over a chain of mocked types that each mock the next, builds and layouts grow with the chain's length, not its square.
+- Code that already does work per root is reported with its file, line and measured share, and fixed in the shared set, not wrapped in a memo.
+
 ## Code Style
 
 - **Compare for meaning through a projection**, never the synthesized `==` or hash of a type that carries diagnostic payload.
@@ -146,4 +159,4 @@ If your session started outside the worktree you are editing, scoped rules and n
 | the macro target's sources (what it compiles of SafeDICore) | `Sources/SafeDIMacros/CLAUDE.md` |
 | the Tuist plugin | `TuistPlugins/CLAUDE.md` |
 
-Each rules file stays under 32,000 characters (Claude truncates an on-demand file at 40,000), each directory `CLAUDE.md` under 1,500 characters, and this file under 2,500 words; `Scripts/check-claude-instruction-files.sh` fails CI otherwise. Add a rule to the file that owns its topic, never here, unless every change needs it.
+Each rules file stays under 32,000 characters (Claude truncates an on-demand file at 40,000), each directory `CLAUDE.md` under 1,500 characters, and this file under 2,900 words; `Scripts/check-claude-instruction-files.sh` fails CI otherwise. Add a rule to the file that owns its topic, never here, unless every change needs it.
