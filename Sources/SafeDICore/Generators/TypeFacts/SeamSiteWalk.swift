@@ -248,6 +248,17 @@ struct SeamSiteWalk {
 				switch step.kind {
 				case let .fill(fill, _):
 					contexts.append(FillContext(fill: fill, hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
+					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
+					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
+					// site's struct only where a pass before found it read so, which the facts do not hold yet.
+					if let filledHole = walk.filledHole(ofEdge: step.level) {
+						for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
+							declaredBeneath.insert(property.label)
+						}
+						for field in filledHole.fields where !field.isDeferredParameter {
+							declaredBeneath.insert(field.property.label)
+						}
+					}
 				case .property, .filled:
 					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
 						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
@@ -592,6 +603,10 @@ struct SeamSiteWalk {
 	private static func variantsLeadingOn(world: TypeFactsGraph, buildsInLine: [Bool]) -> [Bool] {
 		var leadsOn = [Bool](repeating: false, count: world.variantCount)
 		var callers = [[VariantID]](repeating: [], count: world.variantCount)
+		// A fill edge reaches a variant of the fill's declaration that no route may build, where the call passes a fill an
+		// enclosing call built by name: the call re-enters the variant the enclosing call built, so it leads on where any
+		// variant of the declaration does (`ScopeGenerator.holdsCallReenteringEnclosingFill`).
+		var fillCallersByDeclaration = [DeclarationID: [VariantID]]()
 		for variant in 0..<VariantID(world.variantCount) {
 			let declaration = world.declaration(of: variant)
 			let callOffset = world.variants.callOffset(of: Int(variant))
@@ -612,11 +627,15 @@ struct SeamSiteWalk {
 					leadsOn[Int(variant)] = true
 				}
 				callers[Int(callee)].append(variant)
+				if facts[facts.startIndex + index].isFill {
+					fillCallersByDeclaration[target, default: []].append(variant)
+				}
 			}
 		}
 		var pending = (0..<VariantID(world.variantCount)).filter { leadsOn[Int($0)] }
 		while let variant = pending.popLast() {
-			for caller in callers[Int(variant)] where !leadsOn[Int(caller)] {
+			// Each declaration's fill callers are marked once, by the first of its variants found to lead on.
+			for caller in callers[Int(variant)] + (fillCallersByDeclaration.removeValue(forKey: world.declaration(of: variant)) ?? []) where !leadsOn[Int(caller)] {
 				leadsOn[Int(caller)] = true
 				pending.append(caller)
 			}
