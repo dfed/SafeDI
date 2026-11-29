@@ -53,21 +53,11 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsSeamsOwnRoot_whenRunLaysOutRootsAndTheEngineKeepsTheSeamsTree() async throws {
-		// A seam's own root keeps its tree's code, around which its initializers are written: no refusal of the engine's,
-		// so the census counts it apart from `notLaidOut`.
-		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let panelBuilder: Instantiator<Other>"], laysOutRoots: true)
-		#expect(reports.map(\.refusal) == ["ownSeamRoot"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenItIsReachedAlongTwoPaths() async throws {
 		// `Panel`'s node is built beneath `first` and `second`, and its hole's site reads the level each route binds: a place
 		// of `Panel` and of its hole for each path, as the seam's tree builds them.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second"])
-		#expect(reports.map(\.refusal) == [NodeRecordsChecks.laysOutRoots ? "ownSeamRoot" : nil])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
 		// `first`, `second`, `panel` and its hole on each path, and the payload the tree binds before each of the four.
 		#expect(reports.map(\.treePlaceCount) == [10])
@@ -79,7 +69,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		// `first` and `second` each build `Middle`, whose `left` and `right` each build `Window`: four paths to `Window`'s
 		// hole, and `Window`'s `service`, off every route, is the one place every path shares.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: Outer", "@Instantiated let second: OtherOuter"])
-		#expect(reports.map(\.refusal) == [NodeRecordsChecks.laysOutRoots ? "ownSeamRoot" : nil])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
 		// `first` and `second`, `middle` on each of their paths, `left` and `right` on each of those, and `window`, its
 		// `service` and its hole on each of the four paths: 20 places, and the payload the tree binds before each of the 12
