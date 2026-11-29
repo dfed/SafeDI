@@ -360,7 +360,7 @@ struct NodeRecords: Sendable {
 		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
-			rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world),
+			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)

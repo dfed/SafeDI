@@ -47,7 +47,7 @@ struct MockWorldsSharing: Sendable {
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		self.worlds = worlds
 		self.shared = shared
-		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names })
+		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: worlds.map { $0.names?.rootBindings ?? [] })
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
 		for world in worlds {
 			namesByMockedType[world.mockedType] = world.names
