@@ -507,6 +507,20 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutTheWalksText_whenSiblingFunctionTakesNameOfLocalOfOtherFormThanSendableNodesOwn() async throws {
+		// The sibling's function, `__safeDI_screenBuilder__safeDIBuilder`, is the name `screenBuilder`'s local would take if
+		// `Screen` had no configuration; it has one, so its local is `__safeDI_screenBuilder__overrides`.
+		let fixture = SafeDIToolMockSendableOverrideLocalNameTests.siblingFunctionFixture
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == walkOutput.mockFiles["Root+SafeDIMock.swift"], "\(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenChildAndGrandchildOfSendableNodeTakeDefaultValuedParameters() async throws {
 		// `Label` and `Dial` read their default-valued parameters through calls of their configurations' fields, of the
 		// local `panelBuilder`'s `@Sendable` function captures.

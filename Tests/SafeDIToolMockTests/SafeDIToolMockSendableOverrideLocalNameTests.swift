@@ -426,7 +426,7 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 		""",
 	]
 
-	private static let siblingFunctionFixture = [
+	static let siblingFunctionFixture = [
 		"Leaf.swift": leaf,
 		"Screen.swift": """
 		@Instantiable

@@ -63,7 +63,7 @@ extension NodeRecords {
 	/// the places too, where the node's function hands it a field of the node's local.
 	static func mockSendableRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
 		guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
-		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, in: world) else { return [.sendable] }
+		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, isConfigured: isConfigured(declaration, in: world), in: world) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
 		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
@@ -87,18 +87,19 @@ extension NodeRecords {
 	static func mockActorWrapperRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
 		guard isWrapperSentToActor(declaration, in: world),
 		      let label = world.property(of: declaration)?.label,
-		      overridesLocalNameIsTaken(ofNodeLabeled: label, in: world)
+		      overridesLocalNameIsTaken(ofNodeLabeled: label, isConfigured: isConfigured(declaration, in: world), in: world)
 		else { return [] }
 		return [.mockActor]
 	}
 
-	/// Whether a node's label or function takes a name of the local the override of the node labeled `label` is read
-	/// into.
-	private static func overridesLocalNameIsTaken(ofNodeLabeled label: String, in world: some NodeRecordSources) -> Bool {
-		let localNames = Set([true, false].map { mockOverridesLocalName(ofNodeLabeled: label, isConfigured: $0) })
+	/// Whether a node's label or function takes the name of the local the override of the node labeled `label` is read
+	/// into: its configuration's where `isConfigured`, and otherwise its override closure's
+	/// (`mockOverridesLocal(ofNodeLabeled:typed:isConfigured:)`).
+	private static func overridesLocalNameIsTaken(ofNodeLabeled label: String, isConfigured: Bool, in world: some NodeRecordSources) -> Bool {
+		let localName = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		// Every node but the root is built as a property.
 		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
-		return labels.contains { localNames.contains($0) || localNames.contains(ScopeGenerator.functionName(toBuildPropertyNamed: $0)) }
+		return labels.contains { $0 == localName || ScopeGenerator.functionName(toBuildPropertyNamed: $0) == localName }
 	}
 
 	/// Where `declaration`, a mock root's node built in a `@Sendable` function as the property labeled `label`, reads its
