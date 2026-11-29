@@ -381,6 +381,10 @@ extension DependencyTreeGenerator {
 			treeWorldRootsByType: treeWorldRootsByType,
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			treeRootRefusals: treeRootRefusals,
+			// What promotion binds of each root left unbuilt, which the names from its top graph are spelled by, only where a test
+			// compares those names with today's.
+			promotedReceivedByType: recordsTreeRootRefusals ? Dictionary(unbuiltMockRoots.map { ($0.instantiable.concreteInstantiable, $0.promoted.allReceived) }, uniquingKeysWith: { first, _ in first }) : [:],
+			flatParameterMockDefaults: flatParameterMockDefaults,
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 		)

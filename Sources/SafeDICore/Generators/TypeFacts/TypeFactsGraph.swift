@@ -965,6 +965,7 @@ struct TypeFactsGraph: Sendable {
 			kinds: kinds,
 		)
 		frontierBuildsMockChildWithOverride = frontiers.contains { $0 != nil } ? frontiers.map { $0?.buildsMockChildWithOverride } : []
+		frontierTreeNames = frontiers.contains { $0 != nil } ? frontiers.map { $0?.treeNames } : []
 		frontierRequiredSetsBeneath = frontiers.contains { $0 != nil } ? frontiers.map { $0?.requiredSetsBeneath ?? [] } : []
 		let edgeOpens = edgeFacts.map(\.opens)
 		let answers = Self.answers(
@@ -1067,6 +1068,16 @@ struct TypeFactsGraph: Sendable {
 	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
 	/// frontier.
 	let frontierBuildsMockChildWithOverride: [Bool?]
+	/// What a mock root's tree names read beneath each frontier of a mock world's top graph, as the shared graph computed it
+	/// (`FrontierRows.treeNames`), `nil` for a node of the world's own; empty for a graph with no frontier.
+	let frontierTreeNames: [FrontierRows.TreeNames?]
+
+	/// What a mock root's tree names read beneath `declaration` where it is a frontier of a mock world's top graph, a leaf
+	/// there (`FrontierRows.TreeNames`); `nil` for a declaration of the world's own and in every other graph.
+	func frontierTreeNames(of declaration: DeclarationID) -> FrontierRows.TreeNames? {
+		frontierTreeNames.isEmpty ? nil : frontierTreeNames[Int(declaration)]
+	}
+
 	/// The required receives' sets beneath each frontier of a mock world's top graph, as the mock worlds' pin columns fold
 	/// them (`FrontierRows.requiredSetsBeneath`), empty for a node of the world's own; empty for a graph with no frontier.
 	private let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]

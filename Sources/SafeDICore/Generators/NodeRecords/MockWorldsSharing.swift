@@ -207,13 +207,17 @@ extension DependencyTreeGenerator {
 	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
 	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
 	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in type order, the order
-	/// the module lowers its mock roots. `treeRootRefusals` holds why each root that keeps its tree does, only where a test
-	/// observes the roots' names from facts (`MockRootNamesFromFactsObservation`), whose report is made here.
+	/// the module lowers its mock roots. `treeRootRefusals` holds why each root that keeps its tree does, and
+	/// `promotedReceivedByType` what each root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`),
+	/// both only where a test observes the roots' names from facts (`MockRootNamesFromFactsObservation`), whose report is
+	/// made here, naming each clean root again from its top graph with `flatParameterMockDefaults`.
 	static func mockWorldsSharing(
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeWorldRootsByType: [TypeDescription: ConstructionScope],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
 		treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal],
+		promotedReceivedByType: [TypeDescription: Set<Property>],
+		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
 	) -> MockWorldsSharing? {
@@ -238,7 +242,17 @@ extension DependencyTreeGenerator {
 		let sharing = MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
-			observer(MockRootNamesFromFactsReport(sharing: sharing, unbuiltMockRoots: unbuiltMockRoots, treeRootRefusals: treeRootRefusals))
+			observer(MockRootNamesFromFactsReport(
+				sharing: sharing,
+				unbuiltMockRoots: unbuiltMockRoots,
+				treeRootRefusals: treeRootRefusals,
+				topGraphNaming: MockRootNamesFromFactsReport.TopGraphNaming(
+					promotedReceivedByType: promotedReceivedByType,
+					flatParameterMockDefaults: flatParameterMockDefaults,
+					cycleEdges: cycleEdges,
+					sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+				),
+			))
 		}
 		return sharing
 	}
