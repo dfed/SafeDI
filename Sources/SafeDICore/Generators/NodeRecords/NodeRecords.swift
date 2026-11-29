@@ -102,9 +102,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A dispatcher of the node's call carries a seam's deferred fields, so a fill may take a memo in a form only the forms
 	/// its tree reads decide, which the world's reads, by label, do not hold.
 	case fillHandedMemo
-	/// The node is a hole of a seam's tree, in a world with a cycle, that the tree reaches along more than one path: the
-	/// names a route binds follow its path, so it has a place for each path (`placesOfHolesOnSeveralPaths`), which the
-	/// walk of a world with a cycle, sharing each variant's place, does not make.
+	/// The node is a hole of a seam's tree that the tree reaches along more than one path, in a world with a cycle or along
+	/// paths one of which passes a lazy, erased or `@Sendable` wrapper: the names a route binds follow its path, so it has
+	/// a place for each path (`placesOfHolesOnSeveralPaths`), which neither the walk of a world with a cycle, sharing each
+	/// variant's place, nor the places per path, which bind no wrapper's payloads apart, make.
 	case holeOnSeveralPaths
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
@@ -994,9 +995,9 @@ struct NodeRecords: Sendable {
 				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 			}
 		}
-		// `placesAtPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
+		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
 		// path the body is made at.
-		func body(of variant: VariantID, placesAtPath: [VariantID: GeneratedCode] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
+		func body(of variant: VariantID, placesOnPath: [VariantID: GeneratedCode] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
 			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
@@ -1036,7 +1037,7 @@ struct NodeRecords: Sendable {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
 					}
-					let place = Self.mockPlace(placesAtPath[callee] ?? places[Int(callee)], record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots)
+					let place = Self.mockPlace(placesOnPath[callee] ?? places[Int(callee)], record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots)
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -1097,8 +1098,8 @@ struct NodeRecords: Sendable {
 				seamHoles: seamHoles ?? SeamHoles(),
 				rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 				in: world,
-				makePlace: { variant, placesAtPath, sitePath, instancePropertiesAbove in
-					let body = try body(of: variant, placesAtPath: placesAtPath)
+				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
+					let body = try body(of: variant, placesOnPath: placesOnPath)
 					let made = try makePlace(
 						of: variant,
 						declaration: world.declaration(of: variant),
@@ -1118,7 +1119,7 @@ struct NodeRecords: Sendable {
 					records[Int(variant)] = record
 					typesDeclaredEscaping[Int(variant)] = escaping
 				},
-				rootBody: { placesAtPath in try body(of: world.rootVariant, placesAtPath: placesAtPath) },
+				rootBody: { placesOnPath in try body(of: world.rootVariant, placesOnPath: placesOnPath) },
 			)
 		} else {
 			try body(of: world.rootVariant)

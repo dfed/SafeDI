@@ -39,23 +39,12 @@ struct SeamAssembledPlaces {
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
-	/// Whether some variant's function takes different cycle parameters at different places
-	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
-	let takesDifferentCycleParametersAtSomePlace: Bool
 	/// The level each drafted level is built in line as, and each fill call's entry level (`SeamPlacesLevelAssembly`),
 	/// which place a route of the facts walk (`SeamSiteWalk`) in the graph.
 	let inLineLevelByDraft: [SeamPlacesLevelID: Int]
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
 	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesLevelAssembly.variantCycleParameters`).
 	let variantCycleParameters: TypeFactsVariantCycleParameters?
-
-	/// Whether the graph holds a level a cycle parameter is reached at along several routes
-	/// (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`) where some variant's function takes different
-	/// parameters at different places: a seam whose graph holds one is handed to its callers as every place, as before.
-	/// Where every variant takes one list of parameters wherever it is placed, its level's one list is that list.
-	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
-		takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes
-	}
 
 	/// The route in the graph of the hole a `.place` event of `walk` hands, with the route the walk holds at that event:
 	/// each scope's level before its next edge, root first, a fill's call's level followed by the fill's entry level, the
@@ -238,7 +227,6 @@ extension SeamPlacesDrafts {
 			ownCaseByKey: caseAssembly.ownCaseByKey,
 			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
-			takesDifferentCycleParametersAtSomePlace: assembly.takesDifferentCycleParametersAtSomePlace,
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
 			variantCycleParameters: assembly.variantCycleParameters,

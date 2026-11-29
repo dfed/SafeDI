@@ -2425,13 +2425,13 @@ extension DependencyTreeGenerator {
 			}
 			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
 		}
-		// The place graph the seam's facts drafts assemble, built only where a test observes the place graph
+		// The seam's facts, and the place graph its drafts assemble, built only where a test observes the place graph
 		// (`SeamPlaceLevels.observer`), and there only for a seam whose tree holds a place or passes a builder up, as
 		// `holes(of:)` builds holes only there. A plain run builds no world of the seam's root for it: the facts world is the
 		// root's own until the seam world reads the module's set. It is handed to `holes(of:)`, never stored: the readers of a
-		// signature's places read the walk's graph, whose cases carry the additions the facts do not give yet. The work of
-		// making the world and assembling it is no run's, so the tests that count a run's work count none of it.
+		// signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
 		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
+			// The work of building it is no run's, so the tests that count a run's work count none of it.
 			GenerationWork.$observer.withValue(nil) {
 				SeamFactsView(ofSeamWorld: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			}

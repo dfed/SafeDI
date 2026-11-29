@@ -24,7 +24,7 @@ extension NodeRecords {
 	/// cycle-closing scope beneath that sibling can rename the hole's builder function apart
 	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. One the tree
 	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), which the walk
-	/// refuses only in a world with a cycle (`holeOnSeveralPaths`). A hole is never a member of a loop of builders: it
+	/// refuses only in a world with a cycle or where a path to the hole passes a wrapper (`holeOnSeveralPaths`). A hole is never a member of a loop of builders: it
 	/// receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
@@ -35,6 +35,12 @@ extension NodeRecords {
 		if besideACycle {
 			refusals.append(.cycle)
 		}
+		// A hole reached through a wrapper is written as any other along one path; its places per path bind each wrapper's
+		// payloads apart, which `placesOfHolesOnSeveralPaths` does not make.
+		let route = routeFacts(of: declaration, in: world)
+		if !route.isOnePath, route.passesAWrapper {
+			refusals.append(.holeOnSeveralPaths)
+		}
 		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
 	}
 
@@ -43,13 +49,51 @@ extension NodeRecords {
 	/// written as any other: its site's text declares the wrapper's function (`HoleSitePlaces.buildSiteCode`), and the
 	/// payloads its route binds are places of the nodes on the route.
 	static func isReachedAlongSeveralPaths(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		var node = declaration
-		while node != world.rootDeclaration {
+		!routeFacts(of: declaration, in: world).isOnePath
+	}
+
+	/// Whether every node from `declaration`, a hole, up to the world's root has one parent, and whether the hole is held
+	/// in, or a path to it passes, a wrapper but an `Instantiator`: an erased, lazy or `@Sendable` one, whose builder
+	/// function binds the route's payloads apart. Along one path, such a hole is written as any other: its site's text
+	/// declares the wrapper's function (`HoleSitePlaces.buildSiteCode`), and the payloads its route binds are places of the
+	/// nodes on the route. A hole reached along several paths visits each node above it once.
+	private static func routeFacts(of declaration: DeclarationID, in world: some NodeRecordSources) -> (isOnePath: Bool, passesAWrapper: Bool) {
+		var passesAWrapper = world.property(of: declaration).map { !isPlain($0.propertyType) } ?? false
+		var isOnePath = true
+		var nodes = [declaration]
+		var isVisited: Set<DeclarationID> = [declaration]
+		while let node = nodes.popLast() {
+			guard node != world.rootDeclaration else { continue }
 			let parents = world.parents(of: node)
-			guard parents.count == 1, let parent = parents.first else { return true }
-			node = parent.parent
+			if parents.count != 1 {
+				isOnePath = false
+			}
+			for parent in parents where isVisited.insert(parent.parent).inserted {
+				if parent.parent != world.rootDeclaration, world.isErased(parent.parent) || !isPlain(world.kind(of: parent.parent)) {
+					passesAWrapper = true
+				}
+				nodes.append(parent.parent)
+			}
 		}
-		return false
+		return (isOnePath, passesAWrapper)
+	}
+
+	private static func isPlain(_ propertyType: Property.PropertyType) -> Bool {
+		switch propertyType {
+		case .constant, .instantiator:
+			true
+		case .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator, .lazilyInstantiated, .sendableLazilyInstantiated:
+			false
+		}
+	}
+
+	private static func isPlain(_ kind: TypeFactsKind) -> Bool {
+		switch kind {
+		case .constant, .instantiator:
+			true
+		case .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy, .alias, .hole:
+			false
+		}
 	}
 
 	/// The place of `declaration`, a hole: its site's code, as a seam's tree writes it (`HoleSitePlaces`), from the site and
