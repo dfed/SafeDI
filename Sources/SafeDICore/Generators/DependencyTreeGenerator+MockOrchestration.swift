@@ -209,10 +209,12 @@ extension DependencyTreeGenerator {
 		let scansWorldsForErasedInstantiators = mockWorldsGraphs.map { UnbuiltMockRoot.holdsErasedInstantiatorForwardingOtherProperties(in: $0.shared, declaredTypeNames: declaredTypeNames) } ?? true
 		// How many worlds the roots' naming built whole, which the sharing report counts.
 		var worldsBuiltWholeForNames = 0
+		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs.
+		var topGraphNaming = MockWorldsTopGraphNaming(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
-					for call in MockHome.calls(of: instantiable, inWorld: TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true), mockedTypes: typesMockedByThisRun) {
+					for call in MockHome.calls(of: instantiable, inWorld: UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot), mockedTypes: typesMockedByThisRun) {
 						observer(MockHomeReport(
 							caller: instantiable.concreteInstantiable.asSource,
 							calledType: call.calledType.asSource,
@@ -229,6 +231,7 @@ extension DependencyTreeGenerator {
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
 						foreignPublicMockTypes: foreignPublicMockTypes,
+						topGraphNaming: &topGraphNaming,
 						worldsBuiltWhole: &worldsBuiltWholeForNames,
 					) {
 					case let .leftUnbuilt(unbuilt):
@@ -407,8 +410,9 @@ extension DependencyTreeGenerator {
 			} : [],
 			sharedDeclarationFolds: sharedDeclarationFoldsForSendableConfigurations,
 		)
-		if recordsTreeRootRefusals, let mockWorldsGraphs {
-			let actorScan = MockWorldsActorScan(shared: mockWorldsGraphs.shared, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		// The module's actor scan of the shared graph, which answers each clean world's (`MockWorldsSharing.CleanWorld.readsSendableFieldBeneathActor`).
+		let mockWorldsActorScan = mockWorldsGraphs.map { MockWorldsActorScan(shared: $0.shared, sendableConfigurationTypeNames: sendableConfigurationTypeNames) }
+		if recordsTreeRootRefusals, let mockWorldsGraphs, let actorScan = mockWorldsActorScan {
 			var unbuiltByType = [TypeDescription: UnbuiltMockRoot]()
 			for (instantiable, unbuilt, _) in unbuiltMockRoots {
 				unbuiltByType[instantiable.concreteInstantiable] = unbuilt
@@ -423,7 +427,7 @@ extension DependencyTreeGenerator {
 					sendableConfigurations.rootsReadingSendableFieldBeneathActor.append(mockedType.asSource)
 				}
 				sendableConfigurations.actorScanDifferences += [MockRootNamesFromFactsReport.actorScanDifference(
-					wholeWorld: MockWorldsActorScan.readsSendableFieldBeneathActor(inWorldBuiltWhole: unbuilt.world, sendableConfigurationTypeNames: sendableConfigurationTypeNames),
+					wholeWorld: MockWorldsActorScan.readsSendableFieldBeneathActor(inWorldBuiltWhole: unbuilt.worldBuiltWhole(), sendableConfigurationTypeNames: sendableConfigurationTypeNames),
 					fromFacts: fromFacts,
 					ofMockedType: mockedType.asSource,
 				)].compactMap(\.self)
@@ -464,6 +468,7 @@ extension DependencyTreeGenerator {
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
+			actorScan: mockWorldsActorScan,
 			sendableConfigurations: sendableConfigurations,
 		)
 		// The module's pass of rows, before any root is lowered, which each clean world's lowering reads in place of laying
@@ -548,7 +553,7 @@ extension DependencyTreeGenerator {
 			let table = MockWorldsTable(worlds: worlds)
 			let shared = MockWorldsSharedGraph(table: table)
 			// The oracle: each world's facts taken from the shared graph against the world built whole.
-			let worldsBuiltWhole = worlds.map { TypeFactsGraph(root: $0.root, forMockGeneration: true) }
+			let worldsBuiltWhole = worlds.map { UnbuiltMockRoot.worldBuiltWhole(of: $0.root) }
 			observer(table.report(shared: shared, differences: shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole)))
 		}
 		let worldRoots = recordedWorldRoots
