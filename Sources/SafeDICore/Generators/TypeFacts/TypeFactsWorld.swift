@@ -230,8 +230,6 @@ protocol TypeFactsWorld {
 	/// The parent's edge answers every read of a rebound label from beneath the member "made again" (`isMadeAgain`), its
 	/// own label's included where it makes itself again, so a writer's argument for such a read is the rebinding.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
-	/// The label the variant rebinds each member of `madeAgain(of:)` as, in that order.
-	func madeAgainLabels(of variant: VariantID) -> ArraySlice<WorldLabelID>
 	/// The property the variant rebinds each member of `madeAgain(of:)` as, in that order: the member's own, or a rename of
 	/// it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
 	func madeAgainProperties(of variant: VariantID) -> [Property]
@@ -411,6 +409,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		madeAgain?.targets(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []
 	}
 
+	/// The label the variant rebinds each member of `madeAgain(of:)` as, in that order, which the report reads.
 	func madeAgainLabels(of variant: VariantID) -> ArraySlice<WorldLabelID> {
 		madeAgain?.labels(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []
 	}

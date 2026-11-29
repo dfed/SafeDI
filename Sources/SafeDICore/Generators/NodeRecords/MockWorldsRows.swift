@@ -464,10 +464,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgain(of: variant)
 	}
 
-	func madeAgainLabels(of variant: VariantID) -> ArraySlice<WorldLabelID> {
-		graph.madeAgainLabels(of: variant)
-	}
-
 	func madeAgainProperties(of variant: VariantID) -> [Property] {
 		graph.madeAgainProperties(of: variant)
 	}
