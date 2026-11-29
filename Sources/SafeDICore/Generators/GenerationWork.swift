@@ -164,6 +164,9 @@ public struct GenerationWork: Sendable {
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
 		case foldingPlanCaptures
+		/// Each declaration the fold of what mock roots' worlds cannot answer yes to opens (`TypeFactsWorldAnswersFold`): each
+		/// is folded once for the module, however many roots reach it.
+		case foldingMockRootWorldAnswers
 	}
 
 	/// The step that did the work.

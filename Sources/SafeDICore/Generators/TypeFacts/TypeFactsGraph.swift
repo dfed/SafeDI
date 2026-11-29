@@ -2159,7 +2159,7 @@ struct TypeFactsGraph: Sendable {
 		}
 	}
 
-	private static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
+	static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
 		guard node.key.leaf == .none, let property = node.property else { return .none }
 		switch property.propertyType {
 		case .constant:
