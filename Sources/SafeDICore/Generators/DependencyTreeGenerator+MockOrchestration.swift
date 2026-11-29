@@ -129,8 +129,7 @@ extension DependencyTreeGenerator {
 		var treeRootRefusals = [TypeDescription: UnbuiltMockRoot.Refusal]()
 		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
 		// The mocked type of each mock root that keeps its tree, only where a test compares the omissions of public mock
-		// tiers its world's top graph folds with those its tree's walk finds (`TypeFactsPublicMockTierOmissionsObservation`),
-		// which it does where the module shares its mock worlds.
+		// tiers its world's top graph folds with those its tree's walk finds (`TypeFactsPublicMockTierOmissionsObservation`).
 		let omissionsComparer = TypeFactsPublicMockTierOmissionsObservation.comparesWalk
 		var omissionTreeTypes = Set<TypeDescription>()
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
@@ -313,9 +312,11 @@ extension DependencyTreeGenerator {
 			if !callsUnderOtherMockCondition.isEmpty {
 				mockRootErrors.append(.publicMockUnderOtherMockCondition(callsUnderOtherMockCondition))
 			}
-			if let omissionsComparer, let mockWorldsGraphs {
-				// Calls and fills are never shared, so each call and everything above it is in its world's top graph.
-				let folded = zip(mockWorldsGraphs.worlds, mockWorldsGraphs.shared.worlds).flatMap { world, sharedWorld in
+			if let omissionsComparer {
+				// One shared graph of the module's worlds, the one sharing builds where it runs. Calls and fills are never
+				// shared, so each call and everything above it is in its world's top graph.
+				let graphs = mockWorldsGraphs ?? MockWorldsSharing.Graphs(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }.sorted { $0.mockedType < $1.mockedType })
+				let folded = zip(graphs.worlds, graphs.shared.worlds).flatMap { world, sharedWorld in
 					omissionTreeTypes.contains(world.mockedType) ? TypeFactsPublicMockTierOmissions.omissions(of: sharedWorld.topGraph) : []
 				}
 				func listed(_ omissions: [ScopeGenerator.PublicMockTierOmission]) -> [String] {
