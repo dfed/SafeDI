@@ -74,6 +74,30 @@ struct SeamPlacesCursorWorld: Sendable {
 		self.edgeOpensSendableFunction = edgeOpensSendableFunction
 	}
 
+	/// The own case of the signature the tree is built from that holds each hole, by the hole's owner declaration, hole edge
+	/// and family (`SeamPlacesCaseAssembly.OwnKey`): set only where the tree is built for its seam's emission with the
+	/// places from facts (`assemblingOwnCases(parameters:)`), where an own case's index is the signature's.
+	private(set) var ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]?
+
+	/// Assembles the own cases of the seam's place graph with `parameters`, those of the signature the tree is built from,
+	/// so that a hole of the tree is read by its case (`ownCase(ofHole:at:)`) rather than by its path. Only for a tree built
+	/// for its seam's emission with the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`): there the
+	/// signature's places are the facts', whose case indices these are, and the signature passes have reported their
+	/// errors, so that every hole of a case emits as each of its sites does. The fills of the emitted trees are validated
+	/// after (`DependencyTreeGenerator.validateFills`): where a fill's place is in a case both of a seam's root enums
+	/// reach, a site the signature holds no hole for at its path reads its case's hole, and the error is the walk's.
+	mutating func assemblingOwnCases(parameters: [SeamSignature.Parameter]) {
+		let drafts = SeamPlacesDrafts(world: world)
+		ownCaseByKey = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: true).cases(of: drafts).ownCaseByKey
+	}
+
+	/// The index of the own case that holds the hole of `property` the generator at `cursor` builds, by the family the
+	/// cursor carries or the hole's own `Sendable` wrapper, as the facts place a hole
+	/// (`SeamPlacesCaseAssembly.PlacesInTreeFold`); `nil` where no own case was assembled for the tree.
+	func ownCase(ofHole property: Property, at cursor: SeamPlacesCursor) -> Int? {
+		ownCaseByKey?[SeamPlacesCaseAssembly.OwnKey(declaration: world.declaration(of: cursor.level.variant), edge: cursor.level.edge, isSendable: cursor.isInSendableFunction || property.propertyType.isSendable)]
+	}
+
 	/// The cursor of the seam's root.
 	var rootCursor: SeamPlacesCursor {
 		let root = world.rootVariant(0)

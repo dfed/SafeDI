@@ -282,7 +282,8 @@ struct SeamPlacesDrafts: Sendable {
 			)
 		}
 		// The families each variant's body is built in on the routes to it: a `@Sendable` function an edge opens encloses
-		// everything beneath it.
+		// everything beneath it, as does a fill's function that is `@Sendable` (`TypeFactsFill.buildsInSendableFunction`):
+		// one function fills the place in every family the call presents it in.
 		var families = [SeamPlacesFamilies](repeating: [], count: variantCount)
 		families[Int(rootVariant)] = .plain
 		var familyWork = [rootVariant]
@@ -448,6 +449,27 @@ struct SeamPlacesDrafts: Sendable {
 		let own = world.cycle(of: declaration)
 		let (some, every) = edge.isFill ? (arrival.someFills, arrival.everyFill) : (arrival.some.union([own]), arrival.every.union([own]))
 		return (!edge.isCallEdge || !every.contains(identity), edge.isCallEdge && some.contains(identity))
+	}
+
+	/// Whether the level's edge is a fill whose function is `@Sendable` (`TypeFactsFill.buildsInSendableFunction`), which
+	/// builds what the fill holds in the `@Sendable` family alone, as an edge that opens a `@Sendable` function does.
+	static func edgeFillsInSendableFunction(_ level: SeamPlacesLevelID, in world: TypeFactsGraph) -> Bool {
+		let declaration = world.declaration(of: level.variant)
+		let edges = world.edgeFacts(from: declaration)
+		guard edges[edges.startIndex + Int(level.edge)].isFill else { return false }
+		let edge = Int32(world.graph.edgeOffset(of: Int(declaration)) + Int(level.edge))
+		// The fills are in edge order, so the edge's fill is found by halving.
+		var low = 0
+		var high = world.fills.count
+		while low < high {
+			let middle = (low + high) / 2
+			if world.fills[middle].edge < edge {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		return low < world.fills.count && world.fills[low].edge == edge && world.fills[low].buildsInSendableFunction
 	}
 
 	/// The labels a step of a route adds to a site's path: its property's, or, for a fill, the way from the seam it fills

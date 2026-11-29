@@ -25,8 +25,8 @@ extension SeamPlacesDrafts {
 	/// One case per (call level, family, called case) the seam's drafts pass up, in the order of the levels, each call's
 	/// cases in the order of the called signature's holes, a called case once per call. The owner is the level before
 	/// the call's edge. The case is built in each family the caller's body is built in, or only in the `@Sendable` one
-	/// where the call's edge opens a `@Sendable` function, as a call made there captures the builder; its site opens one
-	/// where the call's edge does.
+	/// where the call's edge opens a `@Sendable` function or is a fill whose function is `@Sendable`, the fill's root being
+	/// the call, as a call made there captures the builder; its site opens one where the call's edge does.
 	func passedUpCases() -> [SeamPlacesCaseDraft] {
 		var drafts = [SeamPlacesCaseDraft]()
 		var firstDraftByCalledCase = [SeamSignature.Places.CalledCase: Int]()
@@ -34,7 +34,7 @@ extension SeamPlacesDrafts {
 			let targets = world.edges(from: world.declaration(of: level.id.variant))
 			let call = Int(targets[targets.startIndex + Int(level.id.edge)])
 			let opensSendableFunction = level.opens.opensSendableFunction
-			let callFamilies = opensSendableFunction ? .sendable : families[Int(level.id.variant)]
+			let callFamilies = opensSendableFunction || Self.edgeFillsInSendableFunction(level.id, in: world) ? .sendable : families[Int(level.id.variant)]
 			var casesOfCall = Set<Int32>()
 			for passUp in world.passUps(of: call) where casesOfCall.insert(passUp.calledCaseIndex).inserted {
 				let calledCase = SeamSignature.Places.CalledCase(

@@ -536,6 +536,8 @@ extension DependencyTreeGenerator {
 					in: .seamWorld(seamWorld),
 					seamRoot: finalSeamRoot,
 					declaredTypeNames: declaredTypeNames,
+					// Once the signature passes have thrown their errors (`computeSeamRoots`), the read's precondition.
+					readsHolesByCase: NodeRecordsObservation.assemblesPlacesFromFacts,
 				)
 			}
 			// A tree its first signature pass settled is made again from the final signature, which it holds as the tree
@@ -1713,11 +1715,15 @@ extension DependencyTreeGenerator {
 	/// beneath a declaration of its label that does not provide it: `validatePropertiesAreFulfillable` has reported each
 	/// as hidden, from the seam's own chain. Beside it, the root scope it is built from, whose table only a caller that keeps
 	/// the tree reads, for its imports, and then drops.
+	/// - Parameter readsHolesByCase: Whether each hole of the tree is read by its own case rather than by its path
+	///   (`SeamPlacesCursorWorld.assemblingOwnCases(parameters:)`): only for the tree a seam is emitted from, once the
+	///   signature passes have reported their errors, with the places from facts.
 	private static func seamRootGenerator(
 		rootScope: Scope,
 		in world: SeamTreeWorld,
 		seamRoot: ScopeGenerator.SeamRoot,
 		declaredTypeNames: DeclaredTypeNames,
+		readsHolesByCase: Bool = false,
 	) throws -> (generator: ScopeGenerator, rootScope: ConstructionScope, placesCursorWorld: SeamPlacesCursorWorld?) {
 		let (nearestDeclarations, lazilyInstantiatedInstanceProperties, _) = seamRootDeclarations(of: rootScope.instantiable, seamRoot: seamRoot)
 		// A seam's tree reads its own `SeamHoles`, constant within the tree but not across trees, so it keeps a memo of its
@@ -1725,11 +1731,22 @@ extension DependencyTreeGenerator {
 		var constructionMemo = ConstructionMemo()
 		let (table, rootRecord) = world.frozenScopeMap.freezing(rootScope: rootScope)
 		let constructionScope = ConstructionScope(table: table, record: rootRecord)
-		// Where the signature the tree is built from holds a hole, the seam's facts graph is built first, which places each
-		// generator of the tree as it is built (`SeamPlacesCursor`) and which the pass then assembles its places from.
+		// Where the signature the tree is built from holds a hole, a pass builds the seam's facts graph first, which places each
+		// generator of the tree as it is built (`SeamPlacesCursor`) and which the pass then assembles its places from; the
+		// tree a seam is emitted from reads it only where it reads its holes by case.
 		var seamRoot = seamRoot
-		if !seamRoot.signature.holes.isEmpty {
-			seamRoot.placesCursorWorld = SeamPlacesCursorWorld(world: TypeFactsGraph(root: constructionScope, forMockGeneration: false))
+		let placesTheTree = switch world {
+		case .ownSignaturePass, .foreignSignaturePass:
+			true
+		case .seamWorld:
+			readsHolesByCase
+		}
+		if placesTheTree, !seamRoot.signature.holes.isEmpty {
+			var placesCursorWorld = SeamPlacesCursorWorld(world: TypeFactsGraph(root: constructionScope, forMockGeneration: false))
+			if readsHolesByCase {
+				placesCursorWorld.assemblingOwnCases(parameters: seamRoot.signature.parameters)
+			}
+			seamRoot.placesCursorWorld = placesCursorWorld
 		}
 		return try (
 			generator: rootRecord.createScopeGenerator(
