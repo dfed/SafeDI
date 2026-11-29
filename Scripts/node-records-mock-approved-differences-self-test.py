@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
-loop at two levels, 19, 20 in its four forms, 21, 23 and 30 with a public mock call's guard line), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -127,6 +127,16 @@ def guard_moved_without_function(text):
         + '                Screen.__safeDI_mock(session: session, safeDIOverrides: __safeDI_middleBuilder__overrides.screenBuilder?() ?? .init())\n'
         + '            }\n'
         + '            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)\n')(text)
+
+
+def value_not_constructed(text):
+    """the value the mocked type's own re-entry builds its constant with, in either text, read through a static method"""
+    for old, new in (('let service = LiveApi()', 'let service = LiveApi.make()'),
+                     ('configuration.service { safeDIBuilder() } else { LiveApi() }', 'configuration.service { safeDIBuilder() } else { LiveApi.make() }')):
+        if old in text:
+            position = text.rindex(old)
+            return text[:position] + new + text[position + len(old):]
+    raise SystemExit('the fixture no longer holds the re-entry’s constant')
 
 
 CASES = [
@@ -359,6 +369,13 @@ CASES = [
     ('20-self-nearest', 'the function hands its own places to another function',
      once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }',
           '{ __safeDI_other(__safeDI_entered: __safeDI_entered) }')),
+    ('36', 'the re-entry’s constant is annotated with another type than the walk states for its label',
+     last('let service: any Api = if let safeDIBuilder = __safeDI_entered.configuration.service',
+          'let service: any Store = if let safeDIBuilder = __safeDI_entered.configuration.service')),
+    ('36', 'the walk’s copy builds the constant with another value',
+     last('let service = LiveApi()', 'let service = OtherApi()'), 'walk'),
+    ('36', 'the value is read through a static method, not a plain construction, in both texts',
+     value_not_constructed, 'both'),
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),

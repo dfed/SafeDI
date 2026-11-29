@@ -34,9 +34,6 @@ struct PrelaidClass: Sendable {
 	let parameters: [String]
 	/// The class each statement of the class's body calls, by statement, `nil` for a statement that calls none.
 	let calleeClasses: [Int?]
-	/// The locals the class's calls bind before calling, in the order the layout claims them: each statement's, by the
-	/// parameter its callee takes.
-	let boundArguments: [(statement: Int, parameterName: String)]
 	/// What the class's structural key starts with, as text: a body a world reads itself that starts alike may share its
 	/// class.
 	let header: String?
@@ -50,7 +47,6 @@ struct LeafDescendantClass {
 	let position: Int
 	var isDecorated = false
 	var functionName = ""
-	var boundArgumentNames = [Int: [String: String]]()
 	/// The statement of the world's root body the class's function is declared before.
 	var placementIndex = Int.max
 }
@@ -61,12 +57,6 @@ extension TypeKeyLayout {
 		membersByClass.indices.map { owner in
 			let representative = representative(of: owner)
 			let firstMember = owner == 0 ? 0 : membersByClass[owner][0]
-			var boundArguments = [(statement: Int, parameterName: String)]()
-			for (index, statement) in statements(ofClass: owner).enumerated() where calleeClass(of: statement) != nil {
-				for argument in passedArguments(ofStatementAt: index, inBody: firstMember) where argument.bindsBeforeCall {
-					boundArguments.append((index, argument.parameterName))
-				}
-			}
 			return PrelaidClass(
 				row: representative?.row,
 				functionBaseName: representative.map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.property.label) } ?? "",
@@ -74,7 +64,6 @@ extension TypeKeyLayout {
 				isSendableOfItself: owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true },
 				parameters: owner == 0 ? [] : parameterSignature(ofClass: owner),
 				calleeClasses: statements(ofClass: owner).map(calleeClass(of:)),
-				boundArguments: boundArguments,
 				header: owner == 0 ? nil : structuralHeaderText(of: firstMember),
 			)
 		}
@@ -100,18 +89,17 @@ extension TypeKeyLayout {
 		for owner in membersByClass.indices.dropFirst() where membersByClass[owner].contains(where: leafBodies.contains) {
 			guard membersByClass[owner].allSatisfy(leafBodies.contains) else { return false }
 		}
-		var rowsOfReadClasses = Set<Int32>()
 		var headersOfReadBodies = Set<String>()
 		for owner in membersByClass.indices.dropFirst() where leafSkeleton(ofClass: owner) == nil {
-			if let row = representative(of: owner)?.row {
-				rowsOfReadClasses.insert(row)
-			}
 			for member in membersByClass[owner] where skeletonsByBody[member] == nil {
 				if let header = structuralHeaderText(of: member) {
 					headersOfReadBodies.insert(header)
 				}
 			}
 		}
+		// A row the world reads as a leaf and also meets beneath another leaf is one class of the world built whole, numbered
+		// where it is met first: a world whose leaves reach one another walks the rows instead.
+		let passClassesOfLeaves = Set(membersByClass.indices.compactMap { leafSkeleton(ofClass: $0)?.passClass })
 		var descendantByPassClass = [Int: Int]()
 		classPositions = []
 		leafDescendants = []
@@ -127,7 +115,7 @@ extension TypeKeyLayout {
 			while let passClass = pending.popLast() {
 				guard descendantByPassClass[passClass] == nil else { continue }
 				let prelaidClass = classes[passClass]
-				guard let row = prelaidClass.row, !rowsOfReadClasses.contains(row), prelaidClass.header.map(headersOfReadBodies.contains) != true else { return false }
+				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, !passClassesOfLeaves.contains(passClass) else { return false }
 				descendantByPassClass[passClass] = leafDescendants.count
 				leafDescendants.append(LeafDescendantClass(passClass: passClass, position: position))
 				position += 1
@@ -193,19 +181,6 @@ extension TypeKeyLayout {
 		leafDescendantsByClass[owner] ?? leafDescendants.count..<leafDescendants.count
 	}
 
-	/// Claims the bound locals of the calls a leaf or a leaf descendant of the pass class `passClass` makes, apart from every
-	/// other name, named after the function each calls and the parameter: by statement and parameter.
-	func claimedLeafBoundArguments(ofPassClass passClass: Int, allocator: inout GeneratedNameAllocator) -> [Int: [String: String]] {
-		guard let classes = prelaidRows?.classes else { return [:] }
-		let callees = descendantCallees(ofPassClass: passClass)
-		var names = [Int: [String: String]]()
-		for (statement, parameterName) in classes[passClass].boundArguments {
-			let calleeName = callees[statement].map { leafDescendants[$0].functionName } ?? ""
-			names[statement, default: [:]][parameterName] = allocator.claim("\(calleeName)__\(parameterName)".spelledAsJoinedIdentifier)
-		}
-		return names
-	}
-
 	/// The reference to each leaf descendant's function, which its text replaces once every layout is done.
 	func leafDescendantReference(_ descendant: Int) -> RowReference? {
 		guard let prelaidClass = prelaidRows?.classes[leafDescendants[descendant].passClass], let row = prelaidClass.row else { return nil }
@@ -213,7 +188,8 @@ extension TypeKeyLayout {
 			key: RowTextKey(row: row, isSendable: leafDescendants[descendant].isDecorated, parameters: prelaidClass.parameters),
 			ownName: leafDescendants[descendant].functionName,
 			calleeNames: descendantCallees(ofPassClass: leafDescendants[descendant].passClass).map { $0.map { leafDescendants[$0].functionName } },
-			boundLocals: leafDescendants[descendant].boundArgumentNames,
+			// No call in a mock world binds a local before it calls (`PassedArgument.bindsBeforeCall`), so a leaf's rows claim none.
+			boundLocals: [:],
 			isLeafDescendant: true,
 		)
 	}

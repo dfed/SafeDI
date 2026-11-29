@@ -429,8 +429,6 @@ struct TypeKeyLayout {
 	var firstClassOfComponent = [Int]()
 	/// The reference marker of each leaf descendant's function, by leaf descendant.
 	var leafDescendantFunctionCode = [GeneratedCode]()
-	/// The locals each leaf's calls bind before calling, by the leaf's class, statement and parameter.
-	var leafBoundArgumentNames = [Int: [Int: [String: String]]]()
 	/// The references to rows spelled elsewhere, by the index each reference's marker holds.
 	var rowReferences = [RowReference]()
 	/// The text of each row's function this layout spells, its names as slots numbered within it.

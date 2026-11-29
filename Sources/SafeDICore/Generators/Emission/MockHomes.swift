@@ -169,9 +169,9 @@ struct MockHomes: Sendable {
 		}
 		functionNames[skeleton.passClass] = allocator.claim(classes[skeleton.passClass].functionBaseName)
 		// No mock node binds a passed argument before its call (`PassedArgument.bindsBeforeCall`), so a home names no
-		// bound local; a row whose calls bind one is spelled by no home.
+		// bound local, as a world's leaf rows claim none.
 		func reference(ofClass passClass: Int) -> RowReference? {
-			guard let row = classes[passClass].row, classes[passClass].boundArguments.isEmpty else { return nil }
+			guard let row = classes[passClass].row else { return nil }
 			return RowReference(
 				key: passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters),
 				ownName: functionNames[passClass],
