@@ -32,9 +32,9 @@ struct RootFunctionRecord: Sendable {
 		/// A fill's declaration, its attributes included, written after `inPlaceIndentation` where the call declares it. Its
 		/// plan holds the root functions its tree declares, which the root declares where it declares the fill.
 		case code(GeneratedCode, inPlaceIndentation: String)
-		/// A fill's shared body (`ScopeGenerator.sharedFillBodyFunction`), written after `inPlaceIndentation` where the call
-		/// declares it, its tree in the path key's layout, and in the type key's where a root declares it at its top, laid out
-		/// there once for every fill that calls it.
+		/// A fill's shared body (`ScopeGenerator.sharedFillBodyFunction`), which a root declares at its top, its tree in the
+		/// type key's layout, laid out there once, only where two or more fills of the root call it. Where it does not, the
+		/// fill writes the body in its own function (`FillBodyFunction.inPlace`), as a fill without a shared body is written.
 		case fillBody(FillBodyFunction, inPlaceIndentation: String)
 	}
 
@@ -56,8 +56,8 @@ struct RootFunctionRecord: Sendable {
 			.text(key.indentation + ScopeGenerator.localFunctionPrefix(isSendable: isSendable) + textWithoutAttributes)
 		case let .code(code, inPlaceIndentation):
 			.indented(code, by: inPlaceIndentation)
-		case let .fillBody(function, inPlaceIndentation):
-			.indented(function.pathCode, by: inPlaceIndentation)
+		case let .fillBody(function, _):
+			function.inPlace
 		}
 	}
 
@@ -73,6 +73,17 @@ struct RootFunctionRecord: Sendable {
 			.indented(code, by: indentation)
 		case let .fillBody(function, _):
 			.indented(function.laidOutCode(omittingRootFunctionsNamed: declaredNames), by: indentation)
+		}
+	}
+
+	/// The fill's shared body the declaration is (`Declaration.fillBody`), or `nil` for any other declaration.
+	var fillBodyFunction: FillBodyFunction? {
+		switch declaration {
+		case let .fillBody(function, _):
+			function
+		case .text,
+		     .code:
+			nil
 		}
 	}
 
@@ -194,7 +205,10 @@ public enum RootFunctionHoisting {
 	/// reaches.
 	static func hoisting(_ statements: [GeneratedCode], indentation: String) -> Hoisting {
 		let found = recordsAndConflicts(in: statements, reportsOccurrences: true)
-		let records = found.records
+		// A fill's shared body is a function only where two or more fills call it: one called once is written in its fill,
+		// which calls nothing in its place, so it keeps no caller in place (`FillBodyFunction.inPlace`).
+		let bodiesCalledOnce = Set(found.records.filter { $0.fillBodyFunction != nil && found.occurrenceCountByName[$0.name, default: 0] < 2 }.map(\.name))
+		let records = found.records.filter { !bodiesCalledOnce.contains($0.name) }
 		let keyByName = Dictionary(records.map { ($0.name, $0.key) }, uniquingKeysWith: { first, _ in first })
 		// A function that calls one kept in place, or holds one, is kept in place too, until none is left to keep.
 		func keepingCallers(of kept: Set<String>) -> Set<String> {
@@ -235,6 +249,7 @@ public enum RootFunctionHoisting {
 			sendable = sendableNames(among: declared)
 			unsendable = Set(declared.filter { sendable.contains($0.name) && !$0.canBeDeclaredSendable }.map(\.name))
 		} while !unsendable.isEmpty
+		// A body written in its fill declares no function, so its name is in scope nowhere.
 		let rootFunctionNames = Set(records.map(\.name))
 		guard !declared.isEmpty else {
 			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
@@ -287,20 +302,21 @@ public enum RootFunctionHoisting {
 	/// The root functions `codes` hold that can be declared once wherever they are reached, as `records(in:)` lists them:
 	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
 	/// declaration was written for code that is not `@Sendable`.
-	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> [RootFunctionRecord] {
+	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> (records: [RootFunctionRecord], occurrenceCountByName: [String: Int]) {
 		let found = recordsAndConflicts(in: codes)
-		return found.records.filter { !found.conflictingNames.contains($0.name) }
+		return (found.records.filter { !found.conflictingNames.contains($0.name) }, found.occurrenceCountByName)
 	}
 
 	/// The root functions `codes` hold, once per name, in the order they are reached; the names reached with two keys, or
-	/// inside a `@Sendable` function where the function cannot be declared `@Sendable`; and, by name, the names of the root
-	/// functions each one's plan holds.
-	private static func recordsAndConflicts(in codes: [GeneratedCode], reportsOccurrences: Bool = false) -> (records: [RootFunctionRecord], conflictingNames: Set<String>, heldNamesByName: [String: Set<String>]) {
+	/// inside a `@Sendable` function where the function cannot be declared `@Sendable`; by name, the names of the root
+	/// functions each one's plan holds; and, by name, how many times the walk reaches each.
+	private static func recordsAndConflicts(in codes: [GeneratedCode], reportsOccurrences: Bool = false) -> (records: [RootFunctionRecord], conflictingNames: Set<String>, heldNamesByName: [String: Set<String>], occurrenceCountByName: [String: Int]) {
 		let observer = reportsOccurrences ? observer : nil
 		var occurrences = [Occurrence]()
 		var keyByName = [String: RootFunctionKey]()
 		var conflictingNames = Set<String>()
 		var heldNamesByName = [String: Set<String>]()
+		var occurrenceCountByName = [String: Int]()
 		var records = [RootFunctionRecord]()
 		var work = codes.reversed().map { (code: $0, isInsideSendableFunction: false, holdingName: String?.none) }
 		var levelsRead = 0
@@ -325,6 +341,7 @@ public enum RootFunctionHoisting {
 				if let holdingName {
 					heldNamesByName[holdingName, default: []].insert(record.name)
 				}
+				occurrenceCountByName[record.name, default: 0] += 1
 				let key = RootFunctionKey(
 					calledSeam: record.key.calledSeam,
 					level: record.key.level,
@@ -363,7 +380,7 @@ public enum RootFunctionHoisting {
 		}
 		GenerationWork.record(levelsRead, by: .findingRootFunctions)
 		observer?(occurrences)
-		return (records, conflictingNames, heldNamesByName)
+		return (records, conflictingNames, heldNamesByName, occurrenceCountByName)
 	}
 }
 
@@ -373,6 +390,11 @@ struct FillBodyFunction: Sendable {
 	let declaration: String
 	let body: FillBodyLayout
 	let isSendable: Bool
+	/// The fill's call of the function, written in the fill where the root declares the function at its top.
+	let call: GeneratedCode
+	/// The fill's statements where the root does not declare the function, which only one fill of the root calls: the
+	/// fill binds its fields and holds the body itself, as a fill that shares no body does.
+	let inPlace: GeneratedCode
 
 	/// The function with its tree in the path key's layout, as a call writes it where the root does not declare it.
 	var pathCode: GeneratedCode {

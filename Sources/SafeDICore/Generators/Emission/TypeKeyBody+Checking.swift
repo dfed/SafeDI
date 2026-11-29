@@ -103,7 +103,8 @@ extension TypeKeyLayout {
 		// Whether each read is `nil` in every member of its class, asked once per class rather than once per member: the
 		// answer is the class's, and asking it for every member walked every member again.
 		var isNilByRead = [NilReadKey: Bool]()
-		for body in bodies.indices {
+		// The module's pass of rows checks no call its root makes: each world checks its own calls of the rows.
+		for body in bodies.indices where !(isModulePass && body == 0) && skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
 			let statements = bodies[body].statements
 			if let record = bodies[body].record {
@@ -262,7 +263,8 @@ extension TypeKeyLayout {
 	/// place: a member of a loop of builders calling a sibling's. Any other closer calls an enclosing place's function or a
 	/// statement the view's key pins (`KeyedDeclaration.absolute`).
 	func closesOnSibling(_ closer: ClosingPlaceRecord, from body: Int) -> Bool {
-		guard closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
+		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`).
+		guard closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
 		return declaringBody == bodies[body].parent
 	}
 

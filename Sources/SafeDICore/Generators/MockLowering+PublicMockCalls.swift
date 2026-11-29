@@ -229,7 +229,8 @@ extension MockLowering.Walk {
 	/// inside a `@Sendable` function of the fills' own trees where it is not `@Sendable` itself, stays where its fill wrote it.
 	mutating func declareFillBodies(of codes: [GeneratedCode], isInsideSendableFunction: Bool) -> Set<String> {
 		var names = Set<String>()
-		for record in RootFunctionHoisting.recordsDeclarableWhereReached(in: codes) where Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) {
+		guard someFillBodyIsCalledTwice else { return names }
+		for record in RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).records where fillBodyCallCountByName[record.name, default: 0] >= 2 && Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) {
 			if let key = fillBodyKeysByName[record.name] {
 				if key == record.key {
 					names.insert(record.name)
@@ -241,6 +242,19 @@ extension MockLowering.Walk {
 			}
 		}
 		return names
+	}
+
+	/// Generates the fill code of every call `mock()`'s tree makes that fills builders, once the root's binding names are
+	/// known (`FilledCallBuilders.bindingRootNames(_:)`), before the walk writes any of it, and counts by name how many
+	/// fills call each shared body (`fillBodyCallCountByName`), so each call's fills are written once, calling a body two
+	/// or more fills call and holding any other (`declareFillBodies(of:isInsideSendableFunction:)`).
+	mutating func generateFillCodeOfCalls() async throws {
+		for call in filledCallBuilders.calls {
+			let codes = try await call.generator.mockLoweringFillCode(propertiesGeneratedLater: call.propertiesGeneratedLater, fillPlaceBindings: filledCallBuilders.fillPlaceBindings)
+			fillCodesByCall[ObjectIdentifier(call.generator)] = codes
+			fillBodyCallCountByName.merge(RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).occurrenceCountByName, uniquingKeysWith: +)
+		}
+		someFillBodyIsCalledTwice = fillBodyCallCountByName.values.contains { $0 >= 2 }
 	}
 
 	/// Whether `record` is a shared fill body `mock()` may declare once (`declareFillBodies(of:isInsideSendableFunction:)`):
@@ -468,7 +482,7 @@ extension MockLowering.Walk {
 		}
 		// A call held in an instantiator is made in the builder function the instantiator holds.
 		let isInstantiator = !property.propertyType.isConstant
-		guard let filledCall else {
+		guard filledCall != nil else {
 			lines.append("\(indent)\(publicMockCall.guardLine(for: instantiable.concreteInstantiable))")
 			lines.append(contentsOf: extractionLines)
 			// A call on a loop of builders first rebinds the members its tree receives, and its level
@@ -501,7 +515,8 @@ extension MockLowering.Walk {
 			}
 			return .publicMockCall(node)
 		}
-		let fillCodes = try await generator.mockLoweringFillCode(propertiesGeneratedLater: filledCall.propertiesGeneratedLater, fillPlaceBindings: filledCallBuilders.fillPlaceBindings)
+		// Generated before the walk wrote any fill, for every call it reaches (`generateFillCodeOfCalls()`).
+		let fillCodes = fillCodesByCall[ObjectIdentifier(generator)] ?? []
 		// The fills' shared bodies `mock()` declares once, before its tree, which the fills call by name.
 		let declaredFillBodyNames = declareFillBodies(of: fillCodes, isInsideSendableFunction: isInsideSendableFunction || generator.buildsInSendableFunction)
 		let fillCode = fillCodes.map { code in

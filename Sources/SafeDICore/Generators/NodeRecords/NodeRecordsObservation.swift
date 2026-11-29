@@ -42,9 +42,15 @@ public enum NodeRecordsObservation {
 
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
-	/// the complete names of each mock root left unbuilt, which its lowering reads. The driver reads it once per module.
-	/// Off unless a test turns it on, so that no run's output can move while the pre-pass is built.
-	@TaskLocal public static var sharesMockWorlds = false
+	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
+	/// decides clean is laid out from its top graph and its rows, with no world built whole
+	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). The driver reads it once per module.
+	/// `sharesMockWorldsInProduction` unless a test turns it on.
+	@TaskLocal public static var sharesMockWorlds = sharesMockWorldsInProduction
+
+	/// Whether a run no test sets `sharesMockWorlds` in shares its mock worlds: the one switch of production's sharing, off
+	/// so that no run's output can move until the sharing path is proven byte-equal on every test and corpus graph.
+	static let sharesMockWorldsInProduction = false
 
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
@@ -58,6 +64,12 @@ public enum NodeRecordsObservation {
 
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?
+
+	/// Handed, for each production root whose records a test makes, the root, whether the walk of its world's declarations
+	/// finds a cycle member may be built two ways (`TypeFactsWalk.cycleShape`), and whether the records' per-type plan of cycles holds a variant (`NodeRecords.cycleVariants`): a
+	/// test fails where the plan holds one and the walk finds none, so a run no test observes never keeps a root on its
+	/// tree that the plan would lay out. Only a test sets it.
+	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
 
 	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
 	/// plan is observed: set by the generator around one root's plan.

@@ -1453,6 +1453,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 				BinaryLayoutField("plainTypeDeclarations", \.plainTypeDeclarations),
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
+				BinaryLayoutField("activeCompilationConditions", \.activeCompilationConditions),
 				BinaryLayoutField("view", \.view),
 			],
 			// Derived from the locations a read finds.
@@ -1477,6 +1478,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: fileWithoutView.plainTypeDeclarations,
 			seamSignatures: fileWithoutView.seamSignatures,
 			publicMockPlans: fileWithoutView.publicMockPlans,
+			activeCompilationConditions: fileWithoutView.activeCompilationConditions,
 			view: reader.read(),
 			locationCountsByFilePath: fileWithoutView.locationCountsByFilePath,
 		)
@@ -1500,6 +1502,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: reader.read(),
 			seamSignatures: reader.read() as ModuleSeamSignatures,
 			publicMockPlans: reader.read() as ModulePublicMockPlans,
+			activeCompilationConditions: reader.read() as [String]?,
 			view: .empty,
 		)
 		// The module's own declarations hold every location the file writes.
@@ -1517,6 +1520,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 	func write(to writer: inout BinaryWriter, writingSeamSignatures writeSeamSignatures: (inout BinaryWriter) -> Void) {
 		writeFieldsBeforeSeamSignatures(to: &writer)
 		writeSeamSignatures(&writer)
+		writer.write(activeCompilationConditions)
 		writer.write(view)
 	}
 

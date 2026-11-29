@@ -138,13 +138,8 @@ struct DeclarationsAnsweringReads: Sendable {
 				var calleeAnswers = calleeAnsweringDeclarations
 				if let resolved = answeringDeclarations[Int(callee)] {
 					var merged = resolved
-					for (index, readID) in calleeReads.enumerated() where merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
-						switch world.read(readID).channel {
-						case .optional, .optionalValue:
-							merged[index] = calleeAnsweringDeclarations[index]
-						case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
-							break
-						}
+					for (index, readID) in calleeReads.enumerated() where Self.isOnlyIfAvailable(world.read(readID).channel) && merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
+						merged[index] = calleeAnsweringDeclarations[index]
 					}
 					guard merged != resolved else { continue }
 					calleeAnswers = merged
@@ -252,6 +247,17 @@ struct DeclarationsAnsweringReads: Sendable {
 			return parent >= 0 && world.property(of: world.declaration(of: child))?.label == label
 		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
 			return false
+		}
+	}
+
+	/// Whether a read of `channel` is a receive only if available, which a later call into a resolved variant answers
+	/// where the first left it unanswered.
+	private static func isOnlyIfAvailable(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .optional, .optionalValue:
+			true
+		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
 		}
 	}
 
