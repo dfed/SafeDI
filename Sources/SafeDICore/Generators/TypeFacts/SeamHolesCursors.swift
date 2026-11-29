@@ -75,8 +75,10 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 	/// The sites found by stored case index some hole of whose case emits otherwise than the hole the site's path gives,
 	/// so that no hole of the case can stand for them all.
 	public let holesFoundByStoredCaseIndexEmittingOtherwise: Int
-	/// The sites whose own family is not the one a scope on the path reads from above: a `Sendable` property, or a
-	/// `@Sendable` fill, on the path, which construction knows before the scopes beneath are built.
+	/// The sites whose own family is not the one a scope on the path reads from above: a `Sendable` property on the path,
+	/// or a fill of a `Sendable` hole, which construction knows before the scopes beneath are built. A fill made
+	/// `@Sendable` by a function that refers to it is found beneath its call (`ScopeGenerator.buildsInSendableFunction(ofFill:)`),
+	/// after the sites in its tree are built.
 	public let holesWhoseFamilyIsNotKnownFromAbove: Int
 	/// The sites whose hole found by case emits otherwise than the hole the site's path gives: its builder label,
 	/// internal name, wrapper function name, family or case.
@@ -194,7 +196,7 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 				} else {
 					false
 				}
-				let childIsInSendableFamilyFromAbove = isInSendableFamilyFromAbove || (!childIsHole && child.fillKey == nil && child.property?.propertyType.isSendable == true) || fillIsSendable
+				let childIsInSendableFamilyFromAbove = isInSendableFamilyFromAbove || (!childIsHole && child.fillKey == nil && child.property?.propertyType.isSendable == true) || child.fillHole?.isSendable == true
 				// The child of a fill's root is the hole's property again, at the fill's own level.
 				let childCursor = if let step = SeamPlacesRouteStep.step(to: child, from: generator) {
 					places.level(of: step, from: cursor.variant).map { (level: $0.level, variant: $0.callee) }
