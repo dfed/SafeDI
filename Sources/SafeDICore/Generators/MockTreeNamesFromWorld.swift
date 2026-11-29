@@ -136,9 +136,18 @@ enum MockTreeNamesFromWorld {
 	}
 
 	/// The same, read from `world`, the mock root's world (`TypeFactsGraph(root:forMockGeneration:)`), which a caller that
-	/// reads the world again builds once.
+	/// reads the world again builds once, and which holds no frontier.
 	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int) -> Answer {
+		var noNameListReader: MockWorldsTreeNameListReader?
+		return treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &noNameListReader)
+	}
+
+	/// The same, read from `world`, a mock root's world or its world's top graph, whose frontiers' builder function names
+	/// and declared labels `nameListReader` reads beneath each frontier from the mock worlds' shared graph
+	/// (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
+	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?) -> Answer {
 		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
+		nameListReader?.startRoot()
 		let declarationCount = world.declarationCount
 
 		// Each reached declaration's children, read once; the reach refuses what the world cannot answer.
@@ -254,8 +263,11 @@ enum MockTreeNamesFromWorld {
 			}
 			// A frontier answers for its whole subtree, whose walk from the frontier the shared graph made once.
 			if let beneath = world.frontierTreeNames(of: visit.declaration) {
-				builderFunctionNames.formUnion(beneath.builderFunctionNamesBeneath)
-				namesDeclaredInBuilderFunctions.formUnion(beneath.namesDeclaredInBuilderFunctionsBeneath)
+				// Its builder function names and declared labels are read once the walk ends, each declaration beneath the root's
+				// frontiers once.
+				if let sharedDeclaration = beneath.sharedDeclaration {
+					nameListReader?.read(beneath: sharedDeclaration)
+				}
 				for uncovered in beneath.uncoveredDependencies where dependencyByProperty[uncovered.dependency.property] == nil {
 					properties.append(uncovered.dependency.property)
 					dependencyByProperty[uncovered.dependency.property] = uncovered.dependency
@@ -271,6 +283,11 @@ enum MockTreeNamesFromWorld {
 			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
 				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable)
 			})
+		}
+
+		if let namesBeneathFrontiers = nameListReader?.namesRead() {
+			builderFunctionNames.formUnion(namesBeneathFrontiers.builderFunctionNames)
+			namesDeclaredInBuilderFunctions.formUnion(namesBeneathFrontiers.namesDeclaredInBuilderFunctions)
 		}
 
 		// Whether a builder function around a creator declares the dependency's label on some path that repeats no
@@ -466,9 +483,10 @@ extension MockTreeNamesFromWorld {
 	/// visited set meets them in, since what such a walk visited before it reaches a declaration is closed under the edges
 	/// it took: the first meetings left are those of the walk from the declaration, in that walk's order. The facts depend
 	/// on the subtree alone, never on a world or on the keys a world's call hands a variant, so they are one per shared
-	/// declaration.
+	/// declaration. Beside them it returns each declaration's own builder function name, declared labels and built
+	/// children (`MockWorldsTreeNameLists`), which a root's walk reads beneath each frontier as a union.
 	/// - Parameter declarationVisits: Incremented once per declaration the pass computes.
-	static func treeNamesBeneath(eachDeclarationOf graph: TypeFactsGraph, declarationVisits: inout Int) -> [TypeFactsGraph.FrontierRows.TreeNames] {
+	static func treeNamesBeneath(eachDeclarationOf graph: TypeFactsGraph, declarationVisits: inout Int) -> (treeNames: [TypeFactsGraph.FrontierRows.TreeNames], lists: MockWorldsTreeNameLists) {
 		typealias TreeNames = TypeFactsGraph.FrontierRows.TreeNames
 		let declarationCount = graph.declarationCount
 		var childrenByDeclaration = [Children](repeating: Children(), count: declarationCount)
@@ -476,6 +494,46 @@ extension MockTreeNamesFromWorld {
 			childrenByDeclaration[Int(declaration)] = children(of: declaration, declaredBy: graph.scope(of: declaration).instantiable.dependencies, in: graph)
 			return childrenByDeclaration[Int(declaration)].built.map(\.declaration)
 		}
+		// Each declaration's own names, as the walk of a root's tree names takes them where it visits the declaration: the
+		// builder function it is built in, and the labels that function declares, its dependencies'; and its built children.
+		var nameIDs = [String: Int32]()
+		var names = [String]()
+		func nameID(_ name: String) -> Int32 {
+			if let id = nameIDs[name] {
+				return id
+			} else {
+				let id = Int32(names.count)
+				nameIDs[name] = id
+				names.append(name)
+				return id
+			}
+		}
+		var ownBuilderFunctionNames = [Int32]()
+		var ownNamesDeclaredOffsets = [Int32]()
+		var ownNamesDeclared = [Int32]()
+		var builtChildOffsets = [Int32]()
+		var builtChildren = [Int32]()
+		for declaration in 0..<Int32(declarationCount) {
+			ownNamesDeclaredOffsets.append(Int32(ownNamesDeclared.count))
+			builtChildOffsets.append(Int32(builtChildren.count))
+			guard graph.kind(of: declaration) != .alias, let property = graph.property(of: declaration) else {
+				ownBuilderFunctionNames.append(-1)
+				continue
+			}
+			ownBuilderFunctionNames.append(nameID(ScopeGenerator.functionName(toBuildPropertyNamed: property.label)))
+			ownNamesDeclared.append(contentsOf: graph.scope(of: declaration).instantiable.dependencies.map { nameID($0.property.label) })
+			builtChildren.append(contentsOf: childrenByDeclaration[Int(declaration)].built.map(\.declaration))
+		}
+		ownNamesDeclaredOffsets.append(Int32(ownNamesDeclared.count))
+		builtChildOffsets.append(Int32(builtChildren.count))
+		let lists = MockWorldsTreeNameLists(
+			names: names,
+			ownBuilderFunctionNames: ownBuilderFunctionNames,
+			ownNamesDeclaredOffsets: ownNamesDeclaredOffsets,
+			ownNamesDeclared: ownNamesDeclared,
+			builtChildOffsets: builtChildOffsets,
+			builtChildren: builtChildren,
+		)
 		var membersByComponent = [[Int]](repeating: [], count: built.componentCount)
 		for node in built.nodes.indices {
 			membersByComponent[Int(built.componentByNode[node])].append(node)
@@ -509,8 +567,6 @@ extension MockTreeNamesFromWorld {
 					meet(TreeNames.UncoveredDependency(dependency: dependency, isHiddenBeneath: false, isInstantiatedInSendableFunctionBeneath: false, creatingTypes: []))
 				}
 				treeNames.unavailablePropertiesOutsideSendableFunctions = declarationChildren.unavailable
-				var builderFunctionNames = Set<String>()
-				var namesDeclaredInBuilderFunctions = Set<String>()
 				for child in declarationChildren.built {
 					let isSendable = child.property.propertyType.isSendable
 					let beneath = treeNamesByDeclaration[Int(child.declaration)]
@@ -528,13 +584,7 @@ extension MockTreeNamesFromWorld {
 							treeNames.unavailablePropertiesOutsideSendableFunctions.append(property)
 						}
 					}
-					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: child.property.label))
-					builderFunctionNames.formUnion(beneath.builderFunctionNamesBeneath)
-					namesDeclaredInBuilderFunctions.formUnion(graph.scope(of: child.declaration).instantiable.dependencies.map(\.property.label))
-					namesDeclaredInBuilderFunctions.formUnion(beneath.namesDeclaredInBuilderFunctionsBeneath)
 				}
-				treeNames.builderFunctionNamesBeneath = builderFunctionNames.sorted()
-				treeNames.namesDeclaredInBuilderFunctionsBeneath = namesDeclaredInBuilderFunctions.sorted()
 				// The creating types in declaration order: the declaration's own type, then each child's, its children sorted by
 				// declaration index, then generation index.
 				let type = scope.instantiable.concreteInstantiable
@@ -555,7 +605,7 @@ extension MockTreeNamesFromWorld {
 				treeNamesByDeclaration[Int(declaration)] = treeNames
 			}
 		}
-		return treeNamesByDeclaration
+		return (treeNamesByDeclaration, lists)
 	}
 
 	/// The inputs the world whose root is `worldRoot` holds for its root: what the root's subtree receives from above it,

@@ -54,9 +54,6 @@ public enum RootTreeChoiceObservation {
 		case noPlan
 		/// A call of the plan passes a member of a loop of builders made again at the call.
 		case passesLoopMemberMadeAgainAtCall
-		/// A `@Sendable` function of a body of the root's plan may capture a wrapper that is not `Sendable`
-		/// (`WrittenVariantPlan.Unplanned.mayCaptureNonSendableWrapper()`): today's tree reports the capture.
-		case mayCaptureNonSendableWrapper
 		/// The type key lays out none of the plan.
 		case noLayout
 		/// Planning the root threw an error, which is discarded: today's tree reports what a build with no plan reports.
@@ -78,18 +75,19 @@ public enum RootTreeChoiceObservation {
 	@TaskLocal public static var comparesOnlyRootsThePlanAdmits = false
 }
 
+/// Lets a test compare, for each production root whose `@Sendable` captures are folded from its per-type plan and whose
+/// tree per path is built too, the captures the walk of that tree finds (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`)
+/// with those the fold finds (`PlanCaptureFold`). Test only, until the fold is shown to report what the walk reports on
+/// every corpus.
+public enum PlanCaptureObservation {
+	/// Called once per such root with the root's type and each side's captures, one sorted line per receive, wrapper and
+	/// capturing function (`PlanCaptureFold.projectionLines(of:)`): today's walk reports one capture per chain.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ todaysCaptures: [String], _ foldedCaptures: [String]) -> Void>?
+}
+
 /// Lets a test compare, for each production root that reaches a cycle, which of its plan's bodies the plan marks
 /// `@Sendable` (`VariantBodies.isSendable(_:)`) with which the type key lays out as `@Sendable` (`WrittenVariantPlan`'s
 /// family), each body at its position in the plan, the root's own first. Test only, until one of the two is removed.
-/// Lets a test see, for each production root whose code is laid out from its per-type plan, whether the `@Sendable`
-/// capture walk of the root's tree per path finds a capture (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`).
-/// The walk reads no root laid out from its plan, so it must find none. Test only.
-public enum PlanCaptureObservation {
-	/// Called once per such root, where today's tree is built too, with the root's type and whether today's walk finds a
-	/// capture.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ todaysWalkFindsCapture: Bool) -> Void>?
-}
-
 public enum PlanSendableObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ marksOfPlan: [Bool], _ familyOfLayout: [Bool]) -> Void>?
 }
@@ -128,16 +126,30 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 		let instantiables: [Instantiable]
 		let answerDeclarations: [[NearestDeclaration]]
 
-		/// Whether a `@Sendable` function of some body may capture a wrapper that is not `Sendable` declared outside it:
-		/// today's capture walk over each body's tree, each label it reads from above declared where its answer is, outside
-		/// every `@Sendable` function of the body (`ScopeGenerator.mayCaptureNonSendableWrapper(asBodyOf:answeredBy:)`). A
-		/// call of another body is a call place that receives every label the called body's tree receives, so a call
-		/// inside a `@Sendable` function reads, at the call, what the called body reads from above.
-		func mayCaptureNonSendableWrapper() async -> Bool {
-			for (body, generator) in generators.enumerated() where await generator.mayCaptureNonSendableWrapper(asBodyOf: instantiables[body], answeredBy: answerDeclarations[body]) {
-				return true
+		/// The captures of a wrapper that is not `Sendable` that the plan's `@Sendable` functions make, as today's walk of a
+		/// tree per path would report them (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`), one per receive,
+		/// wrapper and capturing function: each body's tree walked once, and one fold over the calls (`PlanCaptureFold`).
+		func nonSendableWrapperCaptures() async -> [ScopeGenerator.NonSendableWrapperCapture] {
+			var summaries = [PlanCaptureFold.BodySummary]()
+			for (body, generator) in generators.enumerated() {
+				await summaries.append(generator.planCaptureSummary(
+					asBodyOf: instantiables[body],
+					answeredBy: answerDeclarations[body],
+					callPaths: Set(calls[body].map(\.path)),
+					parameterLabelsOfSendableCalls: parameterLabelsOfSendableCalls(of: body),
+				))
 			}
-			return false
+			return PlanCaptureFold.captures(ofBodies: summaries, calls: calls)
+		}
+
+		/// The labels each call of `body` whose called body the plan marks `@Sendable` hands as parameters a lazy cycle
+		/// passes, keyed by the call's path.
+		private func parameterLabelsOfSendableCalls(of body: Int) -> [[Int]: Set<String>] {
+			var parameterLabelsByPath = [[Int]: Set<String>]()
+			for call in calls[body] where sendableMarks[call.calledBody] {
+				parameterLabelsByPath[call.path] = call.parameterLabels
+			}
+			return parameterLabelsByPath
 		}
 
 		/// The bodies of `plan` in `bodies`, each call of the body it calls by its position here, and each body's labels,
@@ -159,7 +171,9 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 					// no function builds, and the type key would keep the path key's body.
 					let calledBody = bodyByPosition[call.calledBody, default: 0]
 					argumentOrders[calledBody] = call.argumentOrder
-					return VariantCall(path: call.path, property: call.property, calledBody: calledBody, arguments: call.argumentOrder.map { call.arguments[$0] })
+					var variantCall = VariantCall(path: call.path, property: call.property, calledBody: calledBody, arguments: call.argumentOrder.map { call.arguments[$0] })
+					variantCall.parameterLabels = call.parameterLabels
+					return variantCall
 				})
 			}
 			generators = positions.map { bodies.generator(of: $0) }
