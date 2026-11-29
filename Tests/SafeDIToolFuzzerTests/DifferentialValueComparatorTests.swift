@@ -298,6 +298,33 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_leavesAReceivedInstanceOutOfTheCreationOrder_whenTheScopeNamesItsLabel() async throws {
+		// The feature builds the received `a` after the screen's own `b`; the known right, as a host does, before it.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(name: "ScopeReceived", featureBody: "let b = ScopeReceivedB()\n        let a = ScopeReceivedA()\n        let c = ScopeReceivedC()", knownRightBody: "let a = ScopeReceivedA()\n        let b = ScopeReceivedB()\n        let c = ScopeReceivedC()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheCreationOrderOfBuiltInstances_whenTheScopeLeavesAReceivedOneOut() async throws {
+		// The screen's own `b` and `c` are built in the other order, which the scope still judges; the received `a` it
+		// leaves out, though it moves too.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(name: "ScopeBuilt", featureBody: "let c = ScopeBuiltC()\n        let b = ScopeBuiltB()\n        let a = ScopeBuiltA()", knownRightBody: "let a = ScopeBuiltA()\n        let b = ScopeBuiltB()\n        let c = ScopeBuiltC()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[
+			DifferentialValueDifference(probe: "ScopeBuiltScreen.feature()", path: ["creation order"], feature: "creation order: <4> <3> <1>", knownRight: "creation order: <3> <4> <1>"),
+		]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_reportsOneDifference_whenAnInstantiatorTheProbeCallsReadsTheInstanceAClosureCapturedBeforeItsWrapper() async throws {
 		// The probe's own call of `cBuilder` reads the instance, as the builder SafeDI generates for a type that
 		// receives it by value does, before the wrapper is met and before its instance is read last.
@@ -3332,6 +3359,56 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			name: name,
 			path: DifferentialValuePath(fixtureFiles: ["Graph.swift": fixture], generatedFiles: ["Generated.swift": generated]),
 			probePairs: [DifferentialValueProbePair(name: "\(name)Root.feature()", featureExpression: "\(name)Root.feature()", knownRightExpression: "\(name)Root.knownRight()")],
+		)
+	}
+
+	/// A screen that receives `a` and builds `b` and `c`, made two ways in one path, the feature's and the known right's,
+	/// each initializing the three in the order its body says, compared with a scope that leaves `a` out.
+	private static func creationOrderScopeGraph(name: String, featureBody: String, knownRightBody: String) -> DifferentialValueGraph {
+		let fixture = """
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "\(name)Stamp"))
+		public final class \(name)Screen {
+		    public init(a: \(name)A, b: \(name)B, c: \(name)C) {
+		        self.a = a
+		        self.b = b
+		        self.c = c
+		    }
+		    public let a: \(name)A
+		    public let b: \(name)B
+		    public let c: \(name)C
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		public final class \(name)A {
+		    public init() {}
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		public final class \(name)B {
+		    public init() {}
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		public final class \(name)C {
+		    public init() {}
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		"""
+		let generated = """
+		extension \(name)Screen {
+		    static func feature() -> \(name)Screen {
+		        \(featureBody)
+		        return \(name)Screen(a: a, b: b, c: c)
+		    }
+
+		    static func knownRight() -> \(name)Screen {
+		        \(knownRightBody)
+		        return \(name)Screen(a: a, b: b, c: c)
+		    }
+		}
+		"""
+		return DifferentialValueGraph(
+			name: name,
+			path: DifferentialValuePath(fixtureFiles: ["Graph.swift": fixture], generatedFiles: ["Generated.swift": generated]),
+			probePairs: [DifferentialValueProbePair(name: "\(name)Screen.feature()", featureExpression: "\(name)Screen.feature()", knownRightExpression: "\(name)Screen.knownRight()")],
+			creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: ["\(name)Screen": ["a"]]),
 		)
 	}
 
