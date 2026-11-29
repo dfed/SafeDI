@@ -1,0 +1,638 @@
+# distinct failing tests (dd1966169, LAY_OUT=1 FILLED_CALLS=1, compile checks skipped)
+  10 Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName(
+   8 Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(
+   4 Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(
+   4 Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(
+   4 Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(
+   4 Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(
+   2 Test generate_readsCallersWrapperInEachFill_whenFillOfPassedUpPlaceReadsWrapperOfLabelInnerSeamDefers(
+   2 Test generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder(
+   1 Test mock_refusesCall_whenCallFillsBuilder(
+   1 Test mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(
+   1 Test generate_walksRootBodyOnceForItsRootFunctions_whenRootReachesFilledSeamCallAlongManyInlinePaths(
+   1 Test generate_sharesRecordOfRenamingReceiver_whenSharedSubtreeRenamesDependency(
+   1 Test generate_namesDispatcherLikeBuilderFunction_whenSeamHoldsPropertyNamedLikeDispatcher(
+   1 Test generate_namesDispatcherApart_whenSeamBindsValuesNamedLikeIt(
+   1 Test generate_makesNoRowOfOnlyIfAvailableReceive_whenOneWorldsPathsAnswerItApartAsWorldBuiltWholeRefuses(
+   1 Test generate_makesNoNodeRecordsOfAppRoot_whenRootsSeamCallPassesFill(
+   1 Test generate_makesARowPerAnswerOfOnlyIfAvailableRename_whenOneRootBuildsFulfillingLabelBeforeSharedSubtreeAndOtherDeclaresNone(
+   1 Test generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach(
+   1 Test generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperThroughAlias(
+   1 Test generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperBesideReaderInsideSendableInstantiator(
+   1 Test generate_fillReadsCallersSendableWrapper_whenTreeReadsOnlySendableWrapperThroughSeamDeferringValueInLazilyInstantiated(
+   1 Test generate_fillReadsCallersSendableWrapper_whenTreeReadsOnlySendableWrapperAndTwoPassingUpSeamsDeferValueUnlike(
+   1 Test generate_buildsCallWithFillsOnEachPath_whenTypeOnOnePathDeclaresFillsValueAgain(
+   1 Test generate_bindsRenameFromPropertyItsScopeCreates_whenSharedScopeInstantiatesRenamedLabel(
+   1 Test generate_bindsRenameAsWorldBuiltWhole_whenTwoParentsInOneWorldAnswerItInTwoForms(
+
+# issues
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+Test generate_buildsCallWithFillsOnEachPath_whenTypeOnOnePathDeclaresFillsValueAgain() recorded an issue at SafeDIToolSeamRootFunctionTests.swift:610:3: Expectation failed: output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at SafeDIToolSeamRootFunctionTests.swift:707:3: Expectation failed: output == generatedFileHeader + """
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+Test generate_readsCallersWrapperInEachFill_whenFillOfPassedUpPlaceReadsWrapperOfLabelInnerSeamDefers() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+Test generate_readsCallersWrapperInEachFill_whenFillOfPassedUpPlaceReadsWrapperOfLabelInnerSeamDefers() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Expectation failed: generatedFiles == expected
+Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Issue recorded
+Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Expectation failed: generatedFiles == expected
+Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Issue recorded
+Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Expectation failed: generatedFiles == expected
+Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Issue recorded
+Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Expectation failed: generatedFiles == expected
+Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Issue recorded
+Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Expectation failed: generatedFiles == expected
+Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Issue recorded
+Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Expectation failed: generatedFiles == expected
+Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Issue recorded
+Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Expectation failed: generatedFiles == expected
+Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Issue recorded
+Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Expectation failed: generatedFiles == expected
+Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Issue recorded
+Test generate_namesDispatcherApart_whenSeamBindsValuesNamedLikeIt() recorded an issue at SafeDIToolSeamGeneratedTypeNameTests.swift:679:3: Expectation failed: output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+Test generate_namesDispatcherLikeBuilderFunction_whenSeamHoldsPropertyNamedLikeDispatcher() recorded an issue at SafeDIToolSeamGeneratedTypeNameTests.swift:582:3: Expectation failed: output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+Test generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperBesideReaderInsideSendableInstantiator() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+Test generate_fillReadsCallersSendableWrapper_whenTreeReadsOnlySendableWrapperAndTwoPassingUpSeamsDeferValueUnlike() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+Test generate_fillReadsCallersSendableWrapper_whenTreeReadsOnlySendableWrapperThroughSeamDeferringValueInLazilyInstantiated() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+Test generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperThroughAlias() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+Test generate_walksRootBodyOnceForItsRootFunctions_whenRootReachesFilledSeamCallAlongManyInlinePaths() recorded an issue at SafeDIToolSeamRootFunctionWorkTests.swift:63:3: Expectation failed: counts == expected
+Test generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach() recorded an issue at SafeDIToolSeamGenerationWorkTests.swift:197:3: Expectation failed: work == [24, 48]
+Test generate_makesNoRowOfOnlyIfAvailableReceive_whenOneWorldsPathsAnswerItApartAsWorldBuiltWholeRefuses() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:1353:3: Expectation failed: report.printed == """
+Test generate_makesARowPerAnswerOfOnlyIfAvailableRename_whenOneRootBuildsFulfillingLabelBeforeSharedSubtreeAndOtherDeclaresNone() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:553:3: Expectation failed: report.printed == """
+Test generate_bindsRenameFromPropertyItsScopeCreates_whenSharedScopeInstantiatesRenamedLabel() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:1984:3: Expectation failed: report.printed == """
+Test generate_bindsRenameAsWorldBuiltWhole_whenTwoParentsInOneWorldAnswerItInTwoForms() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:1483:3: Expectation failed: report.printed == """
+Test generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:609:3: Expectation failed: report.printed == """
+Test generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:632:3: Expectation failed: report.rows.map(\.reads) == [["logger passed nil"], ["logger captured Logger?"]]
+Test mock_refusesCall_whenCallFillsBuilder() recorded an issue at SafeDIToolNodeRecordsPublicMockCallTests.swift:2339:3: Expectation failed: reports.map(\.refusal) == ["publicMockCallFills"]
+Test mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace:) recorded an issue with 1 argument consumerFillsPlace → true at SafeDIToolNodeRecordsPublicMockLoopTests.swift:216:3: Expectation failed: reports.map(\.isLaidOutFromNodeRecords) == [!consumerFillsPlace]
+Test generate_sharesRecordOfRenamingReceiver_whenSharedSubtreeRenamesDependency() recorded an issue at SafeDIToolMockWorldSharingTests.swift:849:3: Expectation failed: report.printed == """
+Test generate_makesNoNodeRecordsOfAppRoot_whenRootsSeamCallPassesFill() recorded an issue at SafeDIToolTreeForcerTests.swift:443:3: Expectation failed: forcersByRoot["Root"] == ["seam call passes a fill"]
+
+# issue details (following lines of each issue, first 12)
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_apiBuilder_Home is declared in [__safeDI_home] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_apiBuilder_Home_Detail_Scope is declared in [__safeDI_home, __safeDI_other] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_apiBuilder_Home_Screen_Scope is declared in [__safeDI_home] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_apiBuilder_Home_Work_Scope is declared in [__safeDI_home] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_apiSendableBuilder_Home is declared in [__safeDI_home] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_holderBuilder is declared in [the root’s body] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_home is declared in [the root’s body] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: __safeDI_other is declared in [__safeDI_holderBuilder] in the tree, in [] by node records
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at NodeRecordsChecks.swift:260:21: Issue recorded
+􀄵  Node records differ from the tree’s records of root Root: root: the code laid out from node records differs from the tree’s
+􁁛  Test generate_buildsWhatTheVisibleBuildBuilds_whenTypeInSeamsTreeReceivesItsBuilderOnlyIfAvailableBesideAReceiveLeftNilThroughAValue() passed after 9.246 seconds.
+􀢄  Test generate_buildsCallWithFillsOnEachPath_whenTypeOnOnePathDeclaresFillsValueAgain() recorded an issue at SafeDIToolSeamRootFunctionTests.swift:610:3: Expectation failed: output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Seam)
+		import Seam
+		#endif
+
+		extension Root {
+		    public init() {
+		        let token = Token()
+		        func __safeDI_tabBuilder(token: Token) -> Tab {
+		            func __safeDI_home() -> Home {
+--
+􀢄  Test generate_keepsEachDispatcherWithItsCall_whenDispatchersOfTwoSeamsShareAName() recorded an issue at SafeDIToolSeamRootFunctionTests.swift:707:3: Expectation failed: output == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Seam)
+		import Seam
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its targ
+		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
+--
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   #if canImport(Middle)
+   import Middle
+   #endif
+   
+--
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → false at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   #if canImport(Middle)
+   import Middle
+   #endif
+   
+--
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Zed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   #if canImport(Middle)
+   import Middle
+   #endif
+   
+--
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_writesSameCall_whenFillReadsCallersLabelInTwoForms(typeName:widgetReadsWrapper:) recorded an issue with 2 arguments typeName → "Aed", widgetReadsWrapper → true at SafeDIToolSeamSendableFillTests.swift:2364:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   #if canImport(Middle)
+   import Middle
+   #endif
+   
+--
+􀢄  Test generate_readsCallersWrapperInEachFill_whenFillOfPassedUpPlaceReadsWrapperOfLabelInnerSeamDefers() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+􀄵  The records of a seam call's fills and dispatchers decide
+   sendable: 
+   inlined: 
+   root function fills: Inner SafeDICarrierScope_Api api api: any Api
+   root functions: dispatcher F0 Api Api plain returning its builder struct, dispatcher Inner Api Api plain returning its builder struct
+   capturing: 
+   where the tree decides
+   sendable: 
+   inlined: 
+   root function fills: 
+   root functions: 
+   capturing: 
+􀢄  Test generate_readsCallersWrapperInEachFill_whenFillOfPassedUpPlaceReadsWrapperOfLabelInnerSeamDefers() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+􀄵  The records of a seam call's fills and dispatchers decide
+   sendable: 
+   inlined: 
+   root function fills: Inner SafeDICarrierScope_Api api api: any Api
+   root functions: dispatcher F1 Api Api plain returning its builder struct, dispatcher Inner Api Api plain returning its builder struct
+   capturing: 
+   where the tree decides
+   sendable: 
+   inlined: 
+   root function fills: 
+   root functions: 
+   capturing: 
+--
+􀢄  Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport 
+􀄵      some → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵    expected → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Featur
+􀢄  Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Issue recorded
+􀄵  === Root+SafeDI.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_holdsEachDeferredValuesMemoBesideValueField_whenStructCarriesTwoDeferredValuesAndOneByValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:412:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport 
+􀄵      some → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵    expected → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Featur
+􀢄  Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Issue recorded
+􀄵  === Root+SafeDI.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           @Sendable nonisolated func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_readsAppsSendableMemoInsideSendableFill_whenSeamBuildsHoleInsideSendableBuilder(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:228:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           @Sendable nonisolated func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport 
+􀄵      some → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵    expected → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Featur
+􀢄  Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Issue recorded
+􀄵  === Root+SafeDI.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport 
+􀄵      some → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵    expected → ["Root+SafeDI.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Featur
+􀢄  Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .swiftPackagePlugin at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Issue recorded
+􀄵  === Root+SafeDI.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_handsHolesStructSeamsMemo_whenGeneratedImplementationReadsDeferredValue(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:95:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Expectation failed: generatedFiles == expected
+􀄵  generatedFiles == expected → false
+􀄵    generatedFiles → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\
+􀄵      some → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endif\
+􀄵    expected → ["App.swift": "// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.\n// Any modifications made to this file will be overwritten on subsequent builds.\n// Please refrain from editing this file directly.\n\n#if canImport(Feature)\nimport Feature\n#endi
+􀢄  Test generate_holdsInstantiatorPassThroughByValue_whenSeamTakesItAsItself(integration:) recorded an issue with 1 argument integration → .moduleInfo at SafeDIToolSeamHoleLazyInputTests.swift:700:23: Issue recorded
+􀄵  === App.swift
+   // This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+   // Any modifications made to this file will be overwritten on subsequent builds.
+   // Please refrain from editing this file directly.
+   
+   #if canImport(Feature)
+   import Feature
+   #endif
+   
+   extension Root {
+       public convenience init() {
+           func __safeDI_exportService() -> ExportService {
+--
+􀢄  Test generate_namesDispatcherApart_whenSeamBindsValuesNamedLikeIt() recorded an issue at SafeDIToolSeamGeneratedTypeNameTests.swift:679:3: Expectation failed: output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+		#if canImport(Lib)
+		import Lib
+		#endif
+
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_serviceCarrier<__safeDI_Built> {
+		        public let Other_Gadget_Scope: (Other) -> __safeDI_serviceCarrier_Detail<__safeDI_Built>
+
+		        public init(Other_Gadget_Scope: @escaping (Other) -> __safeDI_serviceCarrier_Detail<__safeDI_Built>) {
+		            self.Other_Gadget_Scope = Other_Gadget_Scope
+		        }
+--
+􀢄  Test generate_namesDispatcherLikeBuilderFunction_whenSeamHoldsPropertyNamedLikeDispatcher() recorded an issue at SafeDIToolSeamGeneratedTypeNameTests.swift:582:3: Expectation failed: output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+		#if canImport(Lib)
+		import Lib
+		#endif
+
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let serviceBuilder_Other: (Other) -> __safeDI_ApiCarrier_Detail<__safeDI_Built>
+
+		        public init(serviceBuilder_Other: @escaping (Other) -> __safeDI_ApiCarrier_Detail<__safeDI_Built>) {
+		            self.serviceBuilder_Other = serviceBuilder_Other
+		        }
+--
+􀢄  Test generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperBesideReaderInsideSendableInstantiator() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+􀄵  The records of a seam call's fills and dispatchers decide
+   sendable: 
+   inlined: 
+   root function fills: Mid SafeDIScope_ThingService.Worker_Scope thing outer: Outer Seam: Seam holeService: any HoleService workerBuilder: Instantiator<Worker> thing: any ThingService
+   root functions: dispatcher Mid ThingService ThingService plain HoleImpl returning its builder struct, dispatcher Mid ThingService ThingService plain Worker returning its builder struct, dispatcher Mid ThingService ThingService plain returning its builder struct, dispatcher Outer HoleService HoleS
+   capturing: 
+   where the tree decides
+   sendable: 
+   inlined: 
+   root function fills: 
+   root functions: 
+   capturing: 
+--
+􀢄  Test generate_fillReadsCallersSendableWrapper_whenTreeReadsOnlySendableWrapperAndTwoPassingUpSeamsDeferValueUnlike() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+􀄵  The records of a seam call's fills and dispatchers decide
+   sendable: 
+   inlined: 
+   root function fills: Mid SafeDIScope_ThingService.Worker_Scope thing outer: Outer SeamB: SeamB holeService: any HoleService workerBuilder: Instantiator<Worker> thing: any ThingService
+   root functions: dispatcher Mid ThingService ThingService plain HoleImpl returning its builder struct, dispatcher Mid ThingService ThingService plain Worker returning its builder struct, dispatcher Mid ThingService ThingService plain returning its builder struct, dispatcher Outer HoleService HoleS
+   capturing: 
+   where the tree decides
+   sendable: 
+   inlined: 
+   root function fills: 
+   root functions: 
+   capturing: 
+--
+􀢄  Test generate_fillReadsCallersSendableWrapper_whenTreeReadsOnlySendableWrapperThroughSeamDeferringValueInLazilyInstantiated() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+􀄵  The records of a seam call's fills and dispatchers decide
+   sendable: 
+   inlined: 
+   root function fills: Mid SafeDIScope_ThingService.Worker_Scope thing outer: Outer Seam: Seam holeService: any HoleService workerBuilder: Instantiator<Worker> thing: any ThingService
+   root functions: dispatcher Mid ThingService ThingService plain HoleImpl returning its builder struct, dispatcher Mid ThingService ThingService plain Worker returning its builder struct, dispatcher Mid ThingService ThingService plain returning its builder struct, dispatcher Outer HoleService HoleS
+   capturing: 
+   where the tree decides
+   sendable: 
+   inlined: 
+   root function fills: 
+   root functions: 
+   capturing: 
+--
+􀢄  Test generate_fillReadsCallersSendableWrapper_whenTreeReadsSendableWrapperThroughAlias() recorded an issue at NodeRecordsChecks.swift:135:17: Issue recorded
+􀄵  The records of a seam call's fills and dispatchers decide
+   sendable: 
+   inlined: 
+   root function fills: Mid SafeDIScope_ThingService.Worker_Scope thing outer: Outer Seam: Seam holeService: any HoleService workerBuilder: Instantiator<Worker> thing: any ThingService
+   root functions: dispatcher Mid ThingService ThingService plain HoleImpl returning its builder struct, dispatcher Mid ThingService ThingService plain Worker returning its builder struct, dispatcher Mid ThingService ThingService plain returning its builder struct, dispatcher Outer HoleService HoleS
+   capturing: 
+   where the tree decides
+   sendable: 
+   inlined: 
+   root function fills: 
+   root functions: 
+   capturing: 
+--
+􀢄  Test generate_walksRootBodyOnceForItsRootFunctions_whenRootReachesFilledSeamCallAlongManyInlinePaths() recorded an issue at SafeDIToolSeamRootFunctionWorkTests.swift:63:3: Expectation failed: counts == expected
+􀄵  counts == expected → false
+􀄵    counts → [[2, 2, 1, 372], [2, 2, 1, 3396]]
+􀄵    expected → [[2, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 900], [2, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 
+􀢄  Test generate_walksRootBodyOnceForItsRootFunctions_whenRootReachesFilledSeamCallAlongManyInlinePaths() failed after 86.263 seconds with 1 issue.
+􀢄  Suite SafeDIToolSeamRootFunctionWorkTests failed after 86.287 seconds with 1 issue.
+[SeamPlacesOracle] `Mid`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Mid`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+􁁛  Test generate_throwsEveryFillFindingInFileOrder_whenSixBuildersAreDeclaredInPermutedOrders() passed after 87.656 seconds.
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Mid`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+􁁛  Test generate_throwsOneFillFindingNamingPlaceByType_whenSixParentsBuildOneTypeUnderPermutedLabels() passed after 88.384 seconds.
+--
+􀢄  Test generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach() recorded an issue at SafeDIToolSeamGenerationWorkTests.swift:197:3: Expectation failed: work == [24, 48]
+􀄵  work == [24, 48] → false
+􀄵    work → [0, 0]
+􀢄  Test generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach() failed after 92.639 seconds with 1 issue.
+􁁛  Test generate_spellsEveryBuilderAndStructOverTheMostExplicitSpelling_whenPlacesInsideFillSpellTheirTypeWithAndWithoutAny() passed after 92.858 seconds.
+􁁛  Suite SafeDIToolSeamPlaceInsideFillTests passed after 92.885 seconds.
+􁁛  Test generate_buildsAppAsIfTypesHadDifferentNames_whenTwentyFourModulesKeepTypesOfOneName() passed after 93.110 seconds.
+􁁛  Suite SafeDIToolSeamHiddenTypeNameTests passed after 93.145 seconds.
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+[SeamPlacesOracle] `Outer`: 0 declarations behind a nearer seam's, 1 behind the holding seam's own
+--
+􀢄  Test generate_makesNoRowOfOnlyIfAvailableReceive_whenOneWorldsPathsAnswerItApartAsWorldBuiltWholeRefuses() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:1353:3: Expectation failed: report.printed == """
+		rows:
+		0: v0 logger: Logger, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v3 ticker: Ticker, no row: refused onlyIfAvailableAnsweredApart, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d1 logger: Logger?): [nothing, value logger: Logger, answered apart]
+		2: v1 panel: Panel, record, calls [0, 1]
+		  firstParentCapturesOverridesLocal(d2): false
+--
+􀢄  Test generate_makesARowPerAnswerOfOnlyIfAvailableRename_whenOneRootBuildsFulfillingLabelBeforeSharedSubtreeAndOtherDeclaresNone() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:553:3: Expectation failed: report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls [1]
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  namesApartOfLabel(tickerLogger): false
+		  namesApartOfLabel(logger): false
+		  renameAnswers(d1 logger: Logger): [value logger: Logger]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		1: v2 tickerLogger: Logger?, record, calls []
+		  namesBoundAgain(): []
+--
+􀢄  Test generate_bindsRenameFromPropertyItsScopeCreates_whenSharedScopeInstantiatesRenamedLabel() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:1984:3: Expectation failed: report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls [1, 2]
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  namesApartOfLabel(tickerLogger): false
+		  namesApartOfLabel(logger): false
+		  renameAnswers(d2 logger: Logger): [value logger: Logger]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v1 logger: Logger, record, calls []
+--
+􀢄  Test generate_bindsRenameAsWorldBuiltWhole_whenTwoParentsInOneWorldAnswerItInTwoForms() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:1483:3: Expectation failed: report.printed == """
+		rows:
+		0: v0 logger: Logger, record, calls []
+		  sendableConfigurationTypeNames(): []
+		1: v1 hub: Hub, record, calls [2]
+		  firstParentCapturesOverridesLocal(d1): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		2: v2 ticker: Ticker, record, calls [3]
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  namesApartOfLabel(tickerLogger): false
+--
+􀢄  Test generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:609:3: Expectation failed: report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d0 logger: Logger?): [mock root]
+		  rootBindings(logger): []
+		  sendableConfigurationTypeNames(): []
+		1: v1 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+--
+􀢄  Test generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder() recorded an issue at SafeDIToolMockWorldsRowsTests.swift:632:3: Expectation failed: report.rows.map(\.reads) == [["logger passed nil"], ["logger captured Logger?"]]
+􀄵  // The two rows of `ticker` differ in its one read: `AlphaScreen` passes `nil` (its `logger` is still being built),
+􀄵  // `BetaScreen` hands the override its mock root binds.
+􀄵  report.rows.map(\.reads) == [["logger passed nil"], ["logger captured Logger?"]] → false
+􀄵    report.rows.map(\.reads) → [["logger captured nil"], ["logger captured Logger?"]]
+􁁛  Test generate_reportsNoError_whenOnlyProductionTreeBuildsTypeWhoseMockTakesDependencyOnlyInactiveClauseDeclares() passed after 30.970 seconds.
+􀢄  Test generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder() failed after 30.978 seconds with 2 issues.
+􀄵  /// A world whose root's own `logger` builds the shared `Ticker`, which receives `logger` only if available, passes it
+􀄵  /// `nil`, since `logger` is still being built: the root's child being built answers nothing, and the root binds no
+􀄵  /// override of a label its tree builds (`rootBindings(logger): []`). A world that builds `Ticker` beneath `panel` hands
+􀄵  /// it the override.
+􁁛  Test mock_namesPromotedInstantiatorApartFromForwardedParameter_whenMockedTypeForwardsLabelLazilyInstantiated() passed after 30.978 seconds.
+􁁛  Test generate_buildsTypeWithInitializer_whenMockMovedIntoInactiveElseIfClause() passed after 30.979 seconds.
+--
+􀢄  Test mock_refusesCall_whenCallFillsBuilder() recorded an issue at SafeDIToolNodeRecordsPublicMockCallTests.swift:2339:3: Expectation failed: reports.map(\.refusal) == ["publicMockCallFills"]
+􀄵  reports.map(\.refusal) == ["publicMockCallFills"] → false
+􀄵    reports.map(\.refusal) → [nil]
+􀄵    ["publicMockCallFills"] → [Optional("publicMockCallFills")]
+􁁛  Test generate_reportsErrorAtTwinsSites_whenFillRequiresValueCalledTypeReceivesInOptionalWrapperUnderSwiftPackagePlugin() passed after 50.734 seconds.
+􁁛  Test mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTypeInstantiatesValue() passed after 50.734 seconds.
+􁁛  Test mock_laysOutCallFromNodeRecords_whenInstantiatorCallsMockThatTakesNoOverrides() passed after 50.734 seconds.
+􀢄  Test mock_refusesCall_whenCallFillsBuilder() failed after 50.735 seconds with 1 issue.
+􁁛  Test mock_passesLowerReceiveTheBindingOfTheMock_whenTypeInMockedTypesTreeReceivesLabelOnlyIfAvailableAboveTypeItBuildsThatReceivesItOnlyIfAvailableAsTypeTheMockBinds() passed after 50.737 seconds.
+􁁛  Test mock_passesNilToThePromotedSiblingReceivedLater_whenPromotedSiblingsReceiveEachOtherOnlyIfAvailable() passed after 50.746 seconds.
+􁁛  Test generate_handsFillInstanceOfCalledMocksWrapper_whenCalledTypeRequiresWrapperTheErrorNames() passed after 50.767 seconds.
+􁁛  Test mockRootPins_pinReceiveWhereverItsTypeIsBuilt_whenRequiredReceiveBeneathItsTypePinsIt() passed after 50.784 seconds.
+􁁛  Test mock_laysOutCall_whenRootNamesApartLabelCalledMockReceives() passed after 50.801 seconds.
+--
+􀢄  Test mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace:) recorded an issue with 1 argument consumerFillsPlace → true at SafeDIToolNodeRecordsPublicMockLoopTests.swift:216:3: Expectation failed: reports.map(\.isLaidOutFromNodeRecords) =
+􀄵  reports.map(\.isLaidOutFromNodeRecords) == [!consumerFillsPlace] → false
+􀄵    reports.map(\.isLaidOutFromNodeRecords) → [true]
+􀄵    [!consumerFillsPlace] → [false]
+􁁛  Suite SafeDIToolMockGenerationCustomMockTests passed after 57.668 seconds.
+􀢄  Test mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace:) with 2 test cases failed after 57.671 seconds with 1 issue.
+􁁛  Test mock_buildsTheWalksValues_whenCycleIdentityIsBuiltLazilyAndByValue() passed after 57.686 seconds.
+􁁛  Test generate_givesSameTableInMockRootOrder_whenSourceOrderIsReversed() passed after 57.689 seconds.
+􀢄  Suite SafeDIToolNodeRecordsPublicMockLoopTests failed after 57.707 seconds with 1 issue.
+􁁛  Test mock_buildsTheWalksValues_whenRootEntersCycleAtTwoPlaces() passed after 57.704 seconds.
+􁁛  Suite SafeDIToolMockWorldsTableTests passed after 57.739 seconds.
+􁁛  Test mock_buildsTheWalksValues_whenRootWhoseOverridesAreNotSendableEntersCycleAtSendableFunction() passed after 57.771 seconds.
+􁁛  Test generate_throwsError_whenCallingMocksMergedPlacesForwardDifferentValues(caller:order:) with 12 test cases passed after 57.795 seconds.
+--
+􀢄  Test generate_sharesRecordOfRenamingReceiver_whenSharedSubtreeRenamesDependency() recorded an issue at SafeDIToolMockWorldSharingTests.swift:849:3: Expectation failed: report.printed == """
+		rows:
+		0: service: Service, reading sendableConfigurationTypeNames(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
+		worlds:
+		AlphaScreen: clean, own 1, shared 2, built whole 4
+		BetaScreen: clean, own 1, shared 2, built whole 4
+		differences:
+		"""
+􀄵  // `panel` is each root's own child, which the table keeps in the world's graph, so the worlds call `service` and
+􀄵  // `consumer`, each a row. `consumer`'s scope declares the rename `source`, a record of its own, whose making asks
+􀄵  // the root's names whether it binds `source` or `service` apart, which neither root does.
+--
+􀢄  Test generate_makesNoNodeRecordsOfAppRoot_whenRootsSeamCallPassesFill() recorded an issue at SafeDIToolTreeForcerTests.swift:443:3: Expectation failed: forcersByRoot["Root"] == ["seam call passes a fill"]
+􀄵  forcersByRoot["Root"] == ["seam call passes a fill"] → false
+􀄵    forcersByRoot["Root"] → []
+􀄵      some → []
+􀄵      some → ["seam call passes a fill"]
+􀢄  Test generate_makesNoNodeRecordsOfAppRoot_whenRootsSeamCallPassesFill() failed after 9.616 seconds with 1 issue.
+􁁛  Test generate_buildsNoTreeForSeamsOwnRoot_whenItsNodeRecordsAcceptItsWorld() passed after 9.662 seconds.
+􁁛  Test run_generatesCodeWithinTimeLimit_whenReceivedDependenciesFormDeepChainOfDiamonds() passed after 9.668 seconds.
+􁁛  Test run_writesConvenienceExtensionOnRootOfTree_whenCloserInstantiatedPropertyShadowsAncestorPropertyWithSameLabelAndTypeBesideUnrelatedProperties() passed after 9.670 seconds.
+􁁛  Test generate_laysOutRootFromNodeRecords_whenEachInstantiatorIsReadInTheFunctionThatDeclaresIt() passed after 9.673 seconds.
+􁁛  Test generate_readsTheWrappersInstanceInsideASendableFunction_whenASendableInstantiatorsTypeReceivesTheValue() passed after 9.682 seconds.
+􁁛  Test generate_spellsEachParameterType_whenScopesBetweenForwardClosureExistentialNestedGenericAndTypealiasValues() passed after 9.705 seconds.
+􁁛  Test generate_buildsNoTreeForSeamsOwnRoot_whenCycleMemberOfItsWorldMayBeBuiltTwoWays() passed after 9.725 seconds.
