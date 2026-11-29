@@ -694,10 +694,13 @@ jobs:
   # Builds each of the two tools once, in release as the tool ships, linked
   # with the Swift runtime so the shards run it without a Swift container.
   # It builds a commit an input names, which the jobs above never do, so it
-  # restores and saves no cache, takes the commit only from this repository,
-  # and has no permission beyond reading it: nothing it runs can write a
-  # branch's caches. The switch-attack scripts come from the commit the run
-  # is dispatched on, never from the commits under test.
+  # saves no cache, takes the commit only from this repository, and has no
+  # permission beyond reading it: nothing it runs can write a branch's
+  # caches. The off side restores the tool an earlier run of the same branch
+  # built from the same commit, which "Keep the Off Tool for Later Runs"
+  # saved, and then builds nothing: the off commit of a line's byte runs
+  # stays the same from head to head. The switch-attack scripts come from
+  # the commit the run is dispatched on, never from the commits under test.
   targeted-build:
     name: Build the Targeted Fuzzer's SafeDITool on Linux (${{ matrix.side }})
     needs: targeted-plan
@@ -723,9 +726,23 @@ jobs:
         with:
           ref: ${{ env.COMMITISH }}
       - name: Record the Commit
+        id: commit
         run: |
           git config --global --add safe.directory "$PWD"
           git rev-parse HEAD | tee commit.txt
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # The key names the commit and what builds it; raise the number when
+      # "Build SafeDITool" or the container changes. A cache is read from the
+      # branch the run is dispatched on and from main, so byte runs share the
+      # off tool when they are dispatched on one branch with `on_commit`
+      # naming the head.
+      - name: Restore the Off Tool
+        if: ${{ matrix.side == 'off' }}
+        id: off-tool
+        uses: actions/cache/restore@v6
+        with:
+          path: tool
+          key: targeted-off-tool-1-swift-6.2-${{ steps.commit.outputs.sha }}
       # The patch comes from the commit the run is dispatched on, as the scripts do.
       - name: Checkout the Mock Layout Patch
         if: ${{ inputs.targeted_mocks && matrix.side == 'on' }}
@@ -740,12 +757,20 @@ jobs:
           rm -rf dispatch
           echo "with lay-out-mocks.sh" >> commit.txt
       - name: Build SafeDITool
+        if: ${{ steps.off-tool.outputs.cache-hit != 'true' }}
         run: swift build -c release --product SafeDITool --static-swift-stdlib
       - name: Package the Tool
         run: |
-          mkdir tool
-          cp .build/release/SafeDITool commit.txt tool/
+          if [ "$RESTORED" = "true" ]; then
+            test "$(head -n 1 tool/commit.txt)" = "$(head -n 1 commit.txt)" || { echo "::error::The restored off tool was built from another commit."; exit 1; }
+            echo "The off tool of $(head -n 1 commit.txt) was restored; nothing was built."
+          else
+            mkdir tool
+            cp .build/release/SafeDITool commit.txt tool/
+          fi
           tool/SafeDITool --version
+        env:
+          RESTORED: ${{ steps.off-tool.outputs.cache-hit }}
       - name: Upload the Tool
         uses: actions/upload-artifact@v7
         with:
@@ -753,6 +778,44 @@ jobs:
           path: tool/
           if-no-files-found: error
           retention-days: 3
+
+  # Saves the off tool under its commit for later runs, from the artifact
+  # "Build the Targeted Fuzzer's SafeDITool" uploaded. It is a job of its own
+  # so that the job that runs the commit under test's build saves no cache,
+  # and it runs in that job's container so that the cache it saves is the
+  # one that job looks up (the two images compress a cache differently).
+  # Saving a key that exists changes nothing and fails nothing.
+  targeted-keep-off-tool:
+    name: Keep the Off Tool for Later Runs
+    needs: targeted-build
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Download the Off Tool
+        uses: ./.github/actions/download-artifact
+        with:
+          name: targeted-tool-off
+          path: tool
+      - name: Read the Tool's Commit
+        id: commit
+        run: |
+          chmod +x tool/SafeDITool
+          sha=$(head -n 1 tool/commit.txt)
+          case "$sha" in *[!0-9a-f]*|'') echo "::error::The off tool's commit.txt does not start with a commit."; exit 1 ;; esac
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Save the Off Tool
+        uses: actions/cache/save@v6
+        with:
+          path: tool
+          key: targeted-off-tool-1-swift-6.2-${{ steps.commit.outputs.sha }}
 
   # One shard: its seeds, both declaration orders, through both tools, one
   # worker per core. No container: the tools carry their runtime and the
