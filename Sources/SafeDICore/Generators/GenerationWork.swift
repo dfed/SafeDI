@@ -47,6 +47,10 @@ public struct GenerationWork: Sendable {
 		case namingSeamBuilders
 		/// Gathering the fills and dispatchers of a seam call, which every fill inside the call takes, as does the call.
 		case gatheringFillsOfACall
+		/// Finding the root enum of a hole type of one family of a called seam, for the dispatchers of a call
+		/// (`ScopeGenerator.FillDispatcher.dispatchers`): each builder of the call once each time its dispatchers are found,
+		/// and one element per lookup.
+		case findingRootEnumOfAFamily
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam

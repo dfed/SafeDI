@@ -2615,9 +2615,17 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			func reachesFilledSite(from key: SeamSignature.ScopeEnum.Key, onRoutesOf family: Bool?) -> Bool {
 				calledBuilders.reaches(anyOf: filledSiteNumbers, from: key, onRoutesOf: routeRootKey(of: key, family: family))
 			}
+			// The called seam's root enum of each hole type, of each family: the first builder's, in the order of the builders.
+			// Looked up for each enum and place case of a public mock's call, the only call that decides per route, where a
+			// scan of the builders made the call's dispatchers grow with the square of its builders.
+			var rootKeysByFamilyAndHoleType = [Bool: [SeamSignature.HoleType: SeamSignature.ScopeEnum.Key]]()
+			for builder in GenerationWork.taking(decidesPerRoute ? calledBuilders.builders : [], by: .findingRootEnumOfAFamily) where rootKeysByFamilyAndHoleType[builder.enumKey.isSendable]?[builder.enumKey.holeType] == nil {
+				rootKeysByFamilyAndHoleType[builder.enumKey.isSendable, default: [:]][builder.enumKey.holeType] = builder.enumKey
+			}
 			/// The key of the called seam's root enum of `holeType` of `family`.
 			func rootKey(ofFamily family: Bool, holeType: SeamSignature.HoleType) -> SeamSignature.ScopeEnum.Key? {
-				calledBuilders.builders.first { $0.enumKey.holeType == holeType && $0.enumKey.isSendable == family }?.enumKey
+				GenerationWork.record(1, by: .findingRootEnumOfAFamily)
+				return rootKeysByFamilyAndHoleType[family]?[holeType]
 			}
 			// The enums a builder the call passes a builder struct for reaches: an enum the call reaches only as the value a case
 			// of another seam's enum carries keeps its dispatcher over the enum, which that case's dispatcher hands it.
