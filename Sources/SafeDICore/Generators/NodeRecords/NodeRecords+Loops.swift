@@ -23,7 +23,31 @@ extension NodeRecords {
 	/// rebindings hand the mock's configurations, which these records do not yet, a member two parents' loops make
 	/// different members of again included; and a `@Sendable` member that captures a member's wrapper that is not
 	/// `Sendable`, which the tree reports, in any of its variants. A member two parents' loops make different members of
-	/// again has a variant per parent, which a world without a cycle refuses (`nodeHasSeveralVariants`).
+	/// again has a variant per parent, each with a record of its own (`checkVariantsDifferOnlyInWhatTheyMakeAgain`).
+	/// Checks that each node of a world without a cycle has one variant, or variants that differ in nothing but the set
+	/// each makes again: a loop of builders in each parent makes the node's members again apart (`madeAgain(of:)`), so the
+	/// node has a variant per parent, whose place is built in that parent's body, each a record of its own, named as its
+	/// parent's body names it. A node's variants are told apart only by the facts, never by names or the order the walk
+	/// meets them in, and their count grows with the node's parents, never with their product.
+	/// - Throws: `nodeHasSeveralVariants` where two variants of one node differ in what they read or in their family:
+	///   one record cannot hold two answers, and a node per variant would grow with the paths to it.
+	static func checkVariantsDifferOnlyInWhatTheyMakeAgain(inWorldWithoutCycle world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		var firstVariantByDeclaration = [VariantID](repeating: -1, count: world.declarationCount)
+		for variant in 0..<Int32(world.variantCount) {
+			let declaration = Int(world.declaration(of: variant))
+			let first = firstVariantByDeclaration[declaration]
+			guard first >= 0 else {
+				firstVariantByDeclaration[declaration] = variant
+				continue
+			}
+			// The set a variant makes again is told apart by its members, their labels and the declarations rebound.
+			let makesAnotherSetAgain = !world.madeAgain(of: first).elementsEqual(world.madeAgain(of: variant)) || !world.madeAgainLabels(of: first).elementsEqual(world.madeAgainLabels(of: variant)) || world.madeAgainProperties(of: first) != world.madeAgainProperties(of: variant)
+			guard makesAnotherSetAgain, world.keys(of: first).elementsEqual(world.keys(of: variant)), world.family(of: first) == world.family(of: variant) else {
+				throw .nodeHasSeveralVariants
+			}
+		}
+	}
+
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
 		let isSharedApart = world.loopMembersSharedApart.contains(declaration)
 		// A rename in a loop has no function, so it makes nothing again: the members that rebind it make its member again.

@@ -47,16 +47,41 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		var allocator = GeneratedNameAllocator(reserving: namesInScope)
 		// A function's parameters are declarations of its body, where a function or a local of a parameter's name would be
 		// hidden by it, or hide it: every name the layout claims is apart from every parameter a call hands.
+		var namesEveryBodyAvoids = namesInScope
 		for owner in membersByClass.indices {
-			allocator.reserve(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
+			namesEveryBodyAvoids.formUnion(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
 		}
-		functionNames = membersByClass.indices.map { owner in
-			guard let representative = representative(of: owner) else { return "" }
-			return allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+		// Each function is named by the body that declares it, as the tree names each body's functions: apart from the
+		// functions that body declares, and from each function declared further out that a call in or beneath the body
+		// refers to, which a function of its name there would hide. So two functions of one label declared in two bodies,
+		// such as a node's two variants built in their parents' bodies, keep their label's name, whichever the walk meets
+		// first. Bodies are named outermost first, so a function declared further out is named before the bodies beneath
+		// it reserve its name; a body's functions claim in class order. Every function is declared in the root's body but
+		// where the layout nests a loop's functions as the path key does (`computePlacement()`), so only that nesting walks
+		// a call's site up to the body declaring its callee.
+		functionNames = Array(repeating: "", count: membersByClass.count)
+		var classesByDeclaringBody = [Int: [Int]]()
+		for owner in membersByClass.indices.dropFirst() {
+			classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
 		}
+		var namesHiddenInBody = [Int: Set<String>]()
+		for body in classesByDeclaringBody.keys.sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) {
+			var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []))
+			for owner in classesByDeclaringBody[body] ?? [] {
+				guard let representative = representative(of: owner) else { continue }
+				functionNames[owner] = allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+				for site in callSitesByClass[owner] {
+					var current = site.owner
+					while current != body, current != 0 {
+						namesHiddenInBody[current, default: []].insert(functionNames[owner])
+						current = placementOwner[current]
+					}
+				}
+			}
+		}
+		var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(functionNames))
 		// Each call names its locals after the function it calls and the parameter, apart from every other call's.
 		for owner in membersByClass.indices {
 			for (index, statement) in statements(ofClass: owner).enumerated() {

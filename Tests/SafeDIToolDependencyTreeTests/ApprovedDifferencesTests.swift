@@ -178,22 +178,17 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootWhoseFunctionIsNamedApart_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
+	mutating func generate_laysOutRootWithTheTreesNames_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
+		// The type key names each function by the body that declares it, as the tree does, so the function another body
+		// nests one of its name beside keeps the tree's name, and the root needs no approved difference.
 		let fixtureFiles = ["Fixture.swift": Self.nameKeptApartFixture(nestingBodyIsDeclaredFirst: nestingBodyIsDeclaredFirst)]
 		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[29]])
-		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
-		#expect(rootFile.contains("func __safeDI_t2Builder_("))
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-		)
+		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[]])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	@Test

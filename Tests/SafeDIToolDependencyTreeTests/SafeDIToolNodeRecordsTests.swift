@@ -806,8 +806,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_annotatesEachRenameAsDeclared_whenLoopTypeIsBuiltBesideRequiredAndOnlyIfAvailableRenames() async throws {
 		// `A` is built in two loops, one beside a required rename of `bBuilder` and one beside a rename only if available,
-		// so its two bodies differ only in the rename they rebind. `A`'s node has a variant per loop, which the records of a
-		// world without a cycle refuse, and the tree lays out both bodies by type key, each with its own rename's annotation.
+		// so its two bodies differ only in the rename they rebind. `A`'s node has a variant per loop, which differ only in
+		// what they make again and which the records accept, but `B` is one variant whose two calls see different renames of
+		// `bBuilder`, which the records refuse (`OnlyIfAvailableAnswers`). The tree lays out both bodies by type key, each
+		// with its own rename's annotation.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let strict: Strict", "@Instantiated let lenient: Lenient"]),
@@ -967,12 +969,13 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorldAsNodeOfSeveralVariants_whenTwoParentsLoopsMakeOneMemberAgainApart() async throws {
+	mutating func generate_laysOutEachVariantInItsParentsBody_whenTwoParentsLoopsMakeOneMemberAgainApart(laysOutRoots: Bool) async throws {
 		// The root's `A` and `B` are a loop. `Other` builds `A` as the same property without `B`, so one node has a variant per
-		// parent, each making its own set again, which the records of a world without a cycle refuse.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		// parent, which differ only in the set each makes again: each is a record of its own, built in its parent's body,
+		// whose function keeps its label's name there, as the tree's does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: laysOutRoots) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
 				seamFixtureType(named: "Other", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
@@ -980,7 +983,107 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["nodeHasSeveralVariants"])
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder() -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            return A(bBuilder: bBuilder)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return B(aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_other() -> Other {
+			            func __safeDI_aBuilder() -> A {
+			                A(bBuilder: bBuilder)
+			            }
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			            return Other(aBuilder: aBuilder)
+			        }
+			        let other: Other = __safeDI_other()
+			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, other: other)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutEachVariantInItsParentsBody_whenOnlyOneParentsLoopMakesInstantiatorItBuildsAgainThroughRename(laysOutRoots: Bool) async throws {
+		// Graph fuzzer seed 4724's production root: `Leaf` receives `leafBuilderAlias` only if available. The root's `Leaf` is
+		// passed `nil`; `Child`'s rename of its `leafBuilder` closes a loop of one, whose function makes the rename again for
+		// the `Leaf` it builds. The node `Leaf as leafBuilder` has a variant per parent, which differ only in that set.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: laysOutRoots) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.onlyOneParentsLoopMakingInstantiatorAgain(childIsDeclaredFirst: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_leafBuilder() -> Leaf {
+			            Leaf(leafBuilderAlias: nil)
+			        }
+			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			        func __safeDI_child() -> Child {
+			            func __safeDI_leafBuilder() -> Leaf {
+			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
+			                return Leaf(leafBuilderAlias: leafBuilderAlias)
+			            }
+			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias)
+			        }
+			        let child: Child = __safeDI_child()
+			        self.init(leafBuilder: leafBuilder, child: child)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutEachVariantInItsParentsBody_whenParentWhoseLoopMakesItAgainIsDeclaredFirst(laysOutRoots: Bool) async throws {
+		// The shape above with the root's `child` declared before its `leafBuilder`, so the walk meets `Child`'s variant of
+		// `Leaf` first. Each body is the one above, word for word, in the other order: no variant is named by the order the
+		// walk meets it in.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: laysOutRoots) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.onlyOneParentsLoopMakingInstantiatorAgain(childIsDeclaredFirst: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_child() -> Child {
+			            func __safeDI_leafBuilder() -> Leaf {
+			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
+			                return Leaf(leafBuilderAlias: leafBuilderAlias)
+			            }
+			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias)
+			        }
+			        let child: Child = __safeDI_child()
+			        func __safeDI_leafBuilder() -> Leaf {
+			            Leaf(leafBuilderAlias: nil)
+			        }
+			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			        self.init(child: child, leafBuilder: leafBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -1195,14 +1298,27 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	/// What `body` returns with every root node records accept laid out from them, and the report of each root of the run.
+	/// A root that builds `leafBuilder` beside `Child`, whose rename of its own `leafBuilder` is a loop of one that makes
+	/// the rename again for the `Leaf` it builds, which receives it only if available.
+	private static func onlyOneParentsLoopMakingInstantiatorAgain(childIsDeclaredFirst: Bool) -> [String] {
+		let leafBuilder = ["@Instantiated let leafBuilder: Instantiator<Leaf>"]
+		let child = ["@Instantiated let child: Child"]
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: childIsDeclaredFirst ? child + leafBuilder : leafBuilder + child),
+			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Instantiated let leafBuilder: Instantiator<Leaf>", "@Received(fulfilledByDependencyNamed: \"leafBuilder\", ofType: Instantiator<Leaf>.self, onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
+		]
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
+		laysOutRoots: Bool = true,
 		_ body: (inout [URL]) async throws -> Output,
 	) async throws -> (Output, [NodeRecordsReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await body(&filesMade)
 			}

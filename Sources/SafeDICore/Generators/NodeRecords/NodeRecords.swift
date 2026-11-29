@@ -199,16 +199,12 @@ struct NodeRecords: Sendable {
 		// A seam's tree binds the payloads of its holes before the scopes on their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles != nil && kinds.contains(.seamHole)
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
-		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per node.
+		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per node, but
+		// for a node whose variants differ only in what they make again, which makes one per variant.
 		if holdsCycle {
 			try Self.checkVariantsPartitionAlike(inWorldWithCycle: world)
 		} else {
-			var variantByDeclaration = [VariantID](repeating: -1, count: declarationCount)
-			for variant in 0..<Int32(world.variantCount) {
-				let declaration = Int(world.declaration(of: variant))
-				guard variantByDeclaration[declaration] < 0 else { throw NodeRecordRefusal.nodeHasSeveralVariants }
-				variantByDeclaration[declaration] = variant
-			}
+			try Self.checkVariantsDifferOnlyInWhatTheyMakeAgain(inWorldWithoutCycle: world)
 		}
 		// A world whose edges close a cycle builds each node's children in the order step 0's sibling-order fixed point gives
 		// them (`TypeFactsEdge.buildPosition`), which `NodeBuildOrder` stands in for only off every cycle.
@@ -724,10 +720,9 @@ struct NodeRecords: Sendable {
 				refusals.insert(error)
 			}
 		}
-		var declarationsWithAVariant = Set<DeclarationID>()
 		let holdsCycle = (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
-		for variant in 0..<Int32(world.variantCount) where !holdsCycle && !declarationsWithAVariant.insert(world.declaration(of: variant)).inserted {
-			refusals.insert(.nodeHasSeveralVariants)
+		if !holdsCycle, case let .failure(refusal) = Result(catching: { () throws(NodeRecordRefusal) in try checkVariantsDifferOnlyInWhatTheyMakeAgain(inWorldWithoutCycle: world) }) {
+			refusals.insert(refusal)
 		}
 		if holdsCycle {
 			// A world with a cycle is built in step 0's order, and its walk refuses what its places' closing needs.
