@@ -216,6 +216,44 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_hidesOneRangePerBindingOfLabel_whenReceivesSharingLabelGrow() async throws {
+		// As above, and `Panel` also builds n `Slot<j>`, each receiving `model` only if available as a type of its own, so
+		// the label's folded receives grow with n beside its 2n bindings. The fold's columns hold each label's receives in
+		// one range, which each binding hides in one word here; hiding each of the label's columns, each binding hid n + 1.
+		var hiddenWordsByLength = [Int]()
+		for length in [8, 32] {
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<length).map { "@Instantiated let screen\($0): Screen\($0)" })]
+			for index in 0..<length {
+				types.append(seamFixtureType(named: "Screen\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Model", "@Instantiated let panel: Panel", "@Instantiated let holder: Holder\(index)"]))
+				types.append(seamFixtureType(named: "Holder\(index)", isFinalClass: true, declarations: ["@Instantiated let model: Decoy\(index)"]))
+				types.append(seamFixtureType(named: "Decoy\(index)", isFinalClass: true, declarations: []))
+				types.append(seamFixtureType(named: "Slot\(index)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: SlotModel\(index)?"]))
+				types.append(seamFixtureType(named: "SlotModel\(index)", isFinalClass: true, declarations: []))
+			}
+			types.append(seamFixtureType(named: "Model", isFinalClass: true, declarations: []))
+			types.append(seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let model: Model?"] + (0..<length).map { "@Instantiated let slot\($0): Slot\($0)" }))
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+			}
+			continuation.finish()
+			var hiddenWords = 0
+			for await work in stream where work.step == .hidingOnlyIfAvailableReceives {
+				hiddenWords += work.elementCount
+			}
+			hiddenWordsByLength.append(hiddenWords)
+		}
+		#expect(hiddenWordsByLength == [16, 64])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
 		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
