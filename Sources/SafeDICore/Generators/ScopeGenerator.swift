@@ -11343,7 +11343,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			},
 			namesInScope: namesInScope,
 			reservedNames: [],
-			alsoReserved: namesDeclaredInBuilderFunctions,
+			consulted: .reserved(namesDeclaredInBuilderFunctions),
 		)
 		let onlyIfAvailableOverrides: [OnlyIfAvailableOverride] = if parameters.onlyIfAvailableReceivedProperties.isEmpty {
 			[]
@@ -11502,7 +11502,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				.union(onlyIfAvailableOverrides.map(\.name))
 				.union(parameterNames.treeBindingNames),
 			reservedNames: [],
-			alsoInScope: parameterNames.namesDeclaredInBuilderFunctions,
+			consulted: .inScope(parameterNames.namesDeclaredInBuilderFunctions),
 		)
 		var lazilyInstantiatedBindingNameByProperty = [Property: String]()
 		for (lazilyInstantiatedProperty, bindingName) in zip(lazilyInstantiatedPropertiesToBind, lazilyInstantiatedBindingNames) {
@@ -11945,7 +11945,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				}),
 			reservedNames: Set(flatReceivedProperties.map(\.label))
 				.union(onlyIfAvailableReceivedProperties.map(\.label)),
-			alsoReserved: namesDeclaredInBuilderFunctions,
+			consulted: .reserved(namesDeclaredInBuilderFunctions),
 			hiddenEntries: uncoveredDependencies.indicesHiddenWhereReferenced,
 		)
 		var creatingTypesByProperty = [Property: [TypeDescription]]()
@@ -12789,7 +12789,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			},
 			namesInScope: namesInMockScope,
 			reservedNames: reservedNames,
-			alsoReserved: alsoReserved,
+			consulted: alsoReserved.map(ConsultedNames.reserved),
 		)
 		return receivedProperties.indices.map { index in
 			OnlyIfAvailableOverride(
@@ -12804,21 +12804,20 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// unless another entry prefers it too, it is one of `namesInScope`, or the entry is in `hiddenEntries`, whose
 	/// preferred name a declaration hides where the entry is referenced. Those entries are named apart by
 	/// `identifierSafeNames`: by the preferred name followed by the entry's type in `typeDescriptions`, never
-	/// taking a name in `namesInScope`, in `reservedNames`, or that another entry prefers or is named by. `alsoInScope` and
-	/// `alsoReserved` are names in scope and reserved too, asked by membership rather than joined into either set.
+	/// taking a name in `namesInScope`, in `reservedNames`, or that another entry prefers or is named by. `consulted`
+	/// holds more names, in scope or only reserved, asked by membership rather than joined into either set.
 	// D1 lane hook (lane D): the lowering names the parameters of `mock()` apart as the emitter does.
 	static func namesApart(
 		preferredNames: [String],
 		typeDescriptions: [TypeDescription],
 		namesInScope: Set<String>,
 		reservedNames: Set<String>,
-		alsoInScope: NamesConsultedInTurn? = nil,
-		alsoReserved: NamesConsultedInTurn? = nil,
+		consulted: ConsultedNames? = nil,
 		hiddenEntries: Set<Int> = [],
 	) -> [String] {
 		let collidingNames = collidingLabels(in: preferredNames)
 			.union(namesInScope.intersection(preferredNames))
-			.union(alsoInScope.map { names in preferredNames.filter(names.contains) } ?? [])
+			.union(consulted?.namesInScope.map { names in preferredNames.filter(names.contains) } ?? [])
 		guard !collidingNames.isEmpty || !hiddenEntries.isEmpty else { return preferredNames }
 		let collidingIndices = preferredNames.indices.filter { collidingNames.contains(preferredNames[$0]) || hiddenEntries.contains($0) }
 		let disambiguatedNames = identifierSafeNames(
@@ -12826,13 +12825,36 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				(label: preferredNames[index], suffixTypes: [typeDescriptions[index].simplified, typeDescriptions[index]])
 			},
 			reservedNames: namesInScope.union(reservedNames).union(preferredNames),
-			alsoReserved: alsoInScope.map { names in alsoReserved.map(names.consultingAlso) ?? names } ?? alsoReserved,
+			alsoReserved: consulted?.names,
 		)
 		var names = preferredNames
 		for (index, name) in zip(collidingIndices, disambiguatedNames) {
 			names[index] = name
 		}
 		return names
+	}
+
+	/// Names `namesApart(preferredNames:typeDescriptions:namesInScope:reservedNames:consulted:hiddenEntries:)` asks by
+	/// membership: names in scope, which entries preferring them are named apart from and which no entry takes, or names
+	/// only reserved, which no entry takes. One kind per call: no caller has both.
+	enum ConsultedNames {
+		case inScope(NamesConsultedInTurn)
+		case reserved(NamesConsultedInTurn)
+
+		/// Every name no entry takes.
+		var names: NamesConsultedInTurn {
+			switch self {
+			case let .inScope(names), let .reserved(names): names
+			}
+		}
+
+		/// The names entries preferring them are named apart from, where they are in scope.
+		var namesInScope: NamesConsultedInTurn? {
+			switch self {
+			case let .inScope(names): names
+			case .reserved: nil
+			}
+		}
 	}
 
 	/// The labels that appear more than once in `labels`.

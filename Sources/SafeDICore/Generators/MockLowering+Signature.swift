@@ -347,7 +347,7 @@ extension ScopeGenerator {
 				.union(onlyIfAvailableReceivedProperties.filter { !onlyPublicMockCallsReceive.contains($0) }.map(\.label))
 				.union(treeBindingNames),
 			reservedNames: [],
-			alsoReserved: namesDeclaredInBuilderFunctions,
+			consulted: .reserved(namesDeclaredInBuilderFunctions),
 		)
 		var flatReceivedNames = otherFlatReceivedNames
 		let ownOverrides = Self.onlyIfAvailableOverrides(
