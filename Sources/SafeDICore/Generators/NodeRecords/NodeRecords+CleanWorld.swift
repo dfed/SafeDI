@@ -57,16 +57,13 @@ struct FrontierRowRecords: Sendable {
 			// Each callee placed as the walk places a child (`makePlace`): a built record resolved with the overrides its
 			// placing body hands it, after the place that binds its override to a local where it is built in a `@Sendable`
 			// function, and a rename or a place written as text as written, or no place where `mock()` binds it before its
-			// nodes. A member of a loop of builders, whose binding its level holds, leaves the row to each world's walk.
+			// nodes. No callee is a member of a loop of builders, whose binding its level holds: the table shares no
+			// declaration that may take part in one (`MockWorldsTable.loopDeclarations(of:nodesByComponent:)`).
 			var children = [GeneratedCode]()
-			var placesEveryCallee = true
 			for callee in row.callees {
 				guard let child = expanded[callee] else { continue }
 				let calleeDeclaration = world.declaration(of: rows.rows[Int(callee)].sharedVariant)
 				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child, in: world, slots: nil)
-				if binding != nil, NodeRecords.isMockLoopMember(calleeDeclaration, in: world) {
-					placesEveryCallee = false
-				}
 				// No row holds a closer: the table shares no declaration on or reaching a cycle.
 				let place: GeneratedCode = if case let .alias(aliasRecord) = child {
 					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
@@ -82,7 +79,6 @@ struct FrontierRowRecords: Sendable {
 				let boundPlace: GeneratedCode = binding.map { .sequence([.place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))), place]) } ?? place
 				children.append(.indented(boundPlace, by: ScopeGenerator.standardIndent))
 			}
-			guard placesEveryCallee else { continue }
 			built.children = children
 			// Whether `mock()` binds a rename before its nodes is a fact of the world's names, which the row's identity does
 			// not hold yet, so a row that calls one is spelled by each world that takes it.
