@@ -362,6 +362,20 @@ extension TypeFactsGraph: NodeRecordSources {
 	}
 }
 
+extension NodeRecords {
+	/// The place of a rename, a property nothing fulfills or a call written where its place is, whose record is `alias`.
+	static func aliasPlace(of alias: AliasPlaceRecord) -> GeneratedCode {
+		if let call = alias.call, case let statements = call.statementsBeforeLeadingStatement + call.statementsAfterLeadingStatement, statements.contains(where: \.holdsRootFunction) {
+			// A call written in place whose function declares a root function (a filled call's dispatcher): the place
+			// holds its statements, so the root finds the function to declare once (`RootFunctionHoisting`).
+			.place(PlacePlan(code: .sequence(statements), record: .alias(alias)))
+		} else {
+			// A place written as text: the engine copies it as written.
+			.place(PlacePlan(code: .text(alias.text), record: .alias(alias)))
+		}
+	}
+}
+
 /// The records of one world's places, made from its per-type facts (`TypeFactsWorld`) with no `ScopeGenerator`: one
 /// `BuiltPlaceRecord` per variant, and the root's body as the places it builds, in order. A variant's place is made once
 /// and shared by every call of it, so the engine reads it once per view (`TypeKeyLayout.read(_:)`).
@@ -534,6 +548,9 @@ struct NodeRecords: Sendable {
 			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
 				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
+			} else if let firstParentsOverrides, case let .alias(alias) = record {
+				// A call written where its place is reads its configuration as a built record does.
+				.alias(alias.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
 			} else {
 				record
 			}
@@ -542,13 +559,8 @@ struct NodeRecords: Sendable {
 				if Self.isBoundBeforeMockNodes(declaration, in: world) {
 					// A property nothing fulfills that `mock()` binds before its nodes is no place.
 					.sequence([])
-				} else if let call = aliasRecord.call, case let statements = call.statementsBeforeLeadingStatement + call.statementsAfterLeadingStatement, statements.contains(where: \.holdsRootFunction) {
-					// A call written in place whose function declares a root function (a filled call's dispatcher): the place
-					// holds its statements, so the root finds the function to declare once (`RootFunctionHoisting`).
-					.place(PlacePlan(code: .sequence(statements), record: record))
 				} else {
-					// A place written as text: the engine copies it as written.
-					.place(PlacePlan(code: .text(aliasRecord.text), record: record))
+					Self.aliasPlace(of: aliasRecord)
 				}
 			case let .built(builtRecord) where builtRecord.children.contains(where: \.holdsRootFunction):
 				// A place whose tree holds a root function holds its children, so the root finds the function to declare once.
@@ -1284,7 +1296,7 @@ struct NodeRecords: Sendable {
 	/// every mock world. Nor, where a test also turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`),
 	/// is the fill channel's bit of a mock world's declaration, which the channel owes beneath every fill of a mock world
 	/// (`TypeFactsFillRefusal.mockWorld`): the one call whose fills the records make reads nothing of the caller's scope in
-	/// them (`filledCallRefusal(of:call:in:)`), and every other refuses its world.
+	/// them (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world.
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
 		if NodeRecordsObservation.laysOutMockRoots, NodeRecordsObservation.recordsFilledCalls, world.isMockWorld {
@@ -1351,7 +1363,7 @@ struct NodeRecords: Sendable {
 		// A test's claim comes first, so that it can claim a node another kind would.
 		guard !world.isMockWorld else {
 			// One term makes the record, and production's marks join it (`joiningProductionMarks(_:to:of:in:)`).
-			return publicMockCallClaim(of: declaration, in: world).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
+			return publicMockCallClaim(of: declaration, in: world, filledCalls: &filledCalls).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
@@ -1556,7 +1568,7 @@ extension NodeRecords {
 				case .publicMockCall:
 					// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 					try NodeRecords.fillsAPlace(declaration, in: world)
-						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
+						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.publicMockRecords(of: declaration, in: world), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
 						: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
 				}
 			}

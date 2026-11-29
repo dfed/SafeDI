@@ -47,6 +47,7 @@ extension NodeRecords {
 				resultWrapper: record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			)
 			erased.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+			erased.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
 			return erased
 		}
 		return record

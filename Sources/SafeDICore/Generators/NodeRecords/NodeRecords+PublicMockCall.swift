@@ -26,13 +26,37 @@
 /// This stage makes a constant or an `Instantiator` of the called type that fills no builder, passes none up, and reads its
 /// override from its parent's configuration. Every other call keeps its world on the walk, with the refusal that names its
 /// shape.
+/// What an override closure of a call of another module's public mock is handed for a builder the call fills: the
+/// builder `mock()` takes for the fill's places, which it takes for every hole type and family its calls fill
+/// (`calling-mock-hole-builders.md`), so that a builder a test passes is never ignored, or else a function over the call's
+/// fill (`PublicMockFilledCallRecords.OverrideFill`; `ScopeGenerator.FillPlaceBindings.HoleBuilder`, whose text this
+/// spells piece by piece, since the engine spells each value the fill is handed). The fill is of a plain place, the only
+/// one `filledCallRefusal(of:in:filledCalls:)` admits, so the function takes nothing and returns the value.
+struct MockOverrideFill: Sendable {
+	let fill: PublicMockFilledCallRecords.OverrideFill
+	let builder: MockFilledCallBuilder
+
+	/// The pieces of the function, given the position of the argument the call passes each parameter of the called mock,
+	/// by the parameter's name: a value the fill takes that the call passes none of is read by its label.
+	func pieces(positionByParameterName: [String: Int]) -> [CalledArgumentPiece] {
+		guard builder.isOptional else { return [.text("{ \(builder.name)() }")] }
+		var pieces = [CalledArgumentPiece.text("{ if let \(builder.name) { \(builder.name)() } else { \(fill.functionName)(")]
+		for (index, label) in fill.parameterLabels.enumerated() {
+			pieces.append(.text("\(index == 0 ? "" : ", ")\(label.spelledAsArgumentLabel): "))
+			pieces.append(positionByParameterName[label].map { .argument(at: $0) } ?? .text(label))
+		}
+		pieces.append(.text(") } }"))
+		return pieces
+	}
+}
+
 extension NodeRecords {
 	/// The claim of a node that calls another module's public mock: the kind, which makes the stage-1 refusals of a call
 	/// (`construction`; and `onlyIfAvailable`, since the leaf receives only if available each parameter its tier omits,
 	/// which no call passes), and a refusal of its own for each shape of a call this stage does not make yet. `nil` for any
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
 	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
-	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts) -> NodeRecordClaim? {
+	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard world.construction(of: declaration) == .publicMockCall else { return nil }
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall else { return nil }
@@ -46,8 +70,8 @@ extension NodeRecords {
 			}
 		}
 		// A call that fills a builder declares its fills and level functions in a builder function of its own, which the
-		// records make for a call of the shape `filledCallRefusal(of:call:in:)` admits.
-		let fillRefusal = fills ? filledCallRefusal(of: declaration, call: call, in: world) : nil
+		// records make for a call of the shape `filledCallRefusal(of:in:filledCalls:)` admits.
+		let fillRefusal = fills ? filledCallRefusal(of: declaration, in: world, filledCalls: &filledCalls) : nil
 		if let fillRefusal {
 			refusals.append(fillRefusal)
 		}
@@ -71,28 +95,29 @@ extension NodeRecords {
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
-		// The call makes its record of the builders it passes up and of the fills `filledCallRefusal(of:call:in:)` admits
+		// The call makes its record of the builders it passes up and of the fills `filledCallRefusal(of:in:filledCalls:)` admits
 		// (`.fill` is stage 1's refusal of any hole argument).
 		return NodeRecordClaim(kind: .publicMockCall, discharges: fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable], refusals: refusals)
 	}
 
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
 	/// make it yet, once a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and `nil`
-	/// where they do: a constant call the root alone builds, not erased, of a mock that takes overrides, which the call's
-	/// function reads of `mock()`'s own, whose fills each build, at a place that is not erased, a type of no hand-written
-	/// mock that instantiates nothing, read nothing of the caller's scope, and return the value they bind. Every other call
-	/// is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
-	private static func filledCallRefusal(of declaration: DeclarationID, call: PublicMockCall, in world: some NodeRecordVariantFacts) -> NodeRecordRefusal? {
+	/// where they do: a constant call, or one an `Instantiator` holds, whose function declares the fills and takes what the
+	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build, at a place that is not
+	/// erased, a type of no hand-written mock that instantiates nothing, are handed nothing of the caller's scope, read from
+	/// above them only what they bind, take, or find declared by a type around the call (a value only `mock()` takes, which
+	/// no type declares, is left to the walk), and return the value they bind. Every other call is left to the walk, as is a
+	/// call that binds a receive again (`publicMockFilledCallRecord`).
+	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
-		      call.takesOverrides,
-		      world.kind(of: declaration) == .constant,
+		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
-		      world.isBuiltByRootAlone(declaration),
-		      case let .success(records) = world.publicMockFilledCallRecords(of: declaration),
+		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in
 		      	fill.signature.returnsBoundValue
 		      		&& !fill.facts.hole.erasedToConcreteExistential
 		      		&& fill.facts.callerReads.isEmpty
+		      		&& Set(fill.facts.readLabels).isSubset(of: fill.outerDeclarations.map(\.label))
 		      		&& world.edges(from: fill.facts.declaration).isEmpty
 		      		&& world.scope(of: fill.facts.declaration).instantiable.mockInitializer == nil
 		      })
@@ -193,6 +218,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children _: [GeneratedCode],
 		filledBuilderValues: [String: String] = [:],
+		overrideFills: [String: MockOverrideFill] = [:],
 		isSpelledInPlace: Bool = false,
 	) throws -> BuiltPlaceRecord {
 		let scope = world.scope(of: declaration)
@@ -208,9 +234,15 @@ extension NodeRecords {
 		// Each builder the call passes up is bound again under the label the leaf receives it as, first in the call's function,
 		// from the name `mock()` binds it apart by (`mockNamesReadApart(in:)`).
 		var builderStructValues = [Int: ValuePath]()
+		// The position of the argument the call passes each parameter of the called mock, by the parameter's name, and the
+		// label of each builder the call fills, by its position.
+		var positionByParameterName = [String: Int]()
+		var filledLabelByPosition = [Int: String]()
 		for calledArgument in initializer.arguments {
+			positionByParameterName[calledArgument.innerLabel] = arguments.count
 			// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), spelled where the call is.
 			if let value = filledBuilderValues[calledArgument.label] {
+				filledLabelByPosition[arguments.count] = calledArgument.label
 				builderStructValues[arguments.count] = .spliced([.text(value)])
 				arguments.append(PlaceRead(argumentLabel: calledArgument.label, label: calledArgument.label, property: Property(label: calledArgument.label, typeDescription: .void(.tuple)), source: .spelledArgument(calledArgument.label), staysOutsideSendableFunctions: true))
 				continue
@@ -251,6 +283,9 @@ extension NodeRecords {
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
 		// builder again; any other constant call is made where it is bound.
 		let hasFunction = isSpelledInPlace || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
+		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
+		// it reads its member of it as a call with no function does, and is handed nothing.
+		let readsOverridesAsFunction = hasFunction && !isSpelledInPlace
 		let argumentValues: [Int: ValuePath]
 		let alternatives: [ConstructionAlternative]
 		let passedArguments: [PassedArgument]
@@ -261,7 +296,7 @@ extension NodeRecords {
 			let overridesType = overrideType
 			let overridesProperty = Property(label: ReservedName.mockOverridesParameterName, typeDescription: overridesType)
 			// The called mock's overrides are its own: the node hands no configuration to children, since it has none.
-			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: overridesType, in: world, hasFunction: hasFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
+			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: overridesType, in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			var values = builderStructValues
 			// A configuration `@Sendable`-typed holds the overrides as a `@Sendable` closure that makes them, `nil` by default
 			// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
@@ -282,12 +317,19 @@ extension NodeRecords {
 					return handed
 				}
 				: slot.passedArguments
+		} else if isSpelledInPlace, overrideFills.isEmpty {
+			// A call that fills a builder it cannot hand its override closure as a function a person could write has no such
+			// closure (`PublicMockFilledCallRecords.overrideFillsByLabel`), and the enclosing configuration no member for it
+			// (`mockConfigurationChildren(of:in:frontier:)`).
+			argumentValues = builderStructValues
+			alternatives = []
+			passedArguments = []
 		} else {
 			// A mock that takes no overrides is configured by an override closure, which the enclosing configuration holds
 			// under the node's label, called with what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
-			// `overrideClosureType`). A call that fills or passes up a builder, whose closure is handed builders, is refused.
+			// `overrideClosureType`).
 			let closureType = overrideType
-			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: closureType, in: world, hasFunction: hasFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
+			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: closureType, in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			argumentValues = builderStructValues
 			// The closure takes a builder the call passes up as `mock()` takes it, where the called mock takes a struct made
 			// of it (`ScopeGenerator.publicMockOverrideBuilders`).
@@ -298,7 +340,12 @@ extension NodeRecords {
 				use: .calledWithConstructionArguments,
 				resultWrapper: nil,
 			)
-			alternative.positionsCalledWithArgumentAsRead = Set(builderStructValues.keys)
+			alternative.positionsCalledWithArgumentAsRead = Set(builderStructValues.keys).subtracting(filledLabelByPosition.keys)
+			// The closure takes a builder the call fills as a function over the fill, which hands the fill what the call passes
+			// the called mock's parameter of each label it takes (`ScopeGenerator.PublicMockOverrideBuilder.fill`).
+			for (position, label) in filledLabelByPosition {
+				alternative.argumentsMadeOfOtherArguments[position] = overrideFills[label]?.pieces(positionByParameterName: positionByParameterName)
+			}
 			alternatives = [alternative]
 			passedArguments = slot.passedArguments
 		}
