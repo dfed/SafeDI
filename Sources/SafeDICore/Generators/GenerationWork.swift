@@ -130,7 +130,7 @@ public struct GenerationWork: Sendable {
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
 		/// roots share as long as each root builds its whole world.
 		case buildingMockRootWorld
-		/// Reaching the declarations of a mock root's world that its tree names read (`MockTreeNamesFromWorld.treeNames(of:world:passesNilToPinnedReceives:declarationVisits:)`):
+		/// Reaching the declarations of a mock root's world that its tree names read (`MockTreeNamesFromWorld.treeNames(of:world:passesNilToPinnedReceives:declarationVisits:frontiers:)`):
 		/// each declaration the reach visits.
 		case readingMockTreeNamesReach
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
@@ -162,6 +162,9 @@ public struct GenerationWork: Sendable {
 		/// its access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) are not counted.
 		case promotingMockRoot
+		/// Folding the columns of the mock worlds' shared graph (`MockWorldsColumns`): each shared declaration, and each
+		/// entry its columns write. Once per module, never per world: a world joins the columns.
+		case foldingMockWorldColumns
 	}
 
 	/// The step that did the work.

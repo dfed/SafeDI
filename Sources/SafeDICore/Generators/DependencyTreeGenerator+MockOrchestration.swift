@@ -121,6 +121,9 @@ extension DependencyTreeGenerator {
 		// One memo for the mock roots, shared between them as `sharingBetweenMockRoots` says.
 		var constructionMemo = ConstructionMemo(sharing: ConstructionMemo.sharingBetweenMockRoots)
 		var mockRootErrors = [DependencyTreeGeneratorError]()
+		// What each promoted mock root's tree names read, by mocked type, where a test compares the worlds' joined answers with
+		// the worlds built whole (`MockWorldColumnsObservation`).
+		var columnsComparedRoots = [TypeDescription: MockWorldColumnsObservation.ComparedRoot]()
 		// Skip types where generateMock is not enabled (unless explicitly listed
 		// in additionalMocksToGenerate), duplicates, and types not in the scope map.
 		// Types from dependent modules are skipped unless they appear in
@@ -166,6 +169,9 @@ extension DependencyTreeGenerator {
 					promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
 					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 				)
+				if MockWorldColumnsObservation.comparesWorldBuiltWhole != nil {
+					columnsComparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, passesNilToPinnedReceives: promoted.passesNilToPinnedReceives, received: promoted.allReceived)
+				}
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
@@ -347,6 +353,11 @@ extension DependencyTreeGenerator {
 			treeWorldRootsByType: treeWorldRootsByType,
 			cycleEdges: mockContext.cycleEdges,
 		)
+		// Where a test compares them, each world's answers joined from its top graph and its frontiers' columns, against the
+		// world built whole, before any root is lowered.
+		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let sharing {
+			observer(MockWorldColumnsObservation.report(of: sharing, comparedRoots: columnsComparedRoots))
+		}
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
 		let recordsWorldBuiltWhole: (@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void)? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {

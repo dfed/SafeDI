@@ -75,7 +75,7 @@ struct UnbuiltMockRoot: Sendable {
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
-		let passesNilToPinnedReceives = !promoted.receivesPassedNil.pinnedWhereverBuilt.isEmpty || !promoted.receivesPassedNil.labelsPinnedFromAbove.isEmpty
+		let passesNilToPinnedReceives = promoted.passesNilToPinnedReceives
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
 		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, passesNilToPinnedReceives: passesNilToPinnedReceives, declarationVisits: &declarationVisits),

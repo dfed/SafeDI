@@ -92,13 +92,47 @@ enum MockTreeNamesFromWorld {
 
 	/// The children a declaration's type builds, in generation order: those that build a type, each property once, and
 	/// those instantiated only if available that nothing fulfills, which bind `nil`.
-	private struct Children {
+	struct Children {
 		/// Each built child's declaration, its property, and its position among its parent's children: its declaration
 		/// index in the parent's dependencies (`Int.max` for one the mock promotes), then its generation index.
 		var built = [(declaration: DeclarationID, property: Property, declarationIndex: Int, generationIndex: Int32)]()
 		var unavailable = [Property]()
 		/// The labels of every child property, built or bound to `nil`.
 		var labels = Set<String>()
+	}
+
+	/// The children `declaration`'s type builds in `world`, each property once (`Children`), positioned among `dependencies`,
+	/// the type's own.
+	static func children(of declaration: DeclarationID, in world: TypeFactsGraph, declaredBy dependencies: [Dependency]) -> Children {
+		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
+		// The reach refuses a world with a fill before it reads any declaration’s children.
+		for edge in world.edgeFacts(from: declaration) {
+			guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
+			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
+		}
+		candidates.sort { $0.generationIndex < $1.generationIndex }
+		var result = Children()
+		var listed = Set<Property>()
+		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
+		for candidate in candidates where listed.insert(candidate.property).inserted {
+			result.labels.insert(candidate.property.label)
+			if candidate.isUnavailable {
+				result.unavailable.append(candidate.property)
+			} else {
+				result.built.append((
+					declaration: candidate.declaration,
+					property: candidate.property,
+					declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
+					generationIndex: candidate.generationIndex,
+				))
+			}
+		}
+		return result
+	}
+
+	/// `children` in the order their type declares them, then in generation order: the order the creators' walk takes.
+	static func inDeclarationOrder(_ children: [(declaration: DeclarationID, property: Property, declarationIndex: Int, generationIndex: Int32)]) -> [DeclarationID] {
+		children.sorted { ($0.declarationIndex, $0.generationIndex) < ($1.declarationIndex, $1.generationIndex) }.map(\.declaration)
 	}
 
 	/// The names of `instantiable`'s mock's tree, read from the world whose root is `worldRoot`
@@ -116,7 +150,10 @@ enum MockTreeNamesFromWorld {
 
 	/// The same, read from `world`, the mock root's world (`TypeFactsGraph(root:forMockGeneration:)`), which a caller that
 	/// reads the world again builds once.
-	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, passesNilToPinnedReceives: Bool, declarationVisits: inout Int) -> Answer {
+	/// - Parameter frontiers: Where `world` is a mock world's top graph (`MockWorldsSharedGraph.World.topGraph`), its join
+	///   with the columns of its frontiers, its leaves, whose subtrees each walk splices from those columns
+	///   (`MockWorldsColumns`); `nil` where `world` is the world built whole.
+	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, passesNilToPinnedReceives: Bool, declarationVisits: inout Int, frontiers: MockWorldColumnsJoin? = nil) -> Answer {
 		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
 		guard !passesNilToPinnedReceives else { return .refused(.pins) }
 		let declarationCount = world.declarationCount
@@ -135,32 +172,6 @@ enum MockTreeNamesFromWorld {
 
 		// Each reached declaration's children, read once; the reach refuses what the world cannot answer.
 		var childrenByDeclaration = [Children?](repeating: nil, count: declarationCount)
-		func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency]) -> Children {
-			var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
-			// The reach refuses a world with a fill before it reads any declaration’s children.
-			for edge in world.edgeFacts(from: declaration) {
-				guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
-				candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
-			}
-			candidates.sort { $0.generationIndex < $1.generationIndex }
-			var result = Children()
-			var listed = Set<Property>()
-			// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
-			for candidate in candidates where listed.insert(candidate.property).inserted {
-				result.labels.insert(candidate.property.label)
-				if candidate.isUnavailable {
-					result.unavailable.append(candidate.property)
-				} else {
-					result.built.append((
-						declaration: candidate.declaration,
-						property: candidate.property,
-						declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
-						generationIndex: candidate.generationIndex,
-					))
-				}
-			}
-			return result
-		}
 		func dependencies(of declaration: DeclarationID) -> [Dependency] {
 			declaration == 0 ? instantiable.dependencies : world.scope(of: declaration).instantiable.dependencies
 		}
@@ -182,10 +193,12 @@ enum MockTreeNamesFromWorld {
 			for edge in world.edgeFacts(from: declaration) {
 				guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) else { return .refused(.callOrPlace) }
 			}
-			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration))
+			let declarationChildren = children(of: declaration, in: world, declaredBy: dependencies(of: declaration))
 			childrenByDeclaration[Int(declaration)] = declarationChildren
+			// A frontier's subtree is walked as soon as the frontier is: a twin there is met before anything pushed earlier.
+			guard !(frontiers?.column(of: declaration)?.holdsTwinBeneath ?? false) else { return .refused(.twin) }
 			for child in declarationChildren.built where !isReached[Int(child.declaration)] {
-				guard world.twins[Int(child.declaration)] < 0 else { return .refused(.twin) }
+				guard !(frontiers.map { $0.isTwin(child.declaration) } ?? (world.twins[Int(child.declaration)] >= 0)) else { return .refused(.twin) }
 				isReached[Int(child.declaration)] = true
 				pending.append(child.declaration)
 			}
@@ -193,10 +206,15 @@ enum MockTreeNamesFromWorld {
 		func childrenOf(_ declaration: DeclarationID) -> Children {
 			childrenByDeclaration[Int(declaration)] ?? Children()
 		}
-		/// The dependencies a declaration's type instantiates that none of its children builds.
+		/// The dependencies a declaration's type instantiates that none of its children builds; a frontier's, those its
+		/// subtree's types instantiate.
 		func uncoveredDependencies(of declaration: DeclarationID) -> [Dependency] {
-			let labels = childrenOf(declaration).labels
-			return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
+			if let frontiers, let column = frontiers.column(of: declaration) {
+				return column.uncoveredOutside.map { frontiers.columns.dependencies[Int($0.dependency)] }
+			} else {
+				let labels = childrenOf(declaration).labels
+				return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
+			}
 		}
 
 		// The built edges alone, whose components are the tree's cycles; a node of it is named by its position.
@@ -248,24 +266,47 @@ enum MockTreeNamesFromWorld {
 				}
 			}
 			generationOrderVisits += 1
-			if let property = world.property(of: visit.declaration) {
-				builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
-			}
-			for dependency in dependencies(of: visit.declaration) {
-				namesDeclaredInBuilderFunctions.insert(dependency.property.label)
-			}
-			for dependency in uncoveredDependencies(of: visit.declaration) {
-				if dependencyByProperty[dependency.property] == nil {
-					properties.append(dependency.property)
-					dependencyByProperty[dependency.property] = dependency
+			if let frontiers, let column = frontiers.column(of: visit.declaration) {
+				// A frontier's subtree, as a walk from the frontier in its state lists it: what the walk lists first there.
+				if !visit.isInside {
+					for id in column.unavailable where !unavailableProperties.contains(frontiers.columns.properties[Int(id)]) {
+						unavailableProperties.append(frontiers.columns.properties[Int(id)])
+					}
 				}
-				if visit.isInside {
-					propertiesInstantiatedInSendableFunction.insert(dependency.property)
+				for label in frontiers.columns.labelSetValues[Int(column.builtLabels)] {
+					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
 				}
+				namesDeclaredInBuilderFunctions.formUnion(frontiers.columns.labelSetValues[Int(column.declaredLabels)])
+				for entry in column.uncovered(inside: visit.isInside) {
+					let dependency = frontiers.columns.dependencies[Int(entry.dependency)]
+					if dependencyByProperty[dependency.property] == nil {
+						properties.append(dependency.property)
+						dependencyByProperty[dependency.property] = dependency
+					}
+					if entry.inSendable {
+						propertiesInstantiatedInSendableFunction.insert(dependency.property)
+					}
+				}
+			} else {
+				if let property = world.property(of: visit.declaration) {
+					builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+				}
+				for dependency in dependencies(of: visit.declaration) {
+					namesDeclaredInBuilderFunctions.insert(dependency.property.label)
+				}
+				for dependency in uncoveredDependencies(of: visit.declaration) {
+					if dependencyByProperty[dependency.property] == nil {
+						properties.append(dependency.property)
+						dependencyByProperty[dependency.property] = dependency
+					}
+					if visit.isInside {
+						propertiesInstantiatedInSendableFunction.insert(dependency.property)
+					}
+				}
+				visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
+					(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable)
+				})
 			}
-			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
-				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable)
-			})
 		}
 
 		// Whether a builder function around a creator declares the dependency's label on some path that repeats no
@@ -278,7 +319,12 @@ enum MockTreeNamesFromWorld {
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {
-			switch hidden(in: built, uncoveredLabels: uncoveredLabels, dependenciesOf: dependencies(of:), uncoveredDependenciesOf: uncoveredDependencies(of:), visits: &hiddenVisits) {
+			// A frontier's entries a type of its subtree hides, from beneath the frontier.
+			func hiddenBeneath(_ declaration: DeclarationID) -> [Property] {
+				guard let frontiers, let column = frontiers.column(of: declaration) else { return [] }
+				return column.uncoveredOutside.filter(\.hiddenBelow).map(frontiers.columns.property(of:))
+			}
+			switch hidden(in: built, uncoveredLabels: uncoveredLabels, dependenciesOf: dependencies(of:), uncoveredDependenciesOf: uncoveredDependencies(of:), hiddenBeneath: hiddenBeneath, visits: &hiddenVisits) {
 			case let .some(hidden):
 				hiddenProperties = hidden
 			case .none:
@@ -293,19 +339,27 @@ enum MockTreeNamesFromWorld {
 			creatingTypesByProperty[dependency.property, default: []].append(instantiable.concreteInstantiable)
 		}
 		var visitedInDeclarationOrder = [Bool](repeating: false, count: declarationCount)
-		func inDeclarationOrder(_ children: [(declaration: DeclarationID, property: Property, declarationIndex: Int, generationIndex: Int32)]) -> [DeclarationID] {
-			children.sorted { ($0.declarationIndex, $0.generationIndex) < ($1.declarationIndex, $1.generationIndex) }.map(\.declaration)
-		}
 		var creators = Array(inDeclarationOrder(rootChildren.built).reversed())
 		while let declaration = creators.popLast() {
 			guard !visitedInDeclarationOrder[Int(declaration)] else { continue }
 			visitedInDeclarationOrder[Int(declaration)] = true
 			declarationOrderVisits += 1
-			let type = world.scope(of: declaration).instantiable.concreteInstantiable
-			for dependency in uncoveredDependencies(of: declaration) where !(creatingTypesByProperty[dependency.property]?.contains(type) ?? false) {
-				creatingTypesByProperty[dependency.property, default: []].append(type)
+			if let frontiers, let column = frontiers.column(of: declaration) {
+				// A frontier's creators, as a walk from the frontier in declaration order meets them.
+				for entry in column.creators {
+					let property = frontiers.columns.properties[Int(entry.property)]
+					let type = frontiers.columns.types[Int(entry.type)]
+					if !(creatingTypesByProperty[property]?.contains(type) ?? false) {
+						creatingTypesByProperty[property, default: []].append(type)
+					}
+				}
+			} else {
+				let type = world.scope(of: declaration).instantiable.concreteInstantiable
+				for dependency in uncoveredDependencies(of: declaration) where !(creatingTypesByProperty[dependency.property]?.contains(type) ?? false) {
+					creatingTypesByProperty[dependency.property, default: []].append(type)
+				}
+				creators.append(contentsOf: inDeclarationOrder(childrenOf(declaration).built).reversed())
 			}
-			creators.append(contentsOf: inDeclarationOrder(childrenOf(declaration).built).reversed())
 		}
 
 		var uncoveredDependencies = [ScopeGenerator.MockTreeNames.UncoveredDependency]()
@@ -338,6 +392,7 @@ enum MockTreeNamesFromWorld {
 		uncoveredLabels: Set<String>,
 		dependenciesOf: (DeclarationID) -> [Dependency],
 		uncoveredDependenciesOf: (DeclarationID) -> [Dependency],
+		hiddenBeneath: (DeclarationID) -> [Property],
 		visits: inout Int,
 	) -> Set<Property>? {
 		let nodeCount = built.nodes.count
@@ -358,6 +413,7 @@ enum MockTreeNamesFromWorld {
 		for component in membersByComponent.indices.reversed() {
 			for node in membersByComponent[component] {
 				visits += 1
+				hidden.formUnion(hiddenBeneath(built.nodes[node]))
 				for dependency in uncoveredDependenciesOf(built.nodes[node]) where declaredAroundByComponent[component].contains(dependency.property.label) {
 					hidden.insert(dependency.property)
 				}

@@ -382,7 +382,11 @@ func executeSafeDIToolTest(
 																									try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
 																										// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
 																										try await MockTreeNamesChecks.sweeping {
-																											try await tool.generate()
+																											// Where a sweep names a report, each module's worlds' joined answers beside the worlds built whole
+																											// (`MockWorldColumnsChecks`).
+																											try await MockWorldColumnsChecks.sweeping {
+																												try await tool.generate()
+																											}
 																										}
 																									}
 																								}
