@@ -67,13 +67,17 @@ struct FrontierRowRecords: Sendable {
 				if binding != nil, NodeRecords.isMockLoopMember(calleeDeclaration, in: world) {
 					placesEveryCallee = false
 				}
-				let place: GeneratedCode = switch child {
-				case let .built(childBuilt):
-					.place(PlacePlan(code: .empty, record: .built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))))
-				case let .alias(aliasRecord):
+				// No row holds a closer: the table shares no declaration on or reaching a cycle.
+				let place: GeneratedCode = if case let .alias(aliasRecord) = child {
 					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
-				case .closer:
-					.place(PlacePlan(code: .empty, record: child))
+				} else {
+					.place(PlacePlan(code: .empty, record: {
+						if case let .built(childBuilt) = child {
+							.built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))
+						} else {
+							child
+						}
+					}()))
 				}
 				let boundPlace: GeneratedCode = binding.map { .sequence([.place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))), place]) } ?? place
 				children.append(.indented(boundPlace, by: ScopeGenerator.standardIndent))
