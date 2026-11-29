@@ -31,6 +31,9 @@ struct GraphFuzzerOverrideCandidate: Equatable {
 	let builtTypeName: String
 	/// The type of the dependency's property, without `any` or the types it is nested in.
 	let propertyTypeName: String
+	/// Whether the property is an `Instantiator` or `SendableInstantiator` of a type that forwards nothing, which only
+	/// the every-depth override oracle sets: `propertyTypeName` is then the type the instantiator builds.
+	var isBuiltByInstantiator = false
 }
 
 /// The form of the `SafeDIOverrides` field the override oracle passes its sentinel through.
@@ -72,6 +75,8 @@ struct GraphFuzzerEveryDepthOverrideProbe: Equatable {
 	let mockedTypeName: String
 	/// The path of each field the probe sets, as the labels from the mock's overrides down, joined by `.`, sorted.
 	let paths: [String]
+	/// The paths of `paths` at or beneath an instantiator the probe calls, sorted.
+	var instantiatedPaths = [String]()
 	let pair: DifferentialValueProbePair
 
 	/// The fields the probe sets inside a nested configuration.
@@ -276,18 +281,25 @@ extension GraphFuzzerValueOraclePlan {
 
 	/// The every-depth override probes: for each compared pair – each root's, then each mirrored mock's – whose mock
 	/// takes two or more fields the oracle can pass a sentinel, at any depth, one probe that passes them all.
-	func everyDepthOverrideProbes(generatedFiles: [String: String]) -> [GraphFuzzerEveryDepthOverrideProbe] {
+	///
+	/// With `leavingConfigurationsTheirBuilders`, the probes instead pass a sentinel only to the fields that hold no field
+	/// the oracle sets, and leave every configuration above them its own builder: one probe per compared pair whose mock
+	/// takes such a field beneath a configuration. Each configured type is then built by the mock's own construction, the
+	/// branch a test that overrides one leaf runs, from children that are overridden, where the every-depth probe, which
+	/// sets every builder, runs none of those constructions.
+	func everyDepthOverrideProbes(generatedFiles: [String: String], leavingConfigurationsTheirBuilders: Bool = false) -> [GraphFuzzerEveryDepthOverrideProbe] {
 		let configurationFields = GraphFuzzerMockOverrides.configurationFieldsByTypeName(in: generatedFiles)
 		var probes = [GraphFuzzerEveryDepthOverrideProbe]()
 		for rootTypeName in rootTypeNames {
 			if let probe = everyDepthOverrideProbe(
 				mockedTypeName: rootTypeName,
-				candidates: overrideCandidatesByTypeName[rootTypeName] ?? [],
+				candidates: everyDepthOverrideCandidatesByTypeName[rootTypeName] ?? [],
 				mockFile: generatedFiles[rootTypeName + "+SafeDIMock.swift"],
 				configurationFields: configurationFields,
 				mockArguments: [],
 				knownRightConstruction: "\(rootTypeName)()",
 				knownRightValuePath: "",
+				leavingConfigurationsTheirBuilders: leavingConfigurationsTheirBuilders,
 			) {
 				probes.append(probe)
 			}
@@ -295,12 +307,13 @@ extension GraphFuzzerValueOraclePlan {
 		for mirror in mirrors {
 			if let probe = everyDepthOverrideProbe(
 				mockedTypeName: mirror.mockedTypeName,
-				candidates: overrideCandidates(of: mirror),
+				candidates: overrideCandidates(of: mirror) + (everyDepthOverrideCandidatesByTypeName[mirror.mockedTypeName] ?? []).filter(\.isBuiltByInstantiator),
 				mockFile: generatedFiles[mirror.mockedTypeName + "+SafeDIMock.swift"],
 				configurationFields: configurationFields,
 				mockArguments: mirror.mockArguments,
 				knownRightConstruction: mirror.knownRightConstruction,
 				knownRightValuePath: ".\(GraphFuzzerMockMirror.valueLabel)",
+				leavingConfigurationsTheirBuilders: leavingConfigurationsTheirBuilders,
 			) {
 				probes.append(probe)
 			}
@@ -318,42 +331,82 @@ extension GraphFuzzerValueOraclePlan {
 		mockArguments: [String],
 		knownRightConstruction: String,
 		knownRightValuePath: String,
+		leavingConfigurationsTheirBuilders: Bool,
 	) -> GraphFuzzerEveryDepthOverrideProbe? {
 		guard let mockFile else { return nil }
-		var paths = [[String]]()
+		// The mocked type's value holds what the type itself instantiates. A dependency the mock promotes is held by the
+		// types that receive it, which need not include the mocked type, so no instantiator beneath one is called.
+		let ownLabels = Set((everyDepthOverrideCandidatesByTypeName[mockedTypeName] ?? []).map(\.label))
+		var walk = EveryDepthOverrideWalk()
 		let arguments = everyDepthOverrideArguments(
 			candidates: candidates,
 			fields: GraphFuzzerMockOverrides.overrideFields(mockFile),
 			configurationFields: configurationFields,
-			path: [],
-			paths: &paths,
+			place: EveryDepthOverridePlace(path: [], knownAccess: "known", featureAccess: "value", typeNamesOnPath: [mockedTypeName], isInstantiated: false),
+			labelsHeldByFeatureValue: ownLabels,
+			leavingConfigurationsTheirBuilders: leavingConfigurationsTheirBuilders,
+			walk: &walk,
 		)
-		guard paths.count >= 2 else { return nil }
+		// With no configuration left its builder, the probe would be the every-depth probe again.
+		guard leavingConfigurationsTheirBuilders ? walk.leftConfigurationItsBuilder : walk.fields.count >= 2 else { return nil }
 		let sentinel = GraphFuzzerOverrideSentinel.typeName(typeNamePrefix: fixture.typeNamePrefix)
-		let sortedPaths = paths.map { $0.joined(separator: ".") }.sorted()
-		let builtRecords = sortedPaths.map { "(\"\($0)\", \(sentinel).built(at: \"\($0)\"))" }
-		let knownRecords = sortedPaths.map { "(\"\($0)\", known.\($0) as Any?)" }
+		let sortedFields = walk.fields.sorted { $0.path < $1.path }
+		let builtRecords = sortedFields.map { "(\"\($0.path)\", \(sentinel).built(at: \"\($0.path)\"))" }
+		let knownRecords = sortedFields.map { "(\"\($0.path)\", \($0.knownAccess) as Any?)" }
+		// Each instantiator on the way to a field is called once, by both expressions, before either reads a record: the
+		// describer calls instantiators only after the expression has returned. What each call returned follows the
+		// records, so that the instance the mock's instantiator hands out is the one its builder built.
+		let featureCalls = walk.calls.map { "let \($0.name) = \($0.featureExpression); " }.joined()
+		let knownCalls = walk.calls.map { "let \($0.name) = \($0.knownExpression); " }.joined()
+		let instantiated = walk.calls.isEmpty ? "" : ", [\(walk.calls.map { "(\"\($0.path)\", \($0.name) as Any?)" }.joined(separator: ", "))] as [(String, Any?)]"
 		return GraphFuzzerEveryDepthOverrideProbe(
 			mockedTypeName: mockedTypeName,
-			paths: sortedPaths,
+			paths: sortedFields.map(\.path),
+			instantiatedPaths: sortedFields.filter(\.isInstantiated).map(\.path),
 			pair: DifferentialValueProbePair(
-				name: "\(mockedTypeName).mock(safeDIOverrides: every field at every depth)",
-				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
-				knownRightExpression: "{ let known = \(knownRightConstruction); return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
+				name: leavingConfigurationsTheirBuilders
+					? "\(mockedTypeName).mock(safeDIOverrides: every leaf field, each configuration left its builder)"
+					: "\(mockedTypeName).mock(safeDIOverrides: every field at every depth)",
+				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); \(featureCalls)return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]\(instantiated)) }()",
+				knownRightExpression: "{ let known = \(knownRightConstruction); \(knownCalls)return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]\(instantiated)) }()",
 			),
 		)
 	}
 
+	/// Where the every-depth walk stands: the path of labels to the configuration whose fields it reads, the expression
+	/// that reads the value production built there, the expression that reads the mock's, `nil` where the mocked type's
+	/// value does not hold it, the types built on the way, and whether an instantiator the probe calls is on the way.
+	private struct EveryDepthOverridePlace {
+		let path: [String]
+		let knownAccess: String
+		let featureAccess: String?
+		let typeNamesOnPath: [String]
+		let isInstantiated: Bool
+	}
+
+	/// What the every-depth walk collects: each field it sets, with the expression that reads production's instance at
+	/// its path, and each instantiator call both expressions make, parents first.
+	private struct EveryDepthOverrideWalk {
+		var fields = [(path: String, knownAccess: String, isInstantiated: Bool)]()
+		var calls = [(name: String, path: String, knownExpression: String, featureExpression: String)]()
+		/// Whether the walk left a configuration that holds a field it set without a builder of its own.
+		var leftConfigurationItsBuilder = false
+	}
+
 	/// The arguments, in the order of `fields`, that pass a sentinel to each field of `fields` the oracle can pass one,
-	/// of `candidates`, and to each such field of the configurations nested in them, appending each field's path to
-	/// `paths`. A configuration's fields are read only where the property is declared with the type that is built, so
-	/// that production's instance at the field's path is read through stored properties.
+	/// of `candidates`, and to each such field of the configurations nested in them, recording each in `walk`. A
+	/// configuration's fields are read only where the property is declared with the type that is built, or is an
+	/// instantiator of it, so that production's instance at the field's path is read through stored properties and the
+	/// calls of `walk`, and only where that type is not already built on the way, as the comparator unrolls a cycle once.
+	/// An instantiator's field is set only where the mock's value reaches the instantiator through stored properties.
 	private func everyDepthOverrideArguments(
 		candidates: [GraphFuzzerOverrideCandidate],
 		fields: [(label: String, type: String)],
 		configurationFields: [String: [(label: String, type: String)]],
-		path: [String],
-		paths: inout [[String]],
+		place: EveryDepthOverridePlace,
+		labelsHeldByFeatureValue: Set<String>?,
+		leavingConfigurationsTheirBuilders: Bool,
+		walk: inout EveryDepthOverrideWalk,
 	) -> [String] {
 		let sentinel = GraphFuzzerOverrideSentinel.typeName(typeNamePrefix: fixture.typeNamePrefix)
 		var arguments = [String]()
@@ -361,19 +414,42 @@ extension GraphFuzzerValueOraclePlan {
 			guard let candidate = candidates.first(where: { $0.label == field.label }),
 			      let kind = matchedField(of: candidate, in: fields)
 			else { continue }
-			let fieldPath = path + [candidate.label]
-			paths.append(fieldPath)
+			let fieldPath = place.path + [candidate.label]
+			let pathText = fieldPath.joined(separator: ".")
+			var knownAccess = "\(place.knownAccess).\(candidate.label)"
+			var featureAccess = place.featureAccess.flatMap { access in
+				labelsHeldByFeatureValue?.contains(candidate.label) == false ? nil : "\(access).\(candidate.label)"
+			}
+			if candidate.isBuiltByInstantiator {
+				guard let instantiatorAccess = featureAccess else { continue }
+				let name = "instantiated\(walk.calls.count)"
+				walk.calls.append((name: name, path: pathText, knownExpression: "\(knownAccess).instantiate()", featureExpression: "\(instantiatorAccess).instantiate()"))
+				knownAccess = name
+				featureAccess = name
+			}
+			let isInstantiated = place.isInstantiated || candidate.isBuiltByInstantiator
 			var nestedArguments = [String]()
-			if kind == .configuration, candidate.propertyTypeName == GraphFuzzerMockMirrorModel.unqualifiedName(of: candidate.builtTypeName) {
+			if kind == .configuration,
+			   candidate.propertyTypeName == GraphFuzzerMockMirrorModel.unqualifiedName(of: candidate.builtTypeName),
+			   !place.typeNamesOnPath.contains(candidate.builtTypeName)
+			{
 				nestedArguments = everyDepthOverrideArguments(
-					candidates: overrideCandidatesByTypeName[candidate.builtTypeName] ?? [],
+					candidates: everyDepthOverrideCandidatesByTypeName[candidate.builtTypeName] ?? [],
 					fields: configurationFields[candidate.builtTypeName] ?? [],
 					configurationFields: configurationFields,
-					path: fieldPath,
-					paths: &paths,
+					place: EveryDepthOverridePlace(path: fieldPath, knownAccess: knownAccess, featureAccess: featureAccess, typeNamesOnPath: place.typeNamesOnPath + [candidate.builtTypeName], isInstantiated: isInstantiated),
+					labelsHeldByFeatureValue: nil,
+					leavingConfigurationsTheirBuilders: leavingConfigurationsTheirBuilders,
+					walk: &walk,
 				)
 			}
-			let pathLiteral = "\"\(fieldPath.joined(separator: "."))\""
+			guard !leavingConfigurationsTheirBuilders || nestedArguments.isEmpty else {
+				walk.leftConfigurationItsBuilder = true
+				arguments.append("\(candidate.label): .init(\(nestedArguments.joined(separator: ", ")))")
+				continue
+			}
+			walk.fields.append((path: pathText, knownAccess: knownAccess, isInstantiated: isInstantiated))
+			let pathLiteral = "\"\(pathText)\""
 			arguments.append("\(candidate.label): " + overrideArgument(
 				of: candidate,
 				kind: kind,
