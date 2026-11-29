@@ -438,14 +438,14 @@ extension SeamSignature.Places {
 					}
 				},
 				children: { [unowned self] key in
-					let opens = places.levels[key.level].opensSendableFunction.isPresent
-					let crossesHere = opens && !key.crossed
 					let level = key.level
 					let passesCycleParameter = passedCycleParameter(at: key) != nil
 					var parameterItself = key
 					parameterItself.readsCycleParameterItself = true
 					return (passesCycleParameter ? [(parameterItself, { $0 })] : []) + transitions(from: key.level, state: key.state).map { parent, state in
-						(AnswerKey(level: parent, label: key.label, state: state, crossed: key.crossed || opens), { [unowned self] element in
+						let opens = opensSendableFunction(at: level, toward: parent, passingCycleParameter: passesCycleParameter)
+						let crossesHere = opens && !key.crossed
+						return (AnswerKey(level: parent, label: key.label, state: state, crossed: key.crossed || opens), { [unowned self] element in
 							var element = element
 							if crossesHere {
 								element.answer = element.answer.crossingFunction(at: level)
@@ -545,8 +545,8 @@ extension SeamSignature.Places {
 								(Node(level: parent, state: state, phase: .seekingHidden(fieldLevel: level, fieldIndex: index)), true)
 							}
 						}
-						let opens = places.levels[node.level].opensSendableFunction.isPresent
 						return transitions(from: node.level, state: node.state).map { parent, state in
+							let opens = opensSendableFunction(at: node.level, toward: parent, passingCycleParameter: readsPastCycleParameter)
 							// The re-entry nearest the declaration is the one the route reads.
 							var nextReentry = reentry
 							if tracksReentry, case let own = self.reentry(ofLabel: label, atLevel: node.level, beneath: parent, placeIsInFurtherSendableFunction: function != nil), own != .none {
@@ -1685,6 +1685,18 @@ extension SeamSignature.Places {
 			answer.isBoundOutsideSendableFunction
 		}
 
+		/// Whether a route from `level` to `parent` leaves the `@Sendable` function `level` opens. Where the route goes on past
+		/// a cycle parameter `level` declares to the call that passes it, it does not when `level` is reached along one route:
+		/// there the call is of the builder function the cycle closes on, which takes the parameter, and it passes the value
+		/// from outside that function. A level reached along several routes holds one list of parameters for all of them, which
+		/// some route's function may not take, so each route reads past it as past any other declaration
+		/// (`SeamSignature.Places.levelsReachedAlongSeveralRoutes`).
+		private func opensSendableFunction(at level: Int, toward parent: Int, passingCycleParameter: Bool) -> Bool {
+			places.levels[level].opensSendableFunction.isPresent && (!passingCycleParameter || isReachedAlongSeveralRoutes[level])
+		}
+
+		private lazy var isReachedAlongSeveralRoutes = places.levelsReachedAlongSeveralRoutes
+
 		private func directAnswers(of key: AnswerKey) -> [SeamSignature.Places.Answer]? {
 			if let index = lastDeclarationIndexByLabel[key.level][key.label] {
 				guard isValid(key.level, key.state) else { return [] }
@@ -1703,11 +1715,11 @@ extension SeamSignature.Places {
 		}
 
 		private func answerChildren(of key: AnswerKey) -> [(AnswerKey, (SeamSignature.Places.Answer) -> SeamSignature.Places.Answer?)] {
-			let opens = places.levels[key.level].opensSendableFunction.isPresent
-			let crossesHere = opens && !key.crossed
 			let passesCycleParameter = passedCycleParameter(at: key) != nil
 			let parents = transitions(from: key.level, state: key.state).map { parent, state in
 				let level = key.level
+				let opens = opensSendableFunction(at: level, toward: parent, passingCycleParameter: passesCycleParameter)
+				let crossesHere = opens && !key.crossed
 				return (AnswerKey(level: parent, label: key.label, state: state, crossed: key.crossed || opens), { (answer: SeamSignature.Places.Answer) -> SeamSignature.Places.Answer? in
 					let answer = crossesHere ? answer.crossingFunction(at: level) : answer
 					return !passesCycleParameter || Self.isJudgedWherePassed(answer) ? answer : nil
