@@ -733,33 +733,33 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	private static let fixtureOfRenameBoundToNilAtOneCall = """
-	@Instantiable(isRoot: true) public final class Root: Instantiable {
-	    @Instantiated let a: A
-	    @Instantiated let b: B
-	    public init(a: A, b: B) { self.a = a; self.b = b }
-	}
-	@Instantiable public final class A: Instantiable {
-	    @Instantiated let viewModel: Holder
-	    public init(viewModel: Holder) { self.viewModel = viewModel }
-	}
-	@Instantiable public final class B: Instantiable {
-	    @Instantiated let session: Session
-	    @Instantiated let viewModel: Holder
-	    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
-	}
-	@Instantiable public final class Holder: Instantiable {
-	    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
-	    @Instantiated let reader: Reader
-	    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
-	}
-	@Instantiable public final class Reader: Instantiable {
-	    @Received(onlyIfAvailable: true) let renamed: Session?
-	    public init(renamed: Session?) { self.renamed = renamed }
-	}
-	@Instantiable public final class Session: Instantiable {
-	    public init() {}
-	}
-"""
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let a: A
+		    @Instantiated let b: B
+		    public init(a: A, b: B) { self.a = a; self.b = b }
+		}
+		@Instantiable public final class A: Instantiable {
+		    @Instantiated let viewModel: Holder
+		    public init(viewModel: Holder) { self.viewModel = viewModel }
+		}
+		@Instantiable public final class B: Instantiable {
+		    @Instantiated let session: Session
+		    @Instantiated let viewModel: Holder
+		    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
+		}
+		@Instantiable public final class Holder: Instantiable {
+		    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
+		    @Instantiated let reader: Reader
+		    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
+		}
+		@Instantiable public final class Reader: Instantiable {
+		    @Received(onlyIfAvailable: true) let renamed: Session?
+		    public init(renamed: Session?) { self.renamed = renamed }
+		}
+		@Instantiable public final class Session: Instantiable {
+		    public init() {}
+		}
+	"""
 
 	private static let fixtureOfSessionBuiltBeforeAndAfter = """
 	@Instantiable(isRoot: true) public final class Root: Instantiable {
