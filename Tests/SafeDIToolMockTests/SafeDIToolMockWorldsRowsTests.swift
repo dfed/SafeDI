@@ -131,12 +131,452 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  firstParentCapturesOverridesLocal(d3): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
-		4: v4 ticker: Ticker, no row: reads only if available, calls []
+		4: v4 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d4 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
 		rows per variant: [1, 1, 1, 1, 1]
 		worlds:
 		AlphaScreen: [0]
 		BetaScreen: [0]
 		""")
+		#expect(report.differences == [])
+	}
+
+	/// A receive only if available in the shared subtree that no declaration inside it answers reads a child of the root
+	/// built before the frontier, or else what the world's mock root binds of the label before its nodes
+	/// (`MockWorldParents.rootBindings(ofLabel:)`): `AlphaScreen` builds `logger` before `panel` (a seed the facts class as
+	/// captured, so its row asks nothing), and `ticker` is handed that value; `BetaScreen` declares no `logger`, so
+	/// `ticker` reads the override its mock root binds (`answersAbove` finds the mock root, `rootBindings` the override).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsLabelBeforeSharedSubtreeAndOtherDeclaresNone() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+				] + Self.panelBuildingTickerReceivingLoggerOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		1: v1 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d0 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [1]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// Two roots that build the label before the shared subtree answer its receive only if available alike.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOneRowOfOnlyIfAvailableReceive_whenBothRootsBuildLabelBeforeSharedSubtree() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+				] + Self.panelBuildingTickerReceivingLoggerOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [0]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// Two roots that declare nothing of the label bind the same override of it, which the receive only if available reads.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOneRowOfOnlyIfAvailableReceive_whenNeitherRootDeclaresLabel() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + Self.panelBuildingTickerReceivingLoggerOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d0 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [0]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// A root that forwards the label binds it as `mock()`'s parameter, which the facts class as the root's statement, so
+	/// its row asks nothing; the other root binds an override, which its row reads from the root's bindings.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesARowPerRootBindingOfLabel_whenOneRootForwardsLabelAndOtherDeclaresNone() async throws {
+		// A mock root that forwards a value keeps its tree in the pre-pass, so its world takes no row there: the rows are
+		// made once the roots are lowered, from each world built whole (`MockWorldBuiltWhole.outerDeclarations`).
+		let report = try await Self.rowsReport(sharesMockWorlds: false, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Forwarded let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+				] + Self.panelBuildingTickerReceivingLoggerOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		1: v1 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d0 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [1]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// A label one world requires and its shared subtree receives only if available is one a mock root may pin to `nil`
+	/// (`MockReceivesPassedNil`), which the table keeps out of the shared graph (`MockWorldsTable`), so no row reads it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesNoRow_whenOneRootRequiresLabelItsSharedSubtreeReceivesOnlyIfAvailable() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Received let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+				] + Self.panelBuildingTickerReceivingLoggerOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		rows per variant: []
+		worlds:
+		AlphaScreen: []
+		BetaScreen: []
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// A rename only if available in the shared subtree is bound from what the world binds of its fulfilling label above
+	/// it, as a receive only if available reads it: `AlphaScreen`'s child built before `panel`, and `BetaScreen`'s
+	/// override (`renameAnswers` finds the mock root, `rootBindings` the override). Each world reaches its own variants
+	/// of `ticker` and of the rename, one row each.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesARowPerAnswerOfOnlyIfAvailableRename_whenOneRootBuildsFulfillingLabelBeforeSharedSubtreeAndOtherDeclaresNone() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ticker: Instantiable {
+					    public init(tickerLogger: Logger?) {
+					        self.tickerLogger = tickerLogger
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "logger", ofType: Logger.self, onlyIfAvailable: true) let tickerLogger: Logger?
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Logger: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls [1]
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  namesApartOfLabel(tickerLogger): false
+		  namesApartOfLabel(logger): false
+		  renameAnswers(d1 logger: Logger): [value logger: Logger]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		1: v2 tickerLogger: Logger?, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  renameAnswers(d1 logger: Logger): [value logger: Logger]
+		  nameApart(tickerLogger: Logger?): nil
+		2: v1 ticker: Ticker, record, calls [3]
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  namesApartOfLabel(tickerLogger): false
+		  namesApartOfLabel(logger): false
+		  renameAnswers(d1 logger: Logger): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		3: v3 tickerLogger: Logger?, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  renameAnswers(d1 logger: Logger): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  nameApart(tickerLogger: Logger?): nil
+		rows per variant: [1, 1, 1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [2]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// A world whose root's own `logger` builds the shared `Ticker`, which receives `logger` only if available, passes it
+	/// `nil`, since `logger` is still being built: the root's child being built answers nothing, and the root binds no
+	/// override of a label its tree builds (`rootBindings(logger): []`). A world that builds `Ticker` beneath `panel` hands
+	/// it the override.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesARowPerAnswerOfOnlyIfAvailableReceive_whenOneRootBuildsSharedSubtreeInsideLabelsOwnBuilder() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.rootsBuildingTickerInsideLoggerAndBesideIt,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d0 logger: Logger?): [mock root]
+		  rootBindings(logger): []
+		  sendableConfigurationTypeNames(): []
+		1: v1 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d0 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [1]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// However many roots reach one shared subtree that receives a label only if available, half building the label
+	/// before it and half declaring none, the subtree's receiver has two rows: one per seed the facts give it (the
+	/// value captured from the root's child, and the read of the label from above), each answered alike by every world
+	/// that reaches it.
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesTwoRowsOfOnlyIfAvailableReceiverHoweverManyRootsReachIt_whenHalfTheRootsBuildLabelBeforeSharedSubtree(rootCount: Int) async throws {
+		var declarations = (0..<rootCount).map { index in
+			if index.isMultiple(of: 2) {
+				"""
+				@Instantiable(generateMock: true)
+				public struct Screen\(index): Instantiable {
+				    public init(logger: Logger, panel: Panel) {
+				        self.logger = logger
+				        self.panel = panel
+				    }
+
+				    @Instantiated let logger: Logger
+				    @Instantiated let panel: Panel
+				}
+				"""
+			} else {
+				"""
+				@Instantiable(generateMock: true)
+				public struct Screen\(index): Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+				"""
+			}
+		}
+		declarations += Self.panelBuildingTickerReceivingLoggerOnlyIfAvailable
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: declarations,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.rows.count == 2)
+		#expect(report.rowCountsOfVariantsWithRows == [1, 1])
+		#expect(report.worlds.map(\.rowsCalled) == (0..<rootCount).map { $0.isMultiple(of: 2) ? [0] : [1] })
 		#expect(report.differences == [])
 	}
 
@@ -710,6 +1150,91 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	private static func instantiatedAttribute(ofLeafWrapper wrapperType: String) -> String {
 		wrapperType.hasPrefix("Erased") ? #"@Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true)"# : "@Instantiated"
 	}
+
+	/// `Panel`, which builds `ticker: Ticker`, which receives `logger: Logger` only if available.
+	private static let panelBuildingTickerReceivingLoggerOnlyIfAvailable = [
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(ticker: Ticker) {
+		        self.ticker = ticker
+		    }
+
+		    @Instantiated let ticker: Ticker
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Ticker: Instantiable {
+		    public init(logger: Logger?) {
+		        self.logger = logger
+		    }
+
+		    @Received(onlyIfAvailable: true) let logger: Logger?
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Logger: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
+
+	/// `AlphaScreen`, whose own `logger: Logger` builds `ticker: Ticker`, which receives `logger` only if available, and
+	/// `BetaScreen`, whose `panel: Panel` builds `ticker`.
+	private static let rootsBuildingTickerInsideLoggerAndBesideIt = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(logger: Logger) {
+		        self.logger = logger
+		    }
+
+		    @Instantiated let logger: Logger
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Logger: Instantiable {
+		    public init(ticker: Ticker) {
+		        self.ticker = ticker
+		    }
+
+		    @Instantiated let ticker: Ticker
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(ticker: Ticker) {
+		        self.ticker = ticker
+		    }
+
+		    @Instantiated let ticker: Ticker
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Ticker: Instantiable {
+		    public init(logger: Logger?) {
+		        self.logger = logger
+		    }
+
+		    @Received(onlyIfAvailable: true) let logger: Logger?
+		}
+		""",
+	]
 
 	private static let screensInstantiatingPanel = [
 		"""

@@ -480,7 +480,13 @@ extension DependencyTreeGenerator {
 					recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 				}
 				mockedTypes = worlds.map(\.mockedType)
-				rows = MockWorldsRows(shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds)), namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames })
+				rows = MockWorldsRows(
+					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds)),
+					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
+					rootBindingsByWorld: mockedTypes.map { mockedType in
+						builtWholeByType[mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? []
+					},
+				)
 			}
 			let builtWhole = mockedTypes.map { builtWholeByType[$0] }
 			rowsObserver(rows.report(mockedTypes: mockedTypes.map(\.asSource), differences: rows.differences(fromWorldsBuiltWhole: builtWhole)))

@@ -138,6 +138,9 @@ struct UnbuiltMockRoot: Sendable {
 struct UnbuiltMockRootNames: Sendable {
 	let names: MockRootNames
 	let levelNames: MockLowering.RootLevelNames
+	/// What the root binds before its nodes, as its records read it (`NodeRecords.mockRootBindings(outerDeclarations:in:)`),
+	/// which the rows of the mock worlds' shared graph answer a receive only if available from (`MockWorldsRows`).
+	let rootBindings: [Property]
 }
 
 extension UnbuiltMockRoot {
@@ -168,7 +171,15 @@ extension UnbuiltMockRoot {
 		)
 		names.namesApart = levelNames.namesApart
 		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
-		return UnbuiltMockRootNames(names: names, levelNames: levelNames)
+		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`).
+		let receivesBoundAgain = MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
+		var namedWorld = world
+		namedWorld.mockRootNames = names
+		let outerDeclarationsAroundReceivesBoundAgain = MockLowering.outerDeclarations(of: signature)
+		var outerDeclarations = outerDeclarationsAroundReceivesBoundAgain.beforeReceivesBoundAgain
+		outerDeclarations += receivesBoundAgain
+		outerDeclarations += outerDeclarationsAroundReceivesBoundAgain.afterReceivesBoundAgain
+		return UnbuiltMockRootNames(names: names, levelNames: levelNames, rootBindings: NodeRecords.mockRootBindings(outerDeclarations: outerDeclarations, in: namedWorld))
 	}
 
 	/// The imports the mock of `instantiable` takes outside its tree (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`),
@@ -181,6 +192,19 @@ extension UnbuiltMockRoot {
 }
 
 extension MockLowering {
+	/// What the body of the mock of a root left unbuilt is declared inside, around the mocked type's own receives bound
+	/// again: the parameters of `mock()`, each override of what its tree receives only if available that something
+	/// fulfills, then each override of a dependency nothing fulfills, and after the receives bound again, the wrappers it
+	/// makes of the instances it takes.
+	static func outerDeclarations(of signature: RootSignature) -> (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]) {
+		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
+		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
+		var before = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
+		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+		return (before, signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) })
+	}
+
 	/// The mocked type's receives only if available its construction is passed `nil`, as the walk of its tree reads them
 	/// off its root's generator (`Scope`'s `unavailableOptionalProperties`): each a required receive of its label pins
 	/// wherever the type is built, which production passes `nil` though the root binds a form of it (nothing is above the
@@ -226,9 +250,6 @@ extension ScopeGenerator {
 		// level binds.
 		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
-		var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
-		outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
-		outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
 		let unavailableProperties = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil)
 		var world = root.world
@@ -244,7 +265,7 @@ extension ScopeGenerator {
 				MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 			},
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-			outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }),
+			outerDeclarations: MockLowering.outerDeclarations(of: signature),
 			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			reportsRefusal: false,
 		) else { return nil }
