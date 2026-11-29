@@ -733,6 +733,7 @@ struct TypeFactsGraph: Sendable {
 					isFill: edgeIsFill[edge],
 					bindingsBefore: bindingsBefore[edge],
 					isCallEdge: graph.componentByNode[Int(target)] == graph.componentByNode[index] && graph.isOnCycle(index),
+					isCarrier: carrierEdges.contains(edge),
 				))
 			}
 		}
@@ -790,6 +791,7 @@ struct TypeFactsGraph: Sendable {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillFields = [TypeFactsFillField]()
+		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		for (edge, hole) in fillHoles {
 			let source = Self.source(ofEdge: Int(edge), in: graph)
@@ -815,6 +817,10 @@ struct TypeFactsGraph: Sendable {
 			} else {
 				nil
 			}
+			let sitePathStart = Int32(fillSitePathLabels.count)
+			for property in hole.pathBeforePropertyInItsFill {
+				fillSitePathLabels.append(ids.id(ofLabel: property.label))
+			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
 			for (label, memo) in (handedMemoByLabelByEdge[edge] ?? [:]).sorted(by: { $0.key < $1.key }) {
@@ -831,6 +837,8 @@ struct TypeFactsGraph: Sendable {
 				fieldStart: fieldStart,
 				fieldCount: Int32(fillFields.count) - fieldStart,
 				refusal: refusal,
+				sitePathStart: sitePathStart,
+				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
@@ -948,6 +956,21 @@ struct TypeFactsGraph: Sendable {
 		self.fillPathEntries = fillPathEntries
 		self.fillFields = fillFields
 		refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
+		self.fillSitePathLabels = fillSitePathLabels
+		// The holes each call passes up, which the caller's declarations hold no type to fill, each with the case of the
+		// called signature that holds it.
+		var passUpOffsets: [Int32] = [0]
+		var passUps = [TypeFactsPassUp]()
+		for node in nodes {
+			if node.key.leaf == .none, let calledBuilders = node.scope.calledBuilders {
+				for case let (index, .passUp(hole)) in node.scope.holeArguments.enumerated() {
+					passUps.append(TypeFactsPassUp(holeIndex: Int32(index), calledCaseIndex: Int32(calledBuilders.caseIndexBySite[hole.site] ?? -1)))
+				}
+			}
+			passUpOffsets.append(Int32(passUps.count))
+		}
+		self.passUpOffsets = passUpOffsets
+		self.passUps = passUps
 		self.fillHandedMemos = fillHandedMemos
 		self.propertyFacts = propertyFacts
 		owedFactsByNode = Self.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
@@ -1991,6 +2014,11 @@ struct TypeFactsGraph: Sendable {
 	/// The fill declarations an edge the fill channel refuses leads to (`TypeFactsFill.refusal`), whose trees' answers stay
 	/// owed, sorted.
 	let refusedFillDeclarations: [DeclarationID]
+	/// The labels of every fill's site path before the hole's property, by label ID, each fill's in a run.
+	let fillSitePathLabels: [Int32]
+	/// Every call's passed-up holes, each node's in a run starting at its offset; the last offset is the count.
+	let passUpOffsets: [Int32]
+	let passUps: [TypeFactsPassUp]
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	let fillHandedMemos: [TypeFactsHandedMemo]
@@ -2130,6 +2158,11 @@ struct TypeFactsGraph: Sendable {
 		bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])]
 	}
 
+	/// The holes the call at the node passes up, in the order of the called signature's holes: empty for any other node.
+	func passUps(of index: Int) -> ArraySlice<TypeFactsPassUp> {
+		passUps[Int(passUpOffsets[index])..<Int(passUpOffsets[index + 1])]
+	}
+
 	/// The node's parents, in the order the walk meets their edges to it.
 	func parents(of index: Int) -> ArraySlice<TypeFactsParent> {
 		parents[Int(parentOffsets[index])..<Int(parentOffsets[index + 1])]
@@ -2183,7 +2216,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
-		count += 15 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
+		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
 		count += madeAgain?.columnElementCount ?? 0
@@ -2351,16 +2384,43 @@ struct TypeFactsGraph: Sendable {
 
 	/// The edges whose children start after their siblings that hold no place (`ScopeGenerator.startsAsCarrier(_:)`), as
 	/// `SeamDeclarationGraph` finds them: an edge whose target dominates its source closes a cycle on every build and is
-	/// removed; a fill is entered where its tree reaches a hole; and a child holds a place where the edge for its property
+	/// removed; a fill is entered where its tree reaches a hole, unless a call above every route to it takes the same fill
+	/// beneath one of its fills, which is entered again there, never built (`SeamPlacesDrafts.routeFold(of:)`); and a child
+	/// holds a place where the edge for its property
 	/// out of any declaration of its parent's type is left and reaches a hole along what is left. A fact of the parent's
 	/// type, so every declaration of it starts its children in one order.
 	private static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32]) -> Set<Int> {
 		let nodes = graph.nodes
-		// The nodes that reach a hole along every edge: a fill whose tree reaches none is left out, as the generator's graph
-		// skips a fill whose tree holds no site.
+		// The fills a call above every route to each node takes beneath one of its fills (`nil` before a route arrives).
+		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
+		fillsTakenAbove[0] = []
+		var nodesToFold = [0]
+		while let source = nodesToFold.popLast() {
+			let above = fillsTakenAbove[source] ?? []
+			var beneathFills = above
+			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
+				beneathFills.insert(graph.edgeTargets[edge])
+			}
+			for edge in graph.edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(graph.edgeTargets[edge]) {
+				let target = Int(graph.edgeTargets[edge])
+				let arriving = edgeIsFill[edge] ? beneathFills : above
+				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
+				guard met != fillsTakenAbove[target] else { continue }
+				fillsTakenAbove[target] = met
+				nodesToFold.append(target)
+			}
+		}
+		var isReentered = [Bool](repeating: false, count: graph.edgeCount)
+		for source in nodes.indices {
+			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
+				isReentered[edge] = fillsTakenAbove[source]?.contains(graph.edgeTargets[edge]) == true
+			}
+		}
+		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
+		// the generator's graph skips a fill whose tree holds no site.
 		var predecessors = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) {
+			for edge in graph.edgeIndices(from: source) where !isReentered[edge] {
 				predecessors[Int(graph.edgeTargets[edge])].append(source)
 			}
 		}
@@ -2377,7 +2437,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		let reachesHole = reachingHoles(along: predecessors)
 		func isInGraph(_ edge: Int) -> Bool {
-			!edgeIsFill[edge] || reachesHole[Int(graph.edgeTargets[edge])]
+			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered[edge])
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
 		func dominates(_ dominator: Int, _ node: Int) -> Bool {

@@ -28,7 +28,7 @@ extension SeamSignature {
 	/// `LevelKey`.
 	///
 	/// A `Case` is the places of one owner level in one family (built in plain code, or inside a `@Sendable` function): the
-	/// places of one `.place(sites:)` case of the seam's enums nested by type, which one emitted fill fills. Every list the
+	/// places of one `.place(cases:sites:)` case of the seam's enums nested by type, which one emitted fill fills. Every list the
 	/// per-place walk gave a place – its fields, the declarations it carries no field of, what a cycle hands it again, what a
 	/// fill's field hides, its owner's stack – is answered for a case over the routes to its owner level in its family
 	/// (`Query`), so the record grows with the seam's types and cases, never with its paths.
@@ -530,6 +530,59 @@ extension SeamSignature {
 		/// next property changes.
 		public func declarationsBeforeAnyNextProperty(ofLevel level: Int) -> [Declaration] {
 			declarationLists[levels[level].declarationList]
+		}
+	}
+}
+
+extension SeamSignature.Places {
+	/// What every place of one own case of `cases` is named, and where the scope enums carry it but for the route: the names
+	/// its builder settles and the case of the enums nested by type that holds it. Each is a function of the case's owner
+	/// type, property and family, never of a path, so `DependencyTreeGenerator.shapedBuilders` computes it once per case and
+	/// each place of the case takes it through `caseIndexBySite`. The route to the place (`Hole.EnumPlace.route`) is not here:
+	/// it is per edge, and the names of its member calls follow the path. A case a call passes up has none: its places keep
+	/// the names the seam that declares them settled.
+	///
+	/// It lives as long as the builders shaped beside it (`ShapedBuilders.caseNames`).
+	struct CaseNames: Sendable {
+		/// The widest tier's label of the builder of the case's family (`Hole.builderLabel`).
+		let builderLabel: String
+		/// The labels the narrower tiers take that builder under where they differ (`Hole.narrowerTierBuilderLabels`).
+		let narrowerTierBuilderLabels: [AccessLevel: String]
+		/// The name the seam's body binds that builder under (`Hole.internalName`).
+		let internalName: String
+		/// The name of the function that builds a wrapper place, apart from every builder's (`Hole.wrapperFunctionName`);
+		/// `nil` for a constant place, which no such function builds.
+		let wrapperFunctionName: String?
+		/// The enum the case is nested in (`Hole.EnumPlace.enumTypeName`), which is also the places' `Hole.scopeTypeName`.
+		let nestedByTypeIn: String
+		/// The root enum `nestedByTypeIn` is nested in, or `nil` for a case of a root enum (`Hole.EnumPlace.rootEnumTypeName`).
+		let rootEnumTypeName: String?
+		let caseName: String
+		let valuesTypeName: String?
+		let memberValuesTypeName: String?
+		/// Whether the places are built inside a `@Sendable` function: the case's family (`Case.isBuiltInSendableFunction`).
+		let isBuiltBySendableBuilder: Bool
+		/// What the case's owner binds before its property: the fields of its payload.
+		let values: [SeamSignature.Hole.Field]
+
+		/// Whether the builder of the places is `@Sendable` for their family: that of the `@Sendable` family is. A place can be
+		/// `@Sendable` for where the seam's tree passes it on too (`Hole.isSendable`), which this never clears.
+		var isSendable: Bool {
+			isBuiltBySendableBuilder
+		}
+
+		/// Where the scope enums carry a place of the case, which `route` leads to.
+		func enumPlace(route: [SeamSignature.Hole.RouteStep]) -> SeamSignature.Hole.EnumPlace {
+			SeamSignature.Hole.EnumPlace(
+				nestedByTypeIn: nestedByTypeIn,
+				rootEnumTypeName: rootEnumTypeName,
+				caseName: caseName,
+				valuesTypeName: valuesTypeName,
+				memberValuesTypeName: memberValuesTypeName,
+				isBuiltBySendableBuilder: isBuiltBySendableBuilder,
+				route: route,
+				values: values,
+			)
 		}
 	}
 }

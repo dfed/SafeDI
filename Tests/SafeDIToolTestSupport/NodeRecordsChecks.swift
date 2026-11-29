@@ -31,6 +31,8 @@ import Testing
 /// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
 /// mock root: a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
+/// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
+/// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
 enum NodeRecordsChecks {
 	/// Whether a run lays out from node records every production root they accept: a test said so, or the sweep's switch
 	/// did. A run started outside `checking(_:)`, as the run over split module info files is, reads it too, so that it
@@ -161,9 +163,17 @@ enum NodeRecordsChecks {
 			levelFunctions.add(records)
 			enclosingLevelFunctionObserver?(records)
 		}
+		// Where `SAFEDI_PLACES_FROM_FACTS` is `1`, each seam's place graph is the one its facts drafts assemble: the oracle of
+		// the places from facts. The switch is set only then, so a default run sets no more task-local values.
+		let assemblesPlacesFromFacts = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
 		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
 			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
-				try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+				guard assemblesPlacesFromFacts else {
+					return try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+				}
+				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+					try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+				}
 			}
 		} }
 		for mismatch in levelFunctions.mismatches() {
@@ -223,6 +233,7 @@ enum NodeRecordsChecks {
 
 	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		let recordsFilledCalls = Self.recordsFilledCalls
+		let placesDraftReportPath = ProcessInfo.processInfo.environment["SAFEDI_PLACES_DRAFT_REPORT"]
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
@@ -239,6 +250,16 @@ enum NodeRecordsChecks {
 						}
 					}) {
 						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+							// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
+							// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
+							// row's, which reads the report's lines.
+							if let placesDraftDifferences = report.placesDraftDifferences {
+								if let placesDraftReportPath {
+									append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
+								}
+								enclosingObserver?(report)
+								return
+							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
 								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))

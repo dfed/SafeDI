@@ -569,6 +569,23 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesCaseOfPlaceReachedAgainThroughLoopOfBuilders_whenPlacesComeFromFacts() async throws {
+		// `Hub`'s `T` and `C` each build the other, so the walk keeps `Hub`'s place in two cases, one reached again through
+		// the loop, whose fill reads `C`'s `mark`, where the facts hold one. With the places from facts
+		// (`NodeRecordsObservation.assemblesPlacesFromFacts`) both cases are carried with the walk's levels, so the place
+		// `Shell` passes up from each names a case of `Hub`'s graph: the graph answers what the walk does
+		// (`SeamPlaceLevelChecks`), and the code is the walk's.
+		let modules = Self.fixtures["tangle"] ?? []
+		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+
+		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachLevelsStructInOneFunction_whenOuterSeamPassesUpSwitchedSeamWhoseLevelsLoop() async throws {
 		// `Hub`'s `T` and `C` each build the other. `Shell` passes `Hub`'s place up and takes a struct whose member returns
 		// `Hub`'s: `Root` builds each level's struct in one function, and a member that opens a level again calls that level's
@@ -1722,6 +1739,192 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachScreenItsOwnValues_whenEveryScreenOfSeamReusesItsChildLabelsDownChain() async throws {
+		// Every screen labels its children `next0Builder` and `next1Builder`, so the seam's member bindings of one label are
+		// named apart along each path. Each screen's tracker reads the service the root builds.
+		let modules = Self.fixtures["labelReusedDownChain"] ?? []
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		extension Screen0x0 {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_TrackerCarrier<__safeDI_Built> {
+		        public let tracker: (Service) -> __safeDI_Built
+		        public let next0Builder: (Service, any Tracker) -> __safeDI_TrackerCarrier_Screen1x0<__safeDI_Built>
+		        public let next1Builder: (Service, any Tracker, Instantiator<Screen1x0>) -> __safeDI_TrackerCarrier_Screen1x1<__safeDI_Built>
+
+		        public init(tracker: @escaping (Service) -> __safeDI_Built, next0Builder: @escaping (Service, any Tracker) -> __safeDI_TrackerCarrier_Screen1x0<__safeDI_Built>, next1Builder: @escaping (Service, any Tracker, Instantiator<Screen1x0>) -> __safeDI_TrackerCarrier_Screen1x1<__safeDI_Built>) {
+		            self.tracker = tracker
+		            self.next0Builder = next0Builder
+		            self.next1Builder = next1Builder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_TrackerCarrier_Screen1x0<__safeDI_Built> {
+		        public let tracker: () -> __safeDI_Built
+		        public let next0Builder: (any Tracker) -> __safeDI_TrackerCarrier_Screen2x0<__safeDI_Built>
+		        public let next1Builder: (any Tracker, Instantiator<Screen2x0>) -> __safeDI_TrackerCarrier_Screen2x1<__safeDI_Built>
+
+		        public init(tracker: @escaping () -> __safeDI_Built, next0Builder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Screen2x0<__safeDI_Built>, next1Builder: @escaping (any Tracker, Instantiator<Screen2x0>) -> __safeDI_TrackerCarrier_Screen2x1<__safeDI_Built>) {
+		            self.tracker = tracker
+		            self.next0Builder = next0Builder
+		            self.next1Builder = next1Builder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_TrackerCarrier_Screen1x1<__safeDI_Built> {
+		        public let tracker: () -> __safeDI_Built
+		        public let next0Builder: (any Tracker) -> __safeDI_TrackerCarrier_Screen2x1<__safeDI_Built>
+		        public let next1Builder: (any Tracker, Instantiator<Screen2x1>) -> __safeDI_TrackerCarrier_Screen2x0<__safeDI_Built>
+
+		        public init(tracker: @escaping () -> __safeDI_Built, next0Builder: @escaping (any Tracker) -> __safeDI_TrackerCarrier_Screen2x1<__safeDI_Built>, next1Builder: @escaping (any Tracker, Instantiator<Screen2x1>) -> __safeDI_TrackerCarrier_Screen2x0<__safeDI_Built>) {
+		            self.tracker = tracker
+		            self.next0Builder = next0Builder
+		            self.next1Builder = next1Builder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_TrackerCarrier_Screen2x0<__safeDI_Built> {
+		        public let tracker: () -> __safeDI_Built
+
+		        public init(tracker: @escaping () -> __safeDI_Built) {
+		            self.tracker = tracker
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_TrackerCarrier_Screen2x1<__safeDI_Built> {
+		        public let tracker: () -> __safeDI_Built
+
+		        public init(tracker: @escaping () -> __safeDI_Built) {
+		            self.tracker = tracker
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
+		        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
+		        let __safeDI_trackerBuilder_next0Builder = __safeDI_trackerBuilder.next0Builder(service, tracker)
+		        @inline(never) func __safeDI_next0Builder_(__safeDI_trackerBuilder_next0Builder_Screen2x0: __safeDI_TrackerCarrier_Screen2x0<any Tracker>) -> Screen2x0 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder_Screen2x0.tracker()
+		            return Screen2x0(tracker: tracker, service: service)
+		        }
+		        @inline(never) func __safeDI_next1Builder(__safeDI_trackerBuilder_next1Builder_Screen2x1: __safeDI_TrackerCarrier_Screen2x1<any Tracker>) -> Screen2x1 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder_Screen2x1.tracker()
+		            return Screen2x1(tracker: tracker, service: service)
+		        }
+		        @inline(never) func __safeDI_next0Builder() -> Screen1x0 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder.tracker()
+		            let __safeDI_trackerBuilder_next0Builder_Screen2x0 = __safeDI_trackerBuilder_next0Builder.next0Builder(tracker)
+		            let next0Builder = Instantiator<Screen2x0> {
+		                __safeDI_next0Builder_(__safeDI_trackerBuilder_next0Builder_Screen2x0: __safeDI_trackerBuilder_next0Builder_Screen2x0)
+		            }
+		            let __safeDI_trackerBuilder_next1Builder_Screen2x1 = __safeDI_trackerBuilder_next0Builder.next1Builder(tracker, next0Builder)
+		            let next1Builder = Instantiator<Screen2x1> {
+		                __safeDI_next1Builder(__safeDI_trackerBuilder_next1Builder_Screen2x1: __safeDI_trackerBuilder_next1Builder_Screen2x1)
+		            }
+		            return Screen1x0(tracker: tracker, service: service, next0Builder: next0Builder, next1Builder: next1Builder)
+		        }
+		        let next0Builder = Instantiator<Screen1x0>(__safeDI_next0Builder)
+		        let __safeDI_trackerBuilder_next1Builder = __safeDI_trackerBuilder.next1Builder(service, tracker, next0Builder)
+		        @inline(never) func __safeDI_next0Builder__(__safeDI_trackerBuilder_next0Builder_Screen2x1: __safeDI_TrackerCarrier_Screen2x1<any Tracker>) -> Screen2x1 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next0Builder_Screen2x1.tracker()
+		            return Screen2x1(tracker: tracker, service: service)
+		        }
+		        @inline(never) func __safeDI_next1Builder__(__safeDI_trackerBuilder_next1Builder_Screen2x0: __safeDI_TrackerCarrier_Screen2x0<any Tracker>) -> Screen2x0 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder_Screen2x0.tracker()
+		            return Screen2x0(tracker: tracker, service: service)
+		        }
+		        @inline(never) func __safeDI_next1Builder_() -> Screen1x1 {
+		            let tracker: any Tracker = __safeDI_trackerBuilder_next1Builder.tracker()
+		            let __safeDI_trackerBuilder_next0Builder_Screen2x1 = __safeDI_trackerBuilder_next1Builder.next0Builder(tracker)
+		            let next0Builder = Instantiator<Screen2x1> {
+		                __safeDI_next0Builder__(__safeDI_trackerBuilder_next0Builder_Screen2x1: __safeDI_trackerBuilder_next0Builder_Screen2x1)
+		            }
+		            let __safeDI_trackerBuilder_next1Builder_Screen2x0 = __safeDI_trackerBuilder_next1Builder.next1Builder(tracker, next0Builder)
+		            let next1Builder = Instantiator<Screen2x0> {
+		                __safeDI_next1Builder__(__safeDI_trackerBuilder_next1Builder_Screen2x0: __safeDI_trackerBuilder_next1Builder_Screen2x0)
+		            }
+		            return Screen1x1(tracker: tracker, service: service, next0Builder: next0Builder, next1Builder: next1Builder)
+		        }
+		        let next1Builder = Instantiator<Screen1x1>(__safeDI_next1Builder_)
+		        self.init(tracker: tracker, service: service, next0Builder: next0Builder, next1Builder: next1Builder)
+		    }
+		}
+
+		extension Screen0x0 {
+		    public enum __safeDI_Screen0x0_398F4AC499AEFDD5 {}
+		}
+		"""])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_trackerBuilder_Screen0x0() -> Screen0x0.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(
+		                tracker: { scope_service in
+		                    let service = scope_service
+		                    let tracker: any Tracker = LiveTracker(service: service)
+		                    return tracker
+		                },
+		                next0Builder: { values_service, values_tracker in __safeDI_trackerBuilder_Screen0x0_Screen1x0_Scope(service: values_service) },
+		                next1Builder: { values_service, values_tracker, values_next0Builder in __safeDI_trackerBuilder_Screen0x0_Screen1x1_Scope(service: values_service) }
+		            )
+		        }
+		        func __safeDI_trackerBuilder_Screen0x0_Screen1x0_Scope(service: Service) -> Screen0x0.__safeDI_TrackerCarrier_Screen1x0<any Tracker> {
+		            .init(
+		                tracker: {
+		                    let tracker: any Tracker = LiveTracker(service: service)
+		                    return tracker
+		                },
+		                next0Builder: { values_tracker in __safeDI_trackerBuilder_Screen0x0_Screen2x0_Scope(service: service) },
+		                next1Builder: { values_tracker, values_next0Builder in __safeDI_trackerBuilder_Screen0x0_Screen2x1_Scope(service: service) }
+		            )
+		        }
+		        func __safeDI_trackerBuilder_Screen0x0_Screen2x0_Scope(service: Service) -> Screen0x0.__safeDI_TrackerCarrier_Screen2x0<any Tracker> {
+		            .init(tracker: {
+		                let tracker: any Tracker = LiveTracker(service: service)
+		                return tracker
+		            })
+		        }
+		        func __safeDI_trackerBuilder_Screen0x0_Screen2x1_Scope(service: Service) -> Screen0x0.__safeDI_TrackerCarrier_Screen2x1<any Tracker> {
+		            .init(tracker: {
+		                let tracker: any Tracker = LiveTracker(service: service)
+		                return tracker
+		            })
+		        }
+		        func __safeDI_trackerBuilder_Screen0x0_Screen1x1_Scope(service: Service) -> Screen0x0.__safeDI_TrackerCarrier_Screen1x1<any Tracker> {
+		            .init(
+		                tracker: {
+		                    let tracker: any Tracker = LiveTracker(service: service)
+		                    return tracker
+		                },
+		                next0Builder: { values_tracker in __safeDI_trackerBuilder_Screen0x0_Screen2x1_Scope(service: service) },
+		                next1Builder: { values_tracker, values_next0Builder in __safeDI_trackerBuilder_Screen0x0_Screen2x0_Scope(service: service) }
+		            )
+		        }
+		        let service = Service()
+		        func __safeDI_home() -> Screen0x0 {
+		            _ = Screen0x0.__safeDI_Screen0x0_398F4AC499AEFDD5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen0x0(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_Screen0x0())
+		        }
+		        let home: Screen0x0 = __safeDI_home()
+		        self.init(service: service, home: home)
+		    }
+		}
+		"""])
+		try Self.expectCompiles(output)
+		try await expectValuesEqualInlineBuild(modules: modules, probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().home.next0Builder.instantiate().next1Builder.instantiate().tracker"), DifferentialValueProbe("Root().home.next1Builder.instantiate().next0Builder.instantiate().tracker")])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachLevelsStructInItsOwnFunction_whenOuterSeamPassesUpPlaceBeneathRepeatedLabel() async throws {
 		// `Innermost` builds `X` and `X` builds `Y` under one label, `child`, and the fill reads a value each level binds.
 		// `Root` builds each level's struct in a function of its own, which its parent level's member calls with the values
@@ -1788,15 +1991,15 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let tag = Tag()
 		        let __safeDI_serviceBuilder_child = __safeDI_serviceBuilder.child(tag)
-		        @inline(never) func __safeDI_child_(__safeDI_serviceBuilder_child_: __safeDI_ServiceCarrier_Y<any Service>) -> Y {
-		            let service: any Service = __safeDI_serviceBuilder_child_.service()
+		        @inline(never) func __safeDI_child_(__safeDI_serviceBuilder_child_Y: __safeDI_ServiceCarrier_Y<any Service>) -> Y {
+		            let service: any Service = __safeDI_serviceBuilder_child_Y.service()
 		            return Y(service: service)
 		        }
 		        @inline(never) func __safeDI_child() -> X {
 		            let logger = Logger()
-		            let __safeDI_serviceBuilder_child_ = __safeDI_serviceBuilder_child.child(logger)
+		            let __safeDI_serviceBuilder_child_Y = __safeDI_serviceBuilder_child.child(logger)
 		            let child = Instantiator<Y> {
-		                __safeDI_child_(__safeDI_serviceBuilder_child_: __safeDI_serviceBuilder_child_)
+		                __safeDI_child_(__safeDI_serviceBuilder_child_Y: __safeDI_serviceBuilder_child_Y)
 		            }
 		            return X(logger: logger, child: child)
 		        }
@@ -2734,6 +2937,24 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 				""",
 			],
 		),
+		"labelReusedDownChain": [
+			// Three layers of two screens. Every screen labels its children `next0Builder` and `next1Builder`, so one label
+			// is declared again on every path down the chain, and each screen instantiates `any Tracker`, which only `App`
+			// provides.
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Tracker: AnyObject {}",
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Screen2x0", isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service"]),
+				seamFixtureType(named: "Screen2x1", isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service"]),
+				seamFixtureType(named: "Screen1x0", isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service", "@Instantiated public let next0Builder: Instantiator<Screen2x0>", "@Instantiated public let next1Builder: Instantiator<Screen2x1>"]),
+				seamFixtureType(named: "Screen1x1", isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service", "@Instantiated public let next0Builder: Instantiator<Screen2x1>", "@Instantiated public let next1Builder: Instantiator<Screen2x0>"]),
+				seamFixtureType(named: "Screen0x0", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker", "@Received public let service: Service", "@Instantiated public let next0Builder: Instantiator<Screen1x0>", "@Instantiated public let next1Builder: Instantiator<Screen1x1>"]),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				fulfillingType(named: "LiveTracker", fulfilling: "Tracker", declarations: ["@Received public let service: Service"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let service: Service", "@Instantiated public let home: Screen0x0"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		],
 		"repeatedLabel": [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Service: AnyObject {}",

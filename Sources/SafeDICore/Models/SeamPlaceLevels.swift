@@ -40,6 +40,17 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The place graph's test read, deleted when places come from facts: whether these are a public mock's places rather than
 	/// a seam's, which a type with both computes apart. Left out of `==`.
 	public var isPublicMock = false
+	/// The place graph's test read, kept while a place a case names can also be named from its own site: each own place of a
+	/// case of `placesObservation`'s places named from its case beside the same place named from its site
+	/// (`SeamCaseNamesComparison`). Left out of `==`.
+	public var caseNamesComparisons = [SeamCaseNamesComparison]()
+	/// The place graph's test read, kept while a place case of the scope enums lists its sites beside its cases: each own
+	/// place case beside the sites its cases hold (`SeamPlaceCaseSitesComparison`). Left out of `==`.
+	public var placeCaseSiteComparisons = [SeamPlaceCaseSitesComparison]()
+	/// The place graph's test read, kept while a builder's access, its type and each place's builder can also be found from
+	/// the places' sites: the builders found from the cases beside the same builders found from the sites
+	/// (`SeamBuildersFromCasesComparison`). Left out of `==`.
+	public var buildersFromCasesComparison: SeamBuildersFromCasesComparison?
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
@@ -136,4 +147,61 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// Called with the levels of every computation of a seam's holes, when set: by the tests and the graph fuzzer, never by
 	/// the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?
+}
+
+/// One place of a case of a seam's or a public mock's places, named from its case (`SeamSignature.Places.CaseNames`) beside
+/// the same place named from its own site, as a place of no case is: what the tests compare while both can be computed.
+public struct SeamCaseNamesComparison: Sendable {
+	public let sitePath: [Property]
+	public let namedByCase: SeamSignature.Hole
+	public let namedBySite: SeamSignature.Hole
+}
+
+/// One own place case of a seam's or a public mock's scope enums (`SeamSignature.ScopeEnum.Case.Kind.place`): the sites it
+/// lists beside the sites its cases hold, which the tests compare while it lists both.
+public struct SeamPlaceCaseSitesComparison: Sendable {
+	public let enumTypeName: String
+	public let caseName: String
+	public let cases: [Int]
+	public let listedSites: [SeamSignature.Hole.Site]
+	public let sitesOfCases: Set<SeamSignature.Hole.Site>
+}
+
+/// A seam's or a public mock's builders, each found from the cases of its places (`SeamSignature.Places.cases`) beside the
+/// same builder found from its places' sites, and the builder of each case: what the tests compare while both can be
+/// computed.
+public struct SeamBuildersFromCasesComparison: Sendable {
+	/// The labels of the builders, in builder order.
+	public let builderLabels: [String]
+	/// The index in `builderLabels` of the first builder whose enums reach each case of the places, or `-1` for a case none
+	/// reaches (`ShapedBuilders.builderByCase`).
+	public let builderByCase: [Int]
+	/// The place graph whose cases `builderByCase` follows: the one the builders read, which is not the observed walk's
+	/// (`SeamPlaceLevels.placesObservation`) where a test assembles the places from the seam's facts.
+	public let placesOfCases: SeamSignature.Places
+	public let builders: [Builder]
+	/// Each place, in the order the builders reach them.
+	public let places: [Place]
+
+	/// What a builder is: its access, what proves it, the inner seam that narrows it, and the type a person writes.
+	public struct Answer: Sendable {
+		public let tierAccess: AccessLevel
+		public let accessCause: TypeAccessProof.Cause?
+		public let narrowingInnerSeam: TypeDescription?
+		public let readableParameterType: TypeDescription
+	}
+
+	/// One builder, found from the cases it reaches and from the sites it reaches.
+	public struct Builder: Sendable {
+		public let label: String
+		public let byCase: Answer
+		public let bySite: Answer
+	}
+
+	/// One place, with the label of its case's builder and of the first builder whose walk of the enums meets its site.
+	public struct Place: Sendable {
+		public let sitePath: [Property]
+		public let builderLabelByCase: String
+		public let builderLabelBySite: String
+	}
 }
