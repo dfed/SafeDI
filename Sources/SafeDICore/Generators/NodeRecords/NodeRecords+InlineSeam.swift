@@ -24,7 +24,7 @@ extension NodeRecords {
 	/// wrapper it is built in, which its record reads of the node (`wrapperRefusalsDischarged(of:in:)`); `nil` for any
 	/// other node, and for every node of a mock root's world, which builds every seam inline without the comment. Every
 	/// other check of `refusalsOfBuiltByInitializer(_:in:)` still runs on it.
-	static func inlineSeamClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func inlineSeamClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> NodeRecordClaim? {
 		guard !world.isMockWorld, world.scope(of: declaration).builtInlineSeamComment != nil else { return nil }
 		return NodeRecordClaim(kind: .inlineSeam, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.unavailableOrInlineSeam]))
 	}

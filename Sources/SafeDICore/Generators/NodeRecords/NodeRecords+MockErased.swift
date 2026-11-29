@@ -22,7 +22,7 @@ extension NodeRecords {
 	/// Whether `declaration`, a node of a mock root's world, is erased, so that its override returns the property's type
 	/// (`mockErasedDecoration(of:)`): an `ErasedInstantiator`, which production's term claims, and any node whose value is
 	/// erased to its property's type, a `LazilyInstantiated`, a `Sendable` wrapper and a public mock call included.
-	static func isMockErased(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func isMockErased(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		erasedClaim(of: declaration, in: world) != nil || world.isErased(declaration)
 	}
 
