@@ -165,6 +165,10 @@ extension TypeFactsGraph {
 		let typesDeclaredEscaping: [TypeDescription]
 		let reads: [Seed.Read]
 		let formsRead: [FormRead]
+		/// Whether the declaration builds a child with an override of its own, which makes its override a configuration
+		/// (`NodeRecords.buildsMockChildWithOverride(_:in:)`): a fact of the shared graph, which every world's top graph,
+		/// holding the declaration as a leaf, reads rather than its own empty edges.
+		let buildsMockChildWithOverride: Bool
 	}
 
 	/// A mock world's top graph: the world's graph from `root`, in which each declaration `frontierRows` gives rows of is a
@@ -193,6 +197,7 @@ extension TypeFactsGraph {
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		typesBeneath: BitRows,
 		typesDeclaredEscaping: BitRows,
+		kinds: [TypeFactsKind],
 	) -> [FrontierRows] {
 		graph.nodes.indices.map { node in
 			FrontierRows(
@@ -209,6 +214,9 @@ extension TypeFactsGraph {
 				formsRead: forms.rows.columns(inRow: node).map { formID in
 					let form = forms.table[Int(formID)]
 					return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
+				},
+				buildsMockChildWithOverride: graph.edges(from: node).contains { child in
+					NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
 				},
 			)
 		}
