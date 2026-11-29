@@ -2384,6 +2384,7 @@ extension DependencyTreeGenerator {
 			proof: proof,
 			instantiables: instantiables,
 			ownScopeEnums: ownScopeEnums,
+			factsWorld: placesCursorWorld?.world,
 		)
 		holesAndPlaces.handOnObservedPlaceLevels(with: shapedBuilders, isPublicMock: false)
 		let holes = shapedBuilders.holes
