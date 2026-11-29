@@ -343,6 +343,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// Each root's names from facts are read from its top graph: the root, its own child `shared`, and the frontier leaf
 		// `first`, never `second` or `third` beneath it, which the world built whole holds too, however many roots share them.
 		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [Int](repeating: 3, count: rootCount))
+		// The imports beneath a frontier are folded once per declaration of the shared graph, `first`, `second` and `third`,
+		// however many roots share them.
+		#expect(report.sharedDeclarationsImportsAreFoldedFor == 3)
 	}
 
 	@Test
@@ -990,9 +993,118 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(reports.isEmpty)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsImportsFromFrontiersRowsAsToday_whenOnlyTypeThatNeedsImportIsTwoDeclarationsBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// `section`, which `panel` builds, is each world's frontier, and `holder` beneath it builds `worker` as `any Working`,
+		// so the mock needs `Core` imported for `CoreWorker`: each root reads it from its frontier's imports beneath.
+		#expect(report.roots.map { "\($0.mockedType): today \($0.importsToday), from facts \($0.importsFromFacts ?? [])" } == [
+			#"AlphaScreen: today ["Core for CoreWorker"], from facts ["Core for CoreWorker"]"#,
+			#"BetaScreen: today ["Core for CoreWorker"], from facts ["Core for CoreWorker"]"#,
+		])
+		// The top graph holds each root, `panel` and the frontier leaf `section`, never `holder` or `worker` beneath it.
+		#expect(report.roots.map(\.declarationsVisitedNamingFromFacts) == [3, 3])
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesRootsImports_whenImportsFromFactsLeaveOutTheImportBeneathFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let alpha = try #require(report.roots.first)
+		let importsFromFacts = try #require(alpha.importsFromFacts)
+		#expect(MockRootNamesFromFactsReport.importsDifference(today: alpha.importsToday, fromFacts: importsFromFacts, ofMockedType: alpha.mockedType) == nil)
+		#expect(MockRootNamesFromFactsReport.importsDifference(today: alpha.importsToday, fromFacts: importsFromFacts.filter { !$0.hasPrefix("Core ") }, ofMockedType: alpha.mockedType) == "AlphaScreen imports: today [Core for CoreWorker], from facts []")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `panel`, whose `section` builds `holder`, which builds
+	/// `worker` as `any Working`, fulfilled by `CoreWorker` of `Core`.
+	private static let screensWhoseHolderBuildsWorkerOfAnotherModule = [
+		ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+			"CoreWorker.swift": """
+			import SafeDI
+
+			public protocol Working {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Working.self])
+			public struct CoreWorker: Working, Instantiable {
+			    public init() {}
+			}
+			""",
+		]),
+		ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: [
+			"AlphaScreen.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct AlphaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"BetaScreen.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct BetaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			import SafeDI
+
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(section: Section) {
+			        self.section = section
+			    }
+
+			    @Instantiated let section: Section
+			}
+			""",
+			"Section.swift": """
+			import SafeDI
+
+			@Instantiable
+			public struct Section: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Holder: Instantiable {
+			    public init(worker: any Working) {
+			        self.worker = worker
+			    }
+
+			    @Instantiated(fulfilledByType: "CoreWorker") let worker: any Working
+			}
+			""",
+		], dependencies: ["Core"]),
+	]
 
 	/// `Screen`, a second mock root, which builds `Root`, so that the module's mock worlds' pre-pass runs and `Root`'s
 	/// children are built beneath `Screen`'s frontier.
@@ -1299,7 +1411,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	/// from their records and sharing on.
 	private static func namesReport(
 		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> TestOutput,
+		_ body: (inout [URL]) async throws -> some Sendable,
 	) async throws -> MockRootNamesFromFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
