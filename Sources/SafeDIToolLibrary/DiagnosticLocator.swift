@@ -24,8 +24,9 @@ import SafeDICore
 /// Gives the diagnostics a run reports about another module's declarations the lines and columns that module's `.safedi`
 /// file leaves out, when it reports them: each location there is its file and its rank among the locations the module
 /// recorded in that file, and each range the part of the declaration it spans (`LocationRanks`,
-/// `Dependency.SourceRange.Span.unlocated(owner:part:)`). The locator reads the file again, walks it under this run's
-/// conditions, collects exactly the locations a module info file ranks in it, and, where it finds as many as the `.safedi`
+/// `Dependency.SourceRange.Span.unlocated(owner:part:)`). The locator reads the file again, walks it under the conditions
+/// the module's own run walked it under (`ModuleInfoFile.evaluatorOwnFilesWereWalkedWith`), which select the clauses that
+/// run read whatever conditions this run's module sets, collects exactly the locations a module info file ranks in it, and, where it finds as many as the `.safedi`
 /// file recorded there, maps each rank to its line and column and each part to its range. Where the file cannot be read,
 /// or holds another number of locations, the diagnostic keeps its file and message and prints no fix-it.
 ///
@@ -34,7 +35,8 @@ import SafeDICore
 /// It holds what it found of each file it read until the run's diagnostics are located.
 struct DiagnosticLocator {
 	/// What a run read that the locator needs: the module info files whose declarations its diagnostics can name, the
-	/// conditions it walks files under, and its own input files, under whose resolved root another module's file can open.
+	/// conditions it walks a file under whose module info file records none, and its own input files, under whose resolved
+	/// root another module's file can open.
 	struct Inputs: Sendable {
 		let moduleInfoFiles: [ModuleInfoFile]
 		let evaluator: ConditionalCompilationEvaluator
@@ -78,7 +80,8 @@ struct DiagnosticLocator {
 		)
 	}
 
-	private mutating func locating(_ location: Dependency.DeclarationLocation) -> Dependency.DeclarationLocation {
+	/// `location`, with its line and column where it was read from a `.safedi` file and its file can be read again.
+	mutating func locating(_ location: Dependency.DeclarationLocation) -> Dependency.DeclarationLocation {
 		guard location.position == nil,
 		      let position = locatedFile(recordedAt: location.filePath)?.position(ofRank: location.order)
 		else { return location }
@@ -117,7 +120,8 @@ struct DiagnosticLocator {
 		      let locationCount = moduleInfoFile.locationCountsByFilePath[recordedPath]
 		else { return nil }
 		DiagnosticLocatorObservation.fileReadObserver?(recordedPath)
-		guard let fileScan = scan(ofFileRecordedAt: recordedPath, inputs: inputs) else { return nil }
+		let evaluator = moduleInfoFile.evaluatorOwnFilesWereWalkedWith ?? inputs.evaluator
+		guard let fileScan = scan(ofFileRecordedAt: recordedPath, under: evaluator, inputs: inputs) else { return nil }
 		// The module's run kept the plain type declarations whose outermost type has a name the whole module mentions, and,
 		// where it wrote its `.safedi` without a target graph, every `package` one too
 		// (`FileScan.keepingPlainTypeDeclarations`). A name it kept whole shows as a declaration recorded here that is not
@@ -169,13 +173,13 @@ struct DiagnosticLocator {
 		return LocatedFile(positions: positions, rangeByPart: rangeByPart)
 	}
 
-	private mutating func scan(ofFileRecordedAt recordedPath: String, inputs: Inputs) -> FileScan? {
-		if let fileScan = scanOfFile(readFrom: recordedPath, namedAs: recordedPath, conditionalCompilation: inputs.evaluator) {
+	private mutating func scan(ofFileRecordedAt recordedPath: String, under evaluator: ConditionalCompilationEvaluator, inputs: Inputs) -> FileScan? {
+		if let fileScan = scanOfFile(readFrom: recordedPath, namedAs: recordedPath, conditionalCompilation: evaluator) {
 			return fileScan
 		} else {
 			guard !recordedPath.hasPrefix("/") else { return nil }
 			return resolvedInputRoots(of: inputs).lazy
-				.compactMap { root in scanOfFile(readFrom: root + "/" + recordedPath, namedAs: recordedPath, conditionalCompilation: inputs.evaluator) }
+				.compactMap { root in scanOfFile(readFrom: root + "/" + recordedPath, namedAs: recordedPath, conditionalCompilation: evaluator) }
 				.first
 		}
 	}

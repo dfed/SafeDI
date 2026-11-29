@@ -41,7 +41,8 @@ struct TypeFactsSendableConfigurations: Sendable {
 	/// The fold over the whole world of the mock root `root` builds.
 	init(root: ConstructionScope, mockedTypeIsActor: Bool) {
 		var folding = Folding()
-		let work = folding.foldWorld(rootedAt: root, mockedTypeIsActor: mockedTypeIsActor, frontier: [])
+		// With no frontier, no declaration reaches one.
+		let work = folding.foldWorld(rootedAt: root, mockedTypeIsActor: mockedTypeIsActor, frontier: []) { _, _, _ in }
 		typeNames = folding.typeNames
 		GenerationWork.record(work, by: .foldingMockSendableConfigurations)
 	}
@@ -126,7 +127,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 			rootedAt root: ConstructionScope,
 			mockedTypeIsActor: Bool,
 			frontier: Set<TypeFactsDeclaration.Key>,
-			reachesFrontier: (TypeFactsDeclaration, Property, Context) -> Void = { _, _, _ in },
+			reachesFrontier: (TypeFactsDeclaration, Property, Context) -> Void,
 		) -> Int {
 			let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
 				frontier.contains(declaration.key) ? [] : TypeFactsSendableConfigurations.children(of: declaration).map(\.declaration)

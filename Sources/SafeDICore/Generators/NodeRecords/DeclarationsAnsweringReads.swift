@@ -83,11 +83,11 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
 	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a `@Sendable`
-	///     function or a lazily instantiated property, and each variant it visits; `nil` where it counts none.
+	///     function, and each variant it visits; `nil` where it counts none.
 	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+		var declarationsScanned = 0
 		// A world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable`
 		// function reads no wrapper's instance and captures nothing.
-		var declarationsScanned = 0
 		guard !rootLazilyInstantiatedInstanceProperties.isEmpty || (0..<Int32(world.declarationCount)).contains(where: { declaration in
 			declarationsScanned += 1
 			return !world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
@@ -196,13 +196,8 @@ struct DeclarationsAnsweringReads: Sendable {
 				var calleeAnswers = calleeAnsweringDeclarations
 				if let resolved = answeringDeclarations[Int(callee)] {
 					var merged = resolved
-					for (index, readID) in calleeReads.enumerated() where merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
-						switch world.read(readID).channel {
-						case .optional, .optionalValue:
-							merged[index] = calleeAnsweringDeclarations[index]
-						case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
-							break
-						}
+					for (index, readID) in calleeReads.enumerated() where Self.isOnlyIfAvailable(world.read(readID).channel) && merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
+						merged[index] = calleeAnsweringDeclarations[index]
 					}
 					guard merged != resolved else { continue }
 					calleeAnswers = merged
@@ -312,6 +307,17 @@ struct DeclarationsAnsweringReads: Sendable {
 		}
 	}
 
+	/// Whether a read of `channel` is a receive only if available, which a later call into a resolved variant answers
+	/// where the first left it unanswered.
+	private static func isOnlyIfAvailable(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .optional, .optionalValue:
+			true
+		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
+		}
+	}
+
 	/// Whether a read of `channel` is handed the nearest declaration of its label, in the form that declaration has: a
 	/// required receive, and a receive only if available where it is handed a value.
 	private static func isHandedNearestDeclaration(_ channel: ReadChannel) -> Bool {
@@ -323,12 +329,16 @@ struct DeclarationsAnsweringReads: Sendable {
 		}
 	}
 
-	/// Whether a receive of `receive` reads a wrapper that is not `Sendable`, among the `declarations` of its label that
-	/// the nearest scope declaring the label makes, as the tree resolves it (`ScopeGenerator.nonSendableWrapperCaptures`):
-	/// the first that provides the receive's form, or, where none does, the receive itself, which `mock()` is handed.
+	/// Whether a receive of `receive` inside a `@Sendable` function reads a wrapper that is not `Sendable`, among the
+	/// `declarations` of its label that the nearest scope declaring the label makes, as the tree resolves it
+	/// (`ScopeGenerator.nonSendableWrapperCaptures`): the first `Sendable` one that provides the receive's form, which a
+	/// mock binding a wrapper of each kind around one instance reads there (`MockLowering.lazyWrapperTypeNames`), else the
+	/// first that provides it, or, where none does, the receive itself, which `mock()` is handed.
 	private static func readsNonSendableWrapper(receiving receive: Property, among declarations: [Declaration]) -> Bool {
 		let unwrappedReceive = receive.asUnwrappedProperty
-		return isNonSendableWrapper(declarations.first { $0.provides(unwrappedReceive) }?.property ?? receive)
+		let declaration = declarations.first { $0.provides(unwrappedReceive) && !isNonSendableWrapper($0.property) }
+			?? declarations.first { $0.provides(unwrappedReceive) }
+		return isNonSendableWrapper(declaration?.property ?? receive)
 	}
 
 	/// Whether `property` is a wrapper that is not `Sendable`, read as itself or through its instance.

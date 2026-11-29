@@ -639,11 +639,12 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 			"Screen0: world false tree false",
 			"Screen1: world false tree false",
 		])
-		// Two worlds per root, six declarations each (the root, its two leaves, `Shared`, `Chain0` and `Chain1`): the one
-		// the comparison's cycle-label answer reads (`DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:)`)
-		// and the one that names the root for the pre-pass (`UnbuiltMockRoot.namedFromWorld`). The comparison's capture
-		// check answers from each world's top graph and the shared graph's column, with no third world built whole.
-		#expect(worldsBuilt == 2 * 2 * 6)
+		// One world per root, six declarations each (the root, its two leaves, `Shared`, `Chain0` and `Chain1`): the one that
+		// names the root for the pre-pass (`UnbuiltMockRoot.namedFromWorld`). The comparison's capture check answers from
+		// each world's top graph and the graph's column, and a public mock holds a call (`MockRootTreeChecks.holdsCall`),
+		// whose cycle-label answer the world does not give, so its checks build no world
+		// (`DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:graph:)`).
+		#expect(worldsBuilt == 2 * 6)
 		#expect(report.report.printed == """
 		worlds compared: 2
 		union twin refusals:

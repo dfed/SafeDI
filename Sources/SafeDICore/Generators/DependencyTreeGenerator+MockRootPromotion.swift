@@ -72,11 +72,11 @@ extension DependencyTreeGenerator {
 			promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
 			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 		)
-		return try await buildMockRootTree(of: promoted, receivedPropertiesCache: &cache, constructionMemo: &constructionMemo)
+		return try await buildMockRootTree(of: promoted, worldsGraph: nil, receivedPropertiesCache: &cache, constructionMemo: &constructionMemo)
 	}
 
 	/// The first half of `createMockRootScopeGenerator`: everything it decides and validates of the mock root before its
-	/// generator tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:)` builds from it. The
+	/// generator tree is built, which `buildMockRootTree(of:worldsGraph:receivedPropertiesCache:constructionMemo:)` builds from it. The
 	/// parameters are `createMockRootScopeGenerator`'s.
 	func promoteMockRootScope(
 		for instantiable: Instantiable,
@@ -543,6 +543,7 @@ extension DependencyTreeGenerator {
 	/// checks of the root that read it.
 	func buildMockRootTree(
 		of promoted: PromotedMockRoot,
+		worldsGraph: MockWorldsGraph?,
 		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
 		constructionMemo: inout ConstructionMemo,
 	) async throws -> MockRootTree {
@@ -606,7 +607,6 @@ extension DependencyTreeGenerator {
 		}
 		MockTreeNamesObservation.recordsMockRootPromotion?(MockRootPromotion(
 			mockedType: instantiable.concreteInstantiable,
-			passesNilToPinnedReceives: !receivesPassedNil.pinnedWhereverBuilt.isEmpty || !receivesPassedNil.labelsPinnedFromAbove.isEmpty,
 			received: allReceived,
 		))
 		// The world's capture check answers the tree's where the root's scopes ask it (`MockRootTreeChecks`), and is compared
@@ -614,7 +614,7 @@ extension DependencyTreeGenerator {
 		// binds once the values only calls of public mocks receive inside `@Sendable` functions are left out, and the
 		// wrappers a public mock takes whose instances its tree reads, which the tree declares above its root.
 		let captureCheckMockRoot = Self.captureCheckMockRoot(boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters)
-		let worldAnswers = Self.worldAnswers(of: promoted, captureCheckMockRoot: captureCheckMockRoot, keepsTree: true)
+		let worldAnswers = Self.worldAnswers(of: promoted, captureCheckMockRoot: captureCheckMockRoot, keepsTree: true, graph: worldsGraph)
 		let treeChecks = worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
 		// The labels the facts of the mock root's world find no one parameter can pass, beside those its tree reports,
 		// where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
@@ -665,7 +665,7 @@ extension DependencyTreeGenerator {
 		// seam's are. The sites' fields are what is in scope there, read from the tree as a seam's are, and the tree is built
 		// again so that each site calls its builder, and each call hands its builders up.
 		guard instantiable.generateMock == .public, let publicMockContext, generator.containsBuildSite || generator.passesUpBuilder else {
-			return MockRootTree(generator: generator, worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers, captureCheckMockRoot: captureCheckMockRoot)
+			return MockRootTree(generator: generator, worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers)
 		}
 		// The root level holds what `mock()` binds under its bare label before its tree, as a seam's holds its parameters; the
 		// builders do not change what it binds, so the generator built without them gives it.
@@ -731,41 +731,34 @@ extension DependencyTreeGenerator {
 			throw error
 		}
 		guard buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) != builders.builders.map(SeamSignature.CallShape.Builder.init) else {
-			return MockRootTree(generator: builtGenerator, worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers, captureCheckMockRoot: captureCheckMockRoot)
+			return MockRootTree(generator: builtGenerator, worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers)
 		}
-		return try MockRootTree(generator: mockRootGeneratorWithHoles(builders: buildersNamedApart), worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers, captureCheckMockRoot: captureCheckMockRoot)
+		return try MockRootTree(generator: mockRootGeneratorWithHoles(builders: buildersNamedApart), worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers)
 	}
 
 	/// Where the root's scopes ask its world (`MockRootTreeChecks.asksWorldForSendableCaptures`,
 	/// `MockRootTreeChecks.asksWorldForCycleLabels`), or a test compares the checks of a tree the root keeps
-	/// (`keepsTree`), what the world of the mock root `promoted` holds answers of them, built once for both: whether its
-	/// per-type facts find a `Sendable` capture (`DeclarationsAnsweringReads`), with the root binding what `mockRoot` says,
-	/// and whether it may hold a label no one parameter of a cycle's function can pass; `nil` otherwise. The capture check
-	/// runs here only where the root's scopes ask it: a test's comparison asks it once the mock worlds' pre-pass has run
-	/// (`MockWorldsSharing.sendableCaptureFound(inWorldOf:mockRoot:)`), and a root left unbuilt keeps no tree to compare.
-	static func worldAnswers(of promoted: PromotedMockRoot, captureCheckMockRoot mockRoot: DeclarationsAnsweringReads.MockRoot, keepsTree: Bool) -> MockRootWorldAnswers? {
+	/// (`keepsTree`), what the world of the mock root `promoted` holds answers of them: whether its per-type facts find a
+	/// `Sendable` capture (`DeclarationsAnsweringReads`), with the root binding what `mockRoot` says, and whether it may hold
+	/// a label no one parameter of a cycle's function can pass; `nil` otherwise. The capture check reads the world's top
+	/// graph and the shared variants it reaches where `graph` holds the world and takes its facts from the shared graph
+	/// (`MockWorldsGraph.sendableCaptureFound(inWorldOf:mockRoot:)`); the world is built whole only for what that leaves.
+	static func worldAnswers(of promoted: PromotedMockRoot, captureCheckMockRoot mockRoot: DeclarationsAnsweringReads.MockRoot, keepsTree: Bool, graph: MockWorldsGraph?) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = keepsTree && MockRootTreeChecksObservation.comparesTree != nil
-		guard checks.asksWorldForSendableCaptures || checks.asksWorldForCycleLabels || comparesTree else { return nil }
+		let asksCapture = checks.asksWorldForSendableCaptures || comparesTree
+		let asksCycleLabels = !checks.holdsCall && (checks.asksWorldForCycleLabels || comparesTree)
+		guard asksCapture || asksCycleLabels else { return nil }
+		let capturedFromGraph = asksCapture ? graph?.sendableCaptureFound(inWorldOf: promoted.instantiable.concreteInstantiable, mockRoot: mockRoot) : nil
+		guard asksCycleLabels || (asksCapture && capturedFromGraph == nil) else {
+			return MockRootWorldAnswers(findsSendableCapture: capturedFromGraph, mayHoldUnpassableCycleLabel: nil)
+		}
 		let world = TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true)
 		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 		return MockRootWorldAnswers(
-			findsSendableCapture: checks.asksWorldForSendableCaptures ? sendableCaptureFound(in: world, mockRoot: mockRoot) : nil,
-			mayHoldUnpassableCycleLabel: checks.holdsCall ? nil : world.mayHoldUnpassableCycleLabel,
+			findsSendableCapture: asksCapture ? capturedFromGraph ?? DeclarationsAnsweringReads(world: world, mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture).sendableFunctionCapturesWrapper : nil,
+			mayHoldUnpassableCycleLabel: asksCycleLabels ? world.mayHoldUnpassableCycleLabel : nil,
 		)
-	}
-
-	/// Whether the per-type facts of the world rooted at `root`, built whole, find a `Sendable` capture, the root binding
-	/// what `mockRoot` says.
-	static func sendableCaptureFound(inWorldBuiltWholeFrom root: ConstructionScope, mockRoot: DeclarationsAnsweringReads.MockRoot) -> Bool {
-		let world = TypeFactsGraph(root: root, forMockGeneration: true)
-		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
-		return sendableCaptureFound(in: world, mockRoot: mockRoot)
-	}
-
-	/// Whether the per-type facts of `world` find a `Sendable` capture, the root binding what `mockRoot` says.
-	private static func sendableCaptureFound(in world: TypeFactsGraph, mockRoot: DeclarationsAnsweringReads.MockRoot) -> Bool {
-		DeclarationsAnsweringReads(world: world, mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture).sendableFunctionCapturesWrapper
 	}
 
 	/// What the capture check reads of a mock root that binds `boundProperties` and takes the wrappers of
@@ -807,11 +800,6 @@ extension DependencyTreeGenerator {
 		var worldRoot: ConstructionScope {
 			ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		}
-
-		/// Whether the mock passes `nil` to a receive a required receive pins (`MockReceivesPassedNil`).
-		var passesNilToPinnedReceives: Bool {
-			!receivesPassedNil.pinnedWhereverBuilt.isEmpty || !receivesPassedNil.labelsPinnedFromAbove.isEmpty
-		}
 	}
 
 	/// A mock root's generator tree and the root of its world, which every build of the generator is made from: the world
@@ -827,12 +815,9 @@ extension DependencyTreeGenerator {
 		/// Which checks of the mock root's tree can find anything in it (`MockRootTreeChecks`).
 		let treeChecks: MockRootTreeChecks
 		/// Where the root's scopes ask its world, or a test compares the tree's checks (`MockRootTreeChecksObservation`):
-		/// what the root's world answers of them (`DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:)`).
+		/// what the root's world answers of them (`DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:graph:)`).
 		/// `nil` otherwise.
-		var worldAnswers: MockRootWorldAnswers?
-		/// What the capture check reads of what the root binds, which a test's comparison asks the world with once the mock
-		/// worlds' pre-pass has run, where the root's scopes did not.
-		let captureCheckMockRoot: DeclarationsAnsweringReads.MockRoot
+		let worldAnswers: MockRootWorldAnswers?
 	}
 
 	/// What a public mock's root level holds beside the root's children: the payload of every case of its root enums, and the

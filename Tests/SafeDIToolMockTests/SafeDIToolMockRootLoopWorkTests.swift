@@ -68,10 +68,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesInDeclarationOrder: t - 2 + s,
 			// No dependency is uncovered, so nothing is hidden.
 			.readingMockTreeNamesHidden: 0,
-			// The root's own children, `Shared` and its own leaves: t − 2 already, and stays.
+			// The root's own children, `Shared` and its own leaves, read from the join's top graph: t − 2.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration of the world. Once the erased bit is a column: t.
-			.scanningMockWorldForErased: t - 1 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit: t (before the
+			// columns joined, every declaration of the world: t − 1 + S).
+			.scanningMockWorldForErased: t,
 			// The module's union folds each shared declaration once per context: the added world's declarations up to its
 			// frontier, the root, its own leaves, `Shared` and `Chain0` (t), and the states of its own leaves and `Shared`
 			// (t − 2); `Chain0` is entered in the context every root enters it in, which the module folded already.
@@ -100,14 +101,13 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
-		// `DefaultThing`: t + 2 + S declarations. `Chain3`'s erased instantiator forwards what `LiveService` forwards, so it
-		// keeps no tree (acbd2b04c); every root is left unbuilt, and its records refuse it, so its tree is built after.
+		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
+		// tree; the records refuse each root, whose tree is then built.
 		#expect(work == [
-			// Today: the world `leavingTreeUnbuilt` builds, the one its capture check builds, and the one the capture check
-			// of the tree the root keeps builds. The scopes hold a `Sendable` wrapper, so the tool itself asks both capture
-			// checks inside the loop, before the pre-pass that would answer them from the top graph has run. Once the loop
-			// promotes every root before the pre-pass: 0.
-			.buildingMockRootWorld: 3 * (t + 2 + s),
+			// The world `leavingTreeUnbuilt` builds for its names, and the one the tree the root keeps builds for the
+			// cycle-label answer the test's comparison of its checks reads. Neither capture check builds one: every root is
+			// promoted before any decides, so each reads the mock worlds' graph (where each built its world: 3 (t + 2 + S)).
+			.buildingMockRootWorld: 2 * (t + 2 + s),
 			// Today: every declaration of the world. Once the columns join: t.
 			.readingMockTreeNamesReach: t + 2 + s,
 			// Today: every declaration but the root. Once the columns join: t − 1.
@@ -117,21 +117,19 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// Today: every node of the built graph, once, for the uncovered `engine` `Chain1`'s `engine` hides. Once the
 			// hidden bit is a column: t.
 			.readingMockTreeNamesHidden: t + 2 + s,
-			// The root's own children: t − 2 already, and stays.
+			// The root's own children, read from the join's top graph: t − 2.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration of the world, since no erased instantiator forwards other properties than its built
-			// type's (before acbd2b04c any erased instantiator stopped the scan at `Chain3`: t − 2 + S). Once the erased bit
-			// is a column: t.
-			.scanningMockWorldForErased: t + 2 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
+			// instantiators: t (before the columns joined, every declaration of the world: t + 2 + S).
+			.scanningMockWorldForErased: t,
 			// The module's union folds each shared declaration once per context: the added world's declarations up to its
 			// frontier (t) and the states of its own leaves and `Shared` (t − 2), as without the features.
 			.foldingMockSendableConfigurations: 2 * t - 2,
-			// Today: two capture checks (the one `leavingTreeUnbuilt` is handed and the kept tree's), each scanning to
-			// `Chain2`'s `SendableInstantiator` and visiting every variant, which the tool asks inside the loop, before the
-			// pre-pass. Once the loop promotes every root before the pre-pass, each reads the top graph and the shared
-			// variants it reaches, which still grow with S where a `@Sendable` function opens beneath the frontier (ruling
-			// Q4).
-			.findingMockSendableCapture: 2 * (s + 12),
+			// Two capture checks (the one `leavingTreeUnbuilt` is handed and the kept tree's), each reading the world's top
+			// graph and the shared variants it reaches, which grow with S where a `@Sendable` function opens beneath the
+			// frontier, as `Chain2`'s `SendableInstantiator` does (ruling Q4): 2S + 13 each, where the scan of the world built
+			// whole read S + 12.
+			.findingMockSendableCapture: 2 * (2 * s + 13),
 			// Today: as without the features, over the larger world.
 			.promotingMockRoot: 3 * (t + 2 + s) + 3,
 			// Today: every declaration of the world (`TypeFactsImports`). Once the imports join: t.

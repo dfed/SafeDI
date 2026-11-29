@@ -220,6 +220,45 @@ struct TypeFactsMockRootPins: Sendable {
 		return passedNil
 	}
 
+	/// Whether some required receive of the world pins some receive only if available, so that the mock passes `nil`
+	/// somewhere.
+	var pinsAnyReceive: Bool {
+		!pinnableLabels.isEmpty
+	}
+
+	/// Whether some required receive of the world can pin a receive only if available of `label`.
+	func isPinnable(_ label: String) -> Bool {
+		pinnableLabels.contains(label)
+	}
+
+	/// Whether the receive only if available of `property` that `type` declares is pinned wherever `type` is built, where
+	/// the mock root's declaration of its label is the nearest.
+	func isPinnedWhereverBuilt(_ property: Property, declaredBy type: TypeDescription) -> Bool {
+		pinnedWhereverBuilt[property.label]?[type]?.contains(property) == true
+	}
+
+	/// Whether a required receive of `node`'s type pins the receive only if available of `dependency`, of a pinnable label,
+	/// that a node beneath it makes, where the mock root's declaration of the label is the nearest.
+	func requiredReceive(of node: Int, pinsReceiveOf dependency: Dependency, receiving property: Property) -> Bool {
+		requiredSetsByNodeAndLabel[node][property.label]?.contains { DependencyTreeGenerator.requiredReceive(reading: pinSets[Int($0)], pinsReceiveOf: dependency) } == true
+	}
+
+	/// The pinnable labels a required receive of `node`'s type reads, in label order.
+	func pinnableLabelsRequired(by node: Int) -> [String] {
+		requiredSetsByNodeAndLabel[node].keys.sorted()
+	}
+
+	/// Whether `node` is a child the root promotes, whose tree production builds above the mocked type, so that neither
+	/// the mocked type's declarations nor its required receives are above the places of its tree.
+	func isPromotedChild(_ node: Int) -> Bool {
+		promotedChildren.contains(node)
+	}
+
+	/// Whether `node`'s type declares `label`, so that no receive of it beneath reads the mock root's declaration.
+	func declares(_ label: String, node: Int) -> Bool {
+		declaredLabelsByNode[node].contains(label)
+	}
+
 	private let nodes: [TypeFactsDeclaration]
 	private let pinSets: [Set<Property>]
 	private let pinnableLabels: Set<String>

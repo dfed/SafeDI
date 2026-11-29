@@ -57,9 +57,10 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_findsCaptureAsTreeDoes_whenRootPromotesTwoLazyWrapperKindsOfOneLabelAndSendableFunctionReadsTheInstance() async {
+	mutating func mock_findsNoCaptureAsTreeDoes_whenRootPromotesTwoLazyWrapperKindsOfOneLabelAndSendableFunctionReadsTheInstance() async {
 		// The root promotes the `LazilyInstantiated` its panel receives before the `SendableLazilyInstantiated` its gauge
-		// receives, and the worker built in a `@Sendable` function reads the instance of the first, which it captures.
+		// receives, and the worker built in a `@Sendable` function reads the instance through the second, which captures
+		// nothing that is not `Sendable`.
 		let findings = await sendableCaptureFindingByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
@@ -111,8 +112,8 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 			    public init() {}
 			}
 			""",
-		], expectsError: true)
-		#expect(findings == ["Screen": SendableCaptureFinding(world: true, tree: true)])
+		])
+		#expect(findings == ["Screen": SendableCaptureFinding(world: false, tree: false)])
 	}
 
 	@Test
