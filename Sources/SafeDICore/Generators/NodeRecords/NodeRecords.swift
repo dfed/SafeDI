@@ -38,7 +38,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// handed the places the world's cycles enter (`NodeRecords+MockCycle.swift`).
 	case mockActor
 	/// A mock root's node whose override is not its parent's field under the node's own label: two children of one node
-	/// share a label, which a mock root names apart.
+	/// share a label, which a mock root names apart. Also a call of another module's public mock whose overrides its
+	/// parent's configuration, `@Sendable`-typed, holds as a `@Sendable` closure.
 	case mockOverrideNotParentField
 	/// A mock root binds a value that is no node of its world before its tree, or names one apart: a parameter of
 	/// `mock()`, an override of a value its tree receives only if available, a builder, a wrapper around an instance.
