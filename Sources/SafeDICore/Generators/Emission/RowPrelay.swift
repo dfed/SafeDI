@@ -131,8 +131,10 @@ extension TypeKeyBody {
 		return PrelaidRows(texts: layout.rowTexts, skeletons: skeletons, domains: layout.domainsByNode)
 	}
 
-	/// `statementsSpellingRows(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:rowsSpelledElsewhere:)`
-	/// for a world that reads each row the module's pass read from `prelaid`, and spells none of them.
+	/// `statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)` for a world some of
+	/// whose places are built from rows (`BuiltPlaceRecord.row`), which reads each row the module's pass read from
+	/// `prelaid` and spells none of them: each row's function is written as a reference, which
+	/// `NameSlots.replacingRowReferences(in:references:texts:)` replaces with the pass's text.
 	static func statementsReadingPrelaidRows(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property],
@@ -163,22 +165,17 @@ struct PrelaidRowsWorld {
 extension TypeKeyBody {
 	/// The module's pass of rows run over `worlds`, each world then read from what the pass read of its rows and compared
 	/// with the world built whole: how many worlds that lay out are laid out again whole, since the pass, or the world
-	/// reading it, refused them, and a line for each world whose text differs. What each row reads from above is taken
-	/// from the first world's own layout that reaches the row, until the rows hold it themselves.
-	static func prelaidRowsComparison(of worlds: [PrelaidRowsWorld]) -> (laidOutAgainWholeCount: Int, differences: [String]) {
+	/// reading it, refused them, and a line for each world whose text differs. `rows` holds, by row, whether the row is
+	/// built in the `@Sendable` family and what it reads from above (`MockWorldsRows.Row`).
+	static func prelaidRowsComparison(of worlds: [PrelaidRowsWorld], rows: [(isInSendableFamily: Bool, reads: [RowRead])]) -> (laidOutAgainWholeCount: Int, differences: [String]) {
 		let rootPassedArgumentNames: Set = [ReservedName.mockOverridesParameterName]
-		var inputs = [Int32: RowPrelayInput]()
-		var order = [Int32]()
+		var inputs = [RowPrelayInput]()
+		var seenRows = Set<Int32>()
 		var capturedTypes = [String: TypeDescription]()
 		var namesInScope = Set<String>()
-		var wholeTexts = [String?]()
 		for world in worlds {
-			let labels = Set(world.outerDeclarations.map(\.label))
-			namesInScope.formUnion(labels)
-			let layout = statementsSpellingRows(ofRootBody: world.rootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, rowsSpelledElsewhere: [])
-			wholeTexts.append(statements(ofRootBody: world.wholeRootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, laysOutEveryLoop: true).map { GeneratedCode.lines($0).spelled() })
-			guard let layout else { continue }
-			// The frontier's rows, outermost first: a row's own reads are what its world's layout gave it.
+			namesInScope.formUnion(world.outerDeclarations.map(\.label))
+			// The frontier's rows, outermost first, each with its callees placed as the world's walk placed them.
 			var pending = Array(world.rootBody.reversed())
 			while let code = pending.popLast() {
 				guard case let .built(built) = TypeKeyLayout.record(of: code) else { continue }
@@ -186,31 +183,30 @@ extension TypeKeyBody {
 					pending.append(contentsOf: built.children.reversed())
 					continue
 				}
-				guard inputs[row] == nil, let reads = layout.rowReads[row] else { continue }
-				let captured = reads.filter { !$0.isPassed }.compactMap { read in read.type.map { (read.label, $0) } }
-				guard captured.allSatisfy({ capturedTypes[$0.0] == nil || capturedTypes[$0.0] == $0.1 }) else { continue }
-				for (label, type) in captured {
-					capturedTypes[label] = type
+				guard seenRows.insert(row).inserted else { continue }
+				let facts = rows[Int(row)]
+				for read in facts.reads where !read.isPassed {
+					capturedTypes[read.label] = read.type
 				}
-				inputs[row] = RowPrelayInput(record: built, isInSendableFamily: layout.rowTexts.keys.contains { $0.row == row && $0.isSendable }, reads: reads)
-				order.append(row)
+				inputs.append(RowPrelayInput(record: built, isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
 			}
 		}
-		// A label one row captures from the root and another takes as a parameter would resolve to the root's declaration in
-		// both: such a row is left to each world to read itself.
-		let passedLabels = Set(inputs.values.flatMap { $0.reads.filter(\.isPassed).map(\.label) })
-		let rows = order.filter { row in inputs[row]?.reads.allSatisfy { $0.isPassed || $0.type == nil || !passedLabels.contains($0.label) } == true }.compactMap { inputs[$0] }
-		let prelaid: PrelaidRows?
-		do {
-			prelaid = try prelaidRows(of: rows, outerDeclarations: capturedTypes.keys.sorted().compactMap { label in capturedTypes[label].map { Property(label: label, typeDescription: $0) } }, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames)
-		} catch {
-			prelaid = nil
+		let outerDeclarations = capturedTypes.keys.sorted().compactMap { label in capturedTypes[label].map { Property(label: label, typeDescription: $0) } }
+		func pass(of rows: [RowPrelayInput]) -> PrelaidRows? {
+			do {
+				return try prelaidRows(of: rows, outerDeclarations: outerDeclarations, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames)
+			} catch {
+				return nil
+			}
 		}
+		// A row the pass refuses is left to each world that takes it to lay out itself, never the module's every row:
+		// where the pass of every row refuses, it is run again over the rows it lays out each alone.
+		let prelaid = pass(of: inputs) ?? pass(of: inputs.filter { pass(of: [$0]) != nil })
 		var laidOutAgainWholeCount = 0
 		var differences = [String]()
-		for (world, wholeText) in zip(worlds, wholeTexts) {
-			guard let wholeText else { continue }
+		for world in worlds {
 			let labels = Set(world.outerDeclarations.map(\.label))
+			guard let wholeText = statements(ofRootBody: world.wholeRootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, laysOutEveryLoop: true).map({ GeneratedCode.lines($0).spelled() }) else { continue }
 			var text: String?
 			if let prelaid, case let .success(laid) = statementsReadingPrelaidRows(ofRootBody: world.rootBody, outerDeclarations: world.outerDeclarations, namesInScope: labels, rootPassedArgumentNames: rootPassedArgumentNames, prelaid: prelaid) {
 				text = NameSlots.replacingRowReferences(in: GeneratedCode.lines(laid.statements).spelled(), references: laid.references, texts: prelaid.texts)
