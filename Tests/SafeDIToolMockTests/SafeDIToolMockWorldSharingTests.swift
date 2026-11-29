@@ -190,6 +190,31 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.cleanWorldFallbackCount == 0)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsPinOfEachWorldThroughPinColumns_whenRequiredReceiveTwoLevelsIntoSharedChainPinsReceiveAbove() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: 2, chainLength: 4), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `Chain1`, two levels into the chain the worlds share, requires an `Instantiator<Log>`, which pins `Shared`'s `log`
+		// wherever `Shared` is built. Each world's top graph holds `Chain0` as a leaf, so it finds the pin only through
+		// `Chain0`'s pin column, as the world built whole finds it; without the columns, both worlds' pins differ.
+		#expect(report.differences == [])
+	}
+
+	@Test(arguments: [4, 16])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded(chainLength: Int) async throws {
+		let workOfTwoRoots = try await pinWork(rootCount: 2, chainLength: chainLength)
+		let workOfThreeRoots = try await pinWork(rootCount: 3, chainLength: chainLength)
+		// The columns are folded once per module over the shared chain, which an added root does not change.
+		#expect(workOfThreeRoots.foldingColumns - workOfTwoRoots.foldingColumns == 0)
+		// The added world's walk for `log`: from its root and the `Instantiator<Log>` it promotes through its top
+		// declarations, the root, `Shared` and the frontier `Chain0`, and beneath `Shared`, the receiver, to `Chain0`, whose
+		// column stands for the chain: the same visits at every chain length. Without the columns it grows with the chain.
+		#expect(workOfThreeRoots.findingPins - workOfTwoRoots.findingPins == 6)
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -703,6 +728,73 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		worlds:
 		AlphaScreen: clean, own 2, shared 1, built whole 3
 		BetaScreen: clean, own 2, shared 1, built whole 3
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_changesNoRecord_whenRequiredReceiveDeepInSharedSubtreePinsTopReceive() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(log: Log?, store: Store) {
+					        self.log = log
+					        self.store = store
+					    }
+
+					    @Received(onlyIfAvailable: true) let log: Log?
+					    @Instantiated let store: Store
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Store: Instantiable {
+					    public init(clock: Clock) {
+					        self.clock = clock
+					    }
+
+					    @Instantiated let clock: Clock
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Clock: Instantiable {
+					    public init(log: Instantiator<Log>) {
+					        self.log = log
+					    }
+
+					    @Received let log: Instantiator<Log>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Log: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `panel` receives `log` only if available, and `clock`, two levels beneath it in the shared subtree, requires
+		// `log` as an `Instantiator<Log>`, which pins the one declaration both read: `panel` is passed `nil` wherever it is
+		// built (`MockReceivesPassedNil.pinnedWhereverBuilt`). The table keeps `panel` in each world's graph, which reaches
+		// `store` as a frontier, a leaf whose subtree is the shared graph's, so each world's pins see `clock`'s required
+		// receive only through the shared graph's column of the pin sets beneath `store`. Each world's top graph applies
+		// that pin at its root's level too: without the column it lists `log: Log?` among the root's receives, which the
+		// report compares with the world built whole's.
+		#expect(report.printed == """
+		rows:
+		0: store: Store, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: clock: Clock, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 1, built whole 4
+		BetaScreen: clean, own 2, shared 1, built whole 4
 		differences:
 		""")
 	}
@@ -2518,6 +2610,55 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		    @Instantiated let panel: Panel
 		}
 		"""
+	}
+
+	/// `rootCount` mock roots `Screen<i>`, each instantiating `Shared`, which receives a `Log` only if available and
+	/// instantiates a chain of `chainLength` declarations, `Chain0` to `Chain<chainLength - 1>`, whose `Chain1` requires an
+	/// `Instantiator<Log>`: no one declaration provides both, so every mock passes `Shared` `nil` for `log` wherever
+	/// `Shared` is built (`TypeFactsMockRootPins`), and the chain is shared by every world.
+	private static func pinFixture(rootCount: Int, chainLength: Int) -> [String] {
+		var fixture = (0..<rootCount).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let chain0: Chain0", "@Received(onlyIfAvailable: true) let log: Log?"]))
+		for link in 0..<chainLength {
+			var declarations = [String]()
+			if link + 1 < chainLength {
+				declarations.append("@Instantiated let chain\(link + 1): Chain\(link + 1)")
+			}
+			if link == 1 {
+				declarations.append("@Received let log: Instantiator<Log>")
+			}
+			fixture.append(seamFixtureType(named: "Chain\(link)", isFinalClass: true, declarations: declarations))
+		}
+		fixture.append(seamFixtureType(named: "Log", declarations: []))
+		return fixture
+	}
+
+	/// The work the mock worlds' pre-pass counts folding the pin columns and finding each world's pins, generating the
+	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on.
+	private mutating func pinWork(rootCount: Int, chainLength: Int) async throws -> (foldingColumns: Int, findingPins: Int) {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var work = (foldingColumns: 0, findingPins: 0)
+		for await counted in stream {
+			if counted.step == .foldingMockRootPinColumns {
+				work.foldingColumns += counted.elementCount
+			} else if counted.step == .findingMockRootPins {
+				work.findingPins += counted.elementCount
+			}
+		}
+		return work
 	}
 
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out

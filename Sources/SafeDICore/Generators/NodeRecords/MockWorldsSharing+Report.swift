@@ -20,8 +20,10 @@
 
 extension MockWorldsSharing {
 	/// What a test observes of the sharing (`MockWorldSharingObservation`): the rows that hold a record, each world clean
-	/// or built whole with its reason, and every way a clean world's records differ from those of the same world built
-	/// whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// or built whole with its reason, every way a clean world's records differ from those of the same world built
+	/// whole, and every label whose receives pinned wherever their type is built differ between a world's pins
+	/// (`pinsByWorld`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
+	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
 	/// as its root's lowering made them, to compare them record by record with the world built whole its oracle made
 	/// (`CleanLoweringOracle`); each root's clean lowering beside its oracle's is a difference too, and the report counts
 	/// the roots laid out clean, those that fell back to the world built whole, and the worlds a clean root's lowering built
@@ -76,6 +78,19 @@ extension MockWorldsSharing {
 				cleanWorldsBuiltWhole.append(nil)
 				cleanWorlds.append(nil)
 			}
+		}
+		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
+		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
+		for (index, (world, pins)) in zip(worlds, pinsByWorld).enumerated() {
+			let whole = TypeFactsGraph(root: world.root, forMockGeneration: true)
+			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
+			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()
+			differences += Self.difference(if: !differingLabels.isEmpty, "\(world.mockedType.asSource): the receives pinned wherever their type is built of \(differingLabels) differ from the world built whole’s")
+			// What the root's level receives, its pins applied, from the top graph's rows and the pin columns, against the
+			// world built whole: the top graph's root orders its children by it.
+			let topLevel = Self.rootLevelReceives(of: shared.worlds[index].topGraph)
+			let wholeLevel = Self.rootLevelReceives(of: whole)
+			differences += Self.difference(if: topLevel != wholeLevel, "\(world.mockedType.asSource): the root’s level receives \(topLevel) from its top graph, \(wholeLevel) built whole")
 		}
 		// The module's pass of rows, and each clean world read from what it read of its rows, against the world built whole.
 		let prelaidWorlds = worlds.indices.compactMap { index -> PrelaidRowsWorld? in
@@ -284,6 +299,15 @@ extension MockWorldsSharing {
 	}
 
 	/// `text` as the one difference, where `isDifferent` holds; otherwise none, spelled only for a difference.
+	/// The receives of a graph's root, its pins applied, as sorted spellings: what it receives, then what it receives only
+	/// if available unwrapped.
+	private static func rootLevelReceives(of graph: TypeFactsGraph) -> [[String]] {
+		let receives = graph.rootReceives
+		return [receives.received, receives.onlyIfAvailableUnwrapped].map { rows in
+			rows.columns(inRow: 0).map { graph.propertyTable[Int($0)].asSource }.sorted()
+		}
+	}
+
 	private static func difference(if isDifferent: Bool, _ text: @autoclosure () -> String) -> [String] {
 		isDifferent ? [text()] : []
 	}
