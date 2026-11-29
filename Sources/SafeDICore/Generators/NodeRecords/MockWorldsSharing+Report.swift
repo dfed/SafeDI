@@ -40,7 +40,9 @@ extension MockWorldsSharing {
 	///     lowering aside (`CleanLoweringOracle`).
 	///   - handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
 	///     default-valued fields default to (`ScopeGenerator.MockContext.handWrittenMockDefaultParameters`).
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockWorldSharingReport {
+	///   - moduleConfigurationEntryCount: How many entries the module's own configuration records made for the clean roots.
+	///   - configurationEntriesExpandedCount: How many of them the module expanded into its roots' records.
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
 		for world in shared.worlds {
@@ -115,6 +117,8 @@ extension MockWorldsSharing {
 			worlds: reportedWorlds,
 			differences: differences,
 			configurationEntryCount: configurations.entries.count,
+			moduleConfigurationEntryCount: moduleConfigurationEntryCount,
+			configurationEntriesExpandedCount: configurationEntriesExpandedCount,
 			configurationDifferences: configurationDifferences,
 			worldsLaidOutAgainWholeCount: prelaidRowsComparison.laidOutAgainWholeCount,
 			cleanWorldsLoweredCount: cleanTypes.count,
@@ -164,7 +168,7 @@ extension MockWorldsSharing {
 			let wholeOverridesFields = wholeSurface?.overridesFields.map { "\($0)" } ?? []
 			differences += Self.difference(if: surface.overridesFields.map { "\($0)" } != wholeOverridesFields, "\(name): the root’s overrides are \(surface.overridesFields), built whole \(wholeOverridesFields)")
 		}
-		let firstRecords = Self.firstRecordOfEachConstruction(in: configurations.configurationRecordsInRootOrder(of: itemsByWorld))
+		let firstRecords = Self.firstRecordOfEachConstruction(in: configurations.configurationRecordsInRootOrder(of: itemsByWorld).recordsByWorld)
 		let wholeFirstRecords = Self.firstRecordOfEachConstruction(in: wholeRecordsByWorld)
 		differences += Self.difference(if: firstRecords != wholeFirstRecords, "the first configuration record of each construction in root order is \(firstRecords), built whole \(wholeFirstRecords)")
 		return differences

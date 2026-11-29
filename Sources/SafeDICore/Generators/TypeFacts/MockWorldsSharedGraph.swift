@@ -279,20 +279,24 @@ struct MockWorldsSharedGraph: Sendable {
 		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds)
 		self.graph = graph
 		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
-			let (topGraph, top) = topAndSet
+			let (builtTopGraph, top) = topAndSet
 			let (isFrontier, calls) = frontierAndCalls
 			let frontierCalls = calls.map { FrontierCall(caller: $0.caller, edgeIndex: $0.edgeIndex, frontierVariant: $0.callee, sharedVariant: graph.variants.seedVariants[$0.seed]) }
-			let parents = Self.parentsOfSharedDeclarations(topGraph: topGraph, isFrontier: isFrontier, shared: graph, table: table, top: top)
+			let parents = Self.parentsOfSharedDeclarations(topGraph: builtTopGraph, isFrontier: isFrontier, shared: graph, table: table, top: top)
+			let frontierNodes: [(topNode: Int32, sharedNode: Int32)] = isFrontier.indices.compactMap { node in
+				guard isFrontier[node], let sharedNode = graph.graph.index(of: builtTopGraph.graph.nodes[node]) else { return nil }
+				return (Int32(node), Int32(sharedNode))
+			}
+			let topDeclarationByTableID = Self.topDeclarationsByTableID(of: builtTopGraph, table: table, top: top)
+			var topGraph = builtTopGraph
+			Self.answerParentsAcrossSharedGraph(in: &topGraph, frontierNodes: frontierNodes, parents: parents, shared: graph, topDeclarationByTableID: topDeclarationByTableID)
 			return World(
 				topGraph: topGraph,
-				frontierNodes: isFrontier.indices.compactMap { node in
-					guard isFrontier[node], let sharedNode = graph.graph.index(of: topGraph.graph.nodes[node]) else { return nil }
-					return (Int32(node), Int32(sharedNode))
-				},
+				frontierNodes: frontierNodes,
 				frontierCalls: frontierCalls,
 				parentsByDeclaration: parents.shared,
 				parentsOfTopDeclarationsBeneathShared: parents.topBeneathShared,
-				topDeclarationByTableID: Self.topDeclarationsByTableID(of: topGraph, table: table, top: top),
+				topDeclarationByTableID: topDeclarationByTableID,
 				builtWholeReason: Self.reachesVariantsApartOnlyByClass(from: frontierCalls, in: graph) ? .callsSharedDeclarationInOtherClasses : nil,
 			)
 		}
@@ -387,6 +391,68 @@ struct MockWorldsSharedGraph: Sendable {
 			}
 		}
 		return declarations
+	}
+
+	/// What a world's top graph answers of the parents of a declaration the world reaches through a parent of the shared
+	/// graph too (`TypeFactsGraph.parentsAcrossSharedGraph`), which the top graph's own parents lack: the questions a
+	/// record's making and a world's refusals ask of a declaration's parents (`NodeRecordSources`), answered over every
+	/// parent the world reaches it through, as the world built whole answers them. A shared parent is built beneath a
+	/// root's child at the nearest (`MockWorldsTable`), never by the root, so it captures no local of its own.
+	struct ParentsAcrossSharedGraph: Sendable {
+		let count: Int
+		let isBuiltByRootAlone: Bool
+		let isSentToActor: Bool
+		var firstParentCapturesOverridesLocal = false
+	}
+
+	/// Sets the answers of `topGraph`'s declarations that the world reaches through a parent of the shared graph too: each
+	/// frontier a shared declaration builds, and each declaration the world keeps top that a shared one builds, from the
+	/// parents the world reaches it through (`parentsOfSharedDeclarations`). Once per world, before any record is made of
+	/// it; a declaration whose parents are all top keeps the top graph's answers.
+	private static func answerParentsAcrossSharedGraph(
+		in topGraph: inout TypeFactsGraph,
+		frontierNodes: [(topNode: Int32, sharedNode: Int32)],
+		parents: (shared: [(declaration: Int32, parents: [Parent])], topBeneathShared: [Int32: [Parent]]),
+		shared: TypeFactsGraph,
+		topDeclarationByTableID: [Int32: DeclarationID],
+	) {
+		var parentsByTopNode = [(topNode: Int32, parents: [Parent])]()
+		let sharedParentsByDeclaration = Dictionary(parents.shared, uniquingKeysWith: { first, _ in first })
+		for (topNode, sharedNode) in frontierNodes {
+			guard let frontierParents = sharedParentsByDeclaration[sharedNode], frontierParents.contains(where: \.isShared) else { continue }
+			parentsByTopNode.append((topNode, frontierParents))
+		}
+		for (sharedNode, topParents) in parents.topBeneathShared.sorted(by: { $0.key < $1.key }) {
+			guard let topNode = topGraph.graph.index(of: shared.graph.nodes[Int(sharedNode)]) else { continue }
+			parentsByTopNode.append((Int32(topNode), topParents))
+		}
+		guard !parentsByTopNode.isEmpty else { return }
+		let rootTableID = topDeclarationByTableID.first { $0.value == topGraph.rootDeclaration }?.key
+		let graph = topGraph
+		func isActorBuiltWithInitializer(_ parent: Parent) -> Bool {
+			switch parent {
+			case let .top(tableID):
+				topDeclarationByTableID[tableID].map { NodeRecords.isActorBuiltWithInitializer($0, in: graph) } ?? false
+			case let .shared(sharedDeclaration):
+				NodeRecords.isActorBuiltWithInitializer(sharedDeclaration, in: shared)
+			}
+		}
+		var answers = [ParentsAcrossSharedGraph?](repeating: nil, count: topGraph.declarationCount)
+		for (topNode, nodeParents) in parentsByTopNode {
+			answers[Int(topNode)] = ParentsAcrossSharedGraph(
+				count: nodeParents.count,
+				isBuiltByRootAlone: nodeParents.allSatisfy { $0 == rootTableID.map(Parent.top) },
+				isSentToActor: nodeParents.contains(where: isActorBuiltWithInitializer),
+			)
+		}
+		topGraph.parentsAcrossSharedGraph = answers
+		// Whether the first parent captures its local reads that parent's own answers, so it is asked once those are set.
+		let answeredGraph = topGraph
+		for (topNode, nodeParents) in parentsByTopNode {
+			guard case let .top(tableID) = nodeParents.first, let parent = topDeclarationByTableID[tableID], parent != answeredGraph.rootDeclaration else { continue }
+			answers[Int(topNode)]?.firstParentCapturesOverridesLocal = NodeRecords.isBuiltInSendableFunction(parent, in: answeredGraph) && NodeRecords.capturesOverridesLocal(parent, in: answeredGraph)
+		}
+		topGraph.parentsAcrossSharedGraph = answers
 	}
 
 	/// A parent a world reaches a shared declaration through: a declaration of its own graph, by its table ID, or one of
