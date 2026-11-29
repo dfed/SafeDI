@@ -80,12 +80,6 @@ extension TypeKeyLayout {
 					boundArgumentSlots[site, default: [:]][argument.parameterName] = slotNames.count - 1
 				}
 			}
-			if let skeleton = leafSkeleton(ofClass: owner) {
-				leafBoundArgumentNames[owner] = claimedLeafBoundArguments(ofPassClass: skeleton.passClass, allocator: &allocator)
-			}
-			for descendant in leafDescendantsFollowing(owner) {
-				leafDescendants[descendant].boundArgumentNames = claimedLeafBoundArguments(ofPassClass: leafDescendants[descendant].passClass, allocator: &allocator)
-			}
 		}
 	}
 
@@ -289,7 +283,7 @@ extension TypeKeyLayout {
 				key: key,
 				ownName: name(ofSlot: functionNameSlots[owner]),
 				calleeNames: (prelaidRows?.classes[skeleton.passClass].calleeClasses ?? []).map { $0.flatMap { leafDescendantByPassClass[$0] }.map { leafDescendants[$0].functionName } },
-				boundLocals: leafBoundArgumentNames[owner] ?? [:],
+				boundLocals: [:],
 			)
 		}
 		var boundLocals = [Int: [String: String]]()
