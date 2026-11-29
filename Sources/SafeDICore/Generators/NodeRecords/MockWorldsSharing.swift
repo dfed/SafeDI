@@ -24,7 +24,7 @@
 /// world's names (`MockWorldsRows`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:)`), though its lowering still reads the names its walk
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
@@ -77,7 +77,7 @@ extension DependencyTreeGenerator {
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), or `nil` where `NodeRecordsObservation.sharesMockWorlds`
 	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
 	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
-	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:)`), in type order, the order
+	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in type order, the order
 	/// the module lowers its mock roots.
 	static func mockWorldsSharing(
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],

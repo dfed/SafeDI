@@ -76,16 +76,17 @@ struct UnbuiltMockRoot: Sendable {
 		guard instantiable.generateMock != .public else { return .keepsTree(.publicMock) }
 		let treeChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
-		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames)
+		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes)
 	}
 
 	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root
 	/// keeps its tree but a public mock, a call of another module's public mock in the module, and a check of its tree
-	/// (`leavingTreeUnbuilt(_:worldFindsSendableCapture:flatParameterMockDefaults:declaredTypeNames:)`). The mock worlds' pre-pass names a
+	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`, whose
+	/// `foreignPublicMockTypes` it takes for the types the world builds inline). The mock worlds' pre-pass names a
 	/// root that keeps its tree with it (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:cycleEdges:sendableConfigurationTypeNames:)`),
 	/// since those reasons are the tree's own, not the world's names': the world names a public mock or a root that
 	/// calls one no more than it does unbuilt (`MockTreeNamesFromWorld.Refusal`).
-	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames) -> Outcome {
+	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, foreignPublicMockTypes: Set<TypeDescription>) -> Outcome {
 		let instantiable = promoted.instantiable
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
