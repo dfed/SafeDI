@@ -168,6 +168,14 @@ public struct GenerationWork: Sendable {
 		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
+		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:among:in:)`):
+		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
+		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
+		case orderingCycleParameters
+		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
+		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
+		/// elements as the declarations squared, which no generation read.
+		case holdingWorldFacts
 	}
 
 	/// The step that did the work.

@@ -7687,7 +7687,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			)
 			observer(SeamCallRecordObservation(
 				text: text,
-				readNames: (record.arguments + fillReads).filter { $0.source != .nil }.map(\.label) + passedOn.map(\.structName),
+				// A fill the root declares (`rootFunctionNames`) makes its reads outside the call's text, which then does not
+				// show what the call's fills read.
+				readNames: fillsAPlace && !rootFunctionNames.isEmpty ? nil : (record.arguments + fillReads).filter { $0.source != .nil }.map(\.label) + passedOn.map(\.structName),
 				boundNames: [property.label] + (declaredFunctionName.map { [$0] } ?? []) + keptFunctionNames,
 				keptFunctionNames: keptFunctionNames,
 				spelledFromRecord: fillsAPlace ? [] : (record.leadingStatement.map { [$0.spelled] } ?? []) + passedOn.map { "\($0.label): \($0.read.member.spelled(on: $0.structName, caseName: $0.read.caseName))" },

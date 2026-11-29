@@ -109,11 +109,19 @@ struct MadeAgainEdges: Sendable {
 		}
 		self.componentByNode = componentByNode
 		self.componentSizes = componentSizes
-		isOnReadCycle = (0..<nodeCount).map { node in
-			componentSizes[Int(componentByNode[node])] > 1
-				|| graph.edges(from: node).contains(Int32(node))
-				|| targets[Int(offsets[node])..<Int(offsets[node + 1])].contains(Int32(node))
+		// Xcode 26's Swift 6.2 times out type-checking this as one `map` over a joined condition ("the compiler is unable
+		// to type-check this expression in reasonable time"), so each part is a statement of its own.
+		var isOnReadCycle = [Bool]()
+		isOnReadCycle.reserveCapacity(nodeCount)
+		for node in 0..<nodeCount {
+			let ownID = Int32(node)
+			let isInLargerComponent: Bool = componentSizes[Int(componentByNode[node])] > 1
+			let readsItself: Bool = graph.edges(from: node).contains(ownID)
+			let nodeTargets: ArraySlice<Int32> = targets[Int(offsets[node])..<Int(offsets[node + 1])]
+			let makesItselfAgain: Bool = nodeTargets.contains(ownID)
+			isOnReadCycle.append(isInLargerComponent || readsItself || makesItselfAgain)
 		}
+		self.isOnReadCycle = isOnReadCycle
 	}
 
 	/// The members the node's body makes again, in the order it rebinds them.

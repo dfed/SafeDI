@@ -1463,7 +1463,7 @@ To add the SafeDI framework as a dependency to a package utilizing [Swift Packag
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.2"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.3"),
 ]
 ```
 
@@ -1570,7 +1570,7 @@ Unlike the Xcode project plugin, the Swift package plugin finds the source files
 
 #### Bazel
 
-Add `bazel_dep(name = "safedi", version = "2.4.2")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
+Add `bazel_dep(name = "safedi", version = "2.4.3")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
 
 ```python
 load("@safedi//bazel:safedi.bzl", "safedi_swift_library")
@@ -1637,7 +1637,7 @@ Depend on SafeDI in `Tuist/Package.swift`, so that `tuist install` fetches the S
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.2"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.3"),
 ]
 ```
 
@@ -1705,7 +1705,7 @@ An Xcode script phase that runs `SafeDITool` can keep `ENABLE_USER_SCRIPT_SANDBO
 | `--build-setting-active-compilation-conditions`, `--build-setting-other-swift-flags` | Instead of the above, the target’s `SWIFT_ACTIVE_COMPILATION_CONDITIONS` and `OTHER_SWIFT_FLAGS` build settings. |
 | `--module-name` | The Swift module that compiles the files the input CSV and `--include` name, such as an Xcode target’s `PRODUCT_MODULE_NAME`. `--module-info-output` requires it. |
 | `--package-name` | That module’s package, exactly as the compiler’s `-package-name` names it, such as an Xcode target’s `SWIFT_PACKAGE_NAME`. Omit it when the compiler receives no `-package-name`. |
-| `--module-info-output` | Where to write this module’s `.safedi` file, for the modules that list it. The file records each declaration’s file and its order there, never its line or column, so an edit that moves declarations to other lines, keeping their order in their file, changes neither the file nor the code generated above it. An error or warning that another module reports at a declaration of this one reads the declaration’s file again for its line, column and fix-it, and names the file without a line where that file cannot be read or has changed since this module’s run. |
+| `--module-info-output` | Where to write this module’s `.safedi` file, for the modules that list it. The file records each declaration’s file and its order there, never its line or column, so an edit that moves declarations to other lines, keeping their order in their file, changes neither the file nor the code generated above it. The file also records the compilation conditions the run read the module’s files under. An error or warning that another module reports at a declaration of this one reads the declaration’s file again under those conditions for its line, column and fix-it, whatever conditions the reporting module sets, and names the file without a line where that file cannot be read or has changed since this module’s run. `query graph` and `query needs` read the file again the same way. |
 | `--dependent-module-info-file-path` | A file listing the `.safedi` file of each module this one [lists](#which-modules-to-list). |
 | `--transitive-module-info-file-path` | A file listing the `.safedi` file of every module this one depends on, directly or through other modules, as the Bazel rule passes. |
 | `--module-info-views-refer-to-modules` | A smaller `.safedi` file: it names the modules whose declarations a module that calls this one’s seams or public mocks needs, instead of copying them. Pass it only when every module that reads the file is also given the `.safedi` of every module beneath it through `--transitive-module-info-file-path`, as the Bazel rule does. |
@@ -2169,7 +2169,7 @@ This plugin will:
 ### Manual migration
 
 1. Update your `swift-tools-version` to 6.2 or later
-2. Update your SafeDI dependency to `from: "2.4.2"`
+2. Update your SafeDI dependency to `from: "2.4.3"`
 3. If you have `.safedi/configuration/include.csv` or `.safedi/configuration/additionalImportedModules.csv`, add a `#SafeDIConfiguration` in your root module with the equivalent values and delete the CSV files
 4. If you don’t have CSV configuration files and do not need other SafeDI configuration options, no `#SafeDIConfiguration()` declaration is required
 

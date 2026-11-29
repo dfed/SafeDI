@@ -3586,6 +3586,60 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_exportsLinesAsItDoesForTheDirectory_whenModuleIsReadFromModuleInfo() async throws {
+		let directory = try temporaryDirectory()
+		let moduleDirectory = directory.appendingPathComponent("App")
+		let fixtures = try createSwiftFixtureFiles(atFilePaths: Self.appModule, in: moduleDirectory, alongside: [])
+		let filePaths = Set(fixtures.map { NormalizedFilePath($0.path).path })
+		let parsed = try await parseModule(filePaths: filePaths, configurationFilePaths: filePaths, activeCompilationConditions: [])
+		let moduleInfoFile = directory.appendingPathComponent("App.safedi")
+		try ModuleInfoFile(module: parsed.module.moduleInfo, moduleName: "App", seamSignatures: [], view: .empty)
+			.moduleInfoData
+			.write(to: moduleInfoFile)
+
+		let fromDirectory = try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
+		let fromModuleInfo = try await QueryGraph.parse(["--module-info", moduleInfoFile.path]).graph()
+
+		#expect(fromModuleInfo.declarations.map(\.line) == [3, 1, 1, 1, 3])
+		#expect(fromModuleInfo.declarations.map(\.line) == fromDirectory.declarations.map(\.line))
+		#expect(fromModuleInfo.declarations.map { $0.dependencies.map(\.line) } == fromDirectory.declarations.map { $0.dependencies.map(\.line) })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_exportsErrorLineAsItDoesForTheDirectory_whenModuleIsReadFromModuleInfo() async throws {
+		let directory = try temporaryDirectory()
+		let moduleDirectory = directory.appendingPathComponent("App")
+		let fixtures = try createSwiftFixtureFiles(
+			atFilePaths: ["Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(missing: Missing) {
+			        self.missing = missing
+			    }
+
+			    @Instantiated let missing: Missing
+			}
+			"""],
+			in: moduleDirectory,
+			alongside: [],
+		)
+		let filePaths = Set(fixtures.map { NormalizedFilePath($0.path).path })
+		let parsed = try await parseModule(filePaths: filePaths, configurationFilePaths: filePaths, activeCompilationConditions: [])
+		let moduleInfoFile = directory.appendingPathComponent("App.safedi")
+		try ModuleInfoFile(module: parsed.module.moduleInfo, moduleName: "App", seamSignatures: [], view: .empty)
+			.moduleInfoData
+			.write(to: moduleInfoFile)
+
+		let fromDirectory = try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
+		let fromModuleInfo = try await QueryGraph.parse(["--module-info", moduleInfoFile.path]).graph()
+
+		#expect(fromModuleInfo.errors.map(\.line) == [7])
+		#expect(fromModuleInfo.errors.map(\.line) == fromDirectory.errors.map(\.line))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func graph_exportsEveryModule_whenManyModulesAreReadFromDirectoriesOrModuleInfo() async throws {
 		// Forty modules, read in parallel both ways. Release builds of SafeDITool 2.3.1 by Swift 6.3 with `-Osize`, by
 		// Swift 6.4.1 and 6.4.2 on Linux, and by Xcode 26.4 miscompiled the task groups that read them, and exported no
