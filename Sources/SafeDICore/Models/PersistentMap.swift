@@ -44,11 +44,6 @@ struct PersistentMap<Key: Hashable, Value>: ExpressibleByDictionaryLiteral {
 		}
 	}
 
-	/// The map with no entries.
-	static var empty: PersistentMap {
-		PersistentMap()
-	}
-
 	/// The number of entries.
 	private(set) var count = 0
 

@@ -84,6 +84,35 @@ struct PersistentMapTests {
 	}
 
 	@Test
+	func subscript_keepsEveryKey_whenKeysOfOtherHashesReachTheSlotOfKeysSharingTheirWholeHash() {
+		var map = PersistentMap<CollidingKey, Int>()
+		let sharing = (0..<3).map { CollidingKey(id: $0, bucket: 0) }
+		for key in sharing {
+			map[key] = key.id
+		}
+		// A thousand other hashes: the chance that none shares the sharing keys' first digit, and so none splits their slot,
+		// is (31/32)^1000, below 10^-13.
+		let others = (1...1000).map { CollidingKey(id: 1000 + $0, bucket: $0) }
+		for key in others {
+			map[key] = key.id
+		}
+
+		#expect(map.count == 1003)
+		#expect(sharing.map { map[$0] } == [0, 1, 2])
+		#expect(others.allSatisfy { map[$0] == $0.id })
+	}
+
+	@Test
+	func init_holdsEachEntry_whenMadeFromDictionaryLiteral() {
+		let map: PersistentMap = ["a": 1, "b": 2]
+
+		#expect(map.count == 2)
+		#expect(map["a"] == 1)
+		#expect(map["b"] == 2)
+		#expect(map["c"] == nil)
+	}
+
+	@Test
 	func subscript_removesFromKeysSharingTheirWholeHash_untilOneIsLeft() {
 		var map = PersistentMap<CollidingKey, Int>()
 		let keys = (0..<3).map { CollidingKey(id: $0, bucket: 1) }
