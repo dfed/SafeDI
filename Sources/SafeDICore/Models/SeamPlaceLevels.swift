@@ -58,6 +58,10 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// `cursorReport`, held on the heap: a run copies the levels into each observer, and a report held inline crashed
 	/// copying them into a test's `AsyncStream` on Linux (Swift 6.2.4: signal 11, a bad pointer dereference in `swift_retain`).
 	var cursorReportStorage = [SeamHolesCursorReport]()
+	/// The place graph's test read, kept while a builder's access, its type and each place's builder can also be found from
+	/// the places' sites: the builders found from the cases beside the same builders found from the sites
+	/// (`SeamBuildersFromCasesComparison`). Left out of `==`.
+	public var buildersFromCasesComparison: SeamBuildersFromCasesComparison?
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
@@ -172,4 +176,40 @@ public struct SeamPlaceCaseSitesComparison: Sendable {
 	public let cases: [Int]
 	public let listedSites: [SeamSignature.Hole.Site]
 	public let sitesOfCases: Set<SeamSignature.Hole.Site>
+}
+
+/// A seam's or a public mock's builders, each found from the cases of its places (`SeamSignature.Places.cases`) beside the
+/// same builder found from its places' sites, and the builder of each case: what the tests compare while both can be
+/// computed.
+public struct SeamBuildersFromCasesComparison: Sendable {
+	/// The labels of the builders, in builder order.
+	public let builderLabels: [String]
+	/// The index in `builderLabels` of the first builder whose enums reach each case of the places, or `-1` for a case none
+	/// reaches (`ShapedBuilders.builderByCase`).
+	public let builderByCase: [Int]
+	public let builders: [Builder]
+	/// Each place, in the order the builders reach them.
+	public let places: [Place]
+
+	/// What a builder is: its access, what proves it, the inner seam that narrows it, and the type a person writes.
+	public struct Answer: Sendable {
+		public let tierAccess: AccessLevel
+		public let accessCause: TypeAccessProof.Cause?
+		public let narrowingInnerSeam: TypeDescription?
+		public let readableParameterType: TypeDescription
+	}
+
+	/// One builder, found from the cases it reaches and from the sites it reaches.
+	public struct Builder: Sendable {
+		public let label: String
+		public let byCase: Answer
+		public let bySite: Answer
+	}
+
+	/// One place, with the label of its case's builder and of the first builder whose walk of the enums meets its site.
+	public struct Place: Sendable {
+		public let sitePath: [Property]
+		public let builderLabelByCase: String
+		public let builderLabelBySite: String
+	}
 }
