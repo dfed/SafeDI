@@ -19,10 +19,13 @@
 // SOFTWARE.
 
 /// Where a generator of a seam's tree is built in the seam's place graph: the level of the edge that builds it
-/// (`SeamPlacesLevelID`), and the variant that edge calls, which its own children step from.
+/// (`SeamPlacesLevelID`), the variant that edge calls, which its own children step from, and whether it is built inside
+/// a `@Sendable` function, as the facts place it (`SeamPlacesDrafts`' families): an edge on its route whose wrapper or
+/// fill opens one, or a callee a cycle makes `@Sendable`.
 struct SeamPlacesCursor: Hashable, Sendable {
 	let level: SeamPlacesLevelID
 	let variant: VariantID
+	var isInSendableFunction = false
 }
 
 /// A seam's facts graph with each declaration's edges indexed by step, which steps a cursor down the seam's tree in
@@ -33,6 +36,9 @@ struct SeamPlacesCursorWorld: Sendable {
 	/// Each step's edge index among its declaration's edges, or `-1` where two of them take the step: two edges of one
 	/// property, or two fills of one call named by one key.
 	private let edgeByStep: [StepKey: Int32]
+	/// Whether each edge, by its position among the graph's edges, opens a `@Sendable` function: its wrapper's, or a fill's
+	/// that builds its tree in one.
+	private let edgeOpensSendableFunction: [Bool]
 
 	private struct StepKey: Hashable {
 		let declaration: DeclarationID
@@ -42,10 +48,15 @@ struct SeamPlacesCursorWorld: Sendable {
 	init(world: TypeFactsGraph) {
 		self.world = world
 		let fillKeyByEdge = Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first })
+		let fillBuildsInSendableFunctionByEdge = Dictionary(world.fills.map { ($0.edge, $0.buildsInSendableFunction) }, uniquingKeysWith: { first, _ in first })
 		var edgeByStep = [StepKey: Int32]()
+		var edgeOpensSendableFunction = [Bool]()
 		for declaration in 0..<Int32(world.graph.nodes.count) {
 			let targets = world.edges(from: declaration)
 			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			for (index, edge) in world.edgeFacts(from: declaration).enumerated() {
+				edgeOpensSendableFunction.append(edge.opens.opensSendableFunction || (edge.isFill && fillBuildsInSendableFunctionByEdge[Int32(edgeOffset + index)] == true))
+			}
 			for edge in targets.indices {
 				let target = world.graph.nodes[Int(targets[edge])]
 				let edgeIndex = Int32(edge - targets.startIndex)
@@ -60,6 +71,7 @@ struct SeamPlacesCursorWorld: Sendable {
 			}
 		}
 		self.edgeByStep = edgeByStep
+		self.edgeOpensSendableFunction = edgeOpensSendableFunction
 	}
 
 	/// The cursor of the seam's root.
@@ -71,8 +83,16 @@ struct SeamPlacesCursorWorld: Sendable {
 	/// The cursor of the generator `step` builds from the one at `cursor`, or `nil` where no edge of `cursor`'s variant
 	/// takes the step, or two do.
 	func cursor(after step: SeamPlacesRouteStep, from cursor: SeamPlacesCursor) -> SeamPlacesCursor? {
-		guard let edge = edgeByStep[StepKey(declaration: world.declaration(of: cursor.variant), step: step)], edge >= 0 else { return nil }
+		let declaration = world.declaration(of: cursor.variant)
+		guard let edge = edgeByStep[StepKey(declaration: declaration, step: step)], edge >= 0 else { return nil }
 		let callees = world.calls(of: cursor.variant)
-		return SeamPlacesCursor(level: SeamPlacesLevelID(variant: cursor.variant, edge: edge), variant: callees[callees.startIndex + Int(edge)])
+		let callee = callees[callees.startIndex + Int(edge)]
+		return SeamPlacesCursor(
+			level: SeamPlacesLevelID(variant: cursor.variant, edge: edge),
+			variant: callee,
+			isInSendableFunction: cursor.isInSendableFunction
+				|| edgeOpensSendableFunction[world.graph.edgeOffset(of: Int(declaration)) + Int(edge)]
+				|| world.isMadeSendableByCycle[Int(world.declaration(of: callee))],
+		)
 	}
 }
