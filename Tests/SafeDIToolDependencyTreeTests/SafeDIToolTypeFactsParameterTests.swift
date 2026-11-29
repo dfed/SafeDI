@@ -359,6 +359,49 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsParametersOfFunction_whenLazyCycleRunsThroughTwoHundredTypes() async throws {
+		// The fold walks a place's body and the declarations between it and its closers with explicit stacks, so a cycle far
+		// deeper than a concurrency thread's stack holds recursion for is folded (`SafeDIToolDeepTreeTests`' header).
+		let report = try await rootReport(of: Self.deepCycleFixture(depth: 200, rootGeneratesMock: false), skipCompileVerification: true)
+		try Self.expectDeepCycleFold(of: report)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_foldsParametersOfFunction_whenLazyCycleRunsThroughTwoHundredTypes() async throws {
+		// The mock's fold of the fixture above, which a mock root's tree compares with the tree's parameters.
+		let report = try await rootReport(of: Self.deepCycleFixture(depth: 200, rootGeneratesMock: true), forMockGeneration: true, skipCompileVerification: true)
+		try Self.expectDeepCycleFold(of: report)
+	}
+
+	/// `Root` builds `Feature0`, which receives `mark`, through an instantiator; each feature builds the next, and the last
+	/// declares `mark` again and builds `Feature0` again, closing a lazy cycle whose function takes `mark`.
+	private static func deepCycleFixture(depth: Int, rootGeneratesMock: Bool) -> [String] {
+		var root = seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let feature0Builder: Instantiator<Feature0>"])
+		if rootGeneratesMock {
+			root = root.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)")
+		}
+		var types = [root, seamFixtureType(named: "Mark", isFinalClass: true, declarations: [])]
+		types.append(seamFixtureType(named: "Feature0", isFinalClass: true, declarations: ["@Received let mark: Mark", "@Instantiated let feature1: Feature1"]))
+		for index in 1..<depth - 1 {
+			types.append(seamFixtureType(named: "Feature\(index)", isFinalClass: true, declarations: ["@Instantiated let feature\(index + 1): Feature\(index + 1)"]))
+		}
+		types.append(seamFixtureType(named: "Feature\(depth - 1)", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let feature0Builder: Instantiator<Feature0>"]))
+		return types
+	}
+
+	private static func expectDeepCycleFold(of report: TypeFactsReport) throws {
+		let graph = report.graph
+		let cycleFacts = try #require(graph.cycleFacts)
+		let solved = graph.cycleFunctionParameters(in: cycleFacts)
+		let (place, parameters) = try #require(solved.places.first { !$0.parameters.isEmpty })
+		#expect(graph.graph.nodes[Int(place.declaration)].scope.instantiable.concreteInstantiable.asSource == "Feature0")
+		#expect(parameters.map(\.redeclaration.declaringType.asSource) == ["Feature199"])
+		#expect(solved.closingCallsByPlace[place, default: []].map { $0.passed.map { $0.declaration?.declaringType.asSource } } == [["Feature199"]])
+	}
+
 	private static func leafFixture(places: [(name: String, theme: String?)], subTheme: String? = nil, themeIsSendable: Bool = false) -> [String] {
 		var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: places.map { "@Instantiated let \($0.name.prefix(1).lowercased() + $0.name.dropFirst()): \($0.name)" })]
 		for place in places {
@@ -380,10 +423,10 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func rootReport(of types: [String], forMockGeneration: Bool = false) async throws -> TypeFactsReport {
+	private mutating func rootReport(of types: [String], forMockGeneration: Bool = false, skipCompileVerification: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 		}
 		continuation.finish()
 		var reports = [TypeFactsReport]()
