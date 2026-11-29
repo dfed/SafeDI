@@ -652,7 +652,6 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		""")
 	}
 
-
 	/// A `@Sendable` builder function of a shared type reads an `Instantiator` that type is handed as a forwarded property,
 	/// one call beneath another shared type: the capture column's fold finds it bound inside the shared graph, and hands
 	/// it up through the type above.

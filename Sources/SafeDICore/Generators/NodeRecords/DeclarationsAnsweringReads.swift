@@ -239,18 +239,17 @@ struct DeclarationsAnsweringReads: Sendable {
 						}
 					}
 					guard opensSendableFunction else { continue }
-					let readsNonSendableWrapper: Bool
-					if let mockRoot {
+					let readsNonSendableWrapper: Bool = if let mockRoot {
 						// Each type a receive beneath the call reads the label in resolves among the declarations. A read no
 						// receive's type reaches is the callee's read of its own label, made only to rebind it, which captures
 						// nothing.
-						readsNonSendableWrapper = mockReadsNonSendableWrapper(mockRoot, label: label, answeredBy: answeringDeclaration, inAnyOf: receiveTypes[Int(callee)][read.label] ?? [])
+						mockReadsNonSendableWrapper(mockRoot, label: label, answeredBy: answeringDeclaration, inAnyOf: receiveTypes[Int(callee)][read.label] ?? [])
 					} else if answeringDeclaration >= 0 {
-						readsNonSendableWrapper = world.scope(of: answeringDeclaration).sortedDeclaredPropertyForms.contains { declared in
+						world.scope(of: answeringDeclaration).sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
 						}
 					} else {
-						readsNonSendableWrapper = rootNonSendableWrapperLabels.contains(label)
+						rootNonSendableWrapperLabels.contains(label)
 					}
 					if readsNonSendableWrapper, !Self.isPassedNil(read.channel, of: label, answeredBy: answeringDeclaration, aboveCallOf: callee, by: caller, callerByVariant: callerByVariant, in: world) {
 						sendableFunctionCapturesWrapper = true
