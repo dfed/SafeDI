@@ -119,6 +119,9 @@ enum TypeFactsChecks {
 		var check10ExemptedPairs = 0
 		/// Variants check 34 sets aside by shape: inside only by another variant's closing place, or a fill a fill's chain marks.
 		var check34ExemptedVariants = 0
+		/// Worlds whose fold of closing calls dropped a closing of a variant met again, which check 38 leaves out: the records
+		/// refuse them (`NodeRecordRefusal.closingOfVariantMetAgainDropped`).
+		var check38RefusedWorlds = 0
 		/// Only-if-available reads one place of a pair asks and passes `nil` or the declared form, which the other does not ask.
 		var check10SilentNilReads = 0
 		/// Estimates of where the variants join `nil` to a function other than 2.4.x's, which passes it to the function of the
@@ -659,7 +662,10 @@ enum TypeFactsChecks {
 			guard let generator = places[index].generator, generator.isMadeSendableByClosingCall || !generator.buildsInSendableFunction else { continue }
 			placesMadeSendableByClosingCall[variant] = (placesMadeSendableByClosingCall[variant] ?? false) || generator.isMadeSendableByClosingCall
 		}
-		for case let (variant, placesMark?) in placesMadeSendableByClosingCall.enumerated() {
+		if report.dropsClosingOfVariantMetAgain {
+			result.check38RefusedWorlds += 1
+		}
+		for case let (variant, placesMark?) in placesMadeSendableByClosingCall.enumerated() where !report.dropsClosingOfVariantMetAgain {
 			compared[38, default: 0] += 1
 			let mark = report.variantIsMadeSendableByClosingCall[variant]
 			if placesMark != mark {
@@ -695,7 +701,7 @@ enum TypeFactsChecks {
 		for check in 1...lastCheck {
 			line.append(" check\(check)=\(result.findingsByCheck[check]?.count ?? 0)")
 		}
-		line.append(" check10Exempted=\(result.check10ExemptedPairs) check34Exempted=\(result.check34ExemptedVariants) check10SilentNil=\(result.check10SilentNilReads) nilOrderReads=\(result.nilOrderReads) nilOrderFewerFunctions=\(result.nilOrderFewerFunctions) nilOrderPlaces=\(result.nilOrderPlaces) sendableGapProxy=\(result.sendableGapProxyNodes) check35ClosedOnByAnotherVariant=\(result.check35ClosedOnByAnotherVariant) check35CapturedParameters=\(result.check35CapturedParameters) check35CapturedParameterBytes=\(result.check35CapturedParameterBytes)")
+		line.append(" check10Exempted=\(result.check10ExemptedPairs) check34Exempted=\(result.check34ExemptedVariants) check38Refused=\(result.check38RefusedWorlds) check10SilentNil=\(result.check10SilentNilReads) nilOrderReads=\(result.nilOrderReads) nilOrderFewerFunctions=\(result.nilOrderFewerFunctions) nilOrderPlaces=\(result.nilOrderPlaces) sendableGapProxy=\(result.sendableGapProxyNodes) check35ClosedOnByAnotherVariant=\(result.check35ClosedOnByAnotherVariant) check35CapturedParameters=\(result.check35CapturedParameters) check35CapturedParameterBytes=\(result.check35CapturedParameterBytes)")
 		line.append(" check10Owed=\(result.check10OwedByFact.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",")) check10OwedUncovered=\(result.check10OwedUncovered.count) test=\(Test.current?.name ?? "")")
 		for check in 11...lastCheck {
 			line.append(" compared\(check)=\(result.comparedByCheck[check] ?? 0)")

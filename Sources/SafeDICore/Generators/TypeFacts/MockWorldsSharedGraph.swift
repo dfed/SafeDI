@@ -161,7 +161,6 @@ extension TypeFactsGraph {
 		let onlyIfAvailable: [Property]
 		let onlyIfAvailableUnwrappedIncludingRequired: [Property]
 		let requiredAliasFulfilling: [Property]
-		let typesBeneath: [TypeDescription]
 		let typesDeclaredEscaping: [TypeDescription]
 		let reads: [Seed.Read]
 		let formsRead: [FormRead]
@@ -191,7 +190,6 @@ extension TypeFactsGraph {
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
-		typesBeneath: BitRows,
 		typesDeclaredEscaping: BitRows,
 	) -> [FrontierRows] {
 		graph.nodes.indices.map { node in
@@ -200,7 +198,6 @@ extension TypeFactsGraph {
 				onlyIfAvailable: onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
 				requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
-				typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
 				typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
 				reads: reads.rows.columns(inRow: node).map { readID in
 					let read = reads.table[Int(readID)]
