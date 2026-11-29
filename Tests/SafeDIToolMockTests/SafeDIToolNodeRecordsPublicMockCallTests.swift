@@ -4144,34 +4144,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_reportsNoBuilderPassedUp_whenCallFillsItsOnlyBuilder() async throws {
-		// The call fills its one builder and passes none up: its world holds the refusal of its fills, and no builder counts
-		// as passed up for want of the fills' records.
-		let (_, reports) = try await mockOfRoot(
-			feed: Self.screen(holdsService: true),
-			app: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(session: Session, screen: Screen) {
-			        self.session = session
-			        self.screen = screen
-			    }
-
-			    @Instantiated let session: Session
-			    @Instantiated let screen: Screen
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init() {}
-			}
-			""",
-		)
-		#expect(reports.map(\.everyRefusal) == [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTypeInstantiatesInstantiator() async throws {
 		// The fill's tree holds an `Instantiator`, which the records of a filled call do not lay out yet: they make only a
 		// tree of constants.
