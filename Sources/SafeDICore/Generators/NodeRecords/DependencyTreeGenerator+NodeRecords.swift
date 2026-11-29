@@ -97,7 +97,7 @@ extension DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer],
 		mayHaveUnpassableCycleLabel: () -> Bool,
 	) throws -> NodeRecordsLayout? {
-		guard readersOfEveryTree.isEmpty else { return nil }
+		guard readersOfEveryTree.isEmpty, NodeRecordsObservation.laysOutSeamWorldRoots else { return nil }
 		// The names the seam binds for its builders are its holes' (`SeamHoles.namesBoundForBuilders`), which its tree's root
 		// reserves too (`ScopeGenerator.namesBoundForBuilders`).
 		let seamHoles = SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable)
@@ -144,6 +144,7 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
+		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
 		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
 		let checks = seamCallChecks(in: world)
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
