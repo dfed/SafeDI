@@ -116,7 +116,7 @@ struct SeamPlacesCursorWorld: Sendable {
 			variant: callee,
 			isInSendableFunction: cursor.isInSendableFunction
 				|| edgeOpensSendableFunction[world.graph.edgeOffset(of: Int(declaration)) + Int(edge)]
-				|| world.isMadeSendableByCycle[Int(world.declaration(of: callee))],
+				|| world.isMadeSendableByClosingCall(callee),
 		)
 	}
 }
