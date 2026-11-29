@@ -49,6 +49,7 @@ SafeDI is a compile-time dependency injection framework for Swift. Macros (`@Ins
 
 - **Reject nonsense shapes.** A shape only a confused user would write gets an error, never generator support. Every valid combination of existing features, at every position and across a module boundary, is in scope, and a shape an adopter asked for is required. A discouraged shape (one label declared again along one root-to-leaf branch; siblings may share a label) is rejected only where SafeDI would generate code that does not compile or that misleads.
 - **The macro prevents; the plugin trusts.** A shape decidable from one declaration gets a macro diagnostic, and the tool never re-checks what the macro rejects. Where the tool relies on a macro check to keep from trapping, it reports a plain error instead ("Never a trap on what the macro rejects"). A project upgrades SafeDI in every module at once, so no check or compatibility code serves a module an older SafeDI compiled.
+- **Isolation is what the user spells.** SafeDI never infers isolation and adds no setting for it: a generated declaration takes `mockAttributes` or `generatedInitializerAttributes` as written, and a declaration in a type's own extension takes the type's isolation however the type gets it. A design that meets an isolation problem starts from that spelling, and what it does not cover is under "Isolation comes from the spelling" in `.claude/rules/generator-design.md`.
 
 The rest (macro validation, plugin warnings and validation, deprecations) is in `.claude/rules/validation-boundaries.md`.
 
