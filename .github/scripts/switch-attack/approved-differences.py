@@ -345,7 +345,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         # the names this copy binds for itself (its body's lets, closure parameters and the parameters it keeps),
         # with the keys a call beneath closes on it by: what a closing call may not hand as a capture
         inside[('scopes',)]=entered.get(('scopes',),())+((frozenset(k for k in inside if k not in entered),
-            frozenset(kept_labels)|frozenset(b for x in body for b in BINDS_ANY.findall(x))),)
+            frozenset(label.strip('`') for label in kept_labels)|frozenset(b for x in body for b in names_bound(x))),)
         sub=expand(sub,hoisted,base_indent+4,inside,below,visible|level,referenced)
         inst+=sub+[ind+'}']
         # find statement start in out
@@ -444,7 +444,19 @@ def three_lines(taking):
     return [taking.group(1)+taking.group(2)+' {',taking.group(1)+'    '+taking.group(3),taking.group(1)+'}']
 ONE_LINE_CLOSURE=re.compile(r'^( *)(let .*>) \{ ((?:try |await )*__safeDI_\w+\(.+\)) \}$')
 ONE_LINE_WRAPPER=re.compile(r'(>) \{ (__safeDI_\w+)\(\) \}$')
-BINDS_ANY=re.compile(r'\b(?:let|var|for) `?(\w+)`?\b')
+def names_bound(line):
+    """every name a line may bind, taken widely (a name too many only refuses): a let, var or for, alone, in a
+    tuple or in a pattern; a closure's parameters; a nested function's parameters"""
+    found=set(re.findall(r'\b(?:let|var|for)\s+`?(\w+)`?',line))
+    for group in re.findall(r'\b(?:let|var|for)\s*\(([^)]*)\)',line)+re.findall(r'\bcase\b[^:=]*?\(([^)]*)\)',line):
+        found.update(re.findall(r'`?(\w+)`?',group))
+    for group in re.findall(r'\{\s*\(([^)]*)\)\s*(?:async\s*)?(?:throws\s*)?(?:->[^{}]*?)?\bin\b',line):
+        found.update(part.split(':')[0].split()[-1].strip('`') for part in split_top(group) if part.split(':')[0].split())
+    for group in re.findall(r'\{\s*([\w`, ]+?)\s+in\b',line):
+        found.update(re.findall(r'`?(\w+)`?',group))
+    for group in re.findall(r'\bfunc [^(]+\((.*)\)(?: async| throws)* ->',line):
+        found.update(part.split(':')[0].split()[-1].strip('`') for part in split_top(group) if part.split(':')[0].split())
+    return found
 def reference(newline,name,hoisted,kept=(),rebound=frozenset()):
     """a call of a function declared above: an argument handed under its own name was a capture there"""
     call=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
@@ -1590,7 +1602,11 @@ def e11_scopes(text,walk):
                 name=m.group(1)+m.group(2)
                 if name not in names: continue
                 visible=[d for d in found if d[0]==name and d[3]<=i<=d[4]]
-                out.append((i,max(visible,key=lambda d:d[2])[1] if visible else None))
+                nearest=max(visible,key=lambda d:d[2]) if visible else None
+                # a use that stands before the nearest declaration while a declaration further out is in reach
+                # is not followed: which of the two it names is not decided here
+                if nearest and nearest[1]>i and len(visible)>1: return None
+                out.append((i,nearest[1] if nearest else None))
         return out
     mine=resolved(ours);walks=resolved(theirs)
     if mine is None or walks is None or mine!=walks or any(target is None for _,target in mine): return text
