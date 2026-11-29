@@ -402,9 +402,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		    public convenience init() {
 		        let x = X(screenBuilder: nil)
 		        func __safeDI_screenBuilder() -> Screen {
-		            #sourceLocation(file: "\(fixtures["Root.swift"])", line: 13)
-		            let y: X? = x
-		            #sourceLocation()
+		            let y: X? = x // Declared as Screen.y
 		            let nextBuilder = Instantiator<Next>(__safeDI_nextBuilder)
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(y: y)
@@ -440,7 +438,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func planCodesAndFixtures(of swiftFileContent: String) async throws -> (codes: [String: String?], fixtures: FixturePaths) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, String?).self)
-		let output = try await PlanCodeObservation.$observer.withValue({ root, code in
+		let output = try await PlanCodeObservation.$observer.withValue(TaskLocalFunction { root, code in
 			continuation.yield((root, code))
 		}) {
 			try await executeSafeDIToolTest(

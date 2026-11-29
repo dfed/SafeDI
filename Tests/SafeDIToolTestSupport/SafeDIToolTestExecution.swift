@@ -385,7 +385,10 @@ func executeSafeDIToolTest(
 																											// Where a sweep names a report, each module's worlds' joined answers beside the worlds built whole
 																											// (`MockWorldColumnsChecks`).
 																											try await MockWorldColumnsChecks.sweeping {
+																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
 																												try await tool.generate()
+																											}
 																											}
 																										}
 																									}

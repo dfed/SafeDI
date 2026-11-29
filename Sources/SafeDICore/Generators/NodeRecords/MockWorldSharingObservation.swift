@@ -29,7 +29,7 @@
 /// with the records of the same world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
 public enum MockWorldSharingObservation {
 	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: (@Sendable (MockWorldSharingReport) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldSharingReport) -> Void>?
 }
 
 /// The rows a module's mock worlds share, what each world built and took, and every way sharing changed a world's records
@@ -65,8 +65,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.
 		case rootReachesHole
-		/// The root keeps its generator tree, which names the root inside its walk, after the mock worlds' pre-pass has made
-		/// the rows (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
+		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`):
+		/// the tree names the root inside its walk, after the mock worlds' pre-pass has made the rows
+		/// (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
 		case rootKeepsTree
 		/// The world reaches a variant of the shared graph that is no row.
 		case reachesSharedVariantThatIsNoRow
@@ -110,4 +111,8 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// mocked type but the last, of the first record of each construction in root order: empty where they agree. A test
 	/// fails on any.
 	public let configurationDifferences: [String]
+	/// How many clean worlds that lay out are laid out again whole, since the module's pass of rows or the world reading
+	/// what it read of the rows refused them (`TypeKeyBody.prelaidRowsComparison(of:)`): zero where every clean world reads
+	/// its rows from the pass.
+	public let worldsLaidOutAgainWholeCount: Int
 }

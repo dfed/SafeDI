@@ -93,8 +93,6 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 
 	// The layout of the root's body and its variants, in the order of its stages (`TypeKeyBody.layOut`).
 
-	/// A root function a place calls is declared in place, where the type key spells no place written as text.
-	case rootFunctionKeptInPlace
 	/// A place is not one the walk of the bodies reads (`TypeKeyLayout.read(_:)`).
 	case placeNotRead
 	/// A view's reads from outside it do not resolve (`computeReads`).
@@ -143,7 +141,7 @@ extension TypeKeyBody {
 	/// `statements`, the places of body `body`'s root, with each call place `plan` gives the body a closing record of the
 	/// body it calls, at every depth. Throws where a call's path names no place, a place is not one a call place can be, or a
 	/// call is of the root's own body, which no function builds.
-	private static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
+	static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
 		let calls = plan.calls(of: body)
 		var callsByPath = [[Int]: VariantCall]()
 		for call in calls {
