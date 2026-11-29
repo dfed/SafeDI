@@ -983,12 +983,11 @@ extension MockWorldsSharedGraph {
 
 	/// The shared graph of every world of `table`, each added in a round of its own, in the table's order: what the
 	/// rounds' oracle compares with the graph of one round.
-	static func addingOneWorldPerRound(of table: MockWorldsTable) -> MockWorldsSharedGraph {
-		var shared = MockWorldsSharedGraph(table: table)
+	init(addingOneWorldPerRoundOf table: MockWorldsTable) {
+		self.init(table: table)
 		for world in 0..<table.worldCount {
-			shared.addWorlds([world])
+			addWorlds([world])
 		}
-		shared.finishJoinedFacts()
-		return shared
+		finishJoinedFacts()
 	}
 }

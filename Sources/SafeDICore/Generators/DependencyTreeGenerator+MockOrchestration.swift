@@ -555,7 +555,7 @@ extension DependencyTreeGenerator {
 			// The oracle: each world's facts taken from the shared graph against the world built whole, and the shared graph
 			// against the one its worlds make added one per round.
 			let worldsBuiltWhole = worlds.map { UnbuiltMockRoot.worldBuiltWhole(of: $0.root) }
-			let differences = shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole) + shared.differences(fromWorldsAddedInRounds: .addingOneWorldPerRound(of: table))
+			let differences = shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole) + shared.differences(fromWorldsAddedInRounds: .init(addingOneWorldPerRoundOf: table))
 			observer(table.report(shared: shared, differences: differences))
 		}
 		let worldRoots = recordedWorldRoots
