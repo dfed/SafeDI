@@ -3510,7 +3510,6 @@ struct SeamHoles: Sendable {
 		sitesByPath[sitePath]
 	}
 
-
 	/// The hole whose site is the property at the end of `sitePath`, which the generator at `cursor` builds: the one hole
 	/// of the site's own case, where the seam's facts graph holds the signature's own cases and places the generator and
 	/// the case holds one hole, and otherwise the hole of the path (`site(at:)`).
