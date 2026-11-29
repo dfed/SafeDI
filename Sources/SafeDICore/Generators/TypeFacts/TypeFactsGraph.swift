@@ -970,57 +970,68 @@ struct TypeFactsGraph: Sendable {
 		for property in nodeProperties where property >= 0 {
 			labelIsDeclared[Int(propertyFacts.labels[Int(property)])] = true
 		}
-		// The fold's columns are the receives it folds alone, numbered densely, and a binding hides only the columns of its
-		// label: hiding every property of the label made each binding insert every property the module declares under it,
-		// which grew with the bindings times the types that share a label. A world with no such receive folds nothing.
+		// The fold's columns are the receives it folds alone, numbered densely, each label's in one range, so a binding hides
+		// its label's range a word at a time: hiding every property of the label made each binding insert every property
+		// the module declares under it, and hiding each of the label's columns grew with the bindings times the types whose
+		// receives share the label. A world with no such receive folds nothing.
+		var receivesByFoldedLabel = [Int32: [Int32]]()
+		var foldedLabels = [Int32]()
+		var isFolded = Set<Int32>()
+		for receives in ownOnlyIfAvailable {
+			for property in receives where !isFolded.contains(property) {
+				let label = propertyFacts.labels[Int(property)]
+				guard labelIsDeclared[Int(label)] else { continue }
+				isFolded.insert(property)
+				if receivesByFoldedLabel[label] == nil {
+					foldedLabels.append(label)
+				}
+				receivesByFoldedLabel[label, default: []].append(property)
+			}
+		}
 		var columnByReceive = [Int32: Int32]()
 		var receiveByColumn = [Int32]()
-		var columnsByLabel = [Int32: [Int32]]()
-		let ownColumns = ownOnlyIfAvailable.map { receives in
-			receives.compactMap { property -> Int32? in
-				let label = propertyFacts.labels[Int(property)]
-				guard labelIsDeclared[Int(label)] else { return nil }
-				if let column = columnByReceive[property] {
-					return column
-				} else {
-					let column = Int32(receiveByColumn.count)
-					columnByReceive[property] = column
-					receiveByColumn.append(property)
-					columnsByLabel[label, default: []].append(column)
-					return column
-				}
+		var columnsByLabel = [Int32: Range<Int32>]()
+		for label in foldedLabels {
+			let start = Int32(receiveByColumn.count)
+			for property in receivesByFoldedLabel[label] ?? [] {
+				columnByReceive[property] = Int32(receiveByColumn.count)
+				receiveByColumn.append(property)
 			}
+			columnsByLabel[label] = start..<Int32(receiveByColumn.count)
+		}
+		let ownColumns = ownOnlyIfAvailable.map { receives in
+			receives.compactMap { columnByReceive[$0] }
 		}
 		let onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]]
 		if receiveByColumn.isEmpty {
 			onlyIfAvailableReceivesByLabel = [[Int32: [Int32]]](repeating: [:], count: graph.nodes.count)
 		} else {
-			var hiddenColumns = 0
+			var hiddenWords = 0
 			let onlyIfAvailableReceives = ReadsFromAbove(
 				graph: graph,
 				own: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
 					ownColumns[index].forEach(insert)
 				},
-				hidden: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
+				hidden: BitRows.ofRanges(rowCount: nodes.count, columnCount: receiveByColumn.count, rangesOfRow: { index, insert in
 					for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
-						for column in columnsByLabel[Int32(binding.label)] ?? [] {
-							insert(column)
-							hiddenColumns += 1
+						if let range = columnsByLabel[Int32(binding.label)] {
+							insert(range)
+							hiddenWords += BitRows.words(spannedBy: range).count
 						}
 					}
-				},
+				}),
 				// A member binds each label it rebinds at the top of its body, which hides the receives beneath it from the
 				// declarations above the parent's edge whose set it makes again.
-				hiddenAtEdge: madeAgain == nil ? nil : BitRows(rowCount: graph.edgeCount, columnCount: receiveByColumn.count) { edge, insert in
+				hiddenAtEdge: madeAgain == nil ? nil : BitRows.ofRanges(rowCount: graph.edgeCount, columnCount: receiveByColumn.count, rangesOfRow: { edge, insert in
 					for target in madeAgainByEdge[edge] {
-						for column in columnsByLabel[Int32(target.label)] ?? [] {
-							insert(column)
-							hiddenColumns += 1
+						if let range = columnsByLabel[Int32(target.label)] {
+							insert(range)
+							hiddenWords += BitRows.words(spannedBy: range).count
 						}
 					}
-				},
+				}),
 			)
-			GenerationWork.record(hiddenColumns, by: .hidingOnlyIfAvailableReceives)
+			GenerationWork.record(hiddenWords, by: .hidingOnlyIfAvailableReceives)
 			onlyIfAvailableReceivesByLabel = graph.nodes.indices.map { index in
 				var receivesByLabel = [Int32: [Int32]]()
 				onlyIfAvailableReceives.rows.forEachColumn(inRow: index) { column, _ in
