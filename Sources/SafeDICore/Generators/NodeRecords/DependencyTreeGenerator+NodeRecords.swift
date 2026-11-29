@@ -84,9 +84,10 @@ extension DependencyTreeGenerator {
 
 	/// The layout of `seam`'s code, a seam this module generates whose own root is `seamRoot`, from the node records of its
 	/// world, the root `constructionScope` builds, where its tree need not be built: nothing reads every tree
-	/// (`readersOfEveryTree`), the world holds no cycle, node records accept it, it holds no call of a seam and no hole, whose checks read the
-	/// tree (`NodeRecords.holdsSeamCallOrHole`), and the engine lays every statement of its body out. `nil` otherwise, where
-	/// the seam's tree is built.
+	/// (`readersOfEveryTree`), a cycle of the world is laid out from the per-type plan of its cycles where a root's would be,
+	/// node records accept the world, it holds no call of a seam, whose checks read the tree (`NodeRecords.holdsSeamCall`),
+	/// and the engine lays every statement of its body out. `nil` otherwise, where the seam's tree is built. The seam's holes
+	/// are its own root's (`SeamHoles(of:seamType:)`), which its signature tree settled.
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func ownSeamRootLayout(
 		of seam: Instantiable,
@@ -94,16 +95,32 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		mayHaveUnpassableCycleLabel: () -> Bool,
 	) throws -> NodeRecordsLayout? {
 		guard readersOfEveryTree.isEmpty else { return nil }
-		// A world with no call of a seam and no hole binds no builder's name.
-		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
-		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false, rootDeclarations: seamTree.rootDeclarations)
-		// A world that holds a cycle keeps its tree, as a root's does (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`):
-		// the tree finds a label no cycle parameter can pass (`unpassableCycleLabel`), which node records cannot see.
-		guard !(0..<Int32(world.declarationCount)).contains(where: world.isOnCycle),
-		      case let .success(nodeRecords) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }),
-		      !nodeRecords.holdsSeamCallOrHole,
+		// The names the seam binds for its builders are its holes' (`SeamHoles.namesBoundForBuilders`), which its tree's root
+		// reserves too (`ScopeGenerator.namesBoundForBuilders`).
+		let seamHoles = SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable)
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: seamHoles.namesBoundForBuilders.sorted())
+		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:mayHaveUnpassableCycleLabel:)`):
+		// from the per-type plan of its cycles, where a cycle member may be built two ways, no declaration reads a value only
+		// if available, and no label may be passed around a cycle in forms no one parameter can take, which only the tree
+		// reports (`unpassableCycleLabel`). A world whose every cycle member is built one way keeps its tree.
+		let walk = TypeFactsWalk(root: constructionScope)
+		let holdsCycle: Bool
+		switch walk.cycleShape {
+		case .none:
+			holdsCycle = false
+		case .everyMemberBuiltOneWay:
+			return nil
+		case .memberMayBeBuiltTwoWays:
+			guard !walk.readsValueOnlyIfAvailable, !mayHaveUnpassableCycleLabel() else { return nil }
+			holdsCycle = true
+		}
+		let world = TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: seamTree.rootDeclarations)
+		guard case let .success(nodeRecords) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }),
+		      !holdsCycle || !nodeRecords.cycleVariants.isEmpty,
+		      !nodeRecords.holdsSeamCall,
 		      let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords)
 		else { return nil }
 		return NodeRecordsLayout(code: code, nodeRecords: nodeRecords)
@@ -482,9 +499,16 @@ extension DependencyTreeGenerator {
 		// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 		try LocalFunctionInlining.$isNeverInlined.withValue(true) { () throws -> GeneratedCode? in
 			let declarations = ScopeGenerator.seamRootBodyDeclarations(of: instantiable, seamRoot: seamRoot)
-			guard nodeRecords.rootBody.allSatisfy(\.statementsAreLaidOutByTypeKey),
-			      let statements = TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true)
-			else { return nil }
+			// A root whose cycle members are called by index is laid out from the per-type plan of its cycles, as a root's is
+			// (`laidOutRootCode(of:body:cycleVariants:)`).
+			let laidOutStatements: [GeneratedCode]? = if nodeRecords.cycleVariants.isEmpty {
+				nodeRecords.rootBody.allSatisfy(\.statementsAreLaidOutByTypeKey)
+					? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true)
+					: nil
+			} else {
+				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope)
+			}
+			guard let statements = laidOutStatements else { return nil }
 			// Node records make no box of a loop's levels: a seam's own world that makes a loop member again is refused before
 			// (`NodeRecordRefusal.builderLoopBoxed`).
 			return try .text(ScopeGenerator.seamRootCode(

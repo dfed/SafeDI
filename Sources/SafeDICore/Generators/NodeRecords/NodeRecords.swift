@@ -1002,7 +1002,7 @@ struct NodeRecords: Sendable {
 		rootBody = root.children
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
-		holdsSeamCallOrHole = kinds.contains(.seamCall) || kinds.contains(.seamHole)
+		holdsSeamCall = kinds.contains(.seamCall)
 		self.records = records
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
@@ -1025,10 +1025,10 @@ struct NodeRecords: Sendable {
 	/// which a seam's own root spells its parameters with.
 	let rootTypesDeclaredEscaping: Set<TypeDescription>
 
-	/// Whether the world holds a call of a seam or a hole, whose checks only a tree answers today
-	/// (`validateNoSeamTierOmitsProvidedValue`, the leaf's `@Sendable` deferred parameter), so a seam's own root that holds
-	/// one keeps its tree (`DependencyTreeGenerator.ownSeamRootLayout`).
-	let holdsSeamCallOrHole: Bool
+	/// Whether the world holds a call of a seam, whose checks only a tree answers today
+	/// (`validateNoSeamTierOmitsProvidedValue`), so a seam's own root that holds one keeps its tree
+	/// (`DependencyTreeGenerator.ownSeamRootLayout`).
+	let holdsSeamCall: Bool
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`), or none where the root's body holds each place as today's tree builds it.
 	let cycleVariants: [CycleVariantRecord]
