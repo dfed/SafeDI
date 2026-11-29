@@ -2993,6 +2993,175 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		return fixture
 	}
 
+	/// `section` is shared, and the world of `AlphaScreen` reaches it beneath `left`, which declares `theme: Theme`, and
+	/// beneath `right`, which declares `theme: Palette`: the world built whole folds both calls into one variant of
+	/// `section` and refuses it, though `section` declares `theme` itself, so no read beneath it reads either. The pre-pass
+	/// sees the two calls apart and builds the world whole (`answersOnlyIfAvailableLabelApart`), which the report gives as
+	/// `recordsRefused`, since the world built whole has no records; without it the clean world is laid out where the world
+	/// built whole is refused, a difference.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWhole_whenCallsAnswerLabelApartAtSharedDeclarationThatDoesNotReadIt() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(left: LeftPanel, right: RightPanel) {
+				        self.left = left
+				        self.right = right
+				    }
+
+				    @Instantiated let left: LeftPanel
+				    @Instantiated let right: RightPanel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct LeftPanel: Instantiable {
+				    public init(theme: Theme, section: Section) {
+				        self.theme = theme
+				        self.section = section
+				    }
+
+				    @Instantiated let theme: Theme
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct RightPanel: Instantiable {
+				    public init(theme: Palette, section: Section) {
+				        self.theme = theme
+				        self.section = section
+				    }
+
+				    @Instantiated let theme: Palette
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(theme: Theme, label: Label) {
+				        self.theme = theme
+				        self.label = label
+				    }
+
+				    @Instantiated let theme: Theme
+				    @Instantiated let label: Label
+				}
+
+				@Instantiable
+				public struct Label: Instantiable {
+				    public init(theme: Theme?) {
+				        self.theme = theme
+				    }
+
+				    @Received(onlyIfAvailable: true) let theme: Theme?
+				}
+
+				@Instantiable
+				public struct Theme: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public struct Palette: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: theme: Theme, reading sendableConfigurationTypeNames(): []
+		1: section: Section, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: label: Label, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], answersAbove(d2 theme: Theme?): [value theme: Theme], sendableConfigurationTypeNames(): []
+		3: theme: Palette, reading sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 6, shared 0, built whole 6
+		BetaScreen: clean, own 1, shared 2, built whole 3
+		differences:
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// `AlphaScreen`'s mock promotes `panel` and the `theme` it receives, so `panel` and `frame` are in the world's top
+	/// graph, and `Panel`'s own world shares `frame`'s `theme`: `frame` builds `theme`, a top declaration the shared
+	/// `frame` builds too. `panel` renames `theme` only if available, so the world follows the label: through the top
+	/// `frame`'s call, `theme` sees the promoted `theme` above `frame` (hidden by itself), and through the shared one it sees
+	/// none. The world built whole folds both calls into one variant and refuses it, so the pre-pass, which asks a top
+	/// declaration a shared one builds as it asks a shared one, builds the world whole (`answersOnlyIfAvailableLabelApart`,
+	/// reported as `recordsRefused`); without it the clean world is laid out where the world built whole is refused.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWhole_whenCallsOfTopDeclarationSharedOneBuildsAnswerRenamedLabelApart() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Received let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Panel: Instantiable {
+				    public init(frame: Frame, style: Theme?, theme: Theme) {
+				        self.frame = frame
+				        self.style = style
+				        self.theme = theme
+				    }
+
+				    @Instantiated let frame: Frame
+				    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
+				    @Received let theme: Theme
+				}
+
+				@Instantiable
+				public struct Frame: Instantiable {
+				    public init(theme: Theme) {
+				        self.theme = theme
+				    }
+
+				    @Instantiated let theme: Theme
+				}
+
+				@Instantiable
+				public struct Theme: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: theme: Theme, reading sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		Panel: clean, own 3, shared 0, built whole 3
+		differences:
+		""")
+		#expect(report.differences == [])
+	}
+
 	/// The work the mock worlds' pre-pass counts folding the pin columns and finding each world's pins, generating the
 	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on.
 	private mutating func pinWork(rootCount: Int, chainLength: Int) async throws -> (foldingColumns: Int, findingPins: Int) {
