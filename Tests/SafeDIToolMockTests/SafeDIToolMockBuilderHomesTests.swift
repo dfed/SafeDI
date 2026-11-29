@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 import SafeDICore
 import Testing
@@ -302,59 +301,59 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	private static func homes(filesToDelete: inout [URL], screenProperty: String = "feature: Feature", featureDeclaration: String) async throws -> [String] {
 		let screenLabel = screenProperty.prefix { $0 != ":" }
 		return try await homesReport {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [
-							"""
-							@Instantiable(generateMock: true)
-							public struct AlphaRoot: Instantiable {
-							    public init(token: Token, screen: Screen) {
-							        self.token = token
-							        self.screen = screen
-							    }
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
 
-							    @Instantiated let token: Token
-							    @Instantiated let screen: Screen
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public struct BetaRoot: Instantiable {
-							    public init(token: Token, screen: Screen) {
-							        self.token = token
-							        self.screen = screen
-							    }
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
 
-							    @Instantiated let token: Token
-							    @Instantiated let screen: Screen
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Screen: Instantiable {
-							    public init(\(screenProperty)) {
-							        self.\(screenLabel) = \(screenLabel)
-							    }
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(\(screenProperty)) {
+					        self.\(screenLabel) = \(screenLabel)
+					    }
 
-							    @Instantiated let \(screenProperty)
-							}
-							""",
-							featureDeclaration,
-							"""
-							@Instantiable
-							public struct Leaf: Instantiable, Sendable {
-							    public init() {}
-							}
-							""",
-							"""
-							@Instantiable
-							public struct Token: Instantiable, Sendable {
-							    public init() {}
-							}
-							""",
-						],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
+					    @Instantiated let \(screenProperty)
+					}
+					""",
+					featureDeclaration,
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
 	}
 

@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The function a mocked type's extension declares to build one of the module's rows (`MockWorldsRows.Row`) once for
 /// every world that calls it, in place of each world declaring the row as a local function of its `mock()`: its home.
 /// What the module's pass decides of a row alone, before any world is lowered; whether a call uses the home is the
