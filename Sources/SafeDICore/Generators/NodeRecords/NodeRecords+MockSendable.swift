@@ -44,14 +44,16 @@ extension NodeRecords {
 		isBuiltInSendableFunction(declaration, in: world) ? [.sendable] : []
 	}
 
-	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
-	/// with more than one parent, whose override is read from more than one place; a grandchild that builds children of
+	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a grandchild
+	/// that builds children of
 	/// its own or has another parent, or a child or grandchild that reads its override into a local of its own (a node built in a `@Sendable` function, or a wrapper
 	/// an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a local
 	/// whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
 	/// captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), unless it has another parent, when
 	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), in a world with no cycle
-	/// (`checkMockCycles(in:slots:)`).
+	/// (`checkMockCycles(in:slots:)`). A node with more than one parent is built by one function the root's body declares,
+	/// which each parent's body hands the local it binds the node's override to, as `mockSendableOverrideSlot(of:labeled:typed:in:)`
+	/// hands any node the root does not build alone.
 	///
 	/// A node on a cycle reads no local of its own: its function is handed its configuration with the places entered
 	/// (`NodeRecords+MockCycle.swift`), which each parent's call hands it and which `mock()` declares in their `Sendable`
@@ -65,7 +67,6 @@ extension NodeRecords {
 		guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, isConfigured: isConfigured(declaration, in: world), in: world) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
-		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			guard !isBuiltInSendableFunction(child, in: world), !isWrapperSentToActor(child, in: world) else { return [.sendable] }
 			// A child that builds children reads its own override of the local, and hands its children their fields of it,

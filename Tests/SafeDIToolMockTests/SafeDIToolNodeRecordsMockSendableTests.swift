@@ -306,45 +306,6 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		// The `@Sendable` node has two parents, each of whose functions would read its override.
-		(
-			"""
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(left: Left, right: Right) {
-			        self.left = left
-			        self.right = right
-			    }
-
-			    @Instantiated let left: Left
-			    @Instantiated let right: Right
-			}
-
-			@Instantiable
-			public struct Left: Instantiable {
-			    public init(middleBuilder: SendableInstantiator<Middle>) {
-			        self.middleBuilder = middleBuilder
-			    }
-
-			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
-			}
-
-			@Instantiable
-			public struct Right: Instantiable {
-			    public init(middleBuilder: SendableInstantiator<Middle>) {
-			        self.middleBuilder = middleBuilder
-			    }
-
-			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
-			}
-
-			@Instantiable
-			public struct Middle: Instantiable {
-			    public init() {}
-			}
-			""",
-			"sendable",
-		),
 		// A child of two `@Sendable` nodes, in a world that holds a cycle.
 		(
 			"""
@@ -503,6 +464,214 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [refusal])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachParentsOverrideToOneSendableFunction_whenSendableNodeHasTwoParents() async throws {
+		// `middleBuilder` is built in a `@Sendable` function under `Left` and under `Right`: the root's body declares the
+		// function once, and each parent hands it its own override, where the walk nests a copy in each parent's function.
+		let fixture = """
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(left: Left, right: Right) {
+		        self.left = left
+		        self.right = right
+		    }
+
+		    @Instantiated let left: Left
+		    @Instantiated let right: Right
+		}
+
+		@Instantiable
+		public struct Left: Instantiable {
+		    public init(middleBuilder: SendableInstantiator<Middle>) {
+		        self.middleBuilder = middleBuilder
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		}
+
+		@Instantiable
+		public struct Right: Instantiable {
+		    public init(middleBuilder: SendableInstantiator<Middle>) {
+		        self.middleBuilder = middleBuilder
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		}
+
+		@Instantiable
+		public struct Middle: Instantiable {
+		    public init() {}
+		    public var marker = ""
+		}
+		"""
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            left: Left.SafeDIMockConfiguration = .init(),
+		            right: Right.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                left: left,
+		                right: right
+		            )
+		        }
+
+		        var left: Left.SafeDIMockConfiguration { __safeDI_storage.left }
+		        var right: Right.SafeDIMockConfiguration { __safeDI_storage.right }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                left: Left.SafeDIMockConfiguration,
+		                right: Right.SafeDIMockConfiguration
+		            ) {
+		                self.left = left
+		                self.right = right
+		            }
+
+		            let left: Left.SafeDIMockConfiguration
+		            let right: Right.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIOverrides: (@Sendable () -> Middle)?) -> Middle {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Middle() }
+		        }
+		        func __safeDI_left(safeDIOverrides: Left.SafeDIMockConfiguration) -> Left {
+		            let __safeDI_middleBuilder__safeDIBuilder = safeDIOverrides.middleBuilder
+		            let middleBuilder = SendableInstantiator<Middle> {
+		                __safeDI_middleBuilder(safeDIOverrides: __safeDI_middleBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middleBuilder) } else { Left(middleBuilder: middleBuilder) }
+		        }
+		        let left: Left = __safeDI_left(safeDIOverrides: safeDIOverrides.left)
+		        func __safeDI_right(safeDIOverrides: Right.SafeDIMockConfiguration) -> Right {
+		            let __safeDI_middleBuilder__safeDIBuilder = safeDIOverrides.middleBuilder
+		            let middleBuilder = SendableInstantiator<Middle> {
+		                __safeDI_middleBuilder(safeDIOverrides: __safeDI_middleBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middleBuilder) } else { Right(middleBuilder: middleBuilder) }
+		        }
+		        let right: Right = __safeDI_right(safeDIOverrides: safeDIOverrides.right)
+		        return Root(left: left, right: right)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		left: .init(middleBuilder: { var middle = Middle(); middle.marker = "left"; return middle }), \
+		right: .init(middleBuilder: { var middle = Middle(); middle.marker = "right"; return middle })\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: ["Root.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: ["Root.swift": fixture], generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().left.middleBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden left", expression: "\(overridden).left.middleBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden right", expression: "\(overridden).right.middleBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["left", "right"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableNodeWithTwoParentsBuildsChild() async throws {
+		let fixture = """
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(left: Left, right: Right) {
+		        self.left = left
+		        self.right = right
+		    }
+
+		    @Instantiated let left: Left
+		    @Instantiated let right: Right
+		}
+
+		@Instantiable
+		public struct Left: Instantiable {
+		    public init(middleBuilder: SendableInstantiator<Middle>) {
+		        self.middleBuilder = middleBuilder
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		}
+
+		@Instantiable
+		public struct Right: Instantiable {
+		    public init(middleBuilder: SendableInstantiator<Middle>) {
+		        self.middleBuilder = middleBuilder
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		}
+
+		@Instantiable
+		public struct Middle: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+
+		@Instantiable
+		public struct Leaf: Instantiable {
+		    public init() {}
+		    public var marker = ""
+		}
+		"""
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		left: .init(middleBuilder: .init(leaf: { var leaf = Leaf(); leaf.marker = "left"; return leaf })), \
+		right: .init(middleBuilder: .init(leaf: { var leaf = Leaf(); leaf.marker = "right"; return leaf }))\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: ["Root.swift": fixture], generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: ["Root.swift": fixture], generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().left.middleBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden left", expression: "\(overridden).left.middleBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden right", expression: "\(overridden).right.middleBuilder.instantiate().leaf"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["left", "right"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
 	}
 
 	@Test
