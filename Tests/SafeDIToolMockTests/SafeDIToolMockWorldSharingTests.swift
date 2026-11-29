@@ -2239,11 +2239,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// `leafBuilder` is a row each world reads beneath its own `first` and also a row beneath `panel`, another row beneath
-	/// its own `second`: the world built whole lays it out as one function, so each world walks `panel`’s row, which
-	/// would otherwise declare that function again, and still reads `leafBuilder` as a leaf.
+	/// its own `second`: the world built whole lays it out as one function, so each world walks its rows rather than
+	/// reading them as leaves, which would declare that function again for `panel`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_walksOnlyRowAboveOtherLeaf_whenRowWorldReadsAsLeafIsAlsoBeneathAnotherLeaf() async throws {
+	mutating func generate_walksRows_whenRowWorldReadsAsLeafIsAlsoBeneathAnotherLeaf() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
@@ -2325,7 +2325,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		Screen1: clean, own 2, shared 2, built whole 5
 		differences:
 		""")
-		#expect(report.worldsReadingRowsAsLeavesCount == 2)
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
 		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.differences == [])
 	}
