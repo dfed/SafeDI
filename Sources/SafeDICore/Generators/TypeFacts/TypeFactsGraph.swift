@@ -3309,9 +3309,9 @@ struct TypeFactsWalk {
 		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
 	}
 
-	/// Whether a declaration of the world reads a value only if one is available above it, which the per-type plan of
-	/// cycles answers alike at every call of a variant (`NodeRecords.cycleVariants`), so a world whose cycle member may be
-	/// built two ways keeps its tree.
+	/// Whether a declaration of the world reads a value only if one is available above it. A seam's own world whose cycle
+	/// member may be built two ways keeps its tree where one does (`ownSeamRootLayout`); a root's world lays such a read out
+	/// through the parameters of its variants' functions (`NodeRecords.twoWaysParameters(of:)`).
 	var readsValueOnlyIfAvailable: Bool {
 		graph.nodes.contains { Self.readsValueOnlyIfAvailable($0.scope) }
 	}

@@ -379,8 +379,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable() async throws {
 		// `T1` receives `t2` only if available, beneath `Root`’s `t2`, where it is still being built, and beneath `t1Builder`,
-		// where it is built: one function per variant would hand `nil` at both calls, so the root keeps its tree, which
-		// passes `t2` down to the second call.
+		// where it is built: the per-type plan's functions take `t2` as an optional parameter, which the first call passes
+		// `nil` and the second `t2`, as the tree does.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -444,7 +444,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
