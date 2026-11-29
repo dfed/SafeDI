@@ -208,6 +208,7 @@ extension SeamPlaceLevels {
 			if let comparison = placeLevels.placesAndCallsFromFacts {
 				appendPlacesAndCallsReportLine(of: comparison, seamType: placeLevels.seamType)
 			}
+			placeLevels.composedFromFacts?.appendReportLine(seamType: placeLevels.seamType)
 			enclosingObserver?(placeLevels)
 		}
 	}
