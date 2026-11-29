@@ -34,6 +34,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// The names of the root's tree and the inputs of its parameters, both read from its world.
 	let treeNames: ScopeGenerator.TreeNames
 	let inputs: MockRootParameterInputs
+	/// The children the root's level builds, in build order, read off the world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`).
+	let childrenInBuildOrder: [Property]
 	/// The parameters of `mock()` other than its overrides, lowered from the world's names and inputs.
 	let signature: MockLowering.RootSignature
 	/// The nodes of the root's level, in build order, read off the world.
@@ -143,6 +145,7 @@ struct UnbuiltMockRoot: Sendable {
 			world: world,
 			treeNames: names,
 			inputs: rootInputs.inputs,
+			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere,

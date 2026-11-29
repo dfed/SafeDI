@@ -154,11 +154,13 @@ extension DependencyTreeGenerator {
 	/// is off or the module has fewer than two mock roots. The worlds are the roots left unbuilt, each named here, and the
 	/// roots that keep their trees, each with its tree's world root, named here where `treeMockRootsNamedFromWorld` holds
 	/// the root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), in type order, the order
-	/// the module lowers its mock roots.
+	/// the module lowers its mock roots. `treeRootRefusals` holds why each root that keeps its tree does, only where a test
+	/// observes the roots' names from facts (`MockRootNamesFromFactsObservation`), whose report is made here.
 	static func mockWorldsSharing(
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeWorldRootsByType: [TypeDescription: ConstructionScope],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
+		treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
 	) -> MockWorldsSharing? {
@@ -170,6 +172,11 @@ extension DependencyTreeGenerator {
 			let names = treeMockRootsNamedFromWorld[mockedType].map { $0.named.completeNames(of: $0.instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) }
 			worlds.append(MockWorldsSharing.World(mockedType: mockedType, root: root, names: names))
 		}
-		return MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
+		let sharing = MockWorldsSharing(worlds: worlds.sorted { $0.mockedType < $1.mockedType })
+		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
+		if let observer = MockRootNamesFromFactsObservation.observer {
+			observer(MockRootNamesFromFactsReport(sharing: sharing, unbuiltMockRoots: unbuiltMockRoots, treeRootRefusals: treeRootRefusals))
+		}
+		return sharing
 	}
 }
