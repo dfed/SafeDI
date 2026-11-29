@@ -1518,10 +1518,13 @@ def e35(text,walk):
     # `.instance` at each call's argument, and the plain label where it was read. Each argument stays in the
     # byte comparison, so a call that hands another wrapper than the walk's still differs.
     if text==walk: return text
-    walk_parameters=set()
+    # per function name: the parameters each of the walk's functions of that name declares. A function the walk
+    # declares with no such parameter captures the wrapper and reads `.instance` itself, as the records do, so
+    # there the capture rule compares the two and this entry has nothing to rewrite
+    walk_parameters={}
     for line in walk.split('\n'):
         f=FUNC.match(line)
-        if f: walk_parameters.update(split_top(f.group(4)))
+        if f: walk_parameters.setdefault(f.group(3).rstrip('_'),[]).append(set(split_top(f.group(4))))
     lines=text.split('\n')
     for i in range(len(lines)):
         f=FUNC.match(lines[i])
@@ -1532,7 +1535,8 @@ def e35(text,walk):
             if not lazy: continue
             label,of=lazy.group(1),lazy.group(2)
             bare=label.strip('`')
-            if label+': '+of not in walk_parameters or parameter in walk_parameters: continue
+            theirs=walk_parameters.get(name.rstrip('_'),[])
+            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
             read=re.compile(r'(?<![\w.`])`?'+re.escape(bare)+r'`?(?![\w`:])')
             instance=re.compile(r'(?<![\w.`])`?'+re.escape(bare)+r'`?\.instance(?![\w`(])')
             reads=[k for k in range(i+1,end) if read.search(lines[k])]

@@ -292,6 +292,10 @@ CASES = [
          once('        func __safeDI_t3Builder(session: Session) -> T3 {', '        func __safeDI_t3Builder() -> T3 {')(text)))), 'walk'),
     ('35', 'a closure’s parameter binds the label again before the call that closes on the function, in both texts',
      closure_parameter_rebinds, 'both'),
+    # the pair is equal only because entry 35 leaves alone a function whose walk's form captures the wrapper
+    ('35-captured', 'a call hands the function another wrapper than the one the walk’s function captures',
+     once('__safeDI_r0Builder(x0: x0, safeDIOverrides: safeDIOverrides.r0Builder)',
+          '__safeDI_r0Builder(x0: x0_, safeDIOverrides: safeDIOverrides.r0Builder)')),
     ('11-scopes', 'a body calls the function the records name for the other body',
      last('                __safeDI_r0_(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n', '                __safeDI_r0__(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n')),
     ('11-scopes', 'the walk’s second body uses a function of another name',
