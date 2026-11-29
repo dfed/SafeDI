@@ -2258,6 +2258,174 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#expect(rootReports.map(\.refusal) == ["fill"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
+		// `Home`'s dispatcher of its `Detail` level and the fill builder of the seam `Home_Detail_Scope`, which `Holder` calls,
+		// share a name and differ, so the root declares neither once and each stays with its call, in the path key's code,
+		// whose text no record holds: the root keeps its tree.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWithDispatchersOfTwoSeamsSharingAName, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Seam)
+		import Seam
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_4F2020B42ED8EAF2.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
+		                .init(screenBuilder: __safeDI_apiBuilder_Home_Screen_Scope())
+		            }
+		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		                .init(
+		                    api: { scope_id, scope_model in
+		                        let id = scope_id
+		                        let model = scope_model
+		                        let api: any Api = Impl(id: id, model: model)
+		                        return api
+		                    },
+		                    detailBuilder: { values_id, values_model, values_api in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) }
+		                )
+		            }
+		            @Sendable nonisolated func __safeDI_apiBuilder_Home_Detail_Scope(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		                .init(api: {
+		                    let api: any Api = Impl(id: id, model: model)
+		                    return api
+		                })
+		            }
+		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Home() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+		                .init(workBuilder: { __safeDI_apiBuilder_Home_Work_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_apiBuilder_Home_Work_Scope() -> Home.__safeDI_ApiCarrier_Work<any Api> {
+		                .init(detailBuilder: { values_id, values_model in __safeDI_apiBuilder_Home_Detail_Scope(id: values_id, model: values_model) })
+		            }
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_Home())
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_holderBuilder(id: Int) -> Holder {
+		            let model = Model(id: id)
+		            func __safeDI_other() -> Home_Detail_Scope {
+		                _ = Home_Detail_Scope.__safeDI_Home_Detail_Scope_A27E9650D62B9DBD.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                func __safeDI_apiBuilder_Home_Detail_Scope() -> Home_Detail_Scope.__safeDI_ApiCarrier<any Api> {
+		                    .init(api: { scope_id, scope_model in
+		                        let id = scope_id
+		                        let model = scope_model
+		                        let api: any Api = Impl(id: id, model: model)
+		                        return api
+		                    })
+		                }
+		                return Home_Detail_Scope(__safeDI_id: id, __safeDI_model: model, __safeDI_apiBuilder: __safeDI_apiBuilder_Home_Detail_Scope())
+		            }
+		            let other: Home_Detail_Scope = __safeDI_other()
+		            return Holder(id: id, model: model, other: other)
+		        }
+		        let holderBuilder = Instantiator<Holder> {
+		            __safeDI_holderBuilder(id: $0)
+		        }
+		        self.init(home: home, holderBuilder: holderBuilder)
+		    }
+		}
+		""")
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == ["notLaidOut"])
+	}
+
+	/// `Seam`'s seam `Home` fills `Api` beneath the levels of its `Screen` and its `Sendable` `Work`, each of which builds
+	/// `Detail`, and its seam `Home_Detail_Scope` holds `Api` too; `App`'s `Root` builds `Home` and, through `Holder`,
+	/// `Home_Detail_Scope`, and `Impl` fills `Api` from the level's `id` and `Model`.
+	private static let modulesWithDispatchersOfTwoSeamsSharingAName = [
+		ModuleFixture(name: "Seam", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
+		import SafeDI
+
+		nonisolated public protocol Api {}
+
+		@Instantiable
+		public final class Model: Instantiable {
+		    public init(id: Int) { self.id = id }
+		    @Received let id: Int
+		}
+
+		@Instantiable
+		public final class Detail: Instantiable {
+		    public init(api: any Api) { self.api = api }
+		    @Instantiated let api: any Api
+		}
+
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(id: Int, model: Model, api: any Api, detailBuilder: Instantiator<Detail>) {
+		        self.id = id; self.model = model; self.api = api; self.detailBuilder = detailBuilder
+		    }
+		    @Forwarded let id: Int
+		    @Instantiated let model: Model
+		    @Instantiated let api: any Api
+		    @Instantiated let detailBuilder: Instantiator<Detail>
+		}
+
+		@Instantiable
+		public final class Work: Instantiable {
+		    public init(id: Int, model: Model, detailBuilder: Instantiator<Detail>) {
+		        self.id = id; self.model = model; self.detailBuilder = detailBuilder
+		    }
+		    @Forwarded let id: Int
+		    @Instantiated let model: Model
+		    @Instantiated let detailBuilder: Instantiator<Detail>
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Home: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>, workBuilder: SendableInstantiator<Work>) {
+		        self.screenBuilder = screenBuilder; self.workBuilder = workBuilder
+		    }
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    @Instantiated let workBuilder: SendableInstantiator<Work>
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Home_Detail_Scope: Instantiable {
+		    public init(id: Int, model: Model, api: any Api) { self.id = id; self.model = model; self.api = api }
+		    @Received let id: Int
+		    @Received let model: Model
+		    @Instantiated let api: any Api
+		}
+		"""]),
+		ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Root.swift": """
+		import Seam
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+		public final class Impl: Api, Instantiable {
+		    public init(id: Int, model: Model) { self.id = id; self.model = model }
+		    @Received let id: Int
+		    @Received let model: Model
+		}
+
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(id: Int, model: Model, other: Home_Detail_Scope) { self.id = id; self.model = model; self.other = other }
+		    @Forwarded let id: Int
+		    @Instantiated let model: Model
+		    @Instantiated let other: Home_Detail_Scope
+		}
+
+		@Instantiable(isRoot: true)
+		public struct Root: Instantiable {
+		    public init(home: Home, holderBuilder: Instantiator<Holder>) { self.home = home; self.holderBuilder = holderBuilder }
+		    @Instantiated let home: Home
+		    @Instantiated let holderBuilder: Instantiator<Holder>
+		}
+		"""], dependencies: ["Seam"]),
+	]
+
 	/// `Feature`'s seams `seams` each hold the hole `api`, beside `seamDeclarations`, and `App`'s `Root` declares `roots`,
 	/// which builds them; `App`'s `LiveApi` fills each hole, building `Job` through an `Instantiator`.
 	private static func modulesFillingWithJobBuilder(roots: [String], seams: [String], seamDeclarations: [String] = []) -> [ModuleFixture] {
