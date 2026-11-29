@@ -535,7 +535,6 @@ struct NodeRecords: Sendable {
 			for parameter in factsParameters where followedLabels.contains(parameter.property.label) {
 				takesWrapperReadOnlyIfAvailable = takesWrapperReadOnlyIfAvailable
 					|| parameter.readsInstanceOfWrapper
-					|| parameter.generatorProperty != nil
 					|| parameter.property.asUnwrappedProperty.propertyType.isLazilyInstantiated
 			}
 			let parameters = factsParameters.map { parameter in
