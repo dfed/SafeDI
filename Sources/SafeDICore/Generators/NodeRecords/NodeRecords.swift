@@ -93,8 +93,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
-	/// A member of a loop of builders under two parents whose loops make different members of it again.
-	case builderLoopSharedApart
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
 	/// payloads, which node records do not write.
 	case builderLoopBoxed
@@ -255,7 +253,7 @@ struct NodeRecords: Sendable {
 			escaping.formUnion(childrensEscaping)
 			// A member of a loop of builders first makes again the members its tree receives, whatever its kind
 			// (`NodeRecords+Loops.swift`): a call of a seam, before its guard.
-			let loopRebindings = Self.loopRebindings(of: declaration, in: world)
+			let loopRebindings = Self.loopRebindings(of: variant, in: world)
 			let calleeChildren = children
 			let children = loopRebindings + children
 			let madeRecord: PlaceRecord = switch kinds[Int(declaration)] {
@@ -399,7 +397,7 @@ struct NodeRecords: Sendable {
 		var cycleVariants = [VariantID]()
 		if isBuiltTwoWays {
 			// A loop of builders makes its members again inside its members' functions, which the plan's calls do not.
-			guard (0..<Int32(declarationCount)).allSatisfy({ world.madeAgain(from: $0).isEmpty }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			guard (0..<Int32(declarationCount)).allSatisfy({ world.madeAgain(from: $0).isEmpty }), world.loopMembersSharedApart.isEmpty else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			// A read only if available is answered at each call by what is built above that call, where the plan's one
 			// function per variant answers every call alike: present above one call and still being built above another,
 			// it would hand one answer to both. A run no test observes skips such a world before building it
@@ -518,7 +516,7 @@ struct NodeRecords: Sendable {
 			guard !isLoopMember(world.declaration(of: variant)), !closesFromLoopMember else {
 				throw NodeRecordRefusal.builderLoopTakesCycleParameters
 			}
-			guard !([variant] + variantsBetween[Int(variant)]).contains(where: { !world.madeAgain(from: world.declaration(of: $0)).isEmpty }) else {
+			guard !([variant] + variantsBetween[Int(variant)]).contains(where: { !world.madeAgain(of: $0).isEmpty }) else {
 				throw NodeRecordRefusal.cycleHoldsLoopRebinding
 			}
 		}
@@ -798,7 +796,7 @@ struct NodeRecords: Sendable {
 	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` makes a member of a
 	/// loop of builders again.
 	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard seamTree == nil || world.madeAgain(from: declaration).isEmpty else { throw .builderLoopBoxed }
+		guard seamTree == nil || world.madeAgain(from: declaration).isEmpty && !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
 	}
 
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first

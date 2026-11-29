@@ -86,6 +86,12 @@ struct DeclarationsAnsweringReads: Sendable {
 			!world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
 				|| world.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
 		})
+		// What each declaration's variants rebind at the top of their builder functions as members of loops of builders, every
+		// variant's: a node two parents' loops make different members of again rebinds each parent's set in its own variant.
+		var reboundPropertiesByDeclaration = [[Property]](repeating: [], count: world.declarationCount)
+		for variant in 0..<Int32(world.variantCount) where !world.madeAgain(of: variant).isEmpty {
+			reboundPropertiesByDeclaration[Int(world.declaration(of: variant))].append(contentsOf: world.madeAgainProperties(of: variant))
+		}
 		// For each variant reached, the declaration that answers each of its reads, -1 where none does. No node is above the
 		// root, so what the root is handed answers what its tree reads.
 		var answeringDeclarations = [[DeclarationID]?](repeating: nil, count: world.variantCount)
@@ -177,11 +183,11 @@ struct DeclarationsAnsweringReads: Sendable {
 					}
 					guard opensSendableFunction else { continue }
 					// A member of a loop of builders answers a read of a label it makes again at the top of its builder function
-					// with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(from:)`).
+					// with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(of:)`).
 					let readsNonSendableWrapper = if let scope {
 						scope.sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
-						} || world.madeAgainProperties(from: answeringDeclaration).contains { rebound in
+						} || reboundPropertiesByDeclaration[Int(answeringDeclaration)].contains { rebound in
 							rebound.label == label && Self.isNonSendableWrapper(rebound)
 						}
 					} else {

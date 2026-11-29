@@ -806,8 +806,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_annotatesEachRenameAsDeclared_whenLoopTypeIsBuiltBesideRequiredAndOnlyIfAvailableRenames() async throws {
 		// `A` is built in two loops, one beside a required rename of `bBuilder` and one beside a rename only if available,
-		// so its two bodies differ only in the rename they rebind. The records refuse the root, since `A`'s node is in two
-		// loops, and the tree lays out both bodies by type key, each with its own rename's annotation.
+		// so its two bodies differ only in the rename they rebind. `A`'s node has a variant per loop, which the records of a
+		// world without a cycle refuse, and the tree lays out both bodies by type key, each with its own rename's annotation.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let strict: Strict", "@Instantiated let lenient: Lenient"]),
@@ -856,7 +856,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["builderLoopSharedApart"])
+		#expect(reports.map(\.refusal) == ["nodeHasSeveralVariants"])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
@@ -969,9 +969,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorld_whenTwoParentsLoopsMakeOneMemberAgainApart() async throws {
-		// The root's `A` and `B` are a loop. `Other` builds `A` as the same property without `B`, so one node would need a
-		// function per parent.
+	mutating func generate_refusesWorldAsNodeOfSeveralVariants_whenTwoParentsLoopsMakeOneMemberAgainApart() async throws {
+		// The root's `A` and `B` are a loop. `Other` builds `A` as the same property without `B`, so one node has a variant per
+		// parent, each making its own set again, which the records of a world without a cycle refuse.
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
@@ -980,7 +980,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["builderLoopSharedApart"])
+		#expect(reports.map(\.refusal) == ["nodeHasSeveralVariants"])
 	}
 
 	@Test

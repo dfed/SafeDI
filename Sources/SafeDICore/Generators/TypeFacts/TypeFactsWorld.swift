@@ -234,13 +234,13 @@ protocol TypeFactsWorld {
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
 	/// The label the variant rebinds each member of `madeAgain(of:)` as, in that order.
 	func madeAgainLabels(of variant: VariantID) -> ArraySlice<WorldLabelID>
+	/// The property the variant rebinds each member of `madeAgain(of:)` as, in that order: the member's own, or a rename of
+	/// it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
+	func madeAgainProperties(of variant: VariantID) -> [Property]
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
-	/// The property the declaration rebinds each member of `madeAgain(from:)` as, in that order: the member's own, or a
-	/// rename of it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
-	func madeAgainProperties(from declaration: DeclarationID) -> [Property]
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
@@ -424,8 +424,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return madeAgainSetByNode[Int(declaration)]
 	}
 
-	func madeAgainProperties(from declaration: DeclarationID) -> [Property] {
-		(madeAgainSet(of: declaration).map { madeAgain?.reboundDeclarations(ofSet: $0) ?? [] } ?? []).compactMap { graph.nodes[Int($0)].property }
+	func madeAgainProperties(of variant: VariantID) -> [Property] {
+		(madeAgain?.reboundDeclarations(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []).compactMap { graph.nodes[Int($0)].property }
 	}
 
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
@@ -687,7 +687,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let labelsDeclaredBetween = labelsDeclaredBetweenFunctionAndItsClosers(of: declaration)
 		var parameters = [WorldLabelID: Property]()
 		// Each mate as the property it is rebound as: a rename of a member is taken as the rename.
-		for (label, property) in zip(mateLabels, madeAgainProperties(from: declaration)) where property.label != ownLabel && labelsDeclaredBetween.contains(property.label) {
+		let reboundProperties = (madeAgainSet(of: declaration).map { madeAgain?.reboundDeclarations(ofSet: $0) ?? [] } ?? []).compactMap { graph.nodes[Int($0)].property }
+		for (label, property) in zip(mateLabels, reboundProperties) where property.label != ownLabel && labelsDeclaredBetween.contains(property.label) {
 			parameters[label] = property
 		}
 		return parameters
