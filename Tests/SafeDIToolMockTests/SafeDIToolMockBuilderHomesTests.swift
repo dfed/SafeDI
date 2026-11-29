@@ -1380,6 +1380,247 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		#expect(ExpectationRecording.homeClaims(of: feature, among: claims) == [ExpectationRecording.RecordedHomeClaims(skip: true)])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compilesHomeThatSendsCapturedValueToActor_whenCapturedValueIsSendable() async throws {
+		// The cell of condition 6, kept as a compile test (lead, 11-29): a home that takes a captured value as a parameter
+		// and sends it to an actor's initializer. With `Worker` not `Sendable`, Swift 6.2.1 reports "sending 'worker'
+		// risks causing data races" in today's mock, in the mock that calls homes, and in production's tree alike, so
+		// homes change nothing there and keep no row local for it; with `Worker: Sendable`, every form compiles, which
+		// this test's compile check shows. To recheck on Swift 6.4.
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable
+							public final class Worker: Instantiable, Sendable {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Label: Instantiable {
+							    public init(worker: Worker) {
+							        self.worker = worker
+							    }
+
+							    @Received let worker: Worker
+							}
+							""",
+							"""
+							@Instantiable
+							public actor Store: Instantiable {
+							    public init(worker: Worker) {
+							        self.worker = worker
+							    }
+
+							    @Received let worker: Worker
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Screen: Instantiable {
+							    public init(store: Store) {
+							        self.store = store
+							    }
+
+							    @Instantiated let store: Store
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Feature: Instantiable {
+							    public init(screen: Screen) {
+							        self.screen = screen
+							    }
+
+							    @Instantiated let screen: Screen
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Banner: Instantiable {
+							    public init(label: Label) {
+							        self.label = label
+							    }
+
+							    @Instantiated let label: Label
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Root: Instantiable {
+							    public init(worker: Worker, feature: Feature, banner: Banner) {
+							        self.worker = worker
+							        self.feature = feature
+							        self.banner = banner
+							    }
+
+							    @Instantiated let worker: Worker
+							    @Instantiated let feature: Feature
+							    @Instantiated let banner: Banner
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            worker: (() -> Worker)? = nil,
+		            feature: Feature.SafeDIMockConfiguration = .init(),
+		            banner: Banner.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                worker: worker,
+		                feature: feature,
+		                banner: banner
+		            )
+		        }
+
+		        var worker: (() -> Worker)? { __safeDI_storage.worker }
+		        var feature: Feature.SafeDIMockConfiguration { __safeDI_storage.feature }
+		        var banner: Banner.SafeDIMockConfiguration { __safeDI_storage.banner }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                worker: (() -> Worker)?,
+		                feature: Feature.SafeDIMockConfiguration,
+		                banner: Banner.SafeDIMockConfiguration
+		            ) {
+		                self.worker = worker
+		                self.feature = feature
+		                self.banner = banner
+		            }
+
+		            let worker: (() -> Worker)?
+		            let feature: Feature.SafeDIMockConfiguration
+		            let banner: Banner.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let worker = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { Worker() }
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let screen: Screen = Screen.__safeDI_mockBuilder(worker: worker, safeDIOverrides: safeDIOverrides.screen)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen) } else { Feature(screen: screen) }
+		        }
+		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		        func __safeDI_banner(safeDIOverrides: Banner.SafeDIMockConfiguration) -> Banner {
+		            let label = if let safeDIBuilder = safeDIOverrides.label { safeDIBuilder(worker) } else { Label(worker: worker) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(label) } else { Banner(label: label) }
+		        }
+		        let banner: Banner = __safeDI_banner(safeDIOverrides: safeDIOverrides.banner)
+		        return Root(worker: worker, feature: feature, banner: banner)
+		    }
+		}
+		#endif
+		""")
+		// `Screen`'s home takes the captured `worker` and sends it to `Store`'s initializer.
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            worker: (() -> Worker)? = nil,
+		            store: ((sending Worker) -> Store)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                worker: worker,
+		                store: store
+		            )
+		        }
+
+		        var worker: (() -> Worker)? { __safeDI_storage.worker }
+		        var store: ((sending Worker) -> Store)? { __safeDI_storage.store }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                worker: (() -> Worker)?,
+		                store: ((sending Worker) -> Store)?
+		            ) {
+		                self.worker = worker
+		                self.store = store
+		            }
+
+		            let worker: (() -> Worker)?
+		            let store: ((sending Worker) -> Store)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let worker = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { Worker() }
+		        let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(worker) } else { Store(worker: worker) }
+		        return Screen(store: store)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            store: ((sending Worker) -> Store)? = nil,
+		            _ safeDIBuilder: ((Store) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                store: store,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var store: ((sending Worker) -> Store)? { __safeDI_storage.store }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Store) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                store: ((sending Worker) -> Store)?,
+		                safeDIBuilder: ((Store) -> Screen)?
+		            ) {
+		                self.store = store
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let store: ((sending Worker) -> Store)?
+		            let safeDIBuilder: ((Store) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    static func __safeDI_mockBuilder(worker: Worker, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		        let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(worker) } else { Store(worker: worker) }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(store) } else { Screen(store: store) }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
