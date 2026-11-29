@@ -62,6 +62,11 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// the places' sites: the builders found from the cases beside the same builders found from the sites
 	/// (`SeamBuildersFromCasesComparison`). Left out of `==`.
 	public var buildersFromCasesComparison: SeamBuildersFromCasesComparison?
+	/// How many uncarried declarations of the seam's own sites are bound from the caller's argument
+	/// (`UncarriedDeclaration.isBoundFromCallersArgument`), beside how many of those a call's presentation of the site put
+	/// another declaration in place of (`SiteAdditions.presenting`). The checks require the second to be zero. Left out of `==`.
+	public var ownSiteDeclarationsBoundFromCallersArgument = 0
+	public var ownSiteDeclarationsReplacedOnPathsToCalls = 0
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places

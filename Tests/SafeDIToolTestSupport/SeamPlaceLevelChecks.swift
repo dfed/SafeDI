@@ -112,6 +112,13 @@ struct LastSettlingPassPlaces: Sendable {
 }
 
 extension SeamPlaceLevels {
+	/// A description of the seam's own sites whose declaration bound from the caller's argument a call's presentation put
+	/// another declaration in place of (`ownSiteDeclarationsReplacedOnPathsToCalls`), which no graph is known to give.
+	var ownSiteReplacementMismatches: [String] {
+		guard ownSiteDeclarationsReplacedOnPathsToCalls > 0 else { return [] }
+		return ["A call\u{2019}s presentation of the own sites of `\(seamType.asSource)` put another declaration in place of \(ownSiteDeclarationsReplacedOnPathsToCalls) declarations bound from the caller\u{2019}s argument."]
+	}
+
 	/// A description of each place whose levels, read nearest first, do not hold exactly the fields of its scope struct and
 	/// the declarations it carries no field of: each label is decided by the nearest level that declares it, a field where
 	/// that level binds it before the next property on the path, and the labels are in the order the levels bind them.
@@ -203,7 +210,7 @@ extension SeamPlaceLevels {
 					routeAnswerMismatches = placeLevels.placeVariantMismatches
 				}
 			}
-			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches + placeLevels.placeCaseSiteMismatches + placeLevels.builderFromCasesMismatches {
+			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches + placeLevels.placeCaseSiteMismatches + placeLevels.builderFromCasesMismatches + placeLevels.ownSiteReplacementMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
 			if let cursorReport = placeLevels.cursorReport {
@@ -259,7 +266,7 @@ func collectingPlaceLevelDisagreements<Result>(comparesLastSettlingPassOnly: Boo
 	let enclosingObserver = SeamPlaceLevels.observer
 	let result = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
 		let placesOracleMismatches = comparesLastSettlingPassOnly ? [] : placeLevels.placesOracleMismatches
-		continuation.yield((placeLevels.levelDisagreements() + placeLevels.routeQueryShadowMismatches + placesOracleMismatches + placeLevels.routeStepMismatches + placeLevels.placeVariantMismatches + placeLevels.placeCaseFactMismatches, comparesLastSettlingPassOnly ? placeLevels : nil))
+		continuation.yield((placeLevels.levelDisagreements() + placeLevels.routeQueryShadowMismatches + placesOracleMismatches + placeLevels.routeStepMismatches + placeLevels.placeVariantMismatches + placeLevels.placeCaseFactMismatches + placeLevels.ownSiteReplacementMismatches, comparesLastSettlingPassOnly ? placeLevels : nil))
 		enclosingObserver?(placeLevels)
 	}) {
 		try await operation()

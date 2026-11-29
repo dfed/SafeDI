@@ -319,6 +319,8 @@ extension DependencyTreeGenerator {
 			let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
 				own.isBoundFromCallersArgument && presented != own ? presented : nil
 			}
+			observedPlaceLevels?.ownSiteDeclarationsBoundFromCallersArgument += content.uncarriedDeclarations.count(where: \.isBoundFromCallersArgument)
+			observedPlaceLevels?.ownSiteDeclarationsReplacedOnPathsToCalls += uncarriedReplacedOnPathsToCalls.count
 			if presentsAssembledPlaces || presentsAssembledPlacesBesideWalk, let assembledPlaces {
 				if let caseIndex = assembledPlaces.ownCaseIndex(ofSiteReachedBy: content.site.placesRoute, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
 					presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
