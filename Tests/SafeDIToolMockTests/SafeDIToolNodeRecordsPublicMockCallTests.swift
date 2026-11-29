@@ -2498,7 +2498,36 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
+		// Where records of filled calls are on, they lay the call out.
+		#expect(reports.map(\.refusal) == (NodeRecordsChecks.recordsFilledCalls ? [nil] : ["publicMockCallFills"]))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsNoBuilderPassedUp_whenCallFillsItsOnlyBuilder() async throws {
+		// The call fills its one builder and passes none up: its world holds the refusal of its fills, and no builder counts
+		// as passed up for want of the fills' records.
+		let (_, reports) = try await mockOfRoot(
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
+		#expect(reports.map(\.everyRefusal) == [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]])
 	}
 
 	@Test

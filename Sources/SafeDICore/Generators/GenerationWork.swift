@@ -160,6 +160,12 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
+		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
+		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
+		/// every member above and by the labels declared above, places and states were one per path.
+		case walkingCycleFunctionBodies
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
@@ -174,6 +180,13 @@ public struct GenerationWork: Sendable {
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
 		case foldingPlanCaptures
+		/// Each column the bindings and rebound members of a world's declarations hide in the fold of the receives only if
+		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): one per binding per folded
+		/// receive of the binding's label, so none where no receive only if available shares the binding's label. Hiding every
+		/// property the module declares under the label, it grew with the bindings times the types that share the label.
+		/// Still the bindings times the folded receives of one label where several types' receives share it, a known
+		/// superlinear case, which a fold whose columns are ranges by label removes in a later commit.
+		case hidingOnlyIfAvailableReceives
 	}
 
 	/// The step that did the work.
