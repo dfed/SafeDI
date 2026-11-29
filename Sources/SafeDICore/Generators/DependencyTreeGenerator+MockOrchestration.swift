@@ -118,6 +118,10 @@ extension DependencyTreeGenerator {
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
 		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`): only where it runs.
 		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
+		// Why each mock root keeps its tree, by mocked type, only where a test compares the roots' names with those read from
+		// per-type facts (`MockRootNamesFromFactsObservation`).
+		let recordsTreeRootRefusals = MockRootNamesFromFactsObservation.observer != nil
+		var treeRootRefusals = [TypeDescription: UnbuiltMockRoot.Refusal]()
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
 		// The concrete types whose configuration each mock root's tree reads in a `Sendable` scope, folded from its world.
@@ -214,6 +218,9 @@ extension DependencyTreeGenerator {
 						continue
 					case let .keepsTree(refusal):
 						MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal.rawValue))
+						if recordsTreeRootRefusals {
+							treeRootRefusals[instantiable.concreteInstantiable] = refusal
+						}
 					}
 				}
 				let mockRootTree = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo)
@@ -384,6 +391,7 @@ extension DependencyTreeGenerator {
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeWorldRootsByType: treeWorldRootsByType,
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
+			treeRootRefusals: treeRootRefusals,
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 		)
