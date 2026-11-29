@@ -3168,11 +3168,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-				}
+		try await Self.bindingSharingSwitches(sharesMockWorlds: true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()
@@ -3187,6 +3185,19 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		return work
 	}
 
+	/// Lays out mock roots from their records and binds `sharesMockWorlds` around `body`. Swift 6.2.4's release builds on
+	/// Linux abort in `swift_task_dealloc` ("freed pointer was not the last allocation") when nested async `withValue`
+	/// calls are inlined into a test's frame (verify.yml run 46293603730, in the rows suite, which nests as this suite
+	/// does), so they stay out of line and unoptimized here, as the graph fuzzer's long run binds its switches.
+	@inline(never) @_optimize(none)
+	private static func bindingSharingSwitches<Output>(sharesMockWorlds: Bool, _ body: () async throws -> Output) async throws -> Output {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await body()
+			}
+		}
+	}
+
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
 	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
@@ -3198,11 +3209,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let sharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesMade)
-				}
+		let sharedOutput = try await bindingSharingSwitches(sharesMockWorlds: true) {
+			try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesMade)
 			}
 		}
 		continuation.finish()
@@ -3222,10 +3231,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// from its tree whatever the report finds.
 		#expect(report.cleanWorldsLoweredCount <= report.worlds.count { $0.builtWholeReason == nil })
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
-		let unsharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-				try await body(&filesMade)
-			}
+		let unsharedOutput = try await bindingSharingSwitches(sharesMockWorlds: false) {
+			try await body(&filesMade)
 		}
 		let sharedFiles = try #require(sharedOutput.generatedFilesByName)
 		let unsharedFiles = try #require(unsharedOutput.generatedFilesByName)
