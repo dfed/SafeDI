@@ -2947,4 +2947,3 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		return try #require(reports.first).rows
 	}
 }
-
