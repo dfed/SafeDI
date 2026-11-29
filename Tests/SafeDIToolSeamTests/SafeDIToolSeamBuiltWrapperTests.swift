@@ -274,9 +274,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        func __safeDI_gadgetBuilder_Host_part(_ scope_analytics: Analytics) -> any Gadget {
-				            return __safeDI_fillBody_8B0E70A01AC9327E(analytics: scope_analytics)
-				        }
-				        func __safeDI_fillBody_8B0E70A01AC9327E(analytics: Analytics) -> any Gadget {
+				            let analytics = scope_analytics
 				            func __safeDI_part() -> DefaultGadget {
 				                DefaultGadget(analytics: analytics)
 				            }
@@ -335,9 +333,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        func __safeDI_panelBuilder_Host_part(analytics: Analytics) -> Instantiator<Panel>.Builder {
-				            return __safeDI_fillBody_BEA678126FB96713(analytics: analytics)
-				        }
-				        func __safeDI_fillBody_BEA678126FB96713(analytics: Analytics) -> Instantiator<Panel>.Builder {
 				            func __safeDI_part(name: String) -> DefaultPanel {
 				                DefaultPanel(name: name, analytics: analytics)
 				            }
@@ -396,9 +391,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<String, AnyGadget>.Builder {
-				            return __safeDI_fillBody_28C282CAA634FDCF(analytics: analytics)
-				        }
-				        func __safeDI_fillBody_28C282CAA634FDCF(analytics: Analytics) -> ErasedInstantiator<String, AnyGadget>.Builder {
 				            func __safeDI_part(name: String) -> NamedGadget {
 				                NamedGadget(name: name, analytics: analytics)
 				            }
@@ -744,8 +736,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			#"@Instantiated(fulfilledByType: "DefaultGadget") let part: ErasedInstantiator<\#(spelling), any Gadget>"#,
 		])
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.root])
-		// The fill's body is named after the hash of its text, which spells the forwarded value as written.
-		let fillBodyName = spelling == "()" ? "__safeDI_fillBody_763AC7074CD87592" : "__safeDI_fillBody_8FD969695F77761B"
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
@@ -780,9 +770,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_defaultGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<\(spelling), any Gadget>.Builder {
-			            return \(fillBodyName)(analytics: analytics)
-			        }
-			        func \(fillBodyName)(analytics: Analytics) -> ErasedInstantiator<\(spelling), any Gadget>.Builder {
 			            func __safeDI_part() -> DefaultGadget {
 			                DefaultGadget(analytics: analytics)
 			            }
@@ -950,9 +937,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        @Sendable nonisolated func __safeDI_loopingGadget_GadgetSendableBuilder_Host_again() -> SendableErasedInstantiator<String, any Gadget>.Builder {
-		            return __safeDI_fillBody_69CA4B87868BAAC8()
-		        }
-		        @Sendable nonisolated func __safeDI_fillBody_69CA4B87868BAAC8() -> SendableErasedInstantiator<String, any Gadget>.Builder {
 		            @Sendable nonisolated func __safeDI_again(name: String) -> LoopingGadget {
 		                let again = SendableErasedInstantiator<String, any Gadget> {
 		                    __safeDI_again(name: $0)
@@ -980,9 +964,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_loopingGadget_GadgetBuilder_Host_again() -> ErasedInstantiator<String, any Gadget>.Builder {
-		            return __safeDI_fillBody_C21F334F68518DF4()
-		        }
-		        func __safeDI_fillBody_C21F334F68518DF4() -> ErasedInstantiator<String, any Gadget>.Builder {
 		            func __safeDI_again(name: String) -> LoopingGadget {
 		                let again = ErasedInstantiator<String, any Gadget> {
 		                    __safeDI_again(name: $0)
@@ -1541,9 +1522,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_labeledGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<Label, any Gadget>.Builder {
-		            return __safeDI_fillBody_01CABEC4B4955108(analytics: analytics)
-		        }
-		        func __safeDI_fillBody_01CABEC4B4955108(analytics: Analytics) -> ErasedInstantiator<Label, any Gadget>.Builder {
 		            func __safeDI_part(label: Label) -> LabeledGadget {
 		                LabeledGadget(label: label, analytics: analytics)
 		            }
@@ -1568,9 +1546,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_labeledGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<Label, any Gadget>.Builder {
-		            return __safeDI_fillBody_01CABEC4B4955108(analytics: analytics)
-		        }
-		        func __safeDI_fillBody_01CABEC4B4955108(analytics: Analytics) -> ErasedInstantiator<Label, any Gadget>.Builder {
 		            func __safeDI_part(label: Label) -> LabeledGadget {
 		                LabeledGadget(label: label, analytics: analytics)
 		            }
@@ -2603,9 +2578,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_gadgetBuilder_Host_part() -> any Gadget {
-			            return __safeDI_fillBody_EDDE2E21BA2B06AD()
-			        }
-			        func __safeDI_fillBody_EDDE2E21BA2B06AD() -> any Gadget {
 			            func __safeDI_part() -> DefaultGadget {
 			                let kid = Kid(part: nil)
 			                return DefaultGadget(kid: kid)
@@ -2699,9 +2671,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Label, AnyGadget>.Builder {
-		            return __safeDI_fillBody_7D710856D246C18D()
-		        }
-		        func __safeDI_fillBody_7D710856D246C18D() -> ErasedInstantiator<Label, AnyGadget>.Builder {
 		            func __safeDI_part(label: Feature.Label) -> NamedGadget {
 		                NamedGadget(label: label)
 		            }
@@ -2726,9 +2695,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Feature.Label, AnyGadget>.Builder {
-		            return __safeDI_fillBody_27E6724FF37A54C9()
-		        }
-		        func __safeDI_fillBody_27E6724FF37A54C9() -> ErasedInstantiator<Feature.Label, AnyGadget>.Builder {
 		            func __safeDI_part(label: Label) -> NamedGadget {
 		                NamedGadget(label: label)
 		            }

@@ -4782,16 +4782,13 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userService(analytics: Analytics) -> AnyUserService {
-		            return __safeDI_fillBody_779818D67365C71A(analytics: analytics)
-		        }
-		        func __safeDI_fillBody_779818D67365C71A(analytics: Analytics) -> AnyUserService {
 		            func __safeDI_userService() -> LoopingUserService {
+		                func __safeDI_otherBuilder() -> A {
+		                    let userService = AnyUserService(__safeDI_userService())
+		                    return A(userService: userService, analytics: analytics)
+		                }
 		                let otherBuilder = Instantiator<A>(__safeDI_otherBuilder)
 		                return LoopingUserService(otherBuilder: otherBuilder, analytics: analytics)
-		            }
-		            func __safeDI_otherBuilder() -> A {
-		                let userService = AnyUserService(__safeDI_userService())
-		                return A(userService: userService, analytics: analytics)
 		            }
 		            let userService = AnyUserService(__safeDI_userService())
 		            return userService
@@ -4818,9 +4815,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userServiceBuilder(analytics: Analytics) -> ErasedInstantiator<(), AnyUserService>.Builder {
-		            return __safeDI_fillBody_53CD387D8AEE1F27(analytics: analytics)
-		        }
-		        func __safeDI_fillBody_53CD387D8AEE1F27(analytics: Analytics) -> ErasedInstantiator<(), AnyUserService>.Builder {
 		            func __safeDI_userServiceBuilder() -> LoopingUserService {
 		                func __safeDI_otherBuilder() -> A {
 		                    let userServiceBuilder = ErasedInstantiator<(), AnyUserService> {
@@ -5706,9 +5700,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
-			            return __safeDI_fillBody_730E3383A3CDD917()
-			        }
-			        func __safeDI_fillBody_730E3383A3CDD917() -> AnyUserService {
 			            func __safeDI_userService() -> DefaultUserService {
 			                _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			                return DefaultUserService()
