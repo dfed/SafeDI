@@ -187,6 +187,9 @@ public struct SeamBuildersFromCasesComparison: Sendable {
 	/// The index in `builderLabels` of the first builder whose enums reach each case of the places, or `-1` for a case none
 	/// reaches (`ShapedBuilders.builderByCase`).
 	public let builderByCase: [Int]
+	/// The place graph whose cases `builderByCase` follows: the one the builders read, which is not the observed walk's
+	/// (`SeamPlaceLevels.placesObservation`) where a test assembles the places from the seam's facts.
+	public let placesOfCases: SeamSignature.Places
 	public let builders: [Builder]
 	/// Each place, in the order the builders reach them.
 	public let places: [Place]
