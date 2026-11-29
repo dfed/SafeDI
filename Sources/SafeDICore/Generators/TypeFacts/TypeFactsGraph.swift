@@ -672,30 +672,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		bindingOffsets.append(Int32(bindings.count))
 
-		// Each node's cycle identity: the property as cycle validation sees it, by the run's ID, and the concrete type
-		// built, in first-reach order. A leaf builds no scope and closes no cycle, so its identity is its own.
-		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
-		let cycleIDs = nodes.enumerated().map { index, node -> Int32 in
-			guard node.key.leaf == .none else {
-				return cycleIdentities.id(of: CycleIdentity(property: -2 - Int32(index), concreteType: -1))
-			}
-			let property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
-			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: node.scope.concreteTypeID.raw))
-		}
-		// Twins: the first other node of a node's cycle identity, a constant and a lazy wrapper of one label and type.
-		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		var secondNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		for (index, identity) in cycleIDs.enumerated() {
-			if firstNodeByIdentity[Int(identity)] < 0 {
-				firstNodeByIdentity[Int(identity)] = Int32(index)
-			} else if secondNodeByIdentity[Int(identity)] < 0 {
-				secondNodeByIdentity[Int(identity)] = Int32(index)
-			}
-		}
-		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
-			let first = firstNodeByIdentity[Int(identity)]
-			return first == Int32(index) ? secondNodeByIdentity[Int(identity)] : first
-		}
+		let (cycleIDs, twins) = Self.cycleIdentitiesAndTwins(count: nodes.count) { nodes[$0] }
 
 		// The edges' facts.
 		var edgeFacts = [TypeFactsEdge]()
@@ -2039,6 +2016,37 @@ struct TypeFactsGraph: Sendable {
 	private struct CycleIdentity: Hashable, Sendable {
 		let property: Int32
 		let concreteType: Int32
+	}
+
+	/// Each of `count` nodes' cycle identity, the property as cycle validation sees it, by the run's ID, and the concrete
+	/// type built, in first-reach order, and its twin, the first other node of its identity, or -1: a constant and a lazy
+	/// wrapper of one label and type. A leaf builds no scope and closes no cycle, nor does a node `declaration` gives none
+	/// of, so its identity is its own. The one definition of twins, which a world's graph reads
+	/// (`MockTreeNamesFromWorld.Refusal.twin`) and the mock worlds' table reads over the union of the worlds
+	/// (`MockWorldsTable`).
+	static func cycleIdentitiesAndTwins(count: Int, declaration: (Int) -> TypeFactsDeclaration?) -> (cycleIDs: [CycleID], twins: [Int32]) {
+		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
+		let cycleIDs = (0..<count).map { index -> Int32 in
+			guard let node = declaration(index), node.key.leaf == .none else {
+				return cycleIdentities.id(of: CycleIdentity(property: -2 - Int32(index), concreteType: -1))
+			}
+			let property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
+			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: node.scope.concreteTypeID.raw))
+		}
+		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		var secondNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		for (index, identity) in cycleIDs.enumerated() {
+			if firstNodeByIdentity[Int(identity)] < 0 {
+				firstNodeByIdentity[Int(identity)] = Int32(index)
+			} else if secondNodeByIdentity[Int(identity)] < 0 {
+				secondNodeByIdentity[Int(identity)] = Int32(index)
+			}
+		}
+		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
+			let first = firstNodeByIdentity[Int(identity)]
+			return first == Int32(index) ? secondNodeByIdentity[Int(identity)] : first
+		}
+		return (cycleIDs, twins)
 	}
 
 	/// The node an edge leaves.
