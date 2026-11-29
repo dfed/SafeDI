@@ -799,9 +799,177 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_projectsUnavailableDependencyOverrideNames_whenChildInstantiatesOnlyIfAvailablePropertyNothingFulfills() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screenInstantiatingRoot + Self.rootWhoseChildInstantiatesMissingOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `missing`, which nothing fulfills, is an override each `mock()` binds before its nodes under its label: `Root`'s,
+		// whose own child builds it, and `Screen`'s, beneath whose frontier `child` is built. Each root's top graph names it
+		// as its world built whole does.
+		#expect(report.printed == """
+		Root: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [child: Child]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: []
+		  propertyNodeBindingNames: [child]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: [missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: receivedProperties [], rows read 1
+		  differences: []
+		Screen: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [root: Root]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: []
+		  propertyNodeBindingNames: [root]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: [missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: receivedProperties [], rows read 1
+		  differences: []
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_projectsUnavailableDependencyOverrideNamesApart_whenTwoChildrenInstantiateOnlyIfAvailablePropertiesOfOneLabelThatNothingFulfills() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screenInstantiatingRoot + Self.rootWhoseChildrenInstantiateMissingOfTwoTypesOnlyIfAvailable,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The two overrides of `missing`, which nothing fulfills, are named apart by type at each root's level, and each child
+		// reads its own under the label through the renames, in `Root`'s mock and in `Screen`'s, beneath whose frontier both
+		// children are built. Each root's top graph names them as its world built whole does.
+		#expect(report.printed == """
+		Root: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [child: Child, other: OtherChild]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  propertyNodeBindingNames: [child, other]
+		  aliasBindingNamesApart: []
+		  renames: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  rootBindings: [missing_Absent: Absent?, missing_Missing: Missing?, missing: Absent?, missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: receivedProperties [], rows read 2
+		  differences: []
+		Screen: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [root: Root]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  propertyNodeBindingNames: [root]
+		  aliasBindingNamesApart: []
+		  renames: [missing: Absent? as missing_Absent, missing: Missing? as missing_Missing]
+		  rootBindings: [missing_Absent: Absent?, missing_Missing: Missing?, missing: Absent?, missing: Missing?]
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: receivedProperties [], rows read 2
+		  differences: []
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Screen`, a second mock root, which builds `Root`, so that the module's mock worlds' pre-pass runs and `Root`'s
+	/// children are built beneath `Screen`'s frontier.
+	private static let screenInstantiatingRoot = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Screen: Instantiable {
+		    public init(root: Root) {
+		        self.root = root
+		    }
+
+		    @Instantiated let root: Root
+		}
+		""",
+	]
+
+	/// `Root`, whose `child` instantiates `missing` only if available, which nothing fulfills.
+	private static let rootWhoseChildInstantiatesMissingOnlyIfAvailable = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(child: Child) {
+		        self.child = child
+		    }
+
+		    @Instantiated let child: Child
+		}
+		""",
+		"""
+		public protocol Missing {}
+
+		@Instantiable
+		public struct Child: Instantiable {
+		    public init(missing: Missing?) {
+		        self.missing = missing
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let missing: Missing?
+		}
+		""",
+	]
+
+	/// `Root`, whose `child` and `other` each instantiate `missing` only if available, of two types nothing fulfills.
+	private static let rootWhoseChildrenInstantiateMissingOfTwoTypesOnlyIfAvailable = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(child: Child, other: OtherChild) {
+		        self.child = child
+		        self.other = other
+		    }
+
+		    @Instantiated let child: Child
+		    @Instantiated let other: OtherChild
+		}
+		""",
+		rootWhoseChildInstantiatesMissingOnlyIfAvailable[1],
+		"""
+		public protocol Absent {}
+
+		@Instantiable
+		public struct OtherChild: Instantiable {
+		    public init(missing: Absent?) {
+		        self.missing = missing
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let missing: Absent?
+		}
+		""",
+	]
 
 	/// `BetaScreen` beside `GammaScreen`, whose `mock()` takes a forwarded, a default-valued and a received parameter, and
 	/// whose tree pins `logger` wherever `Ticker` is built and `tracer` from above.
