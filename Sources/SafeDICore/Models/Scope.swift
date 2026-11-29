@@ -3071,6 +3071,7 @@ struct SeamHoles: Sendable {
 		seamType = nil
 		routeCasesByCall = [:]
 		sitesByPath = [:]
+		siteIDsByPath = [:]
 		routeMembersByPath = [:]
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
@@ -3206,6 +3207,7 @@ struct SeamHoles: Sendable {
 		}
 		self.routeCasesByCall = routeCasesByCall
 		var sitesByPath = [[Property]: SeamSignature.Hole]()
+		var siteIDsByPath = [[Property]: SeamSiteID]()
 		var routeMembersByPath = [[Property]: [SeamSignature.Hole.RouteStep.Member?]]()
 		var passedUpHolesBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var namesBoundForBuilders = Set(holes.map(\.internalName) + holes.compactMap(\.wrapperFunctionName) + builders.map(\.internalName))
@@ -3215,6 +3217,9 @@ struct SeamHoles: Sendable {
 				continue
 			}
 			sitesByPath[hole.sitePath] = hole
+			if siteIDsByPath[hole.sitePath] == nil {
+				siteIDsByPath[hole.sitePath] = SeamSiteID(ordinal: Int32(siteIDsByPath.count))
+			}
 			if let enumPlace = hole.enumPlace {
 				let members = routeMembersBySite[hole.site] ?? []
 				routeMembersByPath[hole.sitePath] = members
@@ -3288,6 +3293,7 @@ struct SeamHoles: Sendable {
 		self.memberCallsInsideFunctionByPath = memberCallsInsideFunctionByPath
 		self.seamType = seamType
 		self.sitesByPath = sitesByPath
+		self.siteIDsByPath = siteIDsByPath
 		self.routeMembersByPath = routeMembersByPath
 		self.passedUpHolesBySite = passedUpHolesBySite
 		self.valuesBindingsByPath = valuesBindingsByPath
@@ -3508,6 +3514,12 @@ struct SeamHoles: Sendable {
 		sitesByPath[sitePath]
 	}
 
+	/// The own site at `sitePath`: its position among the signature's own sites, which lists them in the order the seam's
+	/// tree reaches them, as the site walk numbers them (`SeamSiteWalk`); `nil` when the signature holds none.
+	func siteID(at sitePath: [Property]) -> SeamSiteID? {
+		siteIDsByPath[sitePath]
+	}
+
 	/// The hole whose site is the property at the end of `sitePath`, which the generator at `cursor` builds: the one hole
 	/// of the site's own case, where the seam's facts graph holds the signature's own cases and places the generator and
 	/// the case holds one hole, and otherwise the hole of the path (`site(at:)`).
@@ -3606,6 +3618,7 @@ struct SeamHoles: Sendable {
 
 	private let routeCasesByCall: [RouteCall: RouteCase]
 	private let sitesByPath: [[Property]: SeamSignature.Hole]
+	private let siteIDsByPath: [[Property]: SeamSiteID]
 	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]

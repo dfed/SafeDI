@@ -84,7 +84,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// A seam whose holes take no place graph is a count of fallbacks, one a seam, which no shape takes.
 		// Collecting a cycle's declarations from the facts runs only in a world that holds a lazy cycle, which no shape does:
 		// the test of layers of screens below counts it beside the tree's.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues, .presentingSeamHolesWithoutPlaceGraph])
+		// Placing the nodes on routes to a hole reached along several paths runs where a seam's own root is laid out from
+		// node records, which no run of `generate` here does: only a test that compares the records with the tree makes them,
+		// and it counts none of their work.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues, .presentingSeamHolesWithoutPlaceGraph])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
