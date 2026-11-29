@@ -256,6 +256,77 @@ struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 		""")
 	}
 
+	/// A shared type's two children each instantiate the same dependency nothing fulfills, so the fold meets its entry
+	/// twice and keeps one.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenTwoChildrenOfSharedTypeInstantiateSameUncoveredDependency() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screens(count: 2) + [
+					Self.chainLink(-1, next: "chain0: Chain0", typeName: "Shared"),
+					"""
+					@Instantiable
+					public struct Chain0: Instantiable {
+					    public init(left: Left, right: Right) {
+					        self.left = left
+					        self.right = right
+					    }
+
+					    @Instantiated let left: Left
+					    @Instantiated let right: Right
+					}
+					""",
+					Self.chainLink(0, next: "engine: Engine", typeName: "Left"),
+					Self.chainLink(0, next: "engine: Engine", typeName: "Right"),
+					Self.engine,
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
+	/// A type of the shared chain instantiates only if available a dependency nothing fulfills, which its column lists as
+	/// unavailable.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_joinsEveryWorldsAnswersAsBuiltWhole_whenSharedChainInstantiatesOnlyIfAvailableDependencyNothingFulfills() async throws {
+		let report = try await Self.columnsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screens(count: 2) + [
+					Self.chainLink(-1, next: "chain0: Chain0", typeName: "Shared"),
+					Self.chainLink(0, next: "chain1: Chain1"),
+					"""
+					@Instantiable
+					public struct Chain1: Instantiable {
+					    public init(plugin: Plugin?) {
+					        self.plugin = plugin
+					    }
+
+					    @Instantiated(onlyIfAvailable: true) let plugin: Plugin?
+					}
+					""",
+					"""
+					public struct Plugin {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.report.printed == """
+		worlds compared: 2
+		union twin refusals:
+		differences:
+		""")
+	}
+
 	/// The shared chain builds a type another module declares, which the mock's file imports for it.
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

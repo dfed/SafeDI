@@ -78,8 +78,9 @@ struct MockRootTreeChecks: Sendable {
 				scopesToVisit.append(builtScope)
 			}
 		}
+		GenerationWork.record(visitedScopes.count, by: .promotingMockRoot)
 		var needingTree = Set<MockRootTreeCheck>()
-		if holdsCall || DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope) {
+		if holdsCall || DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope, countingWorkAs: .promotingMockRoot) {
 			needingTree.insert(.cycleLabels)
 		}
 		if holdsCall {

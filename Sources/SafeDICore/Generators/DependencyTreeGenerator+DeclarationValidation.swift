@@ -162,6 +162,7 @@ extension DependencyTreeGenerator {
 				scopesToVisit.append((fillScope, fillScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: hole.property.typeDescription.asInstantiatedType)))
 			}
 		}
+		GenerationWork.record(visitedScopes.count, by: .promotingMockRoot)
 		if !unfulfilledMockParameters.isEmpty {
 			throw DependencyTreeGeneratorError.unfulfilledMockParameters(unfulfilledMockParameters)
 		}

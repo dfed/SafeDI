@@ -21,14 +21,15 @@
 /// The mock worlds' pre-pass: what a module's mock generation decides once, before it lowers any mock root, where
 /// `NodeRecordsObservation.sharesMockWorlds` is on and the module has two mock roots or more. It holds the worlds'
 /// table and shared graph (`MockWorldsTable`, `MockWorldsSharedGraph`), the rows of the shared graph made with each
-/// world's names (`MockWorldsRows`), and the complete names of each mock root left unbuilt
+/// world's names (`MockWorldsRows`), what each world pins (`TypeFactsMockRootPins`, its frontier read from the pin
+/// columns the module folds once, `MockWorldsPinColumns`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
 /// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
-/// that lowers the roots. It holds the shared graph, every row's record and every world's top graph for as long as
+/// that lowers the roots. It holds the shared graph, every row's record, every world's top graph and pins for as long as
 /// `generateMockCode` keeps it: one module's mock generation.
 struct MockWorldsSharing: Sendable {
 	/// One mock root's world, as the pre-pass is handed it.
@@ -48,6 +49,22 @@ struct MockWorldsSharing: Sendable {
 		self.worlds = worlds
 		self.shared = shared
 		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: worlds.map { $0.names?.rootBindings ?? [] })
+		// What each world pins, from its top graph, each frontier standing for its shared subtree with what the pin columns
+		// fold beneath it once for the module.
+		let pinColumns = MockWorldsPinColumns(shared: shared.graph)
+		pinsByWorld = shared.worlds.map { world in
+			var sharedNodeByTopNode = [Int32?](repeating: nil, count: world.topGraph.graph.nodes.count)
+			for (topNode, sharedNode) in world.frontierNodes {
+				sharedNodeByTopNode[Int(topNode)] = sharedNode
+			}
+			return TypeFactsMockRootPins(
+				graph: world.topGraph.graph,
+				root: 0,
+				edgeIsFill: world.topGraph.edgeFacts.map(\.isFill),
+				requiredSetsBeneath: { node in sharedNodeByTopNode[node].map { pinColumns.requiredSetsBeneath(sharedNode: Int($0)) } ?? [] },
+				countingWorkAs: .findingMockRootPins,
+			)
+		}
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
 		for world in worlds {
 			namesByMockedType[world.mockedType] = world.names
@@ -63,6 +80,10 @@ struct MockWorldsSharing: Sendable {
 	let rows: MockWorldsRows
 	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
 	let rootTableDeclarations: [Int32]
+	/// What each world pins (`TypeFactsMockRootPins`), from its top graph and the mock worlds' pin columns
+	/// (`MockWorldsPinColumns`), in the order of `worlds`. Read today only where a test observes the sharing, which
+	/// compares it with the world built whole.
+	let pinsByWorld: [TypeFactsMockRootPins]
 
 	/// The complete names of the root of `mockedType`'s world, `nil` for a root that keeps its generator tree and its world
 	/// does not name.
