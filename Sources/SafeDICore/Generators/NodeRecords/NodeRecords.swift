@@ -259,8 +259,10 @@ extension TypeFactsGraph: NodeRecordSources {
 		labelTexts[Int(label)]
 	}
 
+	/// The declaration `key` names, `nil` for no key and for the key of a twin being built, which stands for every twin of
+	/// its cycle identity and names none.
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
-		key >= 0 ? propertyTable[Int(answerProperties[Int(key)])] : nil
+		key >= 0 && answerProperties[Int(key)] >= 0 ? propertyTable[Int(answerProperties[Int(key)])] : nil
 	}
 
 	/// A graph with no root (the mock worlds' shared graph, whose variants start from the calls the worlds make into it,
