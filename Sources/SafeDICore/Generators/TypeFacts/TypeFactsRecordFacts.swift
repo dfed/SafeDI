@@ -107,6 +107,26 @@ struct TypeFactsRecordFacts {
 	let ownTypesDeclaredEscaping: [TypeDescription]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
+
+	/// Each record's facts, made the first time a world being built reaches the record, by the record's identity: a
+	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
+	/// the same facts. It keeps each record alive, so no other record takes its address while it lives, and it lives as
+	/// long as the world being built, or the module's type facts that hand it to every world they build
+	/// (`TypeFactsModuleSet.Builder`).
+	struct ByRecord {
+		mutating func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
+			let key = ObjectIdentifier(scope.identity)
+			if let entry = factsByRecord[key] {
+				return entry.facts
+			}
+			let facts = TypeFactsRecordFacts(of: scope)
+			factsByRecord[key] = (scope.identity, facts)
+			return facts
+		}
+
+		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
+	}
+
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in
 	/// `instantiatedDependenciesNotGenerated` order.
 	let notGeneratedLocations: [Dependency.DeclarationLocation?]

@@ -154,6 +154,14 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - walk: The walk of the world's declarations, which a caller that asked its cycle shape first hands on.
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), seeds: [Seed]? = nil, rootDeclarations: [Property] = [], frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, frontierRows: frontierRows, recordFacts: &recordFacts)
+	}
+
+	/// - Parameters:
+	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
+	///     module's type facts hand one to every world they build (`TypeFactsModuleSet.Builder`).
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], frontierRows: (TypeFactsDeclaration) -> FrontierRows?, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let graph = walk.graph
 		let edgeEntries = walk.edgeEntries
 		let edgeIsFill = walk.edgeIsFill
@@ -170,16 +178,9 @@ struct TypeFactsGraph: Sendable {
 		var ids = TypeFactsWorldIDs(interner: interner)
 		let frontiers = nodes.map(frontierRows)
 
-		// What each record of the world gives its facts, made once per record the world reaches (`TypeFactsRecordFacts`).
-		var recordFactsByRecord = [ObjectIdentifier: TypeFactsRecordFacts]()
+		// What each record of the world gives its facts, made once per record (`TypeFactsRecordFacts`).
 		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
-			let key = ObjectIdentifier(scope.identity)
-			if let facts = recordFactsByRecord[key] {
-				return facts
-			}
-			let facts = TypeFactsRecordFacts(of: scope)
-			recordFactsByRecord[key] = facts
-			return facts
+			recordFactsByRecord.facts(of: scope)
 		}
 		// Per node: the property it is built as, the type it builds, and its kind.
 		let nodeProperties = nodes.map { node in ids.id(ofPropertyOf: node) ?? -1 }
@@ -188,11 +189,8 @@ struct TypeFactsGraph: Sendable {
 			case .none:
 				ids.id(of: node.scope.concreteTypeID)
 			case .alias, .hole:
-				if let property = node.property {
-					ids.id(ofType: property.typeDescription.asInstantiatedType)
-				} else {
-					ids.id(of: node.scope.concreteTypeID)
-				}
+				// A leaf is built as its own property, never `nil` (`init(leafOf:…)`).
+				node.property.map { ids.id(ofType: $0.typeDescription.asInstantiatedType) } ?? -1
 			}
 		}
 		let kinds = nodes.map(Self.kind(of:))
@@ -1069,6 +1067,8 @@ struct TypeFactsGraph: Sendable {
 			reads: reads,
 			readTable: readInterner.values,
 			ids: &ids,
+			nodeProperties: nodeProperties,
+			propertyLabels: propertyFactsOfNodes.labels,
 			bindings: bindings,
 			bindingOffsets: bindingOffsets,
 			bindingsBefore: bindingsBefore,
@@ -1365,6 +1365,8 @@ struct TypeFactsGraph: Sendable {
 		reads: ReadsFromAbove,
 		readTable: [Read],
 		ids: inout TypeFactsWorldIDs,
+		nodeProperties: [Int32],
+		propertyLabels: [Int32],
 		bindings: [TypeFactsWorldBinding],
 		bindingOffsets: [Int32],
 		bindingsBefore: [Int32],
@@ -1468,14 +1470,16 @@ struct TypeFactsGraph: Sendable {
 				var reboundByLabel = [Int32: (node: Int32, property: Int32, forms: String, kind: Property.PropertyType, isMembersOwnLabel: Bool)]()
 				for (((target, label), reboundDeclaration), memberLabel) in zip(zip(zip(madeAgain.targets(ofSet: set), madeAgain.labels(ofSet: set)), madeAgain.reboundDeclarations(ofSet: set)), madeAgain.memberLabels(ofSet: set)) {
 					// The property the member is rebound as: its own, or a rename's, which the parent declares too.
-					guard let property = graph.nodes[Int(reboundDeclaration)].propertyID.flatMap({ ids.existingID(of: $0) }) else { continue }
+					let property = nodeProperties[Int(reboundDeclaration)]
+					guard property >= 0 else { continue }
 					if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
 						let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
 						reboundByLabel[label] = (target, property, forms, declared.property.propertyType, false)
 					}
 					// Another member's rename calls that member's function, so the member's own label is answered as made
 					// again, by the property the parent builds the member as, wherever the set's node is not the member.
-					guard memberLabel != label, reboundByLabel[memberLabel] == nil, let memberProperty = graph.nodes[Int(target)].propertyID.flatMap({ ids.existingID(of: $0) }) else { continue }
+					let memberProperty = nodeProperties[Int(target)]
+					guard memberLabel != label, reboundByLabel[memberLabel] == nil, memberProperty >= 0 else { continue }
 					if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == memberProperty }) {
 						let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
 						reboundByLabel[memberLabel] = (target, memberProperty, forms, declared.property.propertyType, true)
@@ -1525,8 +1529,9 @@ struct TypeFactsGraph: Sendable {
 			// spelling.
 			let bound: Int32?
 			let beingBuilt: Bool
-			if child.key.leaf != .alias, let childLabel = ids.existingLabelID(ofPropertyOf: child), childLabel == read.label {
-				bound = ids.existingID(ofPropertyOf: child)
+			let childProperty = nodeProperties[Int(edgeTargets[edge])]
+			if child.key.leaf != .alias, childProperty >= 0, propertyLabels[Int(childProperty)] == read.label {
+				bound = childProperty
 				beingBuilt = true
 			} else {
 				let start = Int(bindingOffsets[node])
