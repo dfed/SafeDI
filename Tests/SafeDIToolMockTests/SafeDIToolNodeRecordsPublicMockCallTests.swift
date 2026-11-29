@@ -1483,7 +1483,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
+	mutating func mock_callsOverridesClosure_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
@@ -1602,8 +1602,499 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == ["mockOverrideNotParentField"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesPlainOverrides_whenRootPromotesCallTypeBuiltBeneathSendableInstantiatorReceives() async throws {
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.sendableScreen,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(middleBuilder: SendableInstantiator<Middle>) {
+			        self.middleBuilder = middleBuilder
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, Sendable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Received let screen: Screen
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screen: Screen.SafeDIOverrides = .init(),
+		            middleBuilder: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screen: screen,
+		                middleBuilder: middleBuilder
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screen: Screen.SafeDIOverrides,
+		                middleBuilder: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.session = session
+		                self.screen = screen
+		                self.middleBuilder = middleBuilder
+		            }
+
+		            let session: (() -> Session)?
+		            let screen: Screen.SafeDIOverrides
+		            let middleBuilder: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
+		        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {
+		            let session = if let safeDIBuilder = __safeDI_middleBuilder__overrides.session { safeDIBuilder() } else { Session() }
+		            return if let safeDIBuilder = __safeDI_middleBuilder__overrides.safeDIBuilder { safeDIBuilder(session, screen) } else { Middle(session: session, screen: screen) }
+		        }
+		        let middleBuilder = SendableInstantiator<Middle>(__safeDI_middleBuilder)
+		        return Root(middleBuilder: middleBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Middle {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            session: (@Sendable () -> Session)? = nil,
+		            _ safeDIBuilder: (@Sendable (Session, Screen) -> Middle)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var session: (@Sendable () -> Session)? { __safeDI_storage.session }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Session, Screen) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                session: (@Sendable () -> Session)?,
+		                safeDIBuilder: (@Sendable (Session, Screen) -> Middle)?
+		            ) {
+		                self.session = session
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let session: (@Sendable () -> Session)?
+		            let safeDIBuilder: (@Sendable (Session, Screen) -> Middle)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsOverridesClosure_whenInstantiatorCallIsBuiltBeneathSendableInstantiator() async throws {
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.sendableScreen,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(middleBuilder: SendableInstantiator<Middle>) {
+			        self.middleBuilder = middleBuilder
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, @unchecked Sendable {
+			    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+			        self.session = session
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middleBuilder: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middleBuilder: middleBuilder
+		            )
+		        }
+
+		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                middleBuilder: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middleBuilder = middleBuilder
+		            }
+
+		            let middleBuilder: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        @Sendable nonisolated func __safeDI_screenBuilder(session: Session?) -> Screen {
+		            Screen.__safeDI_mock(session: session, safeDIOverrides: __safeDI_middleBuilder__overrides.screenBuilder?() ?? .init())
+		        }
+		        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {
+		            let session = if let safeDIBuilder = __safeDI_middleBuilder__overrides.session { safeDIBuilder() } else { Session() }
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(session: session)
+		            }
+		            return if let safeDIBuilder = __safeDI_middleBuilder__overrides.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Middle(session: session, screenBuilder: screenBuilder) }
+		        }
+		        let middleBuilder = SendableInstantiator<Middle>(__safeDI_middleBuilder)
+		        return Root(middleBuilder: middleBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Middle {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            session: (@Sendable () -> Session)? = nil,
+		            screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)? = nil,
+		            _ safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screenBuilder: screenBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var session: (@Sendable () -> Session)? { __safeDI_storage.session }
+		        var screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)? { __safeDI_storage.screenBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                session: (@Sendable () -> Session)?,
+		                screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?,
+		                safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)?
+		            ) {
+		                self.session = session
+		                self.screenBuilder = screenBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let session: (@Sendable () -> Session)?
+		            let screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?
+		            let safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFunctionOverridesClosureMakes_whenInstantiatorCallIsBuiltBeneathConstantOfSendableConfiguration() async throws {
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.sendableScreen,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(middle: Middle) {
+			        self.middle = middle
+			    }
+
+			    @Instantiated let middle: Middle
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Holder: Instantiable, Sendable {
+			    public init(middleBuilder: SendableInstantiator<Middle>) {
+			        self.middleBuilder = middleBuilder
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, @unchecked Sendable {
+			    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+			        self.session = session
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middleBuilder: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middleBuilder: middleBuilder
+		            )
+		        }
+
+		        var middleBuilder: Middle.SafeDIMockConfiguration { __safeDI_storage.middleBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                middleBuilder: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middleBuilder = middleBuilder
+		            }
+
+		            let middleBuilder: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        @Sendable nonisolated func __safeDI_screenBuilder(session: Session?) -> Screen {
+		            Screen.__safeDI_mock(session: session, safeDIOverrides: __safeDI_middleBuilder__overrides.screenBuilder?() ?? .init())
+		        }
+		        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {
+		            let session = if let safeDIBuilder = __safeDI_middleBuilder__overrides.session { safeDIBuilder() } else { Session() }
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(session: session)
+		            }
+		            return if let safeDIBuilder = __safeDI_middleBuilder__overrides.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Middle(session: session, screenBuilder: screenBuilder) }
+		        }
+		        let middleBuilder = SendableInstantiator<Middle>(__safeDI_middleBuilder)
+		        return Holder(middleBuilder: middleBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            middle: Middle.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                middle: middle
+		            )
+		        }
+
+		        var middle: Middle.SafeDIMockConfiguration { __safeDI_storage.middle }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                middle: Middle.SafeDIMockConfiguration
+		            ) {
+		                self.middle = middle
+		            }
+
+		            let middle: Middle.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_screenBuilder(session: Session?, safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+		            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+		        }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(session: session, safeDIOverrides: safeDIOverrides.screenBuilder?() ?? .init())
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Middle(session: session, screenBuilder: screenBuilder) }
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		        return Root(middle: middle)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Middle {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            session: (@Sendable () -> Session)? = nil,
+		            screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)? = nil,
+		            _ safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screenBuilder: screenBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var session: (@Sendable () -> Session)? { __safeDI_storage.session }
+		        var screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)? { __safeDI_storage.screenBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                session: (@Sendable () -> Session)?,
+		                screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?,
+		                safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)?
+		            ) {
+		                self.session = session
+		                self.screenBuilder = screenBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let session: (@Sendable () -> Session)?
+		            let screenBuilder: (@Sendable () -> Screen.SafeDIOverrides)?
+		            let safeDIBuilder: (@Sendable (Session, Instantiator<Screen>) -> Middle)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesCall_whenOneParentsConfigurationIsSendableAndAnothersIsNot() async throws {
+		let (_, reports) = try await mockOfRoot(
+			feed: Self.sendableScreen,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(middleBuilder: SendableInstantiator<Middle>, other: Other) {
+			        self.middleBuilder = middleBuilder
+			        self.other = other
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			    @Instantiated let other: Other
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, Sendable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Other: Instantiable, Sendable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(reports.map(\.everyRefusal) == [["mockOverrideNotParentField", "sendable"]])
 	}
 
 	@Test
@@ -1761,6 +2252,52 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		for marker in ["session", "panel.analytics", "screenBuilder.analytics", "middleBuilder.screenBuilder.analytics", "middleBuilder"] {
 			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenOverridesOfInstantiatorCallBeneathSendableConfigurationAreSet() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableValueApp, dependencies: ["Feed"]),
+		]
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Root" {
+			reports.append(report)
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		// The call beneath `Middle` is written apart from the walk's, so the comparison is of two programs.
+		#expect(output.modules["App"]?.generatedFiles != walkOutput.modules["App"]?.generatedFiles)
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		middle: .init(screenBuilder: { .init(analytics: { marked(Analytics(), "middle.screenBuilder.analytics") }) })\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().middle.screenBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden screenBuilder", expression: "\(overridden).middle.screenBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"middle.screenBuilder.analytics\""), "No value is marked middle.screenBuilder.analytics:\n\(comparison.featureDescription)")
 	}
 
 	// MARK: Fixtures
@@ -1989,6 +2526,89 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 
 		    @Received let session: Session
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `Feed` of the value test of a `Sendable` configuration: `Screen`, whose public mock `App` calls, receives `session`
+	/// and instantiates `analytics`. Each type carries a marker an override's closure sets.
+	private static let sendableValueFeed: [String: String] = [
+		"Marked.swift": """
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+		""",
+		"Screen.swift": """
+		import SafeDI
+
+		@Instantiable
+		public final class Session: Instantiable, Marked, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Analytics: Instantiable, Marked, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable, Marked, @unchecked Sendable {
+		    init(session: Session, analytics: Analytics) {
+		        self.session = session
+		        self.analytics = analytics
+		    }
+
+		    @Received let session: Session
+		    @Instantiated let analytics: Analytics
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `App` of that test: `Root` builds `Middle` as a constant, whose configuration is `@Sendable`-typed since `Holder`
+	/// builds it in a `SendableInstantiator`, and `Middle` calls `Screen`'s public mock from an `Instantiator`.
+	private static let sendableValueApp: [String: String] = [
+		"Root.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(middle: Middle) {
+		        self.middle = middle
+		    }
+
+		    @Instantiated let middle: Middle
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Holder: Instantiable, Sendable {
+		    public init(middleBuilder: SendableInstantiator<Middle>) {
+		        self.middleBuilder = middleBuilder
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, Marked, @unchecked Sendable {
+		    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+		        self.session = session
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated let session: Session
 		    @Instantiated let screenBuilder: Instantiator<Screen>
 		    public var marker = "built"
 		}
