@@ -292,6 +292,34 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(workPerBuilder.allSatisfy { $0 <= workPerBuilder[0] * 1.1 }, "work per builder at 20, 40 and 80 hole types: \(workPerBuilder)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsCallsDispatchersOnce_whenRecordsOfFilledCallNameWhatTheyFound() async throws {
+		// Each time the records of a call of `F`'s public mock are made, they found its dispatchers once to claim their names
+		// and again to name them; they now name what they found.
+		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var findings = 0
+		var recordsMade = 0
+		for await counted in stream {
+			if counted.step == .findingDispatchersOfAFilledCall {
+				findings += counted.elementCount
+			} else if counted.step == .makingRecordsOfAFilledCall {
+				recordsMade += counted.elementCount
+			}
+		}
+		#expect(recordsMade > 0)
+		#expect(findings == recordsMade)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

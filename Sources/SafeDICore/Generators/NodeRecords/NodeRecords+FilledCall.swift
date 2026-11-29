@@ -53,6 +53,7 @@ struct FilledCallRecords: Sendable {
 	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`), and of
 	///   one whose inner scope levels they do not make.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String]) throws(NodeRecordRefusal) -> FilledCallRecords {
+		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let allFacts: [FillFacts]
 		switch FillFacts.of(call: call, in: world) {
 		case let .facts(facts):
@@ -84,15 +85,15 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
-		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then made again
-		// naming each other and their fills as the call does.
+		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
+		// each other and their fills, as the call names them.
 		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
 		let names = FillNames(
 			reserving: reservedNames,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
-		let levels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
+		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
 		let decisions = FillEmissionDecisions.of(
 			fills: allFacts.map { facts in
 				FillEmissionDecisions.Fill(
