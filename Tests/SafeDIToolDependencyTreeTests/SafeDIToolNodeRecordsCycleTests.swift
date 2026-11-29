@@ -1539,10 +1539,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRecordsOfTheTree_whenLoopMemberRebindsLabelReadOnlyIfAvailableInWorldWithCycle() async throws {
+	mutating func generate_laysOutWorld_whenLoopMemberRebindsLabelReadOnlyIfAvailableInWorldWithCycle() async throws {
 		// `A` makes `aBuilder` again for `B`, which receives it, and `Logger` beneath `B` receives it only if available: the
 		// walk that follows such labels for calls into the cycle `T` and `M` make finds the rebinding as `aBuilder`'s
-		// nearest declaration inside `A`'s function, and the records match the tree's place for place.
+		// nearest declaration inside `A`'s function, and the world is laid out as the tree writes it.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1612,7 +1612,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["notLaidOut"])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
 	}
 
