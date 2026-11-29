@@ -204,12 +204,12 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsOwnRootAsLazy_whenTwoPathsHandARenamesLabelOneAsAnOptionalDeferredParametersInstance() async throws {
+	mutating func generate_laysOutSeamsOwnRootAsTheTreeWritesIt_whenTwoPathsHandARenamesLabelOneAsAnOptionalDeferredParametersInstance() async throws {
 		// `Reader` keeps `authToken`'s label under a rename and is built under `Screen` directly, where `authToken` is the
 		// instance of the memo of the seam's optional deferred parameter, and beneath `Detail`'s rename, whose value is no
 		// wrapper's: the tree binds `Reader`'s rename two ways. The seam's root's keys are seeded from its parameters, so the
-		// two calls key `Reader` apart, a variant each, and the rename's own check refuses the one that reads the memo's
-		// instance through an optional binding, which its record does not write, before any record is laid out.
+		// two calls key `Reader` apart, a variant each, and the one that reads the memo's instance through an optional
+		// binding reads it as the tree does: the answers mark the root's parameter as held in the memo.
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let authToken: Secret", "@Instantiated let screen: Screen"]),
@@ -222,9 +222,9 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		let screenReports = reports.filter { $0.root == "Screen" }
-		#expect(screenReports.map(\.refusal) == ["lazy"])
-		#expect(screenReports.map(\.everyRefusal) == [[]])
-		#expect(screenReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(screenReports.map(\.refusal) == [nil])
+		#expect(screenReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(screenReports.flatMap(\.differences) == [])
 	}
 
 	@Test

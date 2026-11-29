@@ -40,7 +40,8 @@ extension NodeRecords {
 	/// The record of `declaration`'s place in `variant`, a node of kind `receivesOnlyIfAvailable`: a `builtByInitializer`
 	/// record whose construction is passed `nil` for each receive only if available `answers` finds unavailable there, and
 	/// the instance of each of `lazilyInstantiatedInstanceProperties`, those the variant's key says a lazy wrapper answers
-	/// (`lazilyInstantiatedInstanceProperties(of:variant:in:)`).
+	/// (`lazilyInstantiatedInstanceProperties(of:variant:in:)`), and of each wrapper a seam's root holds a parameter in that
+	/// is the nearest declaration of a receive (`OnlyIfAvailableAnswers.rootWrappersInstancesRead(by:)`).
 	static func receivesOnlyIfAvailableRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -55,7 +56,7 @@ extension NodeRecords {
 			variant: variant,
 			in: world,
 			unavailableProperties: answers.unavailableProperties(of: variant),
-			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
+			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)),
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)
@@ -90,11 +91,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///   - rootParameters: A seam's parameters, which its root is handed as the nearest declarations of their labels
 	///     (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`), or what a mock root's body is declared inside,
 	///     the parameters of `mock()` and the overrides it binds before its nodes; empty for any other root.
+	///   - rootLazilyInstantiatedInstanceProperties: The instances a seam's root reads through the `LazilyInstantiated`
+	///     wrappers it holds or is handed (`DependencyTreeGenerator.RootScopeInfo.SeamTree.rootLazilyInstantiatedInstanceProperties`);
+	///     empty for any other root.
 	///   - receivesPassedNil: By variant, the receives only if available a mock root's variant is passed `nil` for whatever
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -116,9 +120,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
+		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		guard !labels.isEmpty else {
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 			self.renameBindingByVariant = renameBindingByVariant
+			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 			variantsPinningReceiveByVariant = []
 			return
 		}
@@ -129,7 +135,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
 		for parameter in rootParameters where labels.contains(parameter.label) {
-			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available))
+			// A deferred parameter is held in a wrapper of its own, and a wrapper parameter offers its instance.
+			let instanceProperty = parameter.asLazilyInstantiatedInstancePropertyOfDeclaredBinding ?? parameter.asUnwrappedProperty
+			let rootWrappersInstance = rootLazilyInstantiatedInstanceProperties.contains(instanceProperty) ? instanceProperty : nil
+			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance))
 		}
 		contextByVariant[Int(world.rootVariant)] = rootContext
 		// By variant, whether a sibling built before each call of it declares each receive it is otherwise passed `nil` for.
@@ -290,10 +299,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let pinning = try Self.pins(of: dependency, among: pinsByVariant[Int(variant)][dependency.property.label] ?? [])
 					if pinning.isPinnedAtEveryCall {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
-					} else if Self.binding(reading: dependency.property, in: context) == nil {
+					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
+						if try binding.readsRootWrappersInstance(dependency.property) {
+							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
+						}
+						if !pinning.pins.isEmpty {
+							pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
+						}
+					} else {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
-					} else if !pinning.pins.isEmpty {
-						pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
 					}
 				}
 			}
@@ -304,9 +318,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 			for (edgeIndex, (callee, renameDeclaration)) in zip(calls, edges).enumerated() where world.kind(of: renameDeclaration) == .alias {
 				for dependency in scope.instantiable.dependencies where dependency.property == world.property(of: renameDeclaration) {
 					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source else { continue }
-					let binding: Property?
+					let binding: Binding?
 					if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
-						binding = createdBinding
+						binding = Binding(property: createdBinding, state: .available)
 					} else {
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
@@ -317,10 +331,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if !childBindings.isEmpty {
 							renameContext[fulfillingProperty.label] = childBindings
 						}
-						binding = Self.binding(reading: fulfillingProperty, in: renameContext)
+						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.typeDescription.isOptional)
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						renameBindingByVariant[Int(callee)] = .boundToNil
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
@@ -330,6 +344,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
+		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 		variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
 	}
 
@@ -360,8 +375,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	enum RenameBinding: Equatable {
 		/// To `nil`: no declaration it reads is available.
 		case boundToNil
-		/// From the declaration it reads, which may be optional.
-		case bound(fulfillingBindingIsOptional: Bool)
+		/// From the declaration it reads, which may be optional, and may be a parameter a seam's root holds in a
+		/// `LazilyInstantiated`, whose instance it reads.
+		case bound(fulfillingBindingIsOptional: Bool, readsRootWrappersInstance: Bool)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
@@ -377,7 +393,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?) -> [Binding]? {
 		var nearest = bindings.filter { $0.state == .available || $0.property.propertyType.isInstantiator }
 		if !nearest.contains(where: { $0.state == .available }), let hidden = shadowed?.first(where: { $0.state == .available || $0.state == .hiddenAvailable }) {
-			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable))
+			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable, rootWrappersInstance: hidden.rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls))
 		}
 		return nearest.isEmpty ? nil : nearest
 	}
@@ -390,12 +406,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// ones, which the same parameter carries. Each merge only adds a label or makes a declaration optional, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
+	///   Where they see alike declarations of which only one is the wrapper a seam's root is handed, the variant sees it
+	///   marked, so that a read of its instance is refused as `lazy` (`Binding.readsRootWrappersInstanceAtSomeCalls`).
 	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]]) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				guard existingBindings.map(\.unwrapped) == bindings.map(\.unwrapped) else { throw .onlyIfAvailableAnsweredApart }
-				merged[label] = zip(existingBindings, bindings).map { $0.property.typeDescription.isOptional ? $0 : $1 }
+				guard existingBindings.map(\.unwrapped.declared) == bindings.map(\.unwrapped.declared) else { throw .onlyIfAvailableAnsweredApart }
+				merged[label] = zip(existingBindings, bindings).map { existingBinding, binding in
+					var mergedBinding = existingBinding.property.typeDescription.isOptional ? existingBinding : binding
+					// Where only one call sees the wrapper a seam's root holds, a read of its instance is one the variant's one
+					// function cannot write for both calls (`readsRootWrappersInstanceAtSomeCalls`).
+					mergedBinding.rootWrappersInstance = existingBinding.rootWrappersInstance ?? binding.rootWrappersInstance
+					mergedBinding.readsRootWrappersInstanceAtSomeCalls = existingBinding.readsRootWrappersInstanceAtSomeCalls
+						|| binding.readsRootWrappersInstanceAtSomeCalls
+						|| existingBinding.rootWrappersInstance != binding.rootWrappersInstance
+					return mergedBinding
+				}
 			} else {
 				merged[label] = bindings
 			}
@@ -407,9 +434,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// A declaration still being built, or built after the branch, is passed nothing: where the tree passes a builder of
 	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(from:)`).
 	private static func binding(reading property: Property, in context: [String: [Binding]]) -> Property? {
+		declaration(reading: property, in: context)?.property
+	}
+
+	/// The declaration whose property `binding(reading:in:)` finds.
+	private static func declaration(reading property: Property, in context: [String: [Binding]]) -> Binding? {
 		(context[property.label] ?? []).first { binding in
 			binding.state == .available && ScopeGenerator.provides(binding.property, aFormReadBy: property)
-		}?.property
+		}
 	}
 
 	/// The pins of the mock root's binding of the label of `dependency`, which a variant's type receives only if
@@ -439,6 +471,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 		unavailablePropertiesByVariant[Int(variant)]
 	}
 
+	/// The instances `variant`'s construction reads of the `LazilyInstantiated` wrappers a seam's root holds its parameters
+	/// in: one for each receive only if available of the variant whose nearest declaration is such a parameter, which the
+	/// tree passes the wrapper's instance (`lazilyInstantiatedInstanceSource(of:boundAs:)`). The variant's key does not say
+	/// so, since rule 1 keys that read alike whether the root's parameter answers it or nothing does.
+	func rootWrappersInstancesRead(by variant: VariantID) -> Set<Property> {
+		Set(receivesReadingRootWrappersInstanceByVariant[Int(variant)].map(\.asUnwrappedProperty))
+	}
+
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins
 	/// them (`MockRootNames.pinsFromAbove(label:)`), each with the variants whose types declare those receives: the one
 	/// function that serves every call reads the mock root's binding as a parameter, which each of those variants binds
@@ -453,6 +493,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	init(answeringNothingAmong variantCount: Int) {
 		unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
 		renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
+		receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: variantCount)
 		variantsPinningReceiveByVariant = []
 	}
 
@@ -471,15 +512,37 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 		let property: Property
 		let state: State
+		/// Where the property is a parameter a seam's root holds in a `LazilyInstantiated`, or a wrapper it is handed, the
+		/// instance the tree reads through that wrapper.
+		var rootWrappersInstance: Property?
+		/// Whether the calls of a variant that see this declaration see `rootWrappersInstance` at some of them only, so that a
+		/// read of the instance, which the tree reads through the root's wrapper at those calls and as a value at the others,
+		/// is one the variant's one function cannot write.
+		var readsRootWrappersInstanceAtSomeCalls = false
+
+		/// The declaration apart from how it is read.
+		var declared: Binding {
+			Binding(property: property, state: state)
+		}
+
+		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
+		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
+		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
+			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
+			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
+			return readsInstance
+		}
 
 		/// The declaration of the unwrapped form of the property, built as this one is.
 		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state)
+			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls)
 		}
 	}
 
 	/// By variant.
 	private let unavailablePropertiesByVariant: [Set<Property>]
+	/// By variant.
+	private let receivesReadingRootWrappersInstanceByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
 	private let renameBindingByVariant: [RenameBinding?]
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
