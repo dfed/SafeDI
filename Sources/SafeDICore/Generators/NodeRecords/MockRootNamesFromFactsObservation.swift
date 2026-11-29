@@ -166,7 +166,7 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
 		/// sorted; empty for a root that keeps its tree.
 		public let importsToday: [String]
-		/// The same read from facts as the root's file reads them (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`),
+		/// The same read from facts as the root's one file read them before homes (`MockWorldsSharing.importsBeneathFrontiers(ofCleanMockedType:)`),
 		/// `nil` where no fact names the root: each own declaration of its world's top graph that builds a type, and the own
 		/// imports of the shared declarations beneath each frontier, which the shared graph holds once per declaration
 		/// (`MockWorldsOwnImports`).
@@ -390,9 +390,8 @@ extension MockRootNamesFromFactsReport {
 			let topGraph = sharing.shared.worlds[index].topGraph
 			var treeNamesDeclarationVisits = 0
 			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
-			// The clean root's imports as its file reads them, from its top graph and beneath its frontiers.
-			var sharedDeclarationsVisitedForImports = 0
-			let importsFromFacts = sharing.imports(ofCleanMockedType: world.mockedType, sharedDeclarationsVisited: &sharedDeclarationsVisitedForImports).map { $0.map(\.line).sorted() }
+			// The clean root's imports from its top graph and beneath its frontiers, as its one file read them before homes moved rows elsewhere.
+			let importsFromFacts = sharing.importsBeneathFrontiers(ofCleanMockedType: world.mockedType).map { $0.map(\.line).sorted() }
 			let namesDifferences = today.map { today in
 				fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
 			} ?? ["\(mockedType): its top graph names its tree, but its world built whole refuses its tree names"]
