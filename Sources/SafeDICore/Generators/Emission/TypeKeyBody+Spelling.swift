@@ -186,8 +186,10 @@ extension TypeKeyLayout {
 		}
 		// The module's pass of rows keeps only its functions' text: its root's calls are no world's.
 		guard !isModulePass else { return [] }
-		return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode).map { statements in
-			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
+		// Each statement keeps its indentation as a node around its text, which a function's body laid out as a root's
+		// reads apart (`statements(ofBodyHolding:outerDeclarations:namesInScope:)`).
+		return spelledStatements(ofClass: 0, indentation: "", functionCode: functionCode).map { statements in
+			statements.map { .indented(.text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)), by: indentation) }
 		}
 	}
 
