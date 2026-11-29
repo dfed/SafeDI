@@ -479,6 +479,7 @@ struct TypeFactsGraph: Sendable {
 		var loopParentByMember = [Int32](repeating: -1, count: nodes.count)
 		var isSharedApart = [Bool](repeating: false, count: nodes.count)
 		var hasLoop = false
+		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
 		for index in nodes.indices {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
@@ -501,6 +502,9 @@ struct TypeFactsGraph: Sendable {
 			// A loop is named by its first member's position, which a member ordered before it does not know yet.
 			for (child, edge) in childEdges.enumerated() where order.loopByChild[child] >= 0 {
 				loops[edge] = positions[childEdges[order.loopByChild[child]]]
+			}
+			if index == 0 {
+				rootLoopMembersReadOutsideTheirLoop = order.readOutsideTheirLoop.map { DeclarationID(graph.edgeTargets[childEdges[$0]]) }.sorted()
 			}
 			// Each member a child rebinds is a call of that member's node, sorted by property as the rebindings are. A rename
 			// has no body and is no node a call reaches: a loop with one is refused where it is written.
@@ -745,6 +749,7 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		loopMembersSharedApart = membersSharedApart
+		self.rootLoopMembersReadOutsideTheirLoop = rootLoopMembersReadOutsideTheirLoop
 		let madeAgain: MadeAgainEdges?
 		let readsOwn: BitRows
 		let readsHidden: BitRows
@@ -988,6 +993,11 @@ struct TypeFactsGraph: Sendable {
 	/// The members of loops of builders whose parents' loops make different members again, in node order: they make
 	/// nothing again, and a stage that writes from nodes refuses the world.
 	let loopMembersSharedApart: [Int32]
+
+	/// The root's children on a loop of builders that a sibling outside their loop, or a rename, reads
+	/// (`SiblingOrder.Result.readOutsideTheirLoop`): a mock root binds a wrapper of each, and of no other member its
+	/// construction does not read. Sorted.
+	let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 
 	/// The position at which the body of `member`'s builder function first receives each of `labels`: its own type's
 	/// receives, then its tree's, depth first in edge order, each node once, as `ScopeGenerator.reboundProperties` walks
