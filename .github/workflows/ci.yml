@@ -3290,6 +3290,11 @@ jobs:
       # inputs from a run and what it does without them.
       - name: Check the Fuzzer Pins Analysis Against Its Fixtures
         run: python3 -I .github/scripts/analyze-graph-fuzzer-pins.py --self-test "$RUNNER_TEMP/analyze-graph-fuzzer-pins-self-test"
+      # .github/scripts/switch-attack/slice-known-issues.py decides whether the
+      # mock gate's slice passes; this checks how it sorts issues into the
+      # listed ones and what fails it.
+      - name: Check the Mock Gate Slice's Known Issues Check
+        run: python3 -I .github/scripts/switch-attack/slice-known-issues.py --self-test
       # The check is the only thing between an unexecuted line and main, so
       # its script proves on fixtures that it unions the platforms, resolves
       # symbolic links and refuses missing data before it reads the reports.
