@@ -159,8 +159,9 @@ public struct GenerationWork: Sendable {
 		/// Finding whether a `@Sendable` function of a mock root's world captures a wrapper that is not `Sendable`
 		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:captureCheckMockRoot:keepsTree:graph:)`
 		/// asks it, or a test's comparison of the tree's checks): each declaration the check scans for a `@Sendable` function,
-		/// each shared variant a world of the mock worlds' pre-pass reaches, and each variant it visits; and, once per module
-		/// of that pre-pass, each shared declaration (`MockWorldsCaptureColumn`).
+		/// each shared variant a frontier's call of a world of the mock worlds' graph lands on, each variant it visits and
+		/// each read of a frontier's summary it judges; and, once per module of that graph, each shared declaration and each
+		/// fold of a shared variant (`MockWorldsCaptureColumn`).
 		case findingMockSendableCapture
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the

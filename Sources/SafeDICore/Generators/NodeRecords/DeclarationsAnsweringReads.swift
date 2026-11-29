@@ -98,26 +98,30 @@ struct DeclarationsAnsweringReads: Sendable {
 			lazilyInstantiatedInstancePropertiesByVariant = []
 			return
 		}
-		let (capturesWrapper, variantsVisited, instancePropertiesByVariant) = Self.findsCapture(in: WholeWorld(world: world), rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties, rootNonSendableWrapperLabels: rootNonSendableWrapperLabels, mockRoot: mockRoot)
+		// A world built whole holds every variant, so no frontier leaves the walk an answer it cannot give.
+		let (capturesWrapper, _, variantsVisited, instancePropertiesByVariant) = Self.findsCapture(in: WholeWorld(world: world), rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties, rootNonSendableWrapperLabels: rootNonSendableWrapperLabels, mockRoot: mockRoot)
 		GenerationWork.record(declarationsScanned + variantsVisited, by: step)
 		sendableFunctionCapturesWrapper = capturesWrapper
 		lazilyInstantiatedInstancePropertiesByVariant = instancePropertiesByVariant
 	}
 
-	/// The check of a mock world of the mock worlds' pre-pass over its top graph and the shared variants its calls reach
-	/// (`MockWorldCaptureSources`), with no graph of the world built whole: the walk meets the same variants in the same
-	/// order, each variant's first caller included, so every answer, `isPassedNil`'s too, is the whole world's. It scans
-	/// the top graph's declarations for a `@Sendable` function, a frontier by what the shared graph opens beneath it
-	/// (`MockWorldsCaptureColumn`), and walks only where one opens.
+	/// The check of a mock world of the mock worlds' pre-pass over its top graph alone (`MockWorldCaptureSources`), with
+	/// no graph of the world built whole and no walk of the shared graph: each frontier's call lands on the shared variant
+	/// it is, which the walk does not enter, and whose summary the module folded once (`MockWorldsCaptureColumn.Summary`)
+	/// answers what its tree reads inside a `@Sendable` function beneath it, judged against the declarations of the top
+	/// graph that answer those reads, as the walk of the world built whole judges them. It scans the top graph's
+	/// declarations for a `@Sendable` function, a frontier by what the shared graph opens beneath it, and walks only where
+	/// one opens. `nil` where a summary cannot tell (`MockWorldsCaptureColumn.Summary.capturesInside`): the world built
+	/// whole answers then.
 	///
 	/// - Parameters:
 	///   - world: The world's top graph, frontier and calls into the shared graph.
 	///   - shared: The mock worlds' shared graph.
-	///   - column: Whether each shared declaration opens a `@Sendable` function, itself or beneath it.
+	///   - column: What each shared declaration and variant holds of the capture check.
 	///   - mockRoot: What the mock root's `mock()` binds above its tree.
-	///   - step: The step whose work this check counts: each top declaration it scans, each variant the walk reaches, and
-	///     each variant it visits.
-	init(world: MockWorldsSharedGraph.World, shared: TypeFactsGraph, column: MockWorldsCaptureColumn, mockRoot: MockRoot, countingWorkAs step: GenerationWork.Step) {
+	///   - step: The step whose work this check counts: each top declaration it scans, each shared variant a frontier's
+	///     call lands on, each variant it visits, and each read of a summary it judges.
+	init?(world: MockWorldsSharedGraph.World, shared: TypeFactsGraph, column: MockWorldsCaptureColumn, mockRoot: MockRoot, countingWorkAs step: GenerationWork.Step) {
 		let topGraph = world.topGraph
 		var sharedNodeByTopNode = [Int32: Int32]()
 		for (topNode, sharedNode) in world.frontierNodes {
@@ -133,27 +137,30 @@ struct DeclarationsAnsweringReads: Sendable {
 			lazilyInstantiatedInstancePropertiesByVariant = []
 			return
 		}
-		let sources = MockWorldCaptureSources(world: world, shared: shared)
+		let sources = MockWorldCaptureSources(world: world, shared: shared, column: column)
 		// Only the capture is asked of a mock world here: no record reads the instances its variants read.
-		let (capturesWrapper, variantsVisited, _) = Self.findsCapture(in: sources, rootLazilyInstantiatedInstanceProperties: [], rootNonSendableWrapperLabels: [], mockRoot: mockRoot)
+		let (capturesWrapper, needsWorldBuiltWhole, variantsVisited, _) = Self.findsCapture(in: sources, rootLazilyInstantiatedInstanceProperties: [], rootNonSendableWrapperLabels: [], mockRoot: mockRoot)
 		GenerationWork.record(declarationsScanned + sources.sharedVariantsReached + variantsVisited, by: step)
+		guard !needsWorldBuiltWhole else { return nil }
 		sendableFunctionCapturesWrapper = capturesWrapper
 		lazilyInstantiatedInstancePropertiesByVariant = []
 	}
 
-	/// Whether a `@Sendable` function of `world` reads, from outside it, a wrapper that is not `Sendable`, how many variants
-	/// the walk visited, and the by-value properties each variant's tree reads as a wrapper's instance.
+	/// Whether a `@Sendable` function of `world` reads, from outside it, a wrapper that is not `Sendable`, whether a
+	/// frontier's summary left that to the world built whole, how many variants the walk visited (and reads of summaries it
+	/// judged), and the by-value properties each variant's tree reads as a wrapper's instance.
 	private static func findsCapture(
 		in world: some SendableCaptureSources,
 		rootLazilyInstantiatedInstanceProperties: Set<Property>,
 		rootNonSendableWrapperLabels: Set<String>,
 		mockRoot: MockRoot?,
-	) -> (capturesWrapper: Bool, variantsVisited: Int, lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]) {
+	) -> (capturesWrapper: Bool, needsWorldBuiltWhole: Bool, variantsVisited: Int, lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]) {
 		var variantsVisited = 0
 		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// The root's own body reads what it is handed.
 		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
 		var sendableFunctionCapturesWrapper = false
+		var needsWorldBuiltWhole = false
 		let receiveTypes = mockRoot == nil ? [] : Self.receiveTypesReadFromAbove(in: world)
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot?.wrapperParameters ?? [], by: \.property.label)
 		let root = world.rootDeclaration
@@ -165,6 +172,23 @@ struct DeclarationsAnsweringReads: Sendable {
 		answeringDeclarations[Int(world.rootVariant)] = [DeclarationID](repeating: -1, count: world.reads(of: root).count)
 		// Each variant's caller, the first call a walk from the root meets, -1 for the root.
 		var callerByVariant = [VariantID](repeating: -1, count: world.variantCount)
+		// Whether a mock root's receive of `label` in `receiveType`, beneath a call whose read of it `answeringDeclaration`
+		// answers (-1 where nothing above does), reads a wrapper that is not `Sendable`, as the tree resolves it: the root's
+		// declarations of the label replace what `mock()` declares above the tree, as any scope's replace those above it.
+		func mockReadsNonSendableWrapper(_ mockRoot: MockRoot, label: String, answeredBy answeringDeclaration: DeclarationID, inAnyOf receiveTypes: Set<TypeDescription>) -> Bool {
+			let declaringDeclaration = answeringDeclaration < 0 ? root : answeringDeclaration
+			if declarationsByDeclaration[declaringDeclaration] == nil {
+				declarationsByDeclaration[declaringDeclaration] = Self.declarationsByLabel(madeBy: declaringDeclaration, in: world)
+			}
+			let declarations = declarationsByDeclaration[declaringDeclaration]?[label]
+				?? (declaringDeclaration == root ? wrapperParametersByLabel[label] ?? [] : [])
+			if answeringDeclaration < 0, declarations.isEmpty, !mockRoot.boundLabels.contains(label) {
+				// Nothing binds the label, which the call passes `nil`.
+				return false
+			} else {
+				return receiveTypes.contains { Self.readsNonSendableWrapper(receiving: Property(label: label, typeDescription: $0), among: declarations) }
+			}
+		}
 		// A stack, since a tree can be as deep as the module has types.
 		var stack: [VariantID] = [world.rootVariant]
 		while let caller = stack.popLast() {
@@ -221,23 +245,10 @@ struct DeclarationsAnsweringReads: Sendable {
 					guard opensSendableFunction else { continue }
 					let readsNonSendableWrapper: Bool
 					if let mockRoot {
-						// The root's declarations of the label replace what `mock()` declares above the tree, as any scope's
-						// replace those above it; a read nothing binds is read where the root is built.
-						let declaringDeclaration = answeringDeclaration < 0 ? root : answeringDeclaration
-						if declarationsByDeclaration[declaringDeclaration] == nil {
-							declarationsByDeclaration[declaringDeclaration] = Self.declarationsByLabel(madeBy: declaringDeclaration, in: world)
-						}
-						let declarations = declarationsByDeclaration[declaringDeclaration]?[label]
-							?? (declaringDeclaration == root ? wrapperParametersByLabel[label] ?? [] : [])
-						if answeringDeclaration < 0, declarations.isEmpty, !mockRoot.boundLabels.contains(label) {
-							// Nothing binds the label, which the call passes `nil`.
-							readsNonSendableWrapper = false
-						} else {
-							// Each type a receive beneath the call reads the label in resolves among the declarations. A read no
-							// receive's type reaches is the callee's read of its own label, made only to rebind it, which captures
-							// nothing.
-							readsNonSendableWrapper = (receiveTypes[Int(callee)][read.label] ?? []).contains { Self.readsNonSendableWrapper(receiving: Property(label: label, typeDescription: $0), among: declarations) }
-						}
+						// Each type a receive beneath the call reads the label in resolves among the declarations. A read no
+						// receive's type reaches is the callee's read of its own label, made only to rebind it, which captures
+						// nothing.
+						readsNonSendableWrapper = mockReadsNonSendableWrapper(mockRoot, label: label, answeredBy: answeringDeclaration, inAnyOf: receiveTypes[Int(callee)][read.label] ?? [])
 					} else if answeringDeclaration >= 0 {
 						readsNonSendableWrapper = world.scope(of: answeringDeclaration).sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
@@ -249,9 +260,38 @@ struct DeclarationsAnsweringReads: Sendable {
 						sendableFunctionCapturesWrapper = true
 					}
 				}
+				// A frontier's variant stands for its tree: what that tree reads inside a `@Sendable` function beneath it is
+				// judged here, against the declarations that answer the variant's reads, at each call that answers more of
+				// them, as the walk of the world built whole judges each read where it meets it. Only a mock world has
+				// frontiers.
+				if let summary = world.frontierSummary(of: callee), let mockRoot {
+					switch summary.capturesInside {
+					case .none:
+						needsWorldBuiltWhole = true
+					case .some(true):
+						sendableFunctionCapturesWrapper = true
+					case .some(false):
+						break
+					}
+					func judge(_ types: MockWorldsCaptureColumn.ReadTypes, of label: String, answeredBy answeringDeclaration: DeclarationID) {
+						variantsVisited += 1
+						if mockReadsNonSendableWrapper(mockRoot, label: label, answeredBy: answeringDeclaration, inAnyOf: types.required)
+							|| (mockReadsNonSendableWrapper(mockRoot, label: label, answeredBy: answeringDeclaration, inAnyOf: types.onlyIfAvailable)
+								&& !Self.isPassedNil(.optional, of: label, answeredBy: answeringDeclaration, aboveCallOf: callee, by: caller, callerByVariant: callerByVariant, in: world))
+						{
+							sendableFunctionCapturesWrapper = true
+						}
+					}
+					for (position, types) in summary.readsInsideSendableFunction {
+						judge(types, of: world.text(ofLabel: world.read(calleeReads[calleeReads.startIndex + position]).label), answeredBy: calleeAnswers[position])
+					}
+					for (label, types) in summary.unansweredReadsInsideSendableFunction {
+						judge(types, of: label, answeredBy: -1)
+					}
+				}
 			}
 		}
-		return (sendableFunctionCapturesWrapper, variantsVisited, lazilyInstantiatedInstancePropertiesByVariant)
+		return (sendableFunctionCapturesWrapper, needsWorldBuiltWhole, variantsVisited, lazilyInstantiatedInstancePropertiesByVariant)
 	}
 
 	/// The by-value properties `variant`'s body reads as a wrapper's instance, of the labels its whole tree reads from
@@ -383,10 +423,20 @@ struct DeclarationsAnsweringReads: Sendable {
 				callsInto[Int(callee)].append((caller: VariantID(variant), edgeIndex: edgeIndex))
 			}
 			let declaration = world.declaration(of: VariantID(variant))
-			if ownTypesByDeclaration[declaration] == nil {
-				ownTypesByDeclaration[declaration] = ownReceiveTypes(of: declaration, in: world)
+			if let summary = world.frontierSummary(of: VariantID(variant)) {
+				// A frontier's variant stands for its tree, whose receive types its summary folded.
+				for readID in world.reads(of: declaration) {
+					let label = world.read(readID).label
+					if let labelTypes = summary.receiveTypesByLabel[world.text(ofLabel: label)] {
+						types[variant][label] = labelTypes
+					}
+				}
+			} else {
+				if ownTypesByDeclaration[declaration] == nil {
+					ownTypesByDeclaration[declaration] = ownReceiveTypes(of: declaration, in: world)
+				}
+				types[variant] = ownTypesByDeclaration[declaration] ?? [:]
 			}
-			types[variant] = ownTypesByDeclaration[declaration] ?? [:]
 		}
 		var worklist = (0..<world.variantCount).filter { !types[$0].isEmpty }.map(VariantID.init)
 		var isQueued = types.map { !$0.isEmpty }
@@ -461,6 +511,114 @@ struct DeclarationsAnsweringReads: Sendable {
 		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
 			true
 		case .none, .instantiatorBuilder:
+			false
+		}
+	}
+}
+
+extension DeclarationsAnsweringReads {
+	/// The summary of each variant of the mock worlds' shared graph `shared` that the capture check of a mock world reads
+	/// at its frontier (`MockWorldsCaptureColumn.Summary`), by variant, and how many variants the fold visited. Folded
+	/// bottom-up, by a worklist over the calls into each variant, which may close cycles: a variant is folded again only
+	/// when a summary of one it calls grows, and every part of a summary only grows, so the fold ends.
+	///
+	/// A read inside a `@Sendable` function beneath a variant is one its tree makes across an edge that opens the function,
+	/// or one beneath such an edge that the calls pass through to it. Where the variant's caller binds it, it is judged here
+	/// as the walk of the world built whole judges it (`readsNonSendableWrapper(receiving:among:)`, `isPassedNil`): a read
+	/// only if available of the declaration the caller builds on the path is passed `nil`, and one a declaration further up
+	/// answers is left to that walk. Where the caller passes it through, or nothing above binds it, it is the variant's to
+	/// hand up, with the types the receives there read it in.
+	static func captureSummaries(of shared: TypeFactsGraph) -> (summaries: [MockWorldsCaptureColumn.Summary], variantsFolded: Int) {
+		let world = WholeWorld(world: shared)
+		let variantCount = world.variantCount
+		let receiveTypes = receiveTypesReadFromAbove(in: world)
+		var summaries = receiveTypes.map { typesByLabel in
+			var summary = MockWorldsCaptureColumn.Summary()
+			for (label, types) in typesByLabel {
+				summary.receiveTypesByLabel[world.text(ofLabel: label)] = types
+			}
+			return summary
+		}
+		var callersByVariant = [[VariantID]](repeating: [], count: variantCount)
+		for variant in 0..<variantCount {
+			for callee in world.calls(of: VariantID(variant)) {
+				callersByVariant[Int(callee)].append(VariantID(variant))
+			}
+		}
+		// The declarations each declaration that answers a read makes, by label, built once each.
+		var declarationsByDeclaration = [DeclarationID: [String: [Declaration]]]()
+		var worklist = (0..<variantCount).map(VariantID.init)
+		var isQueued = [Bool](repeating: true, count: variantCount)
+		var variantsFolded = 0
+		while let variant = worklist.popLast() {
+			isQueued[Int(variant)] = false
+			variantsFolded += 1
+			let declaration = world.declaration(of: variant)
+			let edgeFacts = world.edgeFacts(from: declaration)
+			var summary = MockWorldsCaptureColumn.Summary(receiveTypesByLabel: summaries[Int(variant)].receiveTypesByLabel)
+			for (edgeIndex, callee) in world.calls(of: variant).enumerated() {
+				let opensSendableFunction = Self.opensSendableFunction(edgeFacts[edgeFacts.startIndex + edgeIndex])
+				let calleeSummary = summaries[Int(callee)]
+				summary.capturesInside = joined(summary.capturesInside, calleeSummary.capturesInside)
+				let calleeReads = world.reads(of: world.declaration(of: callee))
+				for (position, source) in world.sources(ofCall: edgeIndex, of: variant).prefix(calleeReads.count).enumerated() {
+					let read = world.read(calleeReads[calleeReads.startIndex + position])
+					var types = calleeSummary.readsInsideSendableFunction[position] ?? MockWorldsCaptureColumn.ReadTypes()
+					if opensSendableFunction, read.channel.asksAboutLabel, let labelTypes = receiveTypes[Int(callee)][read.label] {
+						if isOnlyIfAvailable(read.channel) {
+							types.onlyIfAvailable.formUnion(labelTypes)
+						} else {
+							types.required.formUnion(labelTypes)
+						}
+					}
+					guard !types.isEmpty else { continue }
+					let label = world.text(ofLabel: read.label)
+					switch source.kind {
+					case .passedThrough:
+						summary.readsInsideSendableFunction[Int(source.payload), default: MockWorldsCaptureColumn.ReadTypes()].formUnion(types)
+					case .none:
+						summary.unansweredReadsInsideSendableFunction[label, default: MockWorldsCaptureColumn.ReadTypes()].formUnion(types)
+					case .bound:
+						let answeringDeclaration = source.payload
+						if declarationsByDeclaration[answeringDeclaration] == nil {
+							declarationsByDeclaration[answeringDeclaration] = declarationsByLabel(madeBy: answeringDeclaration, in: world)
+						}
+						let declarations = declarationsByDeclaration[answeringDeclaration]?[label] ?? []
+						func readsNonSendableWrapper(inAnyOf receiveTypes: Set<TypeDescription>) -> Bool {
+							receiveTypes.contains { Self.readsNonSendableWrapper(receiving: Property(label: label, typeDescription: $0), among: declarations) }
+						}
+						if readsNonSendableWrapper(inAnyOf: types.required) {
+							summary.capturesInside = true
+						} else if readsNonSendableWrapper(inAnyOf: types.onlyIfAvailable) {
+							if answeringDeclaration == declaration {
+								// Passed `nil` where the call builds the declaration of the label still being built.
+								if world.property(of: world.declaration(of: callee))?.label != label {
+									summary.capturesInside = true
+								}
+							} else {
+								summary.capturesInside = joined(summary.capturesInside, nil)
+							}
+						}
+					}
+				}
+			}
+			guard summary != summaries[Int(variant)] else { continue }
+			summaries[Int(variant)] = summary
+			for caller in callersByVariant[Int(variant)] where !isQueued[Int(caller)] {
+				isQueued[Int(caller)] = true
+				worklist.append(caller)
+			}
+		}
+		return (summaries, variantsFolded)
+	}
+
+	/// The capture of a tree of two parts: one that captures if either does, else one the fold cannot tell if either is.
+	private static func joined(_ first: Bool?, _ second: Bool?) -> Bool? {
+		if first == true || second == true {
+			true
+		} else if first == nil || second == nil {
+			nil
+		} else {
 			false
 		}
 	}

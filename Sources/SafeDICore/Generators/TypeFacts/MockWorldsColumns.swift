@@ -35,7 +35,8 @@
 /// each (property, type) once; the labels the subtree's types declare and the labels its properties are built as,
 /// interned; the fulfillers its declarations need imported, interned; whether it holds an erased instantiator whose first
 /// generic argument is not the forwarded properties of the type it builds (`isErasedInstantiatorForwardingOtherProperties`); whether a
-/// declaration it builds has a twin anywhere in the union of the worlds (`MockTreeNamesFromWorld.Refusal.twin`). A twin
+/// declaration it builds has a twin anywhere in the union of the worlds (`MockTreeNamesFromWorld.Refusal.twin`); and,
+/// beside them, what the capture check reads of each declaration and each variant of one (`capture`). A twin
 /// is a fact of the declarations a world holds together, which no subtree decides, so the column is conservative: it
 /// refuses wherever a declaration shares its cycle identity with one of any world, a superset of the world's own twins.
 ///
@@ -94,6 +95,7 @@ struct MockWorldsColumns: Sendable {
 	///     argument is compared with the forwarded properties of the type it builds.
 	init(shared: MockWorldsSharedGraph, declaredTypeNames: DeclaredTypeNames) {
 		self.declaredTypeNames = declaredTypeNames
+		capture = MockWorldsCaptureColumn(shared: shared.graph)
 		let graph = shared.graph
 		let nodeCount = graph.declarationCount
 		// The cycle identities two declarations of the union of worlds share.
@@ -316,6 +318,9 @@ struct MockWorldsColumns: Sendable {
 	/// The names of the types the module sees, through which `holdsErased` compares an erased instantiator's first generic
 	/// argument with the forwarded properties of the type it builds.
 	let declaredTypeNames: DeclaredTypeNames
+	/// What the capture check of a mock world reads at each frontier, per shared declaration and per variant of one
+	/// (`MockWorldsCaptureColumn`).
+	let capture: MockWorldsCaptureColumn
 
 	/// Whether `declaration` of `world` is an erased instantiator whose first generic argument is not the forwarded
 	/// properties of the type it builds, an error the tree's build reports, so that a root whose world holds one keeps its

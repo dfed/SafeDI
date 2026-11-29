@@ -126,10 +126,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// frontier (t) and the states of its own leaves and `Shared` (t − 2), as without the features.
 			.foldingMockSendableConfigurations: 2 * t - 2,
 			// Two capture checks (the one `leavingTreeUnbuilt` is handed and the kept tree's), each reading the world's top
-			// graph and the shared variants it reaches, which grow with S where a `@Sendable` function opens beneath the
-			// frontier, as `Chain2`'s `SendableInstantiator` does (ruling Q4): 2S + 13 each, where the scan of the world built
-			// whole read S + 12.
-			.findingMockSendableCapture: 2 * (2 * s + 13),
+			// graph and one column lookup per frontier landing: the `@Sendable` function `Chain2`'s `SendableInstantiator`
+			// opens beneath the frontier is folded once per module into the capture column, so neither check walks the
+			// chain: t + 4 each, the same for every S.
+			.findingMockSendableCapture: 2 * (t + 4),
 			// Today: as without the features, over the larger world.
 			.promotingMockRoot: 3 * (t + 2 + s) + 3,
 			// Today: every declaration of the world (`TypeFactsImports`). Once the imports join: t.

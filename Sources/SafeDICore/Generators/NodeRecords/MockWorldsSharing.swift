@@ -131,8 +131,7 @@ extension DependencyTreeGenerator {
 /// keeps its tree, where `NodeRecordsObservation.sharesMockWorlds` is on and the module has two mock roots or more. The
 /// mock worlds' pre-pass (`MockWorldsSharing`) takes them rather than building them again, and each root's decision reads
 /// its capture check from them (`sendableCaptureFound(inWorldOf:mockRoot:)`). Immutable and `Sendable`; it holds the
-/// shared graph, every world's top graph and a bit per shared declaration for the capture check
-/// (`MockWorldsCaptureColumn`) for as long as `generateMockCode` keeps it.
+/// shared graph, every world's top graph and the columns for as long as `generateMockCode` keeps it.
 struct MockWorldsGraph: Sendable {
 	/// - Parameters:
 	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
@@ -152,16 +151,15 @@ struct MockWorldsGraph: Sendable {
 			indexByMockedType[world.mockedType] = index
 		}
 		self.indexByMockedType = indexByMockedType
-		captureColumn = MockWorldsCaptureColumn(shared: shared.graph)
 	}
 
 	/// Whether the world of the mock root of `mockedType` finds a `Sendable` capture, its root binding what `mockRoot` says,
-	/// read from its top graph and the shared variants its calls reach (`DeclarationsAnsweringReads`); `nil` where the graph
-	/// holds no such world or builds it whole (`MockWorldsSharedGraph.World.builtWholeReason`), whose shared variants are
-	/// not the world's.
+	/// read from its top graph and the capture column's summary at each frontier (`DeclarationsAnsweringReads`); `nil`
+	/// where the graph holds no such world, builds it whole (`MockWorldsSharedGraph.World.builtWholeReason`), whose shared
+	/// variants are not the world's, or a summary cannot tell (`MockWorldsCaptureColumn.Summary.capturesInside`).
 	func sendableCaptureFound(inWorldOf mockedType: TypeDescription, mockRoot: DeclarationsAnsweringReads.MockRoot) -> Bool? {
 		guard let index = indexByMockedType[mockedType], shared.worlds[index].builtWholeReason == nil else { return nil }
-		return DeclarationsAnsweringReads(world: shared.worlds[index], shared: shared.graph, column: captureColumn, mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture).sendableFunctionCapturesWrapper
+		return DeclarationsAnsweringReads(world: shared.worlds[index], shared: shared.graph, column: columns.capture, mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture)?.sendableFunctionCapturesWrapper
 	}
 
 	/// The join of the world of `mockedType`'s root, from which its decision reads its root's level, its inputs and its
@@ -175,8 +173,5 @@ struct MockWorldsGraph: Sendable {
 	let table: MockWorldsTable
 	let shared: MockWorldsSharedGraph
 	let columns: MockWorldsColumns
-	/// Whether each shared declaration opens a `@Sendable` function, itself or beneath it, which each world's capture check
-	/// reads at its frontier.
-	let captureColumn: MockWorldsCaptureColumn
 	private let indexByMockedType: [TypeDescription: Int]
 }
