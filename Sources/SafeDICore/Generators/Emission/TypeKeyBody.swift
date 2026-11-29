@@ -413,6 +413,9 @@ struct TypeKeyLayout {
 	/// The rows the layout reads as leaves where the module's pass laid them out: it reads none of their statements, and
 	/// names the classes beneath them from the pass's classes (`LeafDescendantClass`).
 	var rowsReadAsLeaves = Set<Int32>()
+	/// Whether the world calls a row from elsewhere in place of its function: such a row is read as a leaf beneath which
+	/// nothing is named, and is never walked.
+	var readsRowAsCall: @Sendable (Int32) -> Bool = { _ in false }
 	/// The bodies read as leaves.
 	var leafBodies = Set<Int>()
 	/// Each class's place among the classes and the leaf descendants, in the order a walk into the rows would first reach a

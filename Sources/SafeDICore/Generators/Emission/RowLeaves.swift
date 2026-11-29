@@ -109,7 +109,7 @@ extension TypeKeyLayout {
 		var rowsOfLeaves = Set<Int32>()
 		var passClassesOfLeaves = [Int]()
 		for owner in membersByClass.indices {
-			if let passClass = leafSkeleton(ofClass: owner)?.passClass, let row = classes[passClass].row {
+			if let passClass = leafSkeleton(ofClass: owner)?.passClass, let row = classes[passClass].row, !readsRowAsCall(row) {
 				passClassesOfLeaves.append(passClass)
 				if !rowsOfLeaves.insert(row).inserted {
 					rowsToWalk.insert(row)
@@ -126,6 +126,11 @@ extension TypeKeyLayout {
 			classPositions.append(position)
 			position += 1
 			guard let skeleton = leafSkeleton(ofClass: owner) else { continue }
+			// A row the world calls from elsewhere names nothing beneath it and meets no class.
+			guard classes[skeleton.passClass].row.map(readsRowAsCall) != true else {
+				leafDescendantsByClass[owner] = leafDescendants.count..<leafDescendants.count
+				continue
+			}
 			// A leaf whose class starts as a body the world reads could share that body's class.
 			if classes[skeleton.passClass].header.map(headersOfReadBodies.contains) == true, let row = classes[skeleton.passClass].row {
 				rowsToWalk.insert(row)
@@ -139,6 +144,13 @@ extension TypeKeyLayout {
 				guard descendantByPassClass[passClass] == nil else { continue }
 				let prelaidClass = classes[passClass]
 				parentByPassClass[passClass] = parent
+				// A row the world calls from elsewhere is named, and nothing beneath it.
+				if let row = prelaidClass.row, readsRowAsCall(row) {
+					descendantByPassClass[passClass] = leafDescendants.count
+					leafDescendants.append(LeafDescendantClass(passClass: passClass, position: position))
+					position += 1
+					continue
+				}
 				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, prelaidClass.row.map(rowsOfLeaves.contains) != true else {
 					// A leaf met beneath another is walked too: two leaves of one row would each declare its function.
 					var walked: Int? = passClass
@@ -160,14 +172,14 @@ extension TypeKeyLayout {
 		}
 		leafDescendantByPassClass = descendantByPassClass
 		guard !rowsToWalk.isEmpty else { return [] }
-		return Self.closingRowsToWalk(rowsToWalk, walkedPassClasses: walkedPassClasses, passClassesOfLeaves: passClassesOfLeaves, headersOfReadBodies: headersOfReadBodies, classes: classes)
+		return Self.closingRowsToWalk(rowsToWalk, walkedPassClasses: walkedPassClasses, passClassesOfLeaves: passClassesOfLeaves, headersOfReadBodies: headersOfReadBodies, classes: classes, readsRowAsCall: readsRowAsCall)
 	}
 
 	/// `rowsToWalk` with every row the layout that walks them would find to walk too, said of the pass’s classes: a walked
 	/// row’s body is read, so its class’s header joins the headers of read bodies and the rows it calls become leaves, and
 	/// a leaf whose class or whose descendants meet a read header or another leaf’s row is walked in turn. The world’s own
 	/// classes can still tell a later layout of another row to walk, which walks it then.
-	static func closingRowsToWalk(_ rowsToWalk: Set<Int32>, walkedPassClasses: [Int], passClassesOfLeaves: [Int], headersOfReadBodies: Set<String>, classes: [PrelaidClass]) -> Set<Int32> {
+	static func closingRowsToWalk(_ rowsToWalk: Set<Int32>, walkedPassClasses: [Int], passClassesOfLeaves: [Int], headersOfReadBodies: Set<String>, classes: [PrelaidClass], readsRowAsCall: (Int32) -> Bool) -> Set<Int32> {
 		var walked = rowsToWalk
 		var headers = headersOfReadBodies
 		var leaves = passClassesOfLeaves
@@ -194,7 +206,7 @@ extension TypeKeyLayout {
 			var leavesToCheck = [Int]()
 			var checkedLeaves = Set<Int>()
 			for leaf in leaves where checkedLeaves.insert(leaf).inserted {
-				guard let row = classes[leaf].row, !walked.contains(row) else { continue }
+				guard let row = classes[leaf].row, !walked.contains(row), !readsRowAsCall(row) else { continue }
 				guard rowsOfLeaves.insert(row).inserted, classes[leaf].header.map(headers.contains) != true else {
 					newlyWalked.append(leaf)
 					continue
@@ -209,6 +221,7 @@ extension TypeKeyLayout {
 					guard reached.insert(passClass).inserted else { continue }
 					parentByPassClass[passClass] = parent
 					let descendant = classes[passClass]
+					guard descendant.row.map(readsRowAsCall) != true else { continue }
 					guard descendant.row != nil, descendant.header.map(headers.contains) != true, descendant.row.map({ walked.contains($0) || rowsOfLeaves.contains($0) }) != true else {
 						var chain: Int? = passClass
 						while let next = chain {

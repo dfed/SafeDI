@@ -118,7 +118,7 @@ extension TypeKeyLayout {
 							skeletonsByBody[newBody] = skeleton
 							// A row read as a leaf is not read into: the classes beneath it are named from the pass's
 							// (`readLeafDescendants()`).
-							if rowsReadAsLeaves.contains(row) {
+							if rowsReadAsLeaves.contains(row) || readsRowAsCall(row) {
 								leafBodies.insert(newBody)
 							} else {
 								frames.append((body: newBody, children: [], records: skeleton.children, next: 0))
