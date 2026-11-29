@@ -3088,8 +3088,10 @@ struct SeamHoles: Sendable {
 	/// The seam's facts graph, which places each generator of the tree (`SeamPlacesCursor`), where the root the tree is
 	/// built from carries one (`ScopeGenerator.SeamRoot.placesCursorWorld`).
 	private(set) var placesCursorWorld: SeamPlacesCursorWorld?
-	/// The first hole of each own case of the signature, in the signature's order, by the case's index: read where the
-	/// seam's facts graph holds the own cases (`SeamPlacesCursorWorld.ownCase(ofHole:at:)`), and empty elsewhere.
+	/// The hole of each own case of the signature that holds one hole, by the case's index: read where the seam's facts
+	/// graph holds the own cases (`SeamPlacesCursorWorld.ownCase(ofHole:at:)`), and empty elsewhere. A case that holds a
+	/// hole for each of several routes is read by path until the signature stores one hole per case: its routes' fills
+	/// name their own builders.
 	private var holeByCase = [Int: SeamSignature.Hole]()
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
@@ -3506,9 +3508,9 @@ struct SeamHoles: Sendable {
 		sitesByPath[sitePath]
 	}
 
-	/// The hole whose site is the property at the end of `sitePath`, which the generator at `cursor` builds: the first hole
-	/// of the site's own case, where the seam's facts graph holds the signature's own cases and places the generator, and
-	/// otherwise the hole of the path (`site(at:)`).
+	/// The hole whose site is the property at the end of `sitePath`, which the generator at `cursor` builds: the one hole
+	/// of the site's own case, where the seam's facts graph holds the signature's own cases and places the generator and
+	/// the case holds one hole, and otherwise the hole of the path (`site(at:)`).
 	func site(at sitePath: [Property], placedBy cursor: SeamPlacesCursor?) -> SeamSignature.Hole? {
 		guard let cursor, let property = sitePath.last, let ownCase = placesCursorWorld?.ownCase(ofHole: property, at: cursor), let hole = holeByCase[ownCase] else {
 			return site(at: sitePath)
@@ -4038,7 +4040,11 @@ extension SeamHoles {
 		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
 		placesCursorWorld = seamRoot.placesCursorWorld
 		if placesCursorWorld?.ownCaseByKey != nil {
-			for (hole, caseIndex) in zip(seamRoot.signature.holes, seamRoot.signature.caseIndexByHole) where holeByCase[caseIndex] == nil {
+			var holeCountByCase = [Int: Int]()
+			for caseIndex in seamRoot.signature.caseIndexByHole {
+				holeCountByCase[caseIndex, default: 0] += 1
+			}
+			for (hole, caseIndex) in zip(seamRoot.signature.holes, seamRoot.signature.caseIndexByHole) where holeCountByCase[caseIndex] == 1 {
 				holeByCase[caseIndex] = hole
 			}
 		}
