@@ -114,7 +114,7 @@ extension NodeRecords {
 	/// above them only what they bind, take, or find declared by a type around the call (a value only `mock()` takes, which
 	/// no type declares, is left to the walk), and return the value they bind. Every other call is left to the walk, as is a
 	/// call that binds a receive again (`publicMockFilledCallRecord`).
-	private static func filledCallRefusal(of declaration: DeclarationID, call: PublicMockCall, in world: some NodeRecordVariantFacts) -> NodeRecordRefusal? {
+	private static func filledCallRefusal(of declaration: DeclarationID, call _: PublicMockCall, in world: some NodeRecordVariantFacts) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
 		      world.kind(of: declaration) == .constant,
 		      !world.isErased(declaration),
