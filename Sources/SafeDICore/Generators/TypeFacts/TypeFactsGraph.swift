@@ -1871,11 +1871,18 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each of `count` nodes' cycle identity, the property as cycle validation sees it, by the run's ID, and the concrete
-	/// type built, in first-reach order, and its twin, the first other node of its identity, or -1: a constant and a lazy
-	/// wrapper of one label and type. A leaf builds no scope and closes no cycle, nor does a node `declaration` gives none
-	/// of, so its identity is its own. The one definition of twins, which a world's graph reads
-	/// (`MockTreeNamesFromWorld.Refusal.twin`) and the mock worlds' table reads over the union of the worlds
-	/// (`MockWorldsTable`).
+	/// type built, in first-reach order, and its twin, the first other node of its identity that builds another property,
+	/// or -1: a constant and a lazy wrapper of one label and type, or the two kinds of lazy wrapper. A leaf builds no scope
+	/// and closes no cycle, nor does a node `declaration` gives none of, so its identity is its own. The one definition of
+	/// twins, which a world's graph reads (`MockTreeNamesFromWorld.Refusal.twin`) and the mock worlds' table reads over the
+	/// union of the worlds (`MockWorldsTable`).
+	///
+	/// Two nodes of one identity that build one property are no twins. A tree is built over one scope table, whose scopes
+	/// are one record each, and a node's key is its record and its property (`TypeFactsDeclaration.Key`), so the graph of
+	/// one tree or one world never holds two such nodes: it holds one node, which a cycle repeating it closes on through an
+	/// edge. Only the union of the worlds holds two, the records of one type in the internal mocks' scope map and in the
+	/// public mocks' (`MockScopes.forMockRoot`), which no one world reaches both of, so no tree closes a cycle from one on
+	/// the other (`SafeDIToolMockWorldSharingTests`' `…InTwoScopeMaps…` cells).
 	static func cycleIdentitiesAndTwins(count: Int, declaration: (Int) -> TypeFactsDeclaration?) -> (cycleIDs: [CycleID], twins: [Int32]) {
 		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
 		let cycleIDs = (0..<count).map { index -> Int32 in
@@ -1885,18 +1892,21 @@ struct TypeFactsGraph: Sendable {
 			let property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
 			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: node.scope.concreteTypeID.raw))
 		}
+		// Each identity's first node, and its first node that builds another property than that one.
 		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		var secondNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		var firstNodeOfOtherPropertyByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		let properties = (0..<count).map { declaration($0)?.key.property ?? -1 }
 		for (index, identity) in cycleIDs.enumerated() {
-			if firstNodeByIdentity[Int(identity)] < 0 {
+			let first = firstNodeByIdentity[Int(identity)]
+			if first < 0 {
 				firstNodeByIdentity[Int(identity)] = Int32(index)
-			} else if secondNodeByIdentity[Int(identity)] < 0 {
-				secondNodeByIdentity[Int(identity)] = Int32(index)
+			} else if firstNodeOfOtherPropertyByIdentity[Int(identity)] < 0, properties[index] != properties[Int(first)] {
+				firstNodeOfOtherPropertyByIdentity[Int(identity)] = Int32(index)
 			}
 		}
 		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
 			let first = firstNodeByIdentity[Int(identity)]
-			return first == Int32(index) ? secondNodeByIdentity[Int(identity)] : first
+			return properties[index] == properties[Int(first)] ? firstNodeOfOtherPropertyByIdentity[Int(identity)] : first
 		}
 		return (cycleIDs, twins)
 	}

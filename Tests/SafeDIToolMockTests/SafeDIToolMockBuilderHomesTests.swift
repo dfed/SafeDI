@@ -380,8 +380,12 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		    @Instantiated let leaf: Leaf
 		}
 		""")
-		// A world that reaches a public mock's twin shares nothing, so it has no rows to home.
-		#expect(rows == [])
+		// The public mock's world is built over a scope map of its own, so its records of `Leaf` are no twins of the internal
+		// mocks' (`TypeFactsGraph.cycleIdentitiesAndTwins(count:declaration:)`), and the worlds share them.
+		#expect(rows == [
+			"0 feature: Feature: local, no generated internal mock",
+			"1 leaf: Leaf: local, no function",
+		])
 	}
 
 	@Test
