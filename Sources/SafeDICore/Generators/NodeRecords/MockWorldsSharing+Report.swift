@@ -46,7 +46,7 @@ extension MockWorldsSharing {
 	///   - configurationEntriesExpandedCount: How many of them the module expanded into its roots' records.
 	///   - worldsWalkedForImports: How many roots left with no tree folded their imports over their world.
 	///   - sharedDeclarationsVisitedForImports: How many shared declarations the clean roots' imports visited.
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int) -> MockWorldSharingReport {
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
 		for world in shared.worlds {
@@ -84,7 +84,7 @@ extension MockWorldsSharing {
 		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
 		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
 		for (index, (world, pins)) in zip(worlds, pinsByWorld).enumerated() {
-			let whole = Self.worldBuiltWhole(rootedAt: world.root)
+			let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root)
 			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
 			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()
 			differences += Self.difference(if: !differingLabels.isEmpty, "\(world.mockedType.asSource): the receives pinned wherever their type is built of \(differingLabels) differ from the world built whole’s")
@@ -145,6 +145,9 @@ extension MockWorldsSharing {
 			worldsBuiltWholeForCleanRootsCount: cleanTypes.count(where: typesBuiltWholeByLowering.contains),
 			worldsWalkedForImports: worldsWalkedForImports,
 			sharedDeclarationsVisitedForImports: sharedDeclarationsVisitedForImports,
+			worldsBuiltWholeForNames: worldsBuiltWholeForNames,
+			topGraphDeclarationsVisitedForNames: topGraphNaming?.treeNamesDeclarationVisits ?? 0,
+			sharedDeclarationsReadForNames: topGraphNaming?.sharedDeclarationsRead ?? 0,
 		)
 	}
 
@@ -301,12 +304,6 @@ extension MockWorldsSharing {
 			differences += MockWorldsRows.differences(between: cleanRecord.resolvingBuiltRecordsHandedToChildren(to: cleanOverrides), and: wholeRecord, resolvedTo: overrides(ofParentOf: whole.declaration(of: wholeVariant), in: whole)).map { "\(label): \($0)" }
 		}
 		return differences
-	}
-
-	/// The mock world of `root` built whole, which the oracles compare a world's facts, read from the shared graph or its
-	/// columns, against (`MockWorldColumnsObservation` too). Only a test's observer builds it.
-	static func worldBuiltWhole(rootedAt root: ConstructionScope) -> TypeFactsGraph {
-		TypeFactsGraph(root: root, forMockGeneration: true)
 	}
 
 	/// `text` as the one difference, where `isDifferent` holds; otherwise none, spelled only for a difference.

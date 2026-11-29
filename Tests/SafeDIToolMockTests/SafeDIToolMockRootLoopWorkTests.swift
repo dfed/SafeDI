@@ -30,9 +30,9 @@ import Testing
 /// declarations of an added root's world outside the chain the roots share, the root, its own leaves, `Shared` and
 /// the chain's first declaration, number t = m + 3.
 ///
-/// Each test pins, step by step, what one more root adds: work(R + 1) − work(R). Today each root builds and walks its
-/// whole world, so most steps add t + c·S, the same for every R; once the loop reads each root's answers from the mock
-/// worlds' shared graph, each walk adds t and no world is built.
+/// Each test pins, step by step, what one more root adds: work(R + 1) − work(R). A root its world decides clean is
+/// named from its top graph and answers its erased instantiators from the columns, so those steps add t; the steps that
+/// still add t + c·S, the same for every R, walk the promoted scope's tree or a world built whole for the tree's checks.
 struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	// MARK: Initialization
 
@@ -53,19 +53,20 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let (work, reports, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
-		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations. Each
-		// step below grows with S, as long as each root builds and walks its whole world; the steps that read the mock
-		// worlds' shared graph instead will each add t.
+		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations. Its top
+		// graph holds the root, its own leaves, `Shared` and the frontier `Chain0`: t. The root is named from its top graph
+		// (`MockWorldsTopGraphNaming`); the steps that still grow with S walk the promoted scope or a world built for the
+		// oracles.
 		#expect(work == [
-			// Two worlds built whole: the one `UnbuiltMockRoot.namedFromWorld` names the root from, and the one
-			// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)` builds because the executor's
-			// `MockRootTreeChecksOracle` compares the tree's checks, though the root's scopes ask nothing of its world.
-			.buildingMockRootWorld: 2 * (t - 1 + s),
-			// Every declaration of the world.
-			.readingMockTreeNamesReach: t - 1 + s,
-			// Every declaration but the root.
-			.readingMockTreeNamesInGenerationOrder: t - 2 + s,
-			.readingMockTreeNamesInDeclarationOrder: t - 2 + s,
+			// One world built whole, the one `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)` builds
+			// because the executor's `MockRootTreeChecksOracle` compares the tree's checks, though the root's scopes ask
+			// nothing of its world: no world is built whole to name the root.
+			.buildingMockRootWorld: t - 1 + s,
+			// Every declaration of the top graph.
+			.readingMockTreeNamesReach: t,
+			// Every declaration of the top graph but the root.
+			.readingMockTreeNamesInGenerationOrder: t - 1,
+			.readingMockTreeNamesInDeclarationOrder: t - 1,
 			// No dependency is uncovered, so nothing is hidden.
 			.readingMockTreeNamesHidden: 0,
 			// The root's own children, `Shared` and its own leaves.
@@ -73,8 +74,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit
 			// (`MockWorldsSharedColumns`): t (over the world built whole: t − 1 + S).
 			.scanningMockWorldForErased: t,
-			// The fold over the added root's world: every declaration of it, and each state but the root's.
-			.foldingMockSendableConfigurations: 2 * (t - 1 + s) - 1,
+			// The fold over the added root's top graph, the frontier a leaf the module's fold of the shared graph starts from:
+			// every declaration of it, and each state but the root's.
+			.foldingMockSendableConfigurations: 2 * t - 1,
 			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
 			.findingMockSendableCapture: t - 1 + s,
 			// Three walks of the promoted scope's whole tree (`MockRootTreeChecks`, `canHoldUnpassableCycleLabel`, the cycle
@@ -104,23 +106,24 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
 		// tree; the records refuse each root, whose tree is then built.
 		#expect(work == [
-			// Three worlds built whole: the one the root is named from, and two that answer the tree's checks, for the root
-			// left unbuilt and for the tree built after its records refuse it.
-			.buildingMockRootWorld: 3 * (t + 2 + s),
-			// Every declaration of the world.
-			.readingMockTreeNamesReach: t + 2 + s,
-			// Every declaration but the root.
-			.readingMockTreeNamesInGenerationOrder: t + 1 + s,
-			.readingMockTreeNamesInDeclarationOrder: t + 1 + s,
-			// Every node of the built graph, once, for the uncovered `engine` `Chain1`'s `engine` hides.
-			.readingMockTreeNamesHidden: t + 2 + s,
+			// Two worlds built whole, that answer the tree's checks, for the root left unbuilt and for the tree built after its
+			// records refuse it: the root is named from its top graph.
+			.buildingMockRootWorld: 2 * (t + 2 + s),
+			// Every declaration of the top graph.
+			.readingMockTreeNamesReach: t,
+			// Every declaration of the top graph but the root.
+			.readingMockTreeNamesInGenerationOrder: t - 1,
+			.readingMockTreeNamesInDeclarationOrder: t - 1,
+			// Every node of the top graph, once, for the uncovered `engine` `Chain1`'s `engine` hides, the frontier answering
+			// for the chain beneath it.
+			.readingMockTreeNamesHidden: t,
 			// The root's own children.
 			.readingMockRootInputs: t - 2,
 			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
 			// instantiators: t (over the world built whole: t + 2 + S).
 			.scanningMockWorldForErased: t,
-			// The fold over the added root's world, as without the features.
-			.foldingMockSendableConfigurations: 2 * (t + 2 + s) - 1,
+			// The fold over the added root's top graph, as without the features.
+			.foldingMockSendableConfigurations: 2 * t - 1,
 			// Two capture checks, one with each world that answers the tree's checks, each scanning the world for a
 			// `@Sendable` function, `Chain2`'s `SendableInstantiator` opening one, and visiting its variants: t + 7 + S each.
 			.findingMockSendableCapture: 2 * (t + 7 + s),
