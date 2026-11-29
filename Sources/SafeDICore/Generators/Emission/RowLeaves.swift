@@ -80,15 +80,23 @@ extension TypeKeyLayout {
 		return skeletonsByBody[membersByClass[owner][0]]
 	}
 
-	/// Each class of the module's pass beneath the rows this layout reads as leaves, in the order a walk into them would
-	/// first reach a member, each placed in the order of the world's classes right after the leaf that first reaches it;
-	/// `false` where a world's own class could share a class with one, which only a walk into the rows tells apart.
-	mutating func readLeafDescendants() -> Bool {
-		guard !leafBodies.isEmpty, let classes = prelaidRows?.classes else { return true }
-		// A body this layout reads stands for a leaf's whole class or for none of it.
-		for owner in membersByClass.indices.dropFirst() where membersByClass[owner].contains(where: leafBodies.contains) {
-			guard membersByClass[owner].allSatisfy(leafBodies.contains) else { return false }
+	/// Each class of the module’s pass beneath the rows this layout reads as leaves, in the order a walk into them would
+	/// first reach a member, each placed in the order of the world’s classes right after the leaf that first reaches it.
+	/// Returns the rows to walk instead of reading as leaves: where a world’s own class could share a class with one
+	/// beneath a leaf, which only a walk into the rows tells apart, the leaf and the rows between it and that class, and
+	/// none where every leaf reads.
+	mutating func readLeafDescendants() -> Set<Int32> {
+		guard !leafBodies.isEmpty, let classes = prelaidRows?.classes else { return [] }
+		var rowsToWalk = Set<Int32>()
+		// A body this layout reads stands for a leaf’s whole class or for none of it.
+		for owner in membersByClass.indices.dropFirst() where membersByClass[owner].contains(where: leafBodies.contains) && !membersByClass[owner].allSatisfy(leafBodies.contains) {
+			for member in membersByClass[owner] where leafBodies.contains(member) {
+				if let row = bodies[member].record?.row {
+					rowsToWalk.insert(row)
+				}
+			}
 		}
+		guard rowsToWalk.isEmpty else { return rowsToWalk }
 		var headersOfReadBodies = Set<String>()
 		for owner in membersByClass.indices.dropFirst() where leafSkeleton(ofClass: owner) == nil {
 			for member in membersByClass[owner] where skeletonsByBody[member] == nil {
@@ -98,7 +106,8 @@ extension TypeKeyLayout {
 			}
 		}
 		// A row the world reads as a leaf and also meets beneath another leaf is one class of the world built whole, numbered
-		// where it is met first: a world whose leaves reach one another walks the rows instead.
+		// where it is met first: a leaf that reaches another leaf, or a class the world read itself, is walked instead, with
+		// the rows between, and every other leaf still reads.
 		let passClassesOfLeaves = Set(membersByClass.indices.compactMap { leafSkeleton(ofClass: $0)?.passClass })
 		var descendantByPassClass = [Int: Int]()
 		classPositions = []
@@ -110,21 +119,33 @@ extension TypeKeyLayout {
 			position += 1
 			guard let skeleton = leafSkeleton(ofClass: owner) else { continue }
 			let first = leafDescendants.count
-			// The walk reads a row's statements in order, each one's beneath it before the next.
-			var pending = Array(classes[skeleton.passClass].calleeClasses.compactMap(\.self).reversed())
-			while let passClass = pending.popLast() {
+			// The walk reads a row’s statements in order, each one’s beneath it before the next.
+			var pending = classes[skeleton.passClass].calleeClasses.compactMap(\.self).reversed().map { (passClass: $0, parent: skeleton.passClass) }
+			var parentByPassClass = [Int: Int]()
+			while let (passClass, parent) = pending.popLast() {
 				guard descendantByPassClass[passClass] == nil else { continue }
 				let prelaidClass = classes[passClass]
-				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, !passClassesOfLeaves.contains(passClass) else { return false }
+				parentByPassClass[passClass] = parent
+				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, !passClassesOfLeaves.contains(passClass) else {
+					// A leaf met beneath another stays a leaf: the walk into the other reads it as one.
+					var walked: Int? = passClassesOfLeaves.contains(passClass) ? parent : passClass
+					while let next = walked {
+						if let row = classes[next].row {
+							rowsToWalk.insert(row)
+						}
+						walked = parentByPassClass[next]
+					}
+					break
+				}
 				descendantByPassClass[passClass] = leafDescendants.count
 				leafDescendants.append(LeafDescendantClass(passClass: passClass, position: position))
 				position += 1
-				pending += prelaidClass.calleeClasses.compactMap(\.self).reversed()
+				pending += prelaidClass.calleeClasses.compactMap(\.self).reversed().map { (passClass: $0, parent: passClass) }
 			}
 			leafDescendantsByClass[owner] = first..<leafDescendants.count
 		}
 		leafDescendantByPassClass = descendantByPassClass
-		return true
+		return rowsToWalk
 	}
 
 	/// The leaf descendants each class reached as a leaf calls, by statement, and each leaf descendant's.
