@@ -49,21 +49,8 @@ extension NodeRecords {
 	/// rename nor a property nothing fulfills has. Such a child makes the node's override a configuration, as a field its
 	/// construction takes does (`mockConfigurationFieldArguments(of:in:)`); a node with neither is overridden by a
 	/// closure. Each record, and each local that names a node's override, asks here, so that they agree.
-	/// A frontier of a mock world's top graph, a leaf there, answers as the mock worlds' shared graph does
-	/// (`NodeRecordSources.buildsMockChildWithOverride(_:)`).
 	static func buildsMockChildWithOverride(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		world.buildsMockChildWithOverride(declaration)
-	}
-
-	/// Whether one of the children `world`'s edges give `declaration` has an override of its own.
-	static func buildsMockChildWithOverride(amongEdgesOf declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		world.edges(from: declaration).contains { isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
-	}
-
-	/// Whether a child of `kind`, built for `scope`, has an override of its own: neither a rename nor a property nothing
-	/// fulfills.
-	static func isChildWithOverride(kind: TypeFactsKind, scope: ConstructionScope) -> Bool {
-		kind != .alias && !scope.isUnavailableDependency
+		world.edges(from: declaration).contains { world.kind(of: $0) != .alias && !world.scope(of: $0).isUnavailableDependency }
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is overridden by its configuration rather than by a closure:

@@ -165,10 +165,6 @@ extension TypeFactsGraph {
 		let typesDeclaredEscaping: [TypeDescription]
 		let reads: [Seed.Read]
 		let formsRead: [FormRead]
-		/// Whether the declaration builds a child with an override of its own, which makes its override a configuration
-		/// (`NodeRecords.buildsMockChildWithOverride(_:in:)`): a fact of the shared graph, which every world's top graph,
-		/// holding the declaration as a leaf, reads rather than its own empty edges.
-		let buildsMockChildWithOverride: Bool
 	}
 
 	/// A mock world's top graph: the world's graph from `root`, in which each declaration `frontierRows` gives rows of is a
@@ -197,7 +193,6 @@ extension TypeFactsGraph {
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		typesBeneath: BitRows,
 		typesDeclaredEscaping: BitRows,
-		kinds: [TypeFactsKind],
 	) -> [FrontierRows] {
 		graph.nodes.indices.map { node in
 			FrontierRows(
@@ -214,9 +209,6 @@ extension TypeFactsGraph {
 				formsRead: forms.rows.columns(inRow: node).map { formID in
 					let form = forms.table[Int(formID)]
 					return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
-				},
-				buildsMockChildWithOverride: graph.edges(from: node).contains { child in
-					NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
 				},
 			)
 		}
@@ -279,24 +271,13 @@ struct MockWorldsSharedGraph: Sendable {
 		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds)
 		self.graph = graph
 		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
-			let (builtTopGraph, top) = topAndSet
+			let (topGraph, top) = topAndSet
 			let (isFrontier, calls) = frontierAndCalls
 			let frontierCalls = calls.map { FrontierCall(caller: $0.caller, edgeIndex: $0.edgeIndex, frontierVariant: $0.callee, sharedVariant: graph.variants.seedVariants[$0.seed]) }
-			let parents = Self.parentsOfSharedDeclarations(topGraph: builtTopGraph, isFrontier: isFrontier, shared: graph, table: table, top: top)
-			let frontierNodes: [(topNode: Int32, sharedNode: Int32)] = isFrontier.indices.compactMap { node in
-				guard isFrontier[node], let sharedNode = graph.graph.index(of: builtTopGraph.graph.nodes[node]) else { return nil }
-				return (Int32(node), Int32(sharedNode))
-			}
-			let topDeclarationByTableID = Self.topDeclarationsByTableID(of: builtTopGraph, table: table, top: top)
-			var topGraph = builtTopGraph
-			Self.answerParentsAcrossSharedGraph(in: &topGraph, frontierNodes: frontierNodes, parents: parents, shared: graph, topDeclarationByTableID: topDeclarationByTableID)
 			return World(
 				topGraph: topGraph,
-				frontierNodes: frontierNodes,
 				frontierCalls: frontierCalls,
-				parentsByDeclaration: parents.shared,
-				parentsOfTopDeclarationsBeneathShared: parents.topBeneathShared,
-				topDeclarationByTableID: topDeclarationByTableID,
+				parentsByDeclaration: Self.parentsOfSharedDeclarations(topGraph: topGraph, isFrontier: isFrontier, shared: graph, table: table, top: top),
 				builtWholeReason: Self.reachesVariantsApartOnlyByClass(from: frontierCalls, in: graph) ? .callsSharedDeclarationInOtherClasses : nil,
 			)
 		}
@@ -337,10 +318,8 @@ struct MockWorldsSharedGraph: Sendable {
 	/// The shared declarations the world reaches, in the order the world built whole first reaches them, each with its
 	/// parents in the world's order of edges: the world's walk, taking a top declaration's edges from its top graph and a
 	/// shared one's from the shared graph, which the world built whole walks alike, since a declaration's edges are its
-	/// scope's (`TypeFactsDeclaration.edges`). Beside them, each declaration the world keeps top that a shared one
-	/// builds (a child of the root the shared graph builds too), by its position in the shared graph, with its parents in
-	/// the world. The walk dies with the call.
-	private static func parentsOfSharedDeclarations(topGraph: TypeFactsGraph, isFrontier: [Bool], shared: TypeFactsGraph, table: MockWorldsTable, top: Set<Int32>) -> (shared: [(declaration: Int32, parents: [Parent])], topBeneathShared: [Int32: [Parent]]) {
+	/// scope's (`TypeFactsDeclaration.edges`). The walk dies with the call.
+	private static func parentsOfSharedDeclarations(topGraph: TypeFactsGraph, isFrontier: [Bool], shared: TypeFactsGraph, table: MockWorldsTable, top: Set<Int32>) -> [(declaration: Int32, parents: [Parent])] {
 		let walk = OrderedGraph(root: WorldNode.top(0)) { node in
 			switch node {
 			case let .top(index):
@@ -367,92 +346,14 @@ struct MockWorldsSharedGraph: Sendable {
 				parentsByNode[Int(target)].append(parent)
 			}
 		}
-		var topBeneathShared = [Int32: [Parent]]()
-		let sharedParents: [(declaration: Int32, parents: [Parent])] = walk.nodes.enumerated().compactMap { index, node in
+		return walk.nodes.enumerated().compactMap { index, node in
 			switch node {
-			case let .top(topIndex):
-				if parentsByNode[index].contains(where: \.isShared), let sharedIndex = shared.graph.index(of: topGraph.graph.nodes[topIndex]) {
-					topBeneathShared[Int32(sharedIndex)] = parentsByNode[index]
-				}
-				return nil
+			case .top:
+				nil
 			case let .shared(sharedIndex):
-				return (Int32(sharedIndex), parentsByNode[index])
+				(Int32(sharedIndex), parentsByNode[index])
 			}
 		}
-		return (sharedParents, topBeneathShared)
-	}
-
-	/// The declaration of `topGraph` each declaration the world keeps top is, by its table ID: what a parent `.top` names.
-	private static func topDeclarationsByTableID(of topGraph: TypeFactsGraph, table: MockWorldsTable, top: Set<Int32>) -> [Int32: DeclarationID] {
-		var declarations = [Int32: DeclarationID]()
-		for (index, declaration) in topGraph.graph.nodes.enumerated() {
-			if let id = table.declarationID(of: declaration), top.contains(id) {
-				declarations[id] = DeclarationID(index)
-			}
-		}
-		return declarations
-	}
-
-	/// What a world's top graph answers of the parents of a declaration the world reaches through a parent of the shared
-	/// graph too (`TypeFactsGraph.parentsAcrossSharedGraph`), which the top graph's own parents lack: the questions a
-	/// record's making and a world's refusals ask of a declaration's parents (`NodeRecordSources`), answered over every
-	/// parent the world reaches it through, as the world built whole answers them. A shared parent is built beneath a
-	/// root's child at the nearest (`MockWorldsTable`), never by the root, so it captures no local of its own.
-	struct ParentsAcrossSharedGraph: Sendable {
-		let count: Int
-		let isBuiltByRootAlone: Bool
-		let isSentToActor: Bool
-		var firstParentCapturesOverridesLocal = false
-	}
-
-	/// Sets the answers of `topGraph`'s declarations that the world reaches through a parent of the shared graph too: each
-	/// frontier a shared declaration builds, and each declaration the world keeps top that a shared one builds, from the
-	/// parents the world reaches it through (`parentsOfSharedDeclarations`). Once per world, before any record is made of
-	/// it; a declaration whose parents are all top keeps the top graph's answers.
-	private static func answerParentsAcrossSharedGraph(
-		in topGraph: inout TypeFactsGraph,
-		frontierNodes: [(topNode: Int32, sharedNode: Int32)],
-		parents: (shared: [(declaration: Int32, parents: [Parent])], topBeneathShared: [Int32: [Parent]]),
-		shared: TypeFactsGraph,
-		topDeclarationByTableID: [Int32: DeclarationID],
-	) {
-		var parentsByTopNode = [(topNode: Int32, parents: [Parent])]()
-		let sharedParentsByDeclaration = Dictionary(parents.shared, uniquingKeysWith: { first, _ in first })
-		for (topNode, sharedNode) in frontierNodes {
-			guard let frontierParents = sharedParentsByDeclaration[sharedNode], frontierParents.contains(where: \.isShared) else { continue }
-			parentsByTopNode.append((topNode, frontierParents))
-		}
-		for (sharedNode, topParents) in parents.topBeneathShared.sorted(by: { $0.key < $1.key }) {
-			guard let topNode = topGraph.graph.index(of: shared.graph.nodes[Int(sharedNode)]) else { continue }
-			parentsByTopNode.append((Int32(topNode), topParents))
-		}
-		guard !parentsByTopNode.isEmpty else { return }
-		let rootTableID = topDeclarationByTableID.first { $0.value == topGraph.rootDeclaration }?.key
-		let graph = topGraph
-		func isActorBuiltWithInitializer(_ parent: Parent) -> Bool {
-			switch parent {
-			case let .top(tableID):
-				topDeclarationByTableID[tableID].map { NodeRecords.isActorBuiltWithInitializer($0, in: graph) } ?? false
-			case let .shared(sharedDeclaration):
-				NodeRecords.isActorBuiltWithInitializer(sharedDeclaration, in: shared)
-			}
-		}
-		var answers = [ParentsAcrossSharedGraph?](repeating: nil, count: topGraph.declarationCount)
-		for (topNode, nodeParents) in parentsByTopNode {
-			answers[Int(topNode)] = ParentsAcrossSharedGraph(
-				count: nodeParents.count,
-				isBuiltByRootAlone: nodeParents.allSatisfy { $0 == rootTableID.map(Parent.top) },
-				isSentToActor: nodeParents.contains(where: isActorBuiltWithInitializer),
-			)
-		}
-		topGraph.parentsAcrossSharedGraph = answers
-		// Whether the first parent captures its local reads that parent's own answers, so it is asked once those are set.
-		let answeredGraph = topGraph
-		for (topNode, nodeParents) in parentsByTopNode {
-			guard case let .top(tableID) = nodeParents.first, let parent = topDeclarationByTableID[tableID], parent != answeredGraph.rootDeclaration else { continue }
-			answers[Int(topNode)]?.firstParentCapturesOverridesLocal = NodeRecords.isBuiltInSendableFunction(parent, in: answeredGraph) && NodeRecords.capturesOverridesLocal(parent, in: answeredGraph)
-		}
-		topGraph.parentsAcrossSharedGraph = answers
 	}
 
 	/// A parent a world reaches a shared declaration through: a declaration of its own graph, by its table ID, or one of
@@ -460,14 +361,6 @@ struct MockWorldsSharedGraph: Sendable {
 	enum Parent: Hashable, Sendable {
 		case top(Int32)
 		case shared(Int32)
-
-		/// Whether the parent is a declaration of the shared graph.
-		var isShared: Bool {
-			switch self {
-			case .top: false
-			case .shared: true
-			}
-		}
 	}
 
 	/// A call a world's top declaration makes into the shared graph: the world's calling variant and the index of its
@@ -483,19 +376,11 @@ struct MockWorldsSharedGraph: Sendable {
 	struct World: Sendable {
 		/// The world's own graph, whose frontier's variants are its calls into the shared graph.
 		let topGraph: TypeFactsGraph
-		/// Each frontier of the top graph, a leaf there, with its node in the shared graph, in the top graph's node order.
-		let frontierNodes: [(topNode: Int32, sharedNode: Int32)]
 		/// The world's calls into the shared graph, in its variants' order, each variant's in edge order.
 		let frontierCalls: [FrontierCall]
 		/// Each shared declaration the world reaches, by its position in the shared graph, in the order the world first
 		/// reaches them, with the parents the world reaches it through, in the world's order of edges.
 		let parentsByDeclaration: [(declaration: Int32, parents: [Parent])]
-		/// Each declaration the world keeps top that a shared declaration builds, by its position in the shared graph, with
-		/// the parents the world reaches it through, in the world's order of edges: a child of the world's root that the
-		/// shared graph builds too, whose parents a shared record can ask of.
-		let parentsOfTopDeclarationsBeneathShared: [Int32: [Parent]]
-		/// The declaration of `topGraph` each parent `.top` names, by its table ID.
-		let topDeclarationByTableID: [Int32: DeclarationID]
 		/// Why the shared graph's facts cannot stand for the world's, so that it is built whole, or `nil` where they can.
 		let builtWholeReason: MockWorldSharingReport.BuiltWholeReason?
 	}
