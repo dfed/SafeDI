@@ -236,7 +236,7 @@ extension NodeRecords {
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
 	/// a function called both beneath the pin and away from it takes the name as a parameter
 	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
-	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordRefusal? {
+	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		let mockRootNames = world.mockRootNames
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
@@ -276,7 +276,7 @@ extension NodeRecords {
 	/// a label pinned from above is built before an earlier child, and neither that child's tree nor an earlier one's
 	/// requires it, the world may have moved it ahead for a receive of the label only if available, which the walk passes
 	/// `nil`.
-	private static func refusalOfOrderingRootChildren(in world: some NodeRecordSources) -> NodeRecordRefusal? {
+	private static func refusalOfOrderingRootChildren(in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		let mockRootNames = world.mockRootNames
 		let children = Array(world.edges(from: world.rootDeclaration))
 		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
@@ -297,7 +297,7 @@ extension NodeRecords {
 	}
 
 	/// The properties the types of `declaration`'s tree, its own included, receive and require.
-	private static func requiredReceives(beneath declaration: DeclarationID, in world: some NodeRecordSources) -> Set<Property> {
+	private static func requiredReceives(beneath declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Set<Property> {
 		var received = Set<Property>()
 		var visited: Set<DeclarationID> = [declaration]
 		var declarationsToVisit = [declaration]

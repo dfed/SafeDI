@@ -26,7 +26,7 @@
 /// A node's tree receives what its type receives, and what its children's trees receive that the node neither declares
 /// nor forwards (`ScopeGenerator.receives`), made once per node, children first.
 struct NodeBuildOrder: Sendable {
-	init(world: some NodeRecordSources) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts) throws(NodeRecordRefusal) {
 		let declarationCount = world.declarationCount
 		var receivedByDeclaration = [Set<Property>?](repeating: nil, count: declarationCount)
 		// A child met again on the path closes a cycle of edges, which this order cannot hold: the world is refused as a
