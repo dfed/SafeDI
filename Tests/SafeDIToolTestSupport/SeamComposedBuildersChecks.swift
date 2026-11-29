@@ -18,11 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 import SafeDICore
-@testable import SafeDIToolLibrary
 import Testing
+@testable import SafeDIToolLibrary
 
 extension SeamComposedBuildersComparison {
 	/// The parts the builders shaped from the seam's facts hold otherwise than the tree's, each by name: those a signature

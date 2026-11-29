@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// A scope of a seam's tree as the seam's facts give it, which the shaping of the seam's builders reads in place of the
 /// tree's generator (`SeamShapingNode`), so the seam's signature is shaped without the tree.
 ///
