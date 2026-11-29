@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The received properties of the scopes of a cycle are completed in passes over the cycle, once per scope and pass,
-/// before any walk along the cycle's paths (`cycle-generation.md`, "Walks"). Each test runs `generate` with the passes and
+/// before any walk along the cycle's paths (`cycle-edges.md`, "Memoized walks"). Each test runs `generate` with the passes and
 /// without them and requires the same outcome, the generated code or the diagnostics, byte for byte, and counts the
 /// scopes whose received properties were collected, so that a test of a shape left to the walk shows the walk ran.
 struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
@@ -339,7 +339,7 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 		let outcome: Outcome
 		do {
 			let output = try await ValidationWalkObservation.$completesReceivedPropertiesByComponent.withValue(completingByComponent) {
-				try await ValidationWalkObservation.$observer.withValue({ continuation.yield($0) }) {
+				try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				}
 			}
@@ -362,8 +362,7 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 		return Run(outcome: outcome, collectedScopeCount: collectedScopeCount)
 	}
 
-	/// `text` with each fixture's directory left out, so two runs' diagnostics, and the `#sourceLocation` directives of
-	/// their generated code, compare equal.
+	/// `text` with each fixture's directory left out, so two runs' diagnostics compare equal.
 	private static func withFixtureNames(_ text: String) -> String {
 		text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
 			guard let swiftRange = line.range(of: ".swift"),
@@ -488,7 +487,7 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 		let outcome: Outcome
 		do {
 			let output = try await ValidationWalkObservation.$completesReceivedPropertiesByComponent.withValue(completingByComponent) {
-				try await ValidationWalkObservation.$observer.withValue({ continuation.yield($0) }) {
+				try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 				}
 			}

@@ -24,19 +24,38 @@ import Testing
 /// Soundness rule 1 of node records: at every place of every production root they accept, node records' record of the
 /// place's node equals the record the tree's place made (`NodeRecordsObservation`). Where `SAFEDI_NODE_RECORDS_REPORT`
 /// names a file, each root's outcome is appended to it as a line: the test, the root, `laid out`, `accepted`, or the
-/// refusal's kind, the count of differences, every refusal the world holds, and `mock` for a mock's root. Where `SAFEDI_NODE_RECORDS_LAY_OUT` is `1`, every root node records accept is laid out from them.
+/// refusal's kind, the count of differences, every refusal the world holds, `mock` for a mock's root, and the entries of the
+/// approved differences that account for the root's differences (`outcome(of:approving:)`), which
+/// `Scripts/node-records-approved-differences.py` tallies. Where `SAFEDI_NODE_RECORDS_LAY_OUT` is `1`, every production
+/// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
+/// mock root: a sweep's switches, under which a test that compares a file with a function fails on the other text, and
+/// what is read is what does not compile.
 enum NodeRecordsChecks {
+	/// Whether a run lays out from node records every production root they accept: a test said so, or the sweep's switch
+	/// did. A run started outside `checking(_:)`, as the run over split module info files is, reads it too, so that it
+	/// generates in the mode of the run it is compared with.
+	static var laysOutRoots: Bool {
+		NodeRecordsObservation.laysOutRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT"] == "1"
+	}
+
+	/// Whether a run lays out from node records every internal mock root they accept, as `laysOutRoots` says of
+	/// production roots.
+	static var laysOutMockRoots: Bool {
+		NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1"
+	}
+
 	static func checking<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let reportPath = ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REPORT"]
 		let testName = Test.current?.name ?? "unknown test"
-		let laysOutRoots = NodeRecordsObservation.laysOutRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT"] == "1"
+		let laysOutRoots = laysOutRoots
+		let laysOutMockRoots = laysOutMockRoots
 		let enclosingObserver = NodeRecordsObservation.observer
 		let enclosingSeamCallObserver = SeamCallRecordObservation.observer
 		// A seam call's record, as the engine is to spell it, must list what its text reads, binds and declares, and spell
 		// the text's guard line and builder arguments.
-		let seamCallObserver: @Sendable (SeamCallRecordObservation) -> Void = { call in
+		let seamCallObserver = TaskLocalFunction<@Sendable (SeamCallRecordObservation) -> Void> { call in
 			if let boundNames = call.boundNames {
-				for mismatch in HoleSiteRecordObservation.recordMismatches(text: call.text, readNames: call.readNames, boundNames: boundNames, place: "a seam call") {
+				for mismatch in HoleSiteRecordObservation.recordMismatches(text: call.text, readNames: call.readNames, boundNames: boundNames, keptFunctionNames: call.keptFunctionNames, place: "a seam call") {
 					Issue.record(Comment(rawValue: mismatch))
 				}
 			}
@@ -50,7 +69,7 @@ enum NodeRecordsChecks {
 		}
 		let enclosingDispatcherObserver = DispatcherRecordObservation.observer
 		// A dispatcher's declaration, spelled from the call's records alone, must be the text the tree writes.
-		let dispatcherObserver: @Sendable (DispatcherRecordObservation) -> Void = { dispatcher in
+		let dispatcherObserver = TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void> { dispatcher in
 			if dispatcher.spelledFromRecord != dispatcher.text {
 				Issue.record(Comment(rawValue: "The records of a dispatcher spell\n\(dispatcher.spelledFromRecord)\nwhere the tree writes\n\(dispatcher.text)"))
 			}
@@ -58,7 +77,7 @@ enum NodeRecordsChecks {
 		}
 		let enclosingFillObserver = FillSignatureObservation.observer
 		// A fill's function, up to its tree, spelled from the fill's record alone, must be the text the tree writes.
-		let fillObserver: @Sendable (FillSignatureObservation) -> Void = { fill in
+		let fillObserver = TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void> { fill in
 			if fill.spelledFromRecord != fill.written {
 				Issue.record(Comment(rawValue: "The record of a fill spells\n\(fill.spelledFromRecord.joined(separator: "\n"))\nwhere the tree writes\n\(fill.written.joined(separator: "\n"))"))
 			}
@@ -67,26 +86,43 @@ enum NodeRecordsChecks {
 		return try await SeamCallRecordObservation.$observer.withValue(seamCallObserver) {
 			try await DispatcherRecordObservation.$observer.withValue(dispatcherObserver) {
 				try await FillSignatureObservation.$observer.withValue(fillObserver) {
-					try await checkingNodeRecords(laysOutRoots: laysOutRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+					try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
 				}
 			}
 		}
 	}
 
-	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, reportPath: String?, testName: String, enclosingObserver: (@Sendable (NodeRecordsReport) -> Void)?, _ body: () async throws -> Result) async rethrows -> Result {
+	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
+		// The walk of a world's declarations must find a cycle member may be built two ways wherever the records' per-type plan of cycles holds a
+		// variant: where it finds none, a run no test observes keeps a root on its tree that the plan lays out.
+		let enclosingCycleVariantsWalkObserver = NodeRecordsObservation.cycleVariantsWalkObserver
+		let cycleVariantsWalkObserver = TaskLocalFunction<@Sendable (String, Bool, Bool) -> Void> { root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant in
+			if planHoldsCycleVariant, !walkFindsMemberBuiltTwoWays {
+				Issue.record(Comment(rawValue: "The cycle walk of root \(root) finds no cycle member built two ways where the per-type plan of its cycles holds a variant"))
+			}
+			enclosingCycleVariantsWalkObserver?(root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant)
+		}
+		return try await NodeRecordsObservation.$cycleVariantsWalkObserver.withValue(cycleVariantsWalkObserver) {
+			try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+		}
+	}
+
+	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-			try await NodeRecordsObservation.$observer.withValue({ report in
-				let outcome = Self.outcome(of: report)
-				for difference in outcome.differences {
-					Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+					let outcome = Self.outcome(of: report)
+					for difference in outcome.differences {
+						Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+					}
+					if let reportPath {
+						let state = report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
+						append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.map(String.init).joined(separator: ","))\n", toFileAt: reportPath)
+					}
+					enclosingObserver?(report)
+				}) {
+					try await body()
 				}
-				if let reportPath {
-					let state = report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
-					append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.map(String.init).joined(separator: ","))\n", toFileAt: reportPath)
-				}
-				enclosingObserver?(report)
-			}) {
-				try await body()
 			}
 		}
 	}

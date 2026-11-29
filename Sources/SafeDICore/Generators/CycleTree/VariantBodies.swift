@@ -23,7 +23,7 @@
 /// declarations of the labels the scope's tree receives and of the label it is built as: the answers a body is keyed by.
 public enum VariantBodyObservation {
 	/// Called with what the place is and the two sets of properties passed `nil`, each sorted.
-	@TaskLocal public static var observer: (@Sendable (_ place: String, _ todaysUnavailableProperties: [String], _ bodysUnavailableProperties: [String]) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ place: String, _ todaysUnavailableProperties: [String], _ bodysUnavailableProperties: [String]) -> Void>?
 }
 
 /// Lets a test see the bodies a production root's plan builds without today's tree: the root's own, then the body of
@@ -33,7 +33,7 @@ public enum PlanBodiesObservation {
 	/// Called for each root that reaches a cycle with the root's type, each body of a type on a cycle the plan builds, in
 	/// the order the plan first calls it, the bodies today's places of such types take that the plan does not build, and
 	/// the values two properties of the root's tree build as twins (`CallPlaceShadow.twinValues`), sorted.
-	@TaskLocal public static var observer: (@Sendable (_ root: String, _ bodiesOfPlan: [String], _ todaysBodiesPlanLacks: [String], _ twinValues: [String]) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ bodiesOfPlan: [String], _ todaysBodiesPlanLacks: [String], _ twinValues: [String]) -> Void>?
 }
 
 /// Lets a test see the calls each body of a production root's plan makes (`VariantBodies.calls(of:)`). Test only.
@@ -41,7 +41,16 @@ public enum PlanCallsObservation {
 	/// Called for each root that reaches a cycle with the root's type and a line per call of the root's body, then of
 	/// each body the plan builds, in the order the plan first calls it: the calling body's generator and position, the
 	/// call place's path and property, the position of the body called, and what answers each label that body is keyed by.
-	@TaskLocal public static var observer: (@Sendable (_ root: String, _ calls: [String]) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ calls: [String]) -> Void>?
+}
+
+/// Lets a test compare, for each root whose plan keys its bodies by the per-type facts' variants
+/// (`DependencyTreeGenerator.VariantBodies.keysBodiesByFacts`), what the facts decide with what the plan's own rules
+/// decide of the same call: which body a call takes.
+public enum PlanFactsKeyObservation {
+	/// Called for each call the facts key, with what is decided of it and the facts' and the plan's answers, which a test
+	/// compares: handed both answers alike, every call runs the comparison, whether or not the two differ.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ decided: String, _ factsAnswer: String, _ plansAnswer: String) -> Void>?
 }
 
 extension DependencyTreeGenerator {
@@ -237,6 +246,14 @@ extension DependencyTreeGenerator {
 				beneath: NearestDeclarations(),
 				lazilyInstantiatedInstanceProperties: [],
 			)
+			let (table, record) = frozenScopeMap.freezing(rootScope: scope)
+			let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
+			orderFacts = world
+			orderVariantsByBody[rootBody] = 0
+			if shadow.twinValues.isEmpty, Self.keysBodiesByFacts(inTreeOf: scope) {
+				facts = world
+				variantsByBody[rootBody] = 0
+			}
 			return try plan(fromRootBody: rootBody, shadow: shadow, isMockRoot: false, cache: &cache).map { (rootBody, $0) }
 		}
 
@@ -263,6 +280,9 @@ extension DependencyTreeGenerator {
 				beneath: rootNearestDeclarations,
 				lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 			)
+			let (table, record) = frozenScopeMap.freezing(rootScope: scope)
+			orderFacts = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: true)
+			orderVariantsByBody[rootBody] = 0
 			return try plan(fromRootBody: rootBody, shadow: shadow, isMockRoot: true, cache: &cache).map { (rootBody, $0) }
 		}
 
@@ -307,6 +327,8 @@ extension DependencyTreeGenerator {
 							calledNearestDeclarations.build(functionProperty)
 						}
 						let key = VariantBodyKey(scope: ObjectIdentifier(calledScope), property: functionProperty, twinsBeingBuilt: context.twinsBeingBuilt)
+						let calledVariant = variantsByBody[bodyToWalk].flatMap { variant(calledAt: context.path, builtAs: $0, in: facts) }
+						let calledOrderVariant = orderVariantsByBody[bodyToWalk].flatMap { variant(calledAt: context.path, builtAs: $0, in: orderFacts) }
 						let (calledBody, arguments) = try self.calledBody(
 							of: calledCopy,
 							calledScope: calledScope,
@@ -318,6 +340,7 @@ extension DependencyTreeGenerator {
 							makingAgain: context.labelsMadeAgainAtCall,
 							takingOptionallyAmong: shadow.parameterLabels(ofFunctionOf: calledScope),
 							builtBy: (context.builder, context.erasedToConcreteExistential),
+							variant: calledVariant,
 							cache: &cache,
 						)
 						// Bodies a key holds apart differ in a label no one optional parameter takes, such as one declared
@@ -329,7 +352,10 @@ extension DependencyTreeGenerator {
 							return nil
 						}
 						// The tree can receive the label the body is built as too, as a loop mate does: it keeps its first place.
-						let labelsInOrderReceived = [context.property.label] + calledTree.labelsInOrderFirstReceived.filter { $0 != context.property.label }
+						if orderVariantsByBody[calledBody] == nil {
+							orderVariantsByBody[calledBody] = calledOrderVariant
+						}
+						let labelsInOrderReceived = [context.property.label] + parameterLabels(ofFunctionAt: calledOrderVariant, among: bodies[calledBody].labels)
 						var positionsByLabel = [String: Int]()
 						for (position, label) in bodies[calledBody].labels.enumerated() {
 							positionsByLabel[label] = position
@@ -380,6 +406,7 @@ extension DependencyTreeGenerator {
 			lazilyInstantiatedInstanceProperties: Set<Property>,
 			takingOptionally optionalParameters: [String: OptionalParameter] = [:],
 			builtBy builder: (scope: Scope, erasedToConcreteExistential: Bool)? = nil,
+			variant: Int? = nil,
 		) throws -> Int {
 			// A label the body takes optionally is bound to its parameter, which hides every declaration of it above.
 			let answeredLabelSet = Set(answeredLabels)
@@ -392,7 +419,25 @@ extension DependencyTreeGenerator {
 			let answers = labels.map { optionalParameters[$0] != nil ? keptNearestDeclarations[$0] : answeredLabelSet.contains($0) ? nearestDeclarations[$0] : nil }
 			let labelsTakenOptionally = Set(optionalParameters.keys)
 			let lazilyInstantiatedInstanceProperties = lazilyInstantiatedInstanceProperties.filter { answeredLabelSet.contains($0.label) && !labelsTakenOptionally.contains($0.label) }
-			if let position = positionsByKey[key]?.first(where: { bodies[$0].answers == answers && bodies[$0].lazilyInstantiatedInstanceProperties == lazilyInstantiatedInstanceProperties && bodies[$0].labelsTakenOptionally == labelsTakenOptionally }) {
+			// The facts' variant is the body where the facts owe its declaration nothing (`TypeFactsOwedFacts`): until a
+			// producer lands, two places of one variant of such a declaration can answer a read apart.
+			let keyingVariant = variant.flatMap { variant in facts.flatMap { $0.owedFacts(of: $0.variants.node(of: variant)).isEmpty ? variant : nil } }
+			let positionByPlansKey = positionsByKey[key]?.first(where: { bodies[$0].answers == answers && bodies[$0].lazilyInstantiatedInstanceProperties == lazilyInstantiatedInstanceProperties && bodies[$0].labelsTakenOptionally == labelsTakenOptionally })
+			// A body a comparison with today's tree built before the plan has no variant yet: the first call of the plan
+			// the plan's key answers with it gives it one.
+			let position = keyingVariant.map { bodiesByVariant[$0] ?? positionByPlansKey.flatMap { variantsByBody[$0] == nil ? $0 : nil } } ?? positionByPlansKey
+			if keyingVariant != nil, let observer = PlanFactsKeyObservation.observer {
+				observer(
+					"the body of `\(copy.instantiable.concreteInstantiable.asSource)` built as `\(key.property?.asSource ?? "the root")`",
+					position.map { "the body at \($0), \(bodies[$0].description)" } ?? "a body of its own",
+					positionByPlansKey.map { "the body at \($0), \(bodies[$0].description)" } ?? "a body of its own",
+				)
+			}
+			if let position {
+				if let keyingVariant, bodiesByVariant[keyingVariant] == nil {
+					variantsByBody[position] = keyingVariant
+					bodiesByVariant[keyingVariant] = position
+				}
 				return position
 			} else {
 				let generator: ScopeGenerator
@@ -443,6 +488,10 @@ extension DependencyTreeGenerator {
 					generator: generator,
 				))
 				positionsByKey[key, default: []].append(bodies.count - 1)
+				variantsByBody[bodies.count - 1] = variant
+				if let keyingVariant {
+					bodiesByVariant[keyingVariant] = bodies.count - 1
+				}
 				return bodies.count - 1
 			}
 		}
@@ -451,8 +500,6 @@ extension DependencyTreeGenerator {
 		private struct CalledTree {
 			/// The labels the scope's tree reads from above, sorted (`sortedLabelsReadFromAbove(inTreeOf:)`).
 			let sortedReceivedLabels: [String]
-			/// The same labels in the order a walk first meets a receive of each (`labelsInOrderFirstReceived(inTreeOf:)`).
-			let labelsInOrderFirstReceived: [String]
 		}
 
 		private mutating func calledTree(of scope: Scope) -> CalledTree {
@@ -461,7 +508,6 @@ extension DependencyTreeGenerator {
 			} else {
 				let calledTree = CalledTree(
 					sortedReceivedLabels: Self.sortedLabelsReadFromAbove(inTreeOf: scope),
-					labelsInOrderFirstReceived: Self.labelsInOrderFirstReceived(inTreeOf: scope),
 				)
 				calledTreesByScope[ObjectIdentifier(scope)] = calledTree
 				return calledTree
@@ -486,6 +532,7 @@ extension DependencyTreeGenerator {
 			makingAgain labelsMadeAgainAtCall: Set<String>,
 			takingOptionallyAmong parameterLabels: Set<String>,
 			builtBy builder: (scope: Scope, erasedToConcreteExistential: Bool),
+			variant: Int? = nil,
 			cache: inout ReceivedPropertiesCache,
 		) throws -> (body: Int, arguments: [Answer]) {
 			var optionalParameters = [String: OptionalParameter]()
@@ -512,9 +559,62 @@ extension DependencyTreeGenerator {
 				lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 				takingOptionally: optionalParameters,
 				builtBy: builder,
+				variant: variant,
 			)
 			let arguments = zip(labels, bodies[body].planAnswers).map { label, answer in optionalArguments[label] ?? answer }
 			return (body, VariantAnswers.arguments(arguments, of: labels, makingAgain: labelsMadeAgainAtCall))
+		}
+
+		/// Whether the per-type facts' variants key the bodies of `root`'s plan: where no scope of its tree reads a value
+		/// only if available. Such a read keeps the plan's own key: the facts key a read some calls answer and others
+		/// leave `nil` as one optional parameter, and answer a sibling built after the call, where the plan keeps a body
+		/// for each, as today's tree writes them.
+		static func keysBodiesByFacts(inTreeOf root: Scope) -> Bool {
+			var visitedScopes: Set = [ObjectIdentifier(root)]
+			var scopesToVisit = [root]
+			while let scope = scopesToVisit.popLast() {
+				for dependency in scope.instantiable.dependencies {
+					let isReadOnlyIfAvailable = switch dependency.source {
+					case let .aliased(_, _, onlyIfAvailable), let .received(onlyIfAvailable):
+						onlyIfAvailable
+					case .forwarded, .instantiated:
+						false
+					}
+					guard !isReadOnlyIfAvailable else { return false }
+				}
+				for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate where visitedScopes.insert(ObjectIdentifier(childScope)).inserted {
+					scopesToVisit.append(childScope)
+				}
+			}
+			return true
+		}
+
+		/// The variant of `facts` of the call place at `path` in a body that is the variant `callingVariant`:
+		/// at each scope from the body's own down, the variant its variant calls at the edge of the child that leads to
+		/// the call. The facts' graph has an edge for each of a scope's properties to generate, in their order, before
+		/// the edges of its fills, so a child's edge is its index. `nil` where there are no facts.
+		private func variant(calledAt path: [Int], builtAs callingVariant: Int, in facts: TypeFactsGraph?) -> Int? {
+			var variant: Int? = callingVariant
+			for index in path {
+				variant = variant.flatMap { variant in facts.flatMap { facts in
+					let callees = facts.variants.callees(of: variant)
+					return index < callees.count ? Int(callees[callees.startIndex + index]) : nil
+				} }
+			}
+			return variant
+		}
+
+		/// The labels the function of the variant `variant` takes as parameters after its own, in the order it takes them: the
+		/// facts' order of its declaration (`TypeFactsWorld.parameterOrder(of:among:in:)`), which is the tree's
+		/// (`ScopeGenerator.inOrderTheBodyFirstReceives`) and which the cycle function parameters check compares in every
+		/// test. Every plan reads it, whether or not the facts key its bodies, so no order a plan writes is its own.
+		/// The labels among `labels` that the function at `variant` takes, in the order its body first receives each: only
+		/// those are ordered, so the walk stops once it has met them.
+		private func parameterLabels(ofFunctionAt variant: Int?, among labels: [String]) -> [String] {
+			guard let orderFacts, let cycleFacts = orderFacts.cycleFacts, let variant, !labels.isEmpty else { return [] }
+			let labelIDs = GenerationWork.taking(orderFacts.labelIDsByText, by: .orderingCycleParameters)
+			let wanted = Set(labels.compactMap { labelIDs.existingID(of: $0) })
+			return orderFacts.parameterOrder(of: orderFacts.variants.node(of: variant), among: wanted, in: cycleFacts).map { orderFacts.labelTexts[Int($0)] }
 		}
 
 		/// The labels `scope`'s tree reads from above it, sorted: hiding is by label, so a read is answered by the nearest
@@ -539,38 +639,6 @@ extension DependencyTreeGenerator {
 				bound: { scopes[$0].declaredLabels },
 			)
 			return labels.labels(of: 0).sorted()
-		}
-
-		/// The labels the scopes of `scope`'s tree receive, each once, in the order a walk first meets a receive of it: each
-		/// scope's received dependencies and the properties its renames are fulfilled by, in declaration order, then the
-		/// trees of the scopes it instantiates, depth first, each scope once.
-		private static func labelsInOrderFirstReceived(inTreeOf scope: Scope) -> [String] {
-			var labels = [String]()
-			var labelsMet = Set<String>()
-			var visitedScopes = Set<ObjectIdentifier>()
-			var scopesToVisit = [scope]
-			while let scope = scopesToVisit.popLast() {
-				guard visitedScopes.insert(ObjectIdentifier(scope)).inserted else { continue }
-				for dependency in scope.instantiable.dependencies {
-					let label: String? = switch dependency.source {
-					case .instantiated, .forwarded:
-						nil
-					case .received:
-						dependency.property.label
-					case let .aliased(fulfillingProperty, _, _):
-						fulfillingProperty.label
-					}
-					if let label, labelsMet.insert(label).inserted {
-						labels.append(label)
-					}
-				}
-				for propertyToGenerate in scope.propertiesToGenerate.reversed() {
-					if case let .instantiated(_, childScope, _) = propertyToGenerate {
-						scopesToVisit.append(childScope)
-					}
-				}
-			}
-			return labels
 		}
 
 		/// The type of a scope whose one declaration is `dependency` of `builder`: what a body built as its property is the
@@ -608,6 +676,17 @@ extension DependencyTreeGenerator {
 		/// parameter merges, of which a path around a cycle can give a key one per subset of its labels.
 		static let bodiesPerKeyLimit = 8
 		private var positionsByKey = [VariantBodyKey: [Int]]()
+		/// The per-type facts of the root the plan is of, where their variants key its bodies (`keysBodiesByFacts`); held
+		/// as long as the bodies are.
+		private var facts: TypeFactsGraph?
+		/// The facts' variant each body is, by its position, and the body of each variant that keys one.
+		private var variantsByBody = [Int: Int]()
+		/// The per-type facts of the root the plan is of, whether or not they key its bodies, which give each function the
+		/// order of its parameters (`parameterLabels(ofFunctionAt:)`), and the variant each body is of them, by
+		/// its position; held as long as the bodies are.
+		private var orderFacts: TypeFactsGraph?
+		private var orderVariantsByBody = [Int: Int]()
+		private var bodiesByVariant = [Int: Int]()
 		private var calledTreesByScope = [ObjectIdentifier: CalledTree]()
 		/// The memo the root's bodies are built with: shared across them where the plan lays the root's code out, so a
 		/// body's places that read their context alike reuse what another body built.

@@ -42,7 +42,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_holdEachPlacesScopeStructInItsLevelsNearestFirst_whenAnInnerDeclarationHidesAnOuterOne() async throws {
 		let (placeLevels, _) = try await placeLevels(of: [
@@ -72,7 +72,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap(\.pathStructMismatches) == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenOnlyOneBuildOfTheTypeTakesACycleParameter() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.tangledCycleFilesWithMarkReader)
@@ -86,7 +86,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenALoopMemberIsAlsoBuiltByValue() async throws {
 		let (placeLevels, _) = try await placeLevels(of: [
@@ -105,7 +105,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenTwoInstantiatorsCloseEachOthersCycle() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.tangledCycleFiles)
@@ -142,7 +142,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAPlaceBeforeASiblingThatClosesACycle_whenTheSiblingHoldsAPlaceOnAnotherPath() async throws {
 		let (_, output) = try await placeLevels(of: Self.tangledCycleFiles)
@@ -159,10 +159,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		            self.tBuilder = tBuilder
 		            self.cBuilder = cBuilder
 		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(tBuilder: .init(__safeDI_noScope: __safeDI_builder), cBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -174,10 +170,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		            self.api = api
 		            self.cBuilder = cBuilder
 		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() }, cBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -188,10 +180,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		        public init(api: @escaping () -> __safeDI_Built, tBuilder: @escaping (any Api) -> __safeDI_ApiCarrier_T<__safeDI_Built>) {
 		            self.api = api
 		            self.tBuilder = tBuilder
-		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() }, tBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
 		        }
 		    }
 
@@ -238,7 +226,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_handAPlaceTheSiblingThatClosesACycle_whenTheSiblingClosesItOnEveryBuild() async throws {
 		let (placeLevels, _) = try await placeLevels(of: [
@@ -268,7 +256,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenOneDeclarationOfTheTypeIsAlwaysInsideACycleItsPropertyCloses() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.typeBuiltInsideAndOutsideACycleFiles)
@@ -303,7 +291,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAPlaceBeforeASiblingThatClosesACycle_whenAnotherDeclarationOfItsTypeBuildsTheSiblingOutsideTheCycle() async throws {
 		let (_, output) = try await placeLevels(of: Self.typeBuiltInsideAndOutsideACycleFiles)
@@ -319,10 +307,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		        public init(tBuilder: __safeDI_ApiCarrier_T<__safeDI_Built>) {
 		            self.tBuilder = tBuilder
 		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(tBuilder: .init(__safeDI_noScope: __safeDI_builder))
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -334,10 +318,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		            self.r = r
 		            self.uBuilder = uBuilder
 		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(r: { _ in .init(__safeDI_noScope: __safeDI_builder) }, uBuilder: { _, _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -346,10 +326,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
-		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
 		        }
 		    }
 
@@ -361,10 +337,6 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		        public init(api: @escaping () -> __safeDI_Built, otherT: @escaping (any Api) -> __safeDI_ApiCarrier_T<__safeDI_Built>) {
 		            self.api = api
 		            self.otherT = otherT
-		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() }, otherT: { _ in .init(__safeDI_noScope: __safeDI_builder) })
 		        }
 		    }
 
@@ -414,7 +386,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func collectingPlaceLevelDisagreements_reportsNone_whenAFillsTreeHoldsATangleOfCycles() async throws {
 		// `App` fills `Hub`'s `api` with `DefaultApi`, whose tree is built with `Hub`'s stack: in it, `T` and `C` close each
@@ -487,7 +459,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func placeLevels(of files: [String]) async throws -> ([SeamPlaceLevels], TestOutput) {
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamPlaceLevels.self)
-		let output = try await SeamPlaceLevels.$observer.withValue({ continuation.yield($0) }) {
+		let output = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: files,
 				buildSwiftOutputDirectory: true,

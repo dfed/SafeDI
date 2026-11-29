@@ -25,21 +25,25 @@ import Testing
 /// plan's detector keeps on today's tree: the detector may fire where today reports nothing, never the other way.
 enum UnpassableCycleLabelChecks {
 	/// Runs `operation` while checking each root, handing each to `enclosingObserver` too, and records an issue for each
-	/// root whose tree reports a label the detector missed.
+	/// root whose tree reports a label the detector missed, or a label or a cycle function's parameters the facts find
+	/// otherwise; the facts' comparison is handed to the enclosing facts observer too.
 	static func checking<Result>(
-		handingOn enclosingObserver: (@Sendable (_ root: String, _ detectorFires: Bool, _ todaysTreeReports: Bool) -> Void)?,
+		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ todaysTreeReports: Bool) -> Void>?,
 		_ operation: () async throws -> Result,
 	) async throws -> Result {
-		try await UnpassableCycleLabelObservation.$observer.withValue({ root, detectorFires, todaysTreeReports in
+		try await UnpassableCycleLabelObservation.$observer.withValue(TaskLocalFunction { root, detectorFires, todaysTreeReports in
 			if todaysTreeReports, !detectorFires {
 				Issue.record(Comment(rawValue: "The tree of \(root) reports a label no one parameter can pass, which the plan’s detector does not keep on today’s tree."))
 			}
 			enclosingObserver?(root, detectorFires, todaysTreeReports)
 		}) {
-			try await UnpassableCycleLabelObservation.$factsObserver.withValue({ root, factsLabels, todaysTreeLabels in
+			let enclosingFactsObserver = UnpassableCycleLabelObservation.factsObserver
+			return try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, factsLabels, todaysTreeLabels, factsParameterLines, todaysTreeParameterLines in
 				if factsLabels != todaysTreeLabels {
 					Issue.record(Comment(rawValue: "UNPASSABLE-FACTS The facts of \(root) find \(factsLabels) where its tree reports \(todaysTreeLabels)."))
 				}
+				CheckKnownIssues.judge(root, of: .unpassableCycleLabels, kind: "CYCLE-FUNCTION-PARAMETERS", fails: factsParameterLines != todaysTreeParameterLines, Comment(rawValue: "CYCLE-FUNCTION-PARAMETERS The facts of \(root) find \(factsParameterLines) where its tree declares \(todaysTreeParameterLines)."))
+				enclosingFactsObserver?.function(root, factsLabels, todaysTreeLabels, factsParameterLines, todaysTreeParameterLines)
 			}) {
 				try await operation()
 			}

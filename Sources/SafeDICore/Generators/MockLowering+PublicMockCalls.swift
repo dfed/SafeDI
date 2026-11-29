@@ -193,6 +193,7 @@ extension ScopeGenerator {
 	) throws -> [[Int]: FillPlaceBindings.HoleBuilder] {
 		guard !buildersByFamily.isEmpty, !foreignPublicMocks.isEmpty else { return [:] }
 		var holeBuilderByPath = [[Int]: FillPlaceBindings.HoleBuilder]()
+		var declaringModulesSight = ScopeGenerator.DeclaringModulesSight()
 		// Each scope with its path, whether a `@Sendable` builder function encloses it, the public mock built inline nearest
 		// above it, and the type its declaration instantiates, which a `fulfilledByType:` names.
 		var generatorsToVisit = orderedChildren.map { (generator: $0.generator, path: [$0.index], isInsideSendableFunction: false, publicMockBuiltInline: SeamResolution.ForeignPublicMock?.none, instantiatedType: TypeDescription?.none) }
@@ -201,7 +202,7 @@ extension ScopeGenerator {
 			guard case let .property(instantiable, property, _, _, false, _) = generator.scopeData, generator.publicMockCall == nil else { continue }
 			let instantiatedType = declaredInstantiatedType ?? property.typeDescription.asInstantiatedType
 			let requiresSendable = isInsideSendableFunction || generator.buildsInSendableFunction
-			if let publicMockBuiltInline, try publicMockBuiltInline.visibleDeclarations().instantiables[instantiatedType] == nil {
+			if let publicMockBuiltInline, try !declaringModulesSight.sees(instantiatedType, declaredBesides: publicMockBuiltInline) {
 				let family = MockRootParameters.SeamMockBuilder.Family(
 					holeType: SeamSignature.HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically),
 					isSendable: requiresSendable || property.propertyType.isSendable,
@@ -221,6 +222,52 @@ extension ScopeGenerator {
 /// Stage D1's lowering of lane E's family: the calls of other modules' public mocks, their fills, override closures and
 /// optional builders.
 extension MockLowering.Walk {
+	/// The names of the shared fill bodies among `codes`, the fills of a call, that `mock()` declares once before its tree
+	/// (`fillBodies`), each recorded the first time the walk reaches it. A mock declares a body there only where its text is
+	/// the whole function, holding no root function and calling none, and where it is `@Sendable` or the call is inside no
+	/// `@Sendable` function, which calls no function that is not; a body of a name the walk reached with another key, or
+	/// inside a `@Sendable` function of the fills' own trees where it is not `@Sendable` itself, stays where its fill wrote it.
+	mutating func declareFillBodies(of codes: [GeneratedCode], isInsideSendableFunction: Bool) -> Set<String> {
+		var names = Set<String>()
+		guard someFillBodyIsCalledTwice else { return names }
+		for record in RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).records where fillBodyCallCountByName[record.name, default: 0] >= 2 && Self.isDeclaredOnce(record, insideSendableFunction: isInsideSendableFunction) {
+			if let key = fillBodyKeysByName[record.name] {
+				if key == record.key {
+					names.insert(record.name)
+				}
+			} else {
+				fillBodyKeysByName[record.name] = record.key
+				fillBodies.append(record)
+				names.insert(record.name)
+			}
+		}
+		return names
+	}
+
+	/// Generates the fill code of every call `mock()`'s tree makes that fills builders, once the root's binding names are
+	/// known (`FilledCallBuilders.bindingRootNames(_:)`), before the walk writes any of it, and counts by name how many
+	/// fills call each shared body (`fillBodyCallCountByName`), so each call's fills are written once, calling a body two
+	/// or more fills call and holding any other (`declareFillBodies(of:isInsideSendableFunction:)`).
+	mutating func generateFillCodeOfCalls() async throws {
+		for call in filledCallBuilders.calls {
+			let codes = try await call.generator.mockLoweringFillCode(propertiesGeneratedLater: call.propertiesGeneratedLater, fillPlaceBindings: filledCallBuilders.fillPlaceBindings)
+			fillCodesByCall[ObjectIdentifier(call.generator)] = codes
+			fillBodyCallCountByName.merge(RootFunctionHoisting.recordsDeclarableWhereReached(in: codes).occurrenceCountByName, uniquingKeysWith: +)
+		}
+		someFillBodyIsCalledTwice = fillBodyCallCountByName.values.contains { $0 >= 2 }
+	}
+
+	/// Whether `record` is a shared fill body `mock()` may declare once (`declareFillBodies(of:isInsideSendableFunction:)`):
+	/// only a shared body's record (`ScopeGenerator.sharedFillBodyFunction`) is declared so, never a fill or a dispatcher.
+	/// Whether the body is `@Sendable` is its fill's own flag (`ScopeGenerator.buildsInSendableFunction(ofFill:)`), never the
+	/// called seam's case facts (`SeamSignature.Places.Case.isBuiltInSendableFunction`, `isPassedOnSendable`): the flag also
+	/// holds where a `@Sendable` function of the caller's own tree refers to the fill, which no case of the called seam's
+	/// place graph sees, and a body declared from the case facts alone would not be `@Sendable` there.
+	private static func isDeclaredOnce(_ record: RootFunctionRecord, insideSendableFunction: Bool) -> Bool {
+		guard case let .fillBody(function, _) = record.declaration, record.calls.isEmpty, record.isSendable || !insideSendableFunction else { return false }
+		return !function.pathCode.holdsRootFunction
+	}
+
 	/// The node of `generator`, `publicMockCall` of another module's public mock building `built`, whose statements are
 	/// appended to `lines`. The call names the mock's guard where it is made and passes the mock its own `SafeDIOverrides`,
 	/// which the calling mock's overrides hold under the node's label.
@@ -241,7 +288,13 @@ extension MockLowering.Walk {
 		let overrideBuilders = publicMockCall.takesOverrides ? nil : generator.publicMockOverrideBuilders
 		// The member that configures the call is a `@Sendable` closure where the call is built inside a `@Sendable` function,
 		// or where the configuration holding it is `@Sendable`-typed (`publicMockOverridesMember(sendable:)`).
-		let overridesAreSendable = isInsideSendableFunction || generator.buildsInSendableFunction || parentConcreteType.map(sendableConfigurationTypeNames.contains) ?? false
+		// The call's builder function is `@Sendable` where it is built inside a `@Sendable` function, and a read there of a
+		// lazy wrapper's instance reads the `Sendable` wrapper the mock binds of its label before the other.
+		let callIsInsideSendableFunction = isInsideSendableFunction || generator.buildsInSendableFunction
+		let lazyWrapperTypeNames = MockLowering.lazyWrapperTypeNames(insideSendableFunction: callIsInsideSendableFunction)
+		// The record of a call reads the second condition alone (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`): a
+		// call built in a `@Sendable` function of its own keeps the walk (`NodeRecordRefusal.sendable`).
+		let overridesAreSendable = callIsInsideSendableFunction || parentConcreteType.map(sendableConfigurationTypeNames.contains) ?? false
 		let node = MockLowering.PublicMockCallNode(
 			property: property,
 			calledType: instantiable.concreteInstantiable,
@@ -324,7 +377,7 @@ extension MockLowering.Walk {
 				} else if dependency.source.isReceived,
 				          lazilyInstantiatedInstances.contains(dependency.property.asUnwrappedProperty),
 				          let wrapperName = lazilyInstantiatedNamesOfLabels[dependency.property.label].flatMap({ namesByType in
-				          	[Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType].compactMap { namesByType[.simple(name: $0, generics: [dependency.property.typeDescription.unwrapped])] }.first
+				          	lazyWrapperTypeNames.compactMap { namesByType[.simple(name: $0, generics: [dependency.property.typeDescription.unwrapped])] }.first
 				          })
 				{
 					// The instance of the wrapper `mock()` binds apart from the instance it takes
@@ -334,7 +387,7 @@ extension MockLowering.Walk {
 				          dependency.source.isReceived,
 				          lazilyInstantiatedInstances.contains(dependency.property.asUnwrappedProperty),
 				          let wrapperParameterName = publicMockWrapperParameterNames[dependency.property.label].flatMap({ namesByType in
-				          	[Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType].lazy.compactMap { namesByType[.simple(name: $0, generics: [dependency.property.typeDescription.unwrapped])] }.first
+				          	lazyWrapperTypeNames.lazy.compactMap { namesByType[.simple(name: $0, generics: [dependency.property.typeDescription.unwrapped])] }.first
 				          })
 				{
 					// The instance of the wrapper a public mock takes as a parameter, which `mock()` names apart where its root
@@ -343,7 +396,7 @@ extension MockLowering.Walk {
 				} else if dependency.source.isReceived,
 				          lazilyInstantiatedInstances.contains(dependency.property.asUnwrappedProperty),
 				          let (wrapperType, renamedName) = renames[dependency.property.label].flatMap({ namesByType in
-				          	[Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType].lazy.compactMap { wrapperName -> (TypeDescription, String)? in
+				          	lazyWrapperTypeNames.lazy.compactMap { wrapperName -> (TypeDescription, String)? in
 				          		let wrapperType = TypeDescription.simple(name: wrapperName, generics: [dependency.property.typeDescription.unwrapped])
 				          		return namesByType[wrapperType].map { (wrapperType, $0) }
 				          	}.first
@@ -429,7 +482,7 @@ extension MockLowering.Walk {
 		}
 		// A call held in an instantiator is made in the builder function the instantiator holds.
 		let isInstantiator = !property.propertyType.isConstant
-		guard let filledCall else {
+		guard filledCall != nil else {
 			lines.append("\(indent)\(publicMockCall.guardLine(for: instantiable.concreteInstantiable))")
 			lines.append(contentsOf: extractionLines)
 			// A call on a loop of builders first rebinds the members its tree receives, and its level
@@ -462,7 +515,18 @@ extension MockLowering.Walk {
 			}
 			return .publicMockCall(node)
 		}
-		let fillCode = try await generator.mockLoweringFillCode(propertiesGeneratedLater: filledCall.propertiesGeneratedLater, fillPlaceBindings: filledCallBuilders.fillPlaceBindings).joined(separator: "\n")
+		// Generated before the walk wrote any fill, for every call it reaches (`generateFillCodeOfCalls()`).
+		let fillCodes = fillCodesByCall[ObjectIdentifier(generator)] ?? []
+		// The fills' shared bodies `mock()` declares once, before its tree, which the fills call by name.
+		let declaredFillBodyNames = declareFillBodies(of: fillCodes, isInsideSendableFunction: isInsideSendableFunction || generator.buildsInSendableFunction)
+		let fillCode = fillCodes.map { code in
+			guard !declaredFillBodyNames.isEmpty else { return code.spelled() }
+			// Written inside a level, which leaves out the empty line an omitted body begins, then unindented again.
+			let marker = "\t"
+			return GeneratedCodeText.lines(of: GeneratedCode.indented(.omittingRootFunctions(code, named: declaredFillBodyNames), by: marker).spelled())
+				.map { $0.dropFirst(marker.count) }
+				.joined(separator: "\n")
+		}.joined(separator: "\n")
 		lines.append(contentsOf: extractionLines)
 		let functionDeclaration = "\(indent)\(functionDecorator)func \(functionName)(\(functionParameters)) -> \(typeName) {"
 		// The statements of the call's builder function before its call, unindented.
@@ -486,7 +550,7 @@ extension MockLowering.Walk {
 			guard case .received = dependency.source, !generator.unavailableOptionalProperties.contains(dependency.property), let names = renames[dependency.property.label] else { continue }
 			if generator.mockLoweringLazilyInstantiatedInstanceProperties.contains(dependency.property.asUnwrappedProperty) {
 				let instanceType = dependency.property.typeDescription.unwrapped
-				guard let (wrapperType, name) = [Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType]
+				guard let (wrapperType, name) = lazyWrapperTypeNames
 					.lazy
 					.map({ TypeDescription.simple(name: $0, generics: [instanceType]) })
 					.compactMap({ wrapperType in names[wrapperType].map { (wrapperType, $0) } })

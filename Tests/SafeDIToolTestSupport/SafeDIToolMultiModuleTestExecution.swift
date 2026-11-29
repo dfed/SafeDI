@@ -165,11 +165,9 @@ enum MultiModuleIntegration: CaseIterable {
 	/// omitting that flag and passing `$SRCROOT`-relative paths. The harness names the combined file `<module name>.swift`, where
 	/// Bazel names both outputs after the rule label and Tuist writes `SafeDIGenerated.swift`, and its CSV names
 	/// each file by the absolute, unresolved path the harness created it under, where Bazel's entries are
-	/// execroot-relative and Tuist's `$SRCROOT`-relative: that changes only the text of `#sourceLocation`
-	/// directives, of diagnostics and of the paths the `.safedi` stores, never the tree or mock code. In
-	/// combined mode `generate()` normalizes no path and `run()` respells paths only when printing, so a
-	/// diagnostic cites the CSV's path and an alias's declaration is referenced by a `#sourceLocation`
-	/// directive naming it.
+	/// execroot-relative and Tuist's `$SRCROOT`-relative: that changes only the text of diagnostics and of the
+	/// paths the `.safedi` stores, never the tree or mock code. In combined mode `generate()` normalizes no path
+	/// and `run()` respells paths only when printing, so a diagnostic cites the CSV's path.
 	case moduleInfo
 	/// The SwiftPM plugin's invocations (`SafeDIGenerateDependencyTree.swift`): `scan` while planning the build
 	/// and, only when the manifest plans an output, `generate` with that manifest, as the plugin adds a build
@@ -181,8 +179,7 @@ enum MultiModuleIntegration: CaseIterable {
 	/// (the fixture's package name, which stands in for SwiftPM's package identity), its files spelled as the CSV
 	/// spells them, and the modules it depends on directly. The build system
 	/// spells a file to the compiler as the reported package directory joined with the CSV's relative path
-	/// (`FixturePaths.compilerPath(of:)`): an alias's declaration is referenced by a `#sourceLocation` directive
-	/// naming that spelling, a found additional file outside the package is listed by its normalized path, and a
+	/// (`FixturePaths.compilerPath(of:)`): a found additional file outside the package is listed by its normalized path, and a
 	/// diagnostic `generate()` throws cites the path the file was parsed under, the compiler's spelling
 	/// normalized (`NormalizedFilePath`), which `run()` respells as the build system's before printing it.
 	case swiftPackagePlugin
@@ -240,6 +237,9 @@ struct ModuleTestOutput {
 	/// What `generate` read, when it ran: the module it generated code for, whose declarations under
 	/// `.swiftPackagePlugin` include those of every module the CSV lists, and the dependent modules' `.safedi`.
 	let generateOutput: Generate.Output?
+	/// What the same run with none of the test's observers set returned, as a production run does (`UnobservedRun`), where
+	/// the module ran over module info files and succeeded.
+	var unobservedGenerateOutput: Generate.Output?
 	/// The DOT tree `generate` wrote (`--dot-file-output`), when the test asked for one under `.moduleInfo`.
 	var dotTree: String?
 	/// The lines of the list of unused inputs `generate` wrote (`--unused-inputs-list-output`), which `.moduleInfo` asks
@@ -367,6 +367,7 @@ func executeSafeDIToolMultiModuleTest(
 	viewsReferToModules: Bool = false,
 	filesToDelete: inout [URL],
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
+	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -408,10 +409,10 @@ func executeSafeDIToolMultiModuleTest(
 	}
 	let writtenModulesByName = Dictionary(uniqueKeysWithValues: writtenModules.map { ($0.fixture.name, $0) })
 
-	// Under Bazel's flow each module also runs over module info files that store their positions in files of their own
-	// (`--module-info-positions-in-own-file`), which must generate, warn and fail exactly as the run over whole files does.
-	// A test that hands a module another run's file, or rewrites a written file, has no split twin.
-	let splitsPositions = integration == .moduleInfo && moduleInfoOverrides.isEmpty && !discardsStoredSeamSignatures
+	// Each module also runs with none of the test's observers set, as production runs, which must generate, warn and fail
+	// exactly as the observed run does (`UnobservedRun`). Under the plugin's flow the outputs a manifest names are not
+	// respelled, so only runs over module info files have the twin.
+	let comparesUnobservedRun = integration == .moduleInfo && moduleInfoOverrides.isEmpty
 	var outputs = [String: ModuleTestOutput]()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
@@ -595,13 +596,15 @@ func executeSafeDIToolMultiModuleTest(
 			let tool = try Generate.parse(generateArguments)
 			// Call `generate()` rather than `run()`: `run()` prints located errors in compiler format and
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
+			// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
+			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			do {
 				// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
 				// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
 				// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
 				// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 				generateOutput = try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-					try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer)) {
+					try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer, comparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)) {
 						try await NodeRecordsChecks.checking {
 							try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
 								try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
@@ -627,7 +630,17 @@ func executeSafeDIToolMultiModuleTest(
 																							try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
 																								// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
 																								try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
-																									try await tool.generate()
+																									// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+																									try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+																										// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
+																										// (`TypeFactsSendableConfigurationsChecks`).
+																										try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
+																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																												try await tool.generate()
+																											}
+																										}
+																									}
 																								}
 																							}
 																						}
@@ -649,13 +662,15 @@ func executeSafeDIToolMultiModuleTest(
 						}
 					}
 				}
+				await lastSettlingPassPlaces.recordMismatches()
 			} catch {
+				await lastSettlingPassPlaces.recordMismatches()
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
 				if !discardsStoredSeamSignatures {
 					try await expectErrorMatchesRunComputingEverySeamSignature(error, arguments: generateArguments, sourceLocation: sourceLocation)
 				}
-				if splitsPositions {
-					try await SplitPositionsRun.expectMatches(.failure(error), arguments: generateArguments, moduleName: moduleName, fixtureRoot: fixtureRoot, sourceLocation: sourceLocation)
+				if comparesUnobservedRun {
+					try await UnobservedRun.expectMatches(.failure(error), arguments: generateArguments, moduleName: moduleName, fixtureRoot: fixtureRoot, sourceLocation: sourceLocation)
 				}
 				var fixturesByModuleName = outputs.mapValues(\.fixtures)
 				fixturesByModuleName[moduleName] = fixtures
@@ -673,9 +688,9 @@ func executeSafeDIToolMultiModuleTest(
 			// With the stored blocks it read, the run must not throw where computing everything does not (`StoredBlockDecodeChecks`).
 			StoredBlockDecodeChecks.expectNoDiscardedRun(throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks, inRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		}
-		if splitsPositions, let generateArguments, let generateOutput {
-			// The same run over module info files that store their positions apart must generate and warn alike.
-			try await SplitPositionsRun.expectMatches(
+		var unobservedGenerateOutput: Generate.Output?
+		if comparesUnobservedRun, let generateArguments, let generateOutput {
+			unobservedGenerateOutput = try await UnobservedRun.expectMatches(
 				.success((warnings: generateOutput.warnings, generatedFiles: generatedSwiftFiles(in: outputDirectory))),
 				arguments: generateArguments,
 				moduleName: moduleName,
@@ -686,6 +701,15 @@ func executeSafeDIToolMultiModuleTest(
 		var moduleInfoFile = try moduleInfoOutput.map { try ModuleInfoFile(moduleInfoData: Data(contentsOf: $0)) }
 		if let writtenFile = moduleInfoFile {
 			StoredBlockDecodeChecks.expectStoredBlocksReadBackAsWritten(in: writtenFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+			if let computedSignatures = generateOutput?.seamSignaturesWrittenToModuleInfo {
+				// Each seam's place graph reads back from the file as the graph the run computed (`StoredPlaceGraphChecks`), so
+				// what the oracles check of a computed graph holds of the graph a module above decodes.
+				StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: computedSignatures, in: writtenFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+			}
+			if let computedPlans = generateOutput?.publicMockPlansWrittenToModuleInfo {
+				// And each public mock's, which a module whose mocks call it decodes.
+				StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: computedPlans, in: writtenFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+			}
 		}
 		if discardsStoredSeamSignatures, let moduleInfoOutput, let writtenFile = moduleInfoFile {
 			// The modules above compute every seam's signature again, as the SwiftPM plugin's flow does.
@@ -709,6 +733,7 @@ func executeSafeDIToolMultiModuleTest(
 			warnings: generateOutput?.warnings ?? [],
 			generatedFiles: try generatedSwiftFiles(in: outputDirectory),
 			generateOutput: generateOutput,
+			unobservedGenerateOutput: unobservedGenerateOutput,
 			dotTree: writesDOTTrees ? try String(contentsOf: outputDirectory.appendingPathComponent("\(moduleName).dot"), encoding: .utf8) : nil,
 			unusedInputs: integration == .moduleInfo && modulesBeneath != nil
 				? try String(contentsOf: outputDirectory.appendingPathComponent("\(moduleName)_unused_inputs.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
@@ -905,67 +930,62 @@ private func expectErrorMatchesRunComputingEverySeamSignature(_ error: any Error
 	#expect(computingError.map { "\($0)" } == "\(error)", "a run reading stored seam signatures reports what a run computing them reports", sourceLocation: sourceLocation)
 }
 
-/// The run of a module over module info files that store their positions apart, beside the run over whole files.
+/// The run of a module with none of the observers a test sets, as a production run of `generate` has: observers record and
+/// never choose a path (`test-design.md`), so it must generate, warn and fail as the observed run does.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-enum SplitPositionsRun {
-	/// The directory the split runs write their module info and positions files to, beside the whole files' `ModuleInfo`.
-	static func moduleInfoDirectory(under fixtureRoot: URL) -> URL {
-		fixtureRoot.appendingPathComponent("ModuleInfoSplit")
-	}
-
-	/// Runs `generate` with `arguments` respelled to read and write the split module info files, writing its code to a
-	/// directory of its own, and expects it to warn and generate as `wholeRun` did, or to throw its description.
+enum UnobservedRun {
+	/// Runs `generate` with `arguments` respelled to write its code and module info file to directories of their own,
+	/// detached, so it inherits no task-local value of the test's, and expects it to warn and generate as `observedRun` did,
+	/// or to throw its description. Returns what the unobserved run returned, where it succeeded.
+	@discardableResult
 	static func expectMatches(
-		_ wholeRun: Result<(warnings: [SourceDiagnostic], generatedFiles: [String: String]), any Error>,
+		_ observedRun: Result<(warnings: [SourceDiagnostic], generatedFiles: [String: String]), any Error>,
 		arguments: [String],
 		moduleName: String,
 		fixtureRoot: URL,
 		sourceLocation: SourceLocation,
-	) async throws {
-		let wholeModuleInfoDirectory = fixtureRoot.appendingPathComponent("ModuleInfo").path
-		let splitModuleInfoDirectory = moduleInfoDirectory(under: fixtureRoot)
-		let wholeOutputDirectory = fixtureRoot.appendingPathComponent("Output").appendingPathComponent(moduleName).path
-		let splitOutputDirectory = fixtureRoot.appendingPathComponent("OutputSplit").appendingPathComponent(moduleName)
-		try FileManager.default.createDirectory(at: splitModuleInfoDirectory, withIntermediateDirectories: true)
-		try FileManager.default.createDirectory(at: splitOutputDirectory, withIntermediateDirectories: true)
-		func respelled(_ argument: String) -> String {
-			argument
-				.replacingOccurrences(of: wholeModuleInfoDirectory + "/", with: splitModuleInfoDirectory.path + "/")
-				.replacingOccurrences(of: wholeOutputDirectory + "/", with: splitOutputDirectory.path + "/")
-		}
-		var splitArguments = [String]()
+	) async throws -> Generate.Output? {
+		let observedOutputDirectory = fixtureRoot.appendingPathComponent("Output").appendingPathComponent(moduleName).path
+		let unobservedOutputDirectory = fixtureRoot.appendingPathComponent("OutputUnobserved").appendingPathComponent(moduleName)
+		let unobservedModuleInfoDirectory = fixtureRoot.appendingPathComponent("ModuleInfoUnobserved")
+		try FileManager.default.createDirectory(at: unobservedOutputDirectory, withIntermediateDirectories: true)
+		try FileManager.default.createDirectory(at: unobservedModuleInfoDirectory, withIntermediateDirectories: true)
+		var unobservedArguments = [String]()
 		for (index, argument) in arguments.enumerated() {
-			let isListOfModuleInfoFiles = index > 0 && ["--dependent-module-info-file-path", "--transitive-module-info-file-path"].contains(arguments[index - 1])
-			if isListOfModuleInfoFiles {
-				try respelled(String(contentsOfFile: argument, encoding: .utf8)).write(toFile: respelled(argument), atomically: true, encoding: .utf8)
+			if index > 0, arguments[index - 1] == "--module-info-output" {
+				unobservedArguments.append(unobservedModuleInfoDirectory.appendingPathComponent(URL(fileURLWithPath: argument).lastPathComponent).path)
+			} else {
+				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
-			splitArguments.append(respelled(argument))
 		}
-		if splitArguments.contains("--module-info-output") {
-			splitArguments.append("--module-info-positions-in-own-file")
-		}
-		// Detached, so the run inherits none of the observers a test sets around its own run, which count each layer and
-		// step of one run.
-		let splitRun: Result<Generate.Output, any Error> = await Task.detached {
+		// Whether node records lay a root out is no observer but the mode the observed run generated in, a test's or the
+		// sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`), so the unobserved run takes it again.
+		let laysOutRoots = NodeRecordsChecks.laysOutRoots
+		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
+		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
-				return try await .success(Generate.parse(splitArguments).generate())
+				let output: Generate.Output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
+					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
+						try await Generate.parse(unobservedArguments).generate()
+					}
+				}
+				return .success(output)
 			} catch {
 				return .failure(error)
 			}
 		}.value
-		switch (wholeRun, splitRun) {
-		case let (.success(whole), .success(split)):
-			#expect(split.warnings.map(\.formatted) == whole.warnings.map(\.formatted), "Module \(moduleName) warns otherwise over module info files that store their positions apart.", sourceLocation: sourceLocation)
-			let splitFiles = try generatedSwiftFiles(in: splitOutputDirectory)
-			#expect(splitFiles == whole.generatedFiles, "Module \(moduleName) generates other code over module info files that store their positions apart.", sourceLocation: sourceLocation)
-		case let (.failure(whole), .failure(split)):
-			// An error that names a module info file names the split one where the whole run names its own.
-			let splitDescription = "\(split)".replacingOccurrences(of: splitModuleInfoDirectory.path + "/", with: wholeModuleInfoDirectory + "/")
-			#expect(splitDescription == "\(whole)", "Module \(moduleName) fails otherwise over module info files that store their positions apart.", sourceLocation: sourceLocation)
-		case let (.success, .failure(split)):
-			Issue.record("Module \(moduleName) fails over module info files that store their positions apart: \(split)", sourceLocation: sourceLocation)
-		case let (.failure(whole), .success):
-			Issue.record("Module \(moduleName) succeeds over module info files that store their positions apart, where it fails over whole files: \(whole)", sourceLocation: sourceLocation)
+		switch (observedRun, unobservedRun) {
+		case let (.success(observed), .success(unobserved)):
+			#expect(unobserved.warnings.map(\.formatted) == observed.warnings.map(\.formatted), "Module \(moduleName) warns otherwise when no test observes the run.", sourceLocation: sourceLocation)
+			let unobservedFiles = try generatedSwiftFiles(in: unobservedOutputDirectory)
+			#expect(unobservedFiles == observed.generatedFiles, "Module \(moduleName) generates other code when no test observes the run.", sourceLocation: sourceLocation)
+		case let (.failure(observed), .failure(unobserved)):
+			#expect("\(unobserved)" == "\(observed)", "Module \(moduleName) fails otherwise when no test observes the run.", sourceLocation: sourceLocation)
+		case let (.success, .failure(unobserved)):
+			Issue.record("Module \(moduleName) fails when no test observes the run: \(unobserved)", sourceLocation: sourceLocation)
+		case let (.failure(observed), .success):
+			Issue.record("Module \(moduleName) succeeds when no test observes the run, where the observed run fails: \(observed)", sourceLocation: sourceLocation)
 		}
+		return try? unobservedRun.get()
 	}
 }

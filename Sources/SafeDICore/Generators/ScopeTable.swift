@@ -41,7 +41,7 @@ final class ScopeRecord: Sendable {
 			fulfilledBy: Property,
 			erasedToConcreteExistential: Bool,
 			onlyIfAvailable: Bool,
-			declarationReference: AliasDeclarationReferences.Reference?,
+			declarationReference: String,
 		)
 	}
 
@@ -57,10 +57,16 @@ final class ScopeRecord: Sendable {
 	struct FillContext: Sendable {
 		let propertyID: PropertyID
 		let contextStack: ContextStack
+		/// The IDs of the hole's fill path, innermost first, as `SeamSignature.Hole.fillPropertyStack` and
+		/// `fillConcreteTypeStack` hold it, and of the hole's owner: what a world of per-type facts reads of the fill.
+		let fillPathIDs: [(property: PropertyID, concreteType: TypeID)]
+		let ownerTypeID: TypeID
 	}
 
 	/// The ID of `instantiable`'s concrete type in the table's interner.
 	let concreteTypeID: TypeID
+	/// What a world of per-type facts reads of the record, by the table's interner's IDs.
+	let typeFactsIDs: TypeFactsRecordIDs
 
 	/// See `Scope.instantiable`.
 	let instantiable: Instantiable
@@ -118,9 +124,10 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, typeFactsIDs: TypeFactsRecordIDs, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
+		self.typeFactsIDs = typeFactsIDs
 		builtInlineSeamComment = scope.builtInlineSeamComment
 		isUnavailableDependency = scope.isUnavailableDependency
 		isCallPlace = scope.isCallPlace
@@ -473,7 +480,11 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
+		let concreteTypeID = internerSpace.intern(scope.instantiable.concreteInstantiable)
+		// What the world's facts read is interned now, once per record, so that no world hashes it: values the declarations
+		// give, and the names they declare `@escaping`, which they do not.
+		let typeFactsIDs = internerSpace.interning(countingMissesIn: .internedAtFreeze) { TypeFactsRecordIDs(freezing: scope, interningIn: internerSpace) }
+		return ScopeRecord(freezing: scope, concreteTypeID: concreteTypeID, typeFactsIDs: typeFactsIDs, propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or
@@ -495,6 +506,8 @@ struct FrozenScopeMap {
 		ScopeRecord.FillContext(
 			propertyID: internerSpace.intern(hole.property),
 			contextStack: ContextStack(fillPropertyStack: hole.fillPropertyStack, concreteTypeStack: hole.fillConcreteTypeStack, interningIn: internerSpace),
+			fillPathIDs: zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map { (internerSpace.intern($0), internerSpace.intern($1)) },
+			ownerTypeID: internerSpace.intern(hole.ownerType),
 		)
 	}
 }
@@ -586,17 +599,17 @@ public enum ScopeTableObservation {
 	/// When set, each freeze takes its map's entries, and each signature pass's overlay its pass map's, in the order this
 	/// returns, a permutation of the positions of as many entries as it is passed, so that a test can show a table does not
 	/// depend on the order entries arrive in.
-	@TaskLocal public static var entryOrder: (@Sendable (_ entryCount: Int) -> [Int])?
+	@TaskLocal public static var entryOrder: TaskLocalFunction<@Sendable (_ entryCount: Int) -> [Int]>?
 	/// Called with each table a map freezes, and each table a signature pass assembles (`FrozenScopeMap.overlaying`), as text
 	/// (`ScopeTable.projection`).
-	@TaskLocal public static var observer: (@Sendable (_ projection: String) -> Void)?
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ projection: String) -> Void>?
 	/// When set, called once per seam signature pass with each key whose record in the pass's table, assembled from the base
 	/// and the pass's overlay, differs from the record frozen from the pass's own map (by `ScopeTable.projectionByKey`), and
 	/// each key outside the pass's map that names a record: the overlay oracle. Empty when the two agree.
-	@TaskLocal public static var overlayOracle: (@Sendable (_ mismatches: [String]) -> Void)?
+	@TaskLocal public static var overlayOracle: TaskLocalFunction<@Sendable (_ mismatches: [String]) -> Void>?
 	/// Called once per seam signature pass with the types, by `asSource` in sorted order, of the seam calls whose records
 	/// the pass's table takes from the pass's map rather than the base's (`FrozenScopeMap.overlaying`).
-	@TaskLocal public static var overlaidCallRecords: (@Sendable (_ calledTypes: [String]) -> Void)?
+	@TaskLocal public static var overlaidCallRecords: TaskLocalFunction<@Sendable (_ calledTypes: [String]) -> Void>?
 }
 
 extension TypeDescription {

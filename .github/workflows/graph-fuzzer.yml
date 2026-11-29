@@ -79,6 +79,42 @@ on:
         description: Instead of the fuzzing above, check that every graph of the base, seam and public mock corpora that SafeDI 2.3.0 accepts still compiles and builds the same values. The inputs above are ignored.
         type: boolean
         default: false
+      switches:
+        description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.
+        required: false
+        default: ''
+      targeted:
+        description: Instead of the fuzzing above, run the targeted fuzzer of a switch (.github/scripts/switch-attack/gate.sh) over the tools of two commits, `on_commit` and `off_commit`. The inputs above are ignored.
+        type: boolean
+        default: false
+      on_commit:
+        description: With `targeted`, the commit or branch of this repository whose SafeDITool has the switch on.
+        required: false
+        default: ''
+      off_commit:
+        description: With `targeted`, the commit or branch of this repository whose SafeDITool has the switch off.
+        required: false
+        default: ''
+      first_seed:
+        description: With `targeted`, the first seed.
+        required: false
+        default: '0'
+      last_seed:
+        description: With `targeted`, the last seed. Each seed is two graphs, one per declaration order, so the default is 100,000 graphs.
+        required: false
+        default: '49999'
+      targeted_shards:
+        description: With `targeted`, the number of jobs the seeds are split across.
+        required: false
+        default: '30'
+      targeted_mocks:
+        description: With `targeted`, compare mocks instead of production roots. `on_commit` is built with .github/scripts/switch-attack/lay-out-mocks.sh's two edits, gen2.py draws its mock-heavy graphs, approved differences are normalized by number and counted (normalize-mocks.py), a mock still differing is compared again after the rewrite of the approved mock differences (approved-differences.py) and counted by entry, and the base and public mock corpora's long runs run on the patched commit for the value oracles.
+        type: boolean
+        default: false
+      targeted_slice:
+        description: With `targeted` and `targeted_mocks`, a slice of the mock gate that at most 10 runners finish in about 10 minutes after its builds, for every push. Seeds 0...4999 of the targeted fuzzer and seeds 0..<500 of the base and public mock corpora and 0..<250 of the seam corpus with mocks laid out. It passes with the issues .github/scripts/switch-attack/slice-known-issues.txt lists and only those, and checks no pins. `first_seed`, `last_seed` and `targeted_shards` are ignored.
+        type: boolean
+        default: false
   # From verify.yml, in whose run the jobs below then run: they read the
   # bundle that run's build uploaded and build nothing.
   workflow_call:
@@ -96,6 +132,11 @@ on:
         description: The artifact of the caller's run that holds the test bundle, a `<name>.tar.gz` of what "Build for Coverage on Linux" packages.
         type: string
         required: true
+      switches:
+        description: The caller's `switches` input, for the shards' tests.
+        type: string
+        required: false
+        default: ''
 
 permissions: {}
 
@@ -109,7 +150,7 @@ jobs:
     # Nothing here needs macOS: it runs the tool and compiles its output with
     # `swiftc -emit-object`, so it uses the Linux test job's container.
     name: Fuzz Dependency Graphs on Linux (shard ${{ strategy.job-index }} of ${{ strategy.job-total }})
-    if: ${{ !inputs.coverage && !inputs.release_acceptance }}
+    if: ${{ !inputs.coverage && !inputs.release_acceptance && !inputs.targeted }}
     runs-on: ubuntu-latest
     container: swift:6.2
     timeout-minutes: 90
@@ -147,6 +188,11 @@ jobs:
       # Release, as the Linux test job builds, so the tool's thousands of runs are fast.
       - name: Build
         run: swift build -c release -Xswiftc -enable-testing --traits sourceBuild --build-tests
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       - name: Run Graph Fuzzer
         run: |
           SAFEDI_GRAPH_FUZZER_FEATURES="$FEATURES" \
@@ -245,11 +291,15 @@ jobs:
   # are off: they compile generated strings and change no count of a line
   # under Sources. A failing suite still writes its profile, and the report
   # says it failed; a crashed one writes none, and the report then makes no
-  # split.
+  # split. Not in a run verify.yml calls: its seven "Verify Tests on Linux"
+  # jobs run the same suite from the same bundle and keep their profiles, and
+  # this one job, the suite on one runner, was the longest of such a run (47.1
+  # to 90.0 minutes, the step's limit, in Verify runs 46159435648 and
+  # 46144486212, where the slowest of the seven took 36.0).
   coverage-unit-suite:
     name: Run the Unit Suite for Coverage on Linux
     needs: coverage-build
-    if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
+    if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     # Above the suite step's limit by more than the job's other steps take.
@@ -272,6 +322,11 @@ jobs:
         run: |
           tar -xzf "$TEST_BUNDLE.tar.gz"
           mkdir -p "$RUNNER_TEMP/unit-suite-profiles" unit-suite
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       - name: Run Unit Suite
         id: suite
         # About twice the measured duration. The step took 24m05s on the
@@ -334,22 +389,31 @@ jobs:
           - {corpus: base, features: '', starting-seed: 1250, iterations: 1250}
           - {corpus: base, features: '', starting-seed: 2500, iterations: 1250}
           - {corpus: base, features: '', starting-seed: 3750, iterations: 1250}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 125, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 250, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 375, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 500, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 625, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 750, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 875, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1000, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1125, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1250, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1375, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1500, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1625, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1750, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1875, iterations: 125}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 80, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 160, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 240, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 320, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 400, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 480, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 560, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 640, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 720, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 800, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 880, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 960, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1040, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1120, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1200, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1280, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1360, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1440, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1520, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1600, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1680, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1760, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1840, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1920, iterations: 80}
           - {corpus: generateMockPublic, features: generateMockPublic, starting-seed: 0, iterations: 500}
           - {corpus: generateMockPublic, features: generateMockPublic, starting-seed: 500, iterations: 500}
     defaults:
@@ -371,6 +435,11 @@ jobs:
         run: |
           tar -xzf "$TEST_BUNDLE.tar.gz"
           mkdir -p graph-fuzzer "$RUNNER_TEMP/graph-fuzzer-profiles"
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       # Only the fuzzer's own process writes to the profile folder: every
       # process it starts gets an LLVM_PROFILE_FILE of its own in the test's
       # temporary directory. A shard's fuzzer has taken up to 14.1 minutes over
@@ -379,7 +448,10 @@ jobs:
       # each took 14.4 to 23.8 minutes (Verify runs 45850201388 and
       # 45801718822; 20.7 in 45815169776); the step's limit is twice 23.8 and
       # under the job's, so a shard that runs out of time still uploads what
-      # it has.
+      # it has. Those were the seam corpus's shards of 125 seeds, which on
+      # branches whose graphs cost more reached the limit (20.6 to 48.0
+      # minutes in Verify run 46144486212); of 80 seeds they are not measured
+      # yet, and the limit follows the first measurement.
       - name: Run Graph Fuzzer
         timeout-minutes: 48
         env:
@@ -414,10 +486,13 @@ jobs:
 
   # Advisory: it fails only when it cannot report. It names a shard that left
   # no profile or no report; EXPECTED_SHARDS names coverage-fuzz's matrix.
+  # Not in a run verify.yml calls, which makes the report itself, from its
+  # test jobs' profiles ("Report Changed Lines No Fuzzer Graph Executed on
+  # Linux" there; keep its steps in step with these).
   coverage-report:
     name: Report Changed Lines No Fuzzer Graph Executed on Linux
     needs: [coverage-build, coverage-unit-suite, coverage-fuzz]
-    if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
+    if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     timeout-minutes: 15
@@ -456,7 +531,7 @@ jobs:
         env:
           BASE: ${{ inputs.base }}
           # coverage-fuzz's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-125 generateDependencyTree-250 generateDependencyTree-375 generateDependencyTree-500 generateDependencyTree-625 generateDependencyTree-750 generateDependencyTree-875 generateDependencyTree-1000 generateDependencyTree-1125 generateDependencyTree-1250 generateDependencyTree-1375 generateDependencyTree-1500 generateDependencyTree-1625 generateDependencyTree-1750 generateDependencyTree-1875 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf "$TEST_BUNDLE.tar.gz"
@@ -533,6 +608,610 @@ jobs:
       contents: read
     uses: ./.github/workflows/release-acceptance.yml
 
+  # The jobs below run only with `targeted`: the targeted fuzzer of a switch,
+  # which every change that moves generation onto a new path runs before it
+  # is turned on. Two tools are compared over generated graphs: `on_commit`, the
+  # commit with the switch on, and `off_commit`, the same code with it off; a graph
+  # passes when both write the same bytes or both fail with the same errors
+  # (.github/scripts/switch-attack/gate.sh, which draws its graphs with
+  # gen2.py beside it). On runners rather than a contributor's machine
+  # because 100,000 graphs are 200,000 pairs of tool runs, which thirty
+  # runners finish while four cores are still at the first tenth.
+  #
+  # This job says which seeds each shard takes: the range split into
+  # `targeted_shards` runs of whole seeds, the earlier ones one seed longer
+  # when the range does not divide evenly.
+  targeted-plan:
+    name: Plan the Targeted Fuzzer's Shards
+    if: ${{ inputs.targeted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      first: ${{ steps.plan.outputs.first }}
+      last: ${{ steps.plan.outputs.last }}
+    steps:
+      - name: Split the Seeds
+        id: plan
+        env:
+          FIRST_SEED: ${{ inputs.first_seed }}
+          LAST_SEED: ${{ inputs.last_seed }}
+          SHARDS: ${{ inputs.targeted_shards }}
+          ON: ${{ inputs.on_commit }}
+          OFF: ${{ inputs.off_commit }}
+          SLICE: ${{ inputs.targeted_slice }}
+          MOCKS: ${{ inputs.targeted_mocks }}
+        run: |
+          # The slice: 5,000 seeds on two runners, beside the eight of `slice-values`, ten in all.
+          if [ "$SLICE" = "true" ]; then
+            if [ "$MOCKS" != "true" ]; then echo "::error::targeted_slice needs targeted_mocks."; exit 1; fi
+            FIRST_SEED=0; LAST_SEED=4999; SHARDS=2
+          fi
+          for value in "$FIRST_SEED" "$LAST_SEED" "$SHARDS"; do
+            case "$value" in ''|*[!0-9]*) echo "::error::first_seed, last_seed and targeted_shards are whole numbers; got '$value'."; exit 1 ;; esac
+          done
+          if [ -z "$ON" ] || [ -z "$OFF" ]; then echo "::error::targeted needs both on_commit and off_commit."; exit 1; fi
+          seeds=$(( LAST_SEED - FIRST_SEED + 1 ))
+          if [ "$seeds" -lt 1 ] || [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 40 ]; then
+            echo "::error::last_seed is not before first_seed, and targeted_shards is 1 to 40 (the Linux runners one run may hold)."; exit 1
+          fi
+          if [ "$SHARDS" -gt "$seeds" ]; then SHARDS=$seeds; fi
+          shards="["; first=$FIRST_SEED; index=0
+          while [ "$index" -lt "$SHARDS" ]; do
+            count=$(( seeds / SHARDS )); if [ "$index" -lt $(( seeds % SHARDS )) ]; then count=$(( count + 1 )); fi
+            last=$(( first + count - 1 ))
+            if [ "$index" -gt 0 ]; then shards="$shards,"; fi
+            shards="$shards{\"index\":$index,\"first\":$first,\"last\":$last}"
+            first=$(( last + 1 )); index=$(( index + 1 ))
+          done
+          echo "shards=$shards]" >> "$GITHUB_OUTPUT"
+          echo "first=$FIRST_SEED" >> "$GITHUB_OUTPUT"
+          echo "last=$LAST_SEED" >> "$GITHUB_OUTPUT"
+          echo "$seeds seeds in $SHARDS shards: $shards]"
+
+  # Builds each of the two tools once, in release as the tool ships, linked
+  # with the Swift runtime so the shards run it without a Swift container.
+  # It builds a commit an input names, which the jobs above never do, so it
+  # restores and saves no cache, takes the commit only from this repository,
+  # and has no permission beyond reading it: nothing it runs can write a
+  # branch's caches. The switch-attack scripts come from the commit the run
+  # is dispatched on, never from the commits under test.
+  targeted-build:
+    name: Build the Targeted Fuzzer's SafeDITool on Linux (${{ matrix.side }})
+    needs: targeted-plan
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    # Not yet measured here; ci.yml's "Build Release SafeDITool on Linux"
+    # takes 17 to 18 minutes with one more build of every target.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        side: ['on', 'off']
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMMITISH: ${{ matrix.side == 'on' && inputs.on_commit || inputs.off_commit }}
+    steps:
+      - name: Checkout the Commit Under Test
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMITISH }}
+      - name: Record the Commit
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git rev-parse HEAD | tee commit.txt
+      # The patch comes from the commit the run is dispatched on, as the scripts do.
+      - name: Checkout the Mock Layout Patch
+        if: ${{ inputs.targeted_mocks && matrix.side == 'on' }}
+        uses: actions/checkout@v7
+        with:
+          path: dispatch
+          sparse-checkout: .github/scripts/switch-attack
+      - name: Lay Mocks Out From Node Records
+        if: ${{ inputs.targeted_mocks && matrix.side == 'on' }}
+        run: |
+          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          rm -rf dispatch
+          echo "with lay-out-mocks.sh" >> commit.txt
+      - name: Build SafeDITool
+        run: swift build -c release --product SafeDITool --static-swift-stdlib
+      - name: Package the Tool
+        run: |
+          mkdir tool
+          cp .build/release/SafeDITool commit.txt tool/
+          tool/SafeDITool --version
+      - name: Upload the Tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: targeted-tool-${{ matrix.side }}
+          path: tool/
+          if-no-files-found: error
+          retention-days: 3
+
+  # One shard: its seeds, both declaration orders, through both tools, one
+  # worker per core. No container: the tools carry their runtime and the
+  # scripts need only bash and python3, which the runner image has.
+  targeted-fuzz:
+    name: Fuzz a Switch on Linux (seeds ${{ matrix.shard.first }}...${{ matrix.shard.last }})
+    needs: [targeted-plan, targeted-build]
+    runs-on: ubuntu-latest
+    # Not yet measured; set to twice the slowest shard after the first runs.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.targeted-plan.outputs.shards) }}
+    env:
+      FIRST: ${{ matrix.shard.first }}
+      LAST: ${{ matrix.shard.last }}
+      GATE_MODE: ${{ inputs.targeted_mocks && 'mocks' || 'production' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Download the Tools
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: targeted-tool-*
+          path: ${{ runner.temp }}/tools
+      - name: Run the Targeted Fuzzer
+        run: |
+          chmod +x "$RUNNER_TEMP/tools/targeted-tool-on/SafeDITool" "$RUNNER_TEMP/tools/targeted-tool-off/SafeDITool"
+          status=0
+          .github/scripts/switch-attack/gate.sh "$RUNNER_TEMP/tools/targeted-tool-on/SafeDITool" "$RUNNER_TEMP/tools/targeted-tool-off/SafeDITool" \
+            "$FIRST" "$LAST" "$(nproc)" "$RUNNER_TEMP/targeted" | tee "$RUNNER_TEMP/targeted-result.txt" || status=$?
+          {
+            echo "### Seeds $FIRST...$LAST"
+            echo '```'
+            cat "$RUNNER_TEMP/targeted-result.txt"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/targeted-report"
+          cp "$RUNNER_TEMP/targeted/all.log" "$RUNNER_TEMP/targeted-report/all.log"
+          cp "$RUNNER_TEMP/targeted-result.txt" "$RUNNER_TEMP/targeted-report/result.txt"
+          if [ -d "$RUNNER_TEMP/targeted/keep" ]; then cp -R "$RUNNER_TEMP/targeted/keep" "$RUNNER_TEMP/targeted-report/keep"; fi
+          exit "$status"
+      - name: Upload the Shard's Log and Differing Graphs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: targeted-report-${{ matrix.shard.index }}
+          path: ${{ runner.temp }}/targeted-report/
+          if-no-files-found: error
+
+  # With `targeted_mocks`, the value oracles: the base and public mock
+  # corpora's long runs over the patched on commit, so that every mock the
+  # tests generate is laid out from node records and executed against
+  # production's values (the base corpus's mock value oracle and mirror model,
+  # the public mock corpus's value differential). A shard builds the commit's
+  # tests itself, in its own container, restoring and saving no cache, as the
+  # tool's build does; it reports the failures' headlines in its summary.
+  targeted-values:
+    name: Value Oracles With Mocks Laid Out on Linux (${{ matrix.corpus }} ${{ matrix.starting-seed }})
+    needs: targeted-plan
+    if: ${{ inputs.targeted && inputs.targeted_mocks && !inputs.targeted_slice }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    # Not yet measured: a debug test build (about 25 minutes on a hosted
+    # runner) and a quarter of the base corpus (5 to 8 minutes in ci.yml's
+    # shards) or half the public mock corpus (about 10).
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { corpus: base, features: "", starting-seed: 0, iterations: 1250 }
+          - { corpus: base, features: "", starting-seed: 1250, iterations: 1250 }
+          - { corpus: base, features: "", starting-seed: 2500, iterations: 1250 }
+          - { corpus: base, features: "", starting-seed: 3750, iterations: 1250 }
+          - { corpus: generateMockPublic, features: generateMockPublic, starting-seed: 0, iterations: 500 }
+          - { corpus: generateMockPublic, features: generateMockPublic, starting-seed: 500, iterations: 500 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout the Commit Under Test
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.on_commit }}
+      - name: Checkout the Mock Layout Patch
+        uses: actions/checkout@v7
+        with:
+          path: dispatch
+          sparse-checkout: .github/scripts/switch-attack
+      - name: Lay Mocks Out From Node Records
+        run: |
+          git config --global --add safe.directory "$PWD"
+          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          # The summary's script is the dispatched commit's too, kept outside the commit under test.
+          cp -R dispatch/.github/scripts/switch-attack "$RUNNER_TEMP/switch-attack"
+          rm -rf dispatch
+          git rev-parse HEAD
+      - name: Build the Tests
+        run: swift build --traits sourceBuild --build-tests
+      - name: Run the Corpus
+        env:
+          SAFEDI_GRAPH_FUZZER_FEATURES: ${{ matrix.features }}
+          SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
+          SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/swifttmp"
+          status=0
+          TMPDIR="$RUNNER_TEMP/swifttmp" swift test --skip-build --traits sourceBuild --filter 'SafeDIToolGraphFuzzerTests/longRun' > "$RUNNER_TEMP/long-run.txt" 2>&1 || status=$?
+          # The failures' headlines, the known ones apart from the NEW ones, then each NEW seed's whole issue.
+          "$RUNNER_TEMP/switch-attack/summarize-long-run.sh" "$RUNNER_TEMP/long-run.txt" \
+            "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
+            "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - name: Upload the Long Run's Output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: targeted-values-${{ matrix.corpus }}-${{ matrix.starting-seed }}
+          path: ${{ runner.temp }}/long-run.txt
+          retention-days: 7
+
+  # With `targeted_slice`, the value oracles' one build: the on commit with
+  # mocks laid out, its tests built once in release as "Build for Coverage on
+  # Linux" builds them less the coverage, and packaged for `slice-values`,
+  # whose eight shards then build nothing. Like the tool's build it builds a
+  # commit an input names, so it restores and saves no cache.
+  slice-build:
+    name: Build the Slice's Tests With Mocks Laid Out on Linux
+    needs: targeted-plan
+    if: ${{ inputs.targeted && inputs.targeted_mocks && inputs.targeted_slice }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    # "Build the Tests" took 36.6 minutes from nothing (run 46214239859).
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      # verify.yml's release arguments, so that its saved build is this one's.
+      SWIFT_BUILD_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+    steps:
+      - name: Checkout the Commit Under Test
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.on_commit }}
+      # Before the patch, so that the files it changes keep the time of the
+      # patch and their targets are built again.
+      - name: Stamp Source Times
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          .github/scripts/stamp-source-times.sh
+      - name: Checkout the Mock Layout Patch
+        uses: actions/checkout@v7
+        with:
+          path: dispatch
+          sparse-checkout: |
+            .github/scripts/switch-attack
+            .github/actions/retry
+      # A commit whose long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS
+      # lays mocks out when the shards set it, and is built as it is, so
+      # that a saved build of the same commit is this one. An older commit
+      # is patched, which compiles every target of the package again.
+      - name: Lay Mocks Out From Node Records
+        run: |
+          if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
+            echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
+          else
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          fi
+          git rev-parse HEAD
+      # The release build verify.yml saves: the commit under test's own
+      # (`on_commit` may be the start of its hash), which only a run
+      # dispatched on that commit's branch can read, or else the newest of
+      # the branch the run is dispatched on or of main: the build compiles again only
+      # the targets whose files differ from that commit's and the targets
+      # that depend on them, and never the packages this one depends on. It
+      # reads the cache and never saves it. Keep the key and the arguments
+      # in step with verify.yml.
+      - name: Restore Build Directory
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ inputs.on_commit }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ inputs.on_commit }}
+            verify-release-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+      - name: Resolve Package Dependencies
+        uses: ./dispatch/.github/actions/retry
+        with:
+          command: swift package resolve
+      - name: Build the Tests
+        env:
+          RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
+        run: |
+          echo "Restored build directory: ${RESTORED:-none}"
+          rm -rf dispatch
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          swift build $SWIFT_BUILD_ARGUMENTS --build-tests
+      - name: Package Test Bundle
+        run: |
+          products=.build/x86_64-unknown-linux-gnu/release
+          tar -czf slice-test-bundle.tar.gz \
+            "$products/SafeDIPackageTests.xctest" \
+            "$products/SafeDITool" \
+            "$products/SafeDIMacros-tool" \
+            "$products/Modules/SafeDI.swiftmodule"
+      - name: Upload Test Bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: slice-test-bundle
+          path: slice-test-bundle.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # With `targeted_slice`, the value oracles over the first 500 seeds of the
+  # base and public mock corpora and the first 250 of the seam corpus, mocks
+  # laid out: eight shards of `slice-build`'s bundle, sized so
+  # that each takes about ten minutes (the seam corpus's graphs cost the most,
+  # 4 to 11 minutes for 80 seeds in verify.yml's shards). A shard passes when
+  # every seed's issue that the tests do not already record as known is one
+  # slice-known-issues.txt lists; `targeted-report` adds the shards' counts up.
+  # It checks no pins: a part of a corpus derives none, and an issue that says
+  # a pin moved is passed over (slice-known-issues.py other-issues).
+  slice-values:
+    name: Slice Value Oracles With Mocks Laid Out on Linux (${{ matrix.corpus }} ${{ matrix.starting-seed }}+${{ matrix.iterations }})
+    needs: [targeted-plan, slice-build]
+    if: ${{ inputs.targeted && inputs.targeted_mocks && inputs.targeted_slice }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    # The corpus took 6 to 13 minutes in seven shards of run 46214239859,
+    # whose build had no coverage counters, and 21 in the eighth.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { corpus: base, features: "", starting-seed: 0, iterations: 500 }
+          # 250 seeds of this corpus, whose 100 took 6 to 21 minutes.
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 50, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 100, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 150, iterations: 50 }
+          - { corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 200, iterations: 50 }
+          - { corpus: generateMockPublic, features: generateMockPublic, starting-seed: 0, iterations: 250 }
+          - { corpus: generateMockPublic, features: generateMockPublic, starting-seed: 250, iterations: 250 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The tests read the package's own files, so the sources are the ones
+      # the bundle was built from.
+      - name: Checkout the Commit Under Test
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.on_commit }}
+      # The scripts, the list of known issues and the action that downloads
+      # come from the commit the run is dispatched on.
+      - name: Checkout the Dispatched Commit's Scripts
+        uses: actions/checkout@v7
+        with:
+          path: dispatch
+          sparse-checkout: |
+            .github/scripts/switch-attack
+            .github/actions/download-artifact
+            .github/actions/retry
+      # As `slice-build` does, so that the sources are the bundle's.
+      - name: Lay Mocks Out From Node Records
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
+            echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
+          else
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          fi
+          git rev-parse HEAD
+      - name: Download Test Bundle
+        uses: ./dispatch/.github/actions/download-artifact
+        with:
+          name: slice-test-bundle
+      # The image has no Python, which the check against the list of known
+      # issues is written in. Retried for the reason "Install curl for
+      # Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./dispatch/.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Keep the Scripts Outside the Commit Under Test
+        run: |
+          cp -R dispatch/.github/scripts/switch-attack "$RUNNER_TEMP/switch-attack"
+          rm -rf dispatch
+      - name: Unpack Test Bundle
+        run: tar -xzf slice-test-bundle.tar.gz
+      - name: Run the Corpus
+        env:
+          SAFEDI_GRAPH_FUZZER_FEATURES: ${{ matrix.features }}
+          SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
+          SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
+          PLACE: values-${{ matrix.corpus }}
+          # Read by the long run of a commit that is built without the patch.
+          SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: '1'
+          # The bundle counts coverage, which this job does not read.
+          LLVM_PROFILE_FILE: /dev/null
+        run: |
+          scripts="$RUNNER_TEMP/switch-attack"
+          mkdir -p "$RUNNER_TEMP/swifttmp" "$RUNNER_TEMP/slice-counts"
+          status=0
+          TMPDIR="$RUNNER_TEMP/swifttmp" .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter 'SafeDIToolGraphFuzzerTests/longRun' > "$RUNNER_TEMP/long-run.txt" 2>&1 || status=$?
+          "$scripts/summarize-long-run.sh" "$RUNNER_TEMP/long-run.txt" \
+            "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
+            "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
+          unlisted=0; other=0
+          # A check that cannot run is not a seed's issue.
+          command -v python3 >/dev/null || { echo "::error::python3 is missing, so the issues were not checked against the list."; exit 1; }
+          python3 -I "$scripts/slice-known-issues.py" classify "$scripts/slice-known-issues.txt" "$PLACE" "$RUNNER_TEMP/new-issues.txt" "$RUNNER_TEMP/slice-counts/counts.txt" > "$RUNNER_TEMP/classified.txt" 2>&1 || unlisted=$?
+          python3 -I "$scripts/slice-known-issues.py" other-issues "$RUNNER_TEMP/long-run.txt" > "$RUNNER_TEMP/other-issues.txt" 2>&1 || other=$?
+          { echo "#### Against the list of known issues"; echo '```'; cat "$RUNNER_TEMP/classified.txt" "$RUNNER_TEMP/other-issues.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$unlisted" != 0 ]; then echo "::error::A seed's issue is not in slice-known-issues.txt."; exit 1; fi
+          if [ "$other" != 0 ]; then echo "::error::The run recorded an issue that is neither a seed's nor a moved pin."; exit 1; fi
+          if [ "$(grep -c 'no longer fails' "$RUNNER_TEMP/long-run.txt")" != 0 ]; then echo "::error::A known issue of the tests no longer fails."; exit 1; fi
+          if ! grep -qE 'Test run with [0-9]+ tests?' "$RUNNER_TEMP/long-run.txt"; then echo "::error::The run did not finish (status $status)."; exit 1; fi
+          echo "Clean: every issue is a listed one (the run's own status was $status)."
+      - name: Upload the Shard's Counts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: slice-counts-${{ matrix.corpus }}-${{ matrix.starting-seed }}
+          path: ${{ runner.temp }}/slice-counts/
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Upload the Long Run's Output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: slice-values-${{ matrix.corpus }}-${{ matrix.starting-seed }}
+          path: ${{ runner.temp }}/long-run.txt
+          retention-days: 3
+
+  # Adds the shards up: the run passes only when every shard ran every one
+  # of its graphs and no graph differed.
+  targeted-report:
+    name: Report the Targeted Fuzzer's Result
+    needs: [targeted-plan, targeted-build, targeted-fuzz, slice-values]
+    if: ${{ always() && inputs.targeted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # The plan's, which are the inputs' except on the slice.
+      FIRST_SEED: ${{ needs.targeted-plan.outputs.first }}
+      LAST_SEED: ${{ needs.targeted-plan.outputs.last }}
+      FUZZ_RESULT: ${{ needs.targeted-fuzz.result }}
+      TARGETED_MOCKS: ${{ inputs.targeted_mocks }}
+      SLICE: ${{ inputs.targeted_slice }}
+      SLICE_VALUES_RESULT: ${{ needs.slice-values.result }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Download the Shards' Reports
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: targeted-report-*
+          path: ${{ runner.temp }}/reports
+      - name: Download the Tools' Commits
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: targeted-tool-*
+          path: ${{ runner.temp }}/tools
+      # A value shard that never ran its corpus uploads no counts; its result fails the step below.
+      - name: Download the Slice's Counts
+        if: ${{ inputs.targeted_slice }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: slice-counts-*
+          path: ${{ runner.temp }}/slice-counts
+      - name: Add the Shards Up
+        run: |
+          cat "$RUNNER_TEMP"/reports/*/all.log > "$RUNNER_TEMP/all.log"
+          count() { grep -c " $1 " "$RUNNER_TEMP/all.log" || true; }
+          graphs=$(wc -l < "$RUNNER_TEMP/all.log" | tr -d ' ')
+          expected=$(( (LAST_SEED - FIRST_SEED + 1) * 2 ))
+          different=$(( $(count DIFF) + $(count EXITDIFF) + $(count ERRDIFF) ))
+          {
+            echo "## Targeted fuzzer"
+            echo "on: $(cat "$RUNNER_TEMP/tools/targeted-tool-on/commit.txt"), off: $(cat "$RUNNER_TEMP/tools/targeted-tool-off/commit.txt")"
+            echo
+            echo "$graphs of $expected graphs ran (seeds $FIRST_SEED...$LAST_SEED, two declaration orders)."
+            echo
+            echo "| Result | Graphs |"
+            echo "|---|---|"
+            for result in SAME APPROVED ERRSAME DIFF EXITDIFF ERRDIFF; do echo "| $result | $(count "$result") |"; done
+            echo
+            if [ "$(count APPROVED)" -gt 0 ]; then
+              echo "Approved mock differences by number (approved-byte-differences.md): sites, and graphs that show it:"
+              echo '```'
+              grep -o ' [1-6]=[0-9]*' "$RUNNER_TEMP/all.log" | awk -F= '{ sum[$1] += $2; graphs[$1]++ } END { for (k in sum) printf "%s: %d sites in %d graphs\n", k, sum[k], graphs[k] }' | sort
+              echo '```'
+            fi
+            echo "Accepted graphs by what kept a root off the switch's path (\`[none;]\` is every root on it):"
+            echo '```'
+            grep " SAME " "$RUNNER_TEMP/all.log" | sed 's/^[^[]*//' | sort | uniq -c | sort -rn
+            echo '```'
+            if [ "$different" -gt 0 ]; then
+              echo "Differing graphs, kept in the shards' artifacts under keep/:"
+              echo '```'
+              grep -E " (DIFF|EXITDIFF|ERRDIFF) " "$RUNNER_TEMP/all.log" | head -100
+              echo '```'
+              echo "By reason:"
+              echo '```'
+              grep -E " (DIFF|EXITDIFF|ERRDIFF) " "$RUNNER_TEMP/all.log" | awk '{ print $2 }' | sort | uniq -c
+              grep ' DIFF ' "$RUNNER_TEMP/all.log" | sed 's/.*\] //' | cut -d' ' -f1-2 | sort | uniq -c | sort -rn | head -30
+              echo '```'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$graphs" != "$expected" ]; then echo "::error::$graphs of $expected graphs ran."; exit 1; fi
+          if [ "$TARGETED_MOCKS" = "true" ] && [ "$different" -gt 0 ]; then
+            # Mocks: a graph the shards' normalizer leaves differing is judged by the rewrite of the approved mock
+            # differences over its kept outputs, and only what the rewrite leaves fails (lead, 11-28 22:04Z). The pairs
+            # it leaves are uploaded as `mock-gate-left`.
+            # ci.yml checks the same on a pull request; a dispatched run has no such check before it.
+            if [ -f Scripts/node-records-mock-approved-differences.py ] && ! cmp -s Scripts/node-records-mock-approved-differences.py .github/scripts/switch-attack/approved-differences.py; then
+              echo "::error::The gate's approved-differences.py differs from Scripts/node-records-mock-approved-differences.py on this commit: copy the source over it."; exit 1
+            fi
+            rewrite=0
+            .github/scripts/switch-attack/rewrite-kept-pairs.sh "$RUNNER_TEMP/reports" "$RUNNER_TEMP/mock-gate-left" > "$RUNNER_TEMP/rewrite-verdict.txt" 2>&1 || rewrite=$?
+            { echo "### Kept differing graphs, after the rewrite of the approved mock differences"; echo '```'; cat "$RUNNER_TEMP/rewrite-verdict.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            # The slice judges what the rewrite leaves by the list of known issues, below; an exit or error difference
+            # and a kept output that is missing still fail it here.
+            if [ "$SLICE" = "true" ]; then
+              verdict=$(grep '^kept DIFF graphs judged by the rewrite: ' "$RUNNER_TEMP/rewrite-verdict.txt" || true)
+              case "$verdict" in
+                *"EXITDIFF or ERRDIFF: 0; kept outputs missing: 0") ;;
+                *) echo "::error::The rewrite did not finish, a shard reported an exit or error difference, or a kept output is missing."; exit 1 ;;
+              esac
+            elif [ "$rewrite" != 0 ]; then echo "::error::The rewrite of the approved mock differences leaves differing graphs, or a shard reported an exit or error difference (artifact mock-gate-left)."; exit 1; fi
+          elif [ "$different" -gt 0 ]; then echo "::error::$different graphs differ between the two tools."; exit 1; fi
+          if [ "$TARGETED_MOCKS" = "true" ] && [ "$(count APPROVED)" = 0 ]; then echo "::error::No graph's mocks were laid out from node records: the patch did not take."; exit 1; fi
+          if [ "$FUZZ_RESULT" != "success" ]; then echo "::error::A shard did not pass ($FUZZ_RESULT)."; exit 1; fi
+          if [ "$SLICE" = "true" ]; then
+            # The slice: what the rewrite left and what the value shards found, against the list of known issues.
+            known=.github/scripts/switch-attack/slice-known-issues.txt
+            mkdir -p "$RUNNER_TEMP/slice-counts/rewrite" "$RUNNER_TEMP/mock-gate-left"
+            touch "$RUNNER_TEMP/mock-gate-left/left.txt"
+            unlisted=0; total=0
+            python3 -I .github/scripts/switch-attack/slice-known-issues.py classify "$known" rewrite "$RUNNER_TEMP/mock-gate-left/left.txt" "$RUNNER_TEMP/slice-counts/rewrite/counts.txt" > "$RUNNER_TEMP/slice-rewrite.txt" 2>&1 || unlisted=$?
+            python3 -I .github/scripts/switch-attack/slice-known-issues.py total "$known" "$RUNNER_TEMP"/slice-counts/*/counts.txt > "$RUNNER_TEMP/slice-total.txt" 2>&1 || total=$?
+            {
+              echo "## Slice: known issues"
+              cat "$RUNNER_TEMP/slice-total.txt"
+              if [ "$unlisted" != 0 ]; then echo '```'; cat "$RUNNER_TEMP/slice-rewrite.txt"; echo '```'; fi
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            shards=$(ls -d "$RUNNER_TEMP"/slice-counts/slice-counts-* 2>/dev/null | wc -l | tr -d ' ')
+            if [ "$shards" != 8 ]; then echo "::error::$shards of the 8 value shards reported counts."; exit 1; fi
+            if [ "$SLICE_VALUES_RESULT" != "success" ]; then echo "::error::A value shard did not pass ($SLICE_VALUES_RESULT)."; exit 1; fi
+            if [ "$total" != 0 ]; then echo "::error::The slice's issues are not the listed ones; see the table."; exit 1; fi
+            echo "GREEN: the slice shows the listed known issues and nothing else."
+            exit 0
+          fi
+          echo "Clean: $graphs graphs, none differing."
+      - name: Upload What the Rewrite Leaves
+        if: ${{ always() && inputs.targeted_mocks }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mock-gate-left
+          path: ${{ runner.temp }}/mock-gate-left
+          if-no-files-found: ignore
+
   # Deletes the branch this run was dispatched on when it is a scratch ref:
   # one a tool pushed only to run this workflow on a commit, named
   # `verify/…`, `probe/…` or `coverage/…`. A tool that is killed never
@@ -592,6 +1271,7 @@ jobs:
       - coverage-report
       - coverage-corpus
       - release-acceptance
+      - targeted-report
     if: ${{ always() && github.event_name == 'workflow_dispatch' && !inputs.bundle && github.ref_type == 'branch' && (startsWith(github.ref_name, 'verify/') || startsWith(github.ref_name, 'probe/') || startsWith(github.ref_name, 'coverage/')) }}
     runs-on: ubuntu-latest
     continue-on-error: true

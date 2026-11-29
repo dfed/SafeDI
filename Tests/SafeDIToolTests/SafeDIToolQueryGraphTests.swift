@@ -3488,7 +3488,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 		var visits = [Int]()
 		for (parentCount, linkCount) in [(4, 8), (8, 16)] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue({ continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				var types = [Self.fixtureType(named: "Theme", properties: [])]
 				types.append(Self.fixtureType(named: "Root", isRoot: true, properties: (0..<parentCount).map { FixtureProperty("@Instantiated", "parent\($0)", "Parent\($0)") }))
 				for parent in 0..<parentCount {
@@ -3582,6 +3582,60 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 		#expect(fromModuleInfo.declarations.map(\.id) == ["App.Cache", "App.Clock", "App.DefaultService", "App.Log", "App.Root"])
 		#expect(fromModuleInfo.declarations.map(\.id) == fromDirectory.declarations.map(\.id))
 		#expect(fromModuleInfo.fulfillments == fromDirectory.fulfillments)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_exportsLinesAsItDoesForTheDirectory_whenModuleIsReadFromModuleInfo() async throws {
+		let directory = try temporaryDirectory()
+		let moduleDirectory = directory.appendingPathComponent("App")
+		let fixtures = try createSwiftFixtureFiles(atFilePaths: Self.appModule, in: moduleDirectory, alongside: [])
+		let filePaths = Set(fixtures.map { NormalizedFilePath($0.path).path })
+		let parsed = try await parseModule(filePaths: filePaths, configurationFilePaths: filePaths, activeCompilationConditions: [])
+		let moduleInfoFile = directory.appendingPathComponent("App.safedi")
+		try ModuleInfoFile(module: parsed.module.moduleInfo, moduleName: "App", seamSignatures: [], view: .empty)
+			.moduleInfoData
+			.write(to: moduleInfoFile)
+
+		let fromDirectory = try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
+		let fromModuleInfo = try await QueryGraph.parse(["--module-info", moduleInfoFile.path]).graph()
+
+		#expect(fromModuleInfo.declarations.map(\.line) == [3, 1, 1, 1, 3])
+		#expect(fromModuleInfo.declarations.map(\.line) == fromDirectory.declarations.map(\.line))
+		#expect(fromModuleInfo.declarations.map { $0.dependencies.map(\.line) } == fromDirectory.declarations.map { $0.dependencies.map(\.line) })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_exportsErrorLineAsItDoesForTheDirectory_whenModuleIsReadFromModuleInfo() async throws {
+		let directory = try temporaryDirectory()
+		let moduleDirectory = directory.appendingPathComponent("App")
+		let fixtures = try createSwiftFixtureFiles(
+			atFilePaths: ["Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(missing: Missing) {
+			        self.missing = missing
+			    }
+
+			    @Instantiated let missing: Missing
+			}
+			"""],
+			in: moduleDirectory,
+			alongside: [],
+		)
+		let filePaths = Set(fixtures.map { NormalizedFilePath($0.path).path })
+		let parsed = try await parseModule(filePaths: filePaths, configurationFilePaths: filePaths, activeCompilationConditions: [])
+		let moduleInfoFile = directory.appendingPathComponent("App.safedi")
+		try ModuleInfoFile(module: parsed.module.moduleInfo, moduleName: "App", seamSignatures: [], view: .empty)
+			.moduleInfoData
+			.write(to: moduleInfoFile)
+
+		let fromDirectory = try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
+		let fromModuleInfo = try await QueryGraph.parse(["--module-info", moduleInfoFile.path]).graph()
+
+		#expect(fromModuleInfo.errors.map(\.line) == [7])
+		#expect(fromModuleInfo.errors.map(\.line) == fromDirectory.errors.map(\.line))
 	}
 
 	@Test
@@ -3724,7 +3778,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 		var visitsByLayerCount = [Int]()
 		for layerCount in [4, 6] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue({ continuation.yield($0) }) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				_ = try await graphOfLayersOfScreens(layerCount: layerCount, rootDeclarations: rootDeclarations, screenDeclarations: screenDeclarations, otherTypes: otherTypes)
 			}
 			continuation.finish()

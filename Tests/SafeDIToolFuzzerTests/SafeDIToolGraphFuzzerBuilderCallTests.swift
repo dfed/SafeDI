@@ -146,8 +146,8 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 		// `Home`'s one place is `Inner`'s, which its struct's member hands up as `Inner`'s struct, in `Inner`'s file: its builder
 		// takes the `Int` that place forwards, though `Home`'s own root enum has the name of `Inner`'s.
 		let generatedFiles = [
-			"FuzzFeature/Home+SafeDI.swift": Self.callingSeamFile(member: "inner: (inner_Values) -> Inner.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built>", readableBuilderType: "@escaping ErasedInstantiator<Int, any Api>.Builder"),
-			"FuzzFeature/Inner+SafeDI.swift": Self.calledSeamFile(enumName: "SafeDIScope_Api", member: "api: (api_Values) -> ErasedInstantiator<Int, __safeDI_Built>.Builder", builtType: "any Api", readableBuilderType: "@escaping ErasedInstantiator<Int, any Api>.Builder"),
+			"FuzzFeature/Home+SafeDI.swift": Self.callingSeamFile(member: "inner: (inner_Values) -> Inner.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built>", readableBuilderType: "@escaping ErasedInstantiator<Int, any Api>.Builder", levelFunctions: Self.homeLevelFunctionsOverInnerApi),
+			"FuzzFeature/Inner+SafeDI.swift": Self.calledSeamFile(enumName: "SafeDIScope_Api", member: "api: (api_Values) -> ErasedInstantiator<Int, __safeDI_Built>.Builder", builtType: "any Api", readable: (builderType: "@escaping ErasedInstantiator<Int, any Api>.Builder", levelFunctions: Self.innerApiLevelFunction)),
 		]
 
 		let withCalls = GraphFuzzerBuilderSurface.addingBuilderCalls(to: generatedFiles)
@@ -175,7 +175,7 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 		}
 
 		""")
-		#expect(GraphFuzzerBuilderSurface.callsWrapperBuilder(in: ["FuzzFeature/Home+SafeDI.swift": generatedFiles["FuzzFeature/Home+SafeDI.swift", default: ""], "FuzzFeature/Inner+SafeDI.swift": Self.calledSeamFile(enumName: "SafeDIScope_Api", member: "api: (api_Values) -> ErasedInstantiator<Int, __safeDI_Built>.Builder", builtType: "any Api", readableBuilderType: nil)]))
+		#expect(GraphFuzzerBuilderSurface.callsWrapperBuilder(in: ["FuzzFeature/Home+SafeDI.swift": generatedFiles["FuzzFeature/Home+SafeDI.swift", default: ""], "FuzzFeature/Inner+SafeDI.swift": Self.calledSeamFile(enumName: "SafeDIScope_Api", member: "api: (api_Values) -> ErasedInstantiator<Int, __safeDI_Built>.Builder", builtType: "any Api", readable: nil)]))
 	}
 
 	@Test
@@ -184,8 +184,8 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 		// `Home` fills `Inner`'s `service`, a plain place of `Inner`'s, with `Default`, whose place of `Api` forwards an `Int`:
 		// the member returns `Inner`'s struct over `Default`'s level's, and only the fill's own level is `Home`'s builder's.
 		let generatedFiles = [
-			"FuzzFeature/Home+SafeDI.swift": Self.callingSeamFile(member: "inner_serviceBuilder: (inner_serviceBuilder_Values) -> Inner.SafeDIScope_Service.__safeDI_Builder<SafeDIScope_Api.Default_Scope.__safeDI_Builder<__safeDI_Built>>", readableBuilderType: "@escaping ErasedInstantiator<Int, any Api>.Builder"),
-			"FuzzFeature/Inner+SafeDI.swift": Self.calledSeamFile(enumName: "SafeDIScope_Service", member: "service: (service_Values) -> __safeDI_Built", builtType: "any Service", readableBuilderType: nil),
+			"FuzzFeature/Home+SafeDI.swift": Self.callingSeamFile(member: "inner_serviceBuilder: (inner_serviceBuilder_Values) -> Inner.SafeDIScope_Service.__safeDI_Builder<SafeDIScope_Api.Default_Scope.__safeDI_Builder<__safeDI_Built>>", readableBuilderType: "@escaping ErasedInstantiator<Int, any Api>.Builder", levelFunctions: Self.homeLevelFunctionsOverInnerServiceOfDefault),
+			"FuzzFeature/Inner+SafeDI.swift": Self.calledSeamFile(enumName: "SafeDIScope_Service", member: "service: (service_Values) -> __safeDI_Built", builtType: "any Service", readable: nil),
 		]
 
 		let withCalls = GraphFuzzerBuilderSurface.addingBuilderCalls(to: generatedFiles)
@@ -347,8 +347,9 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 
 	/// The file SafeDI generates for `Home`, a seam whose builder of `any Api` takes a struct with one member, `member`, which
 	/// returns the struct of a seam `Home` calls, and, for a fill case, of `Default`'s level, whose place of `any Api` forwards
-	/// an `Int`; the readable parameter spelled `readableBuilderType`.
-	private static func callingSeamFile(member: String, readableBuilderType: String) -> String {
+	/// an `Int`; the readable parameter spelled `readableBuilderType`, whose body declares `levelFunctions`, the local functions
+	/// that build the struct from the builder it is handed.
+	private static func callingSeamFile(member: String, readableBuilderType: String, levelFunctions: String) -> String {
 		"""
 		extension Home {
 		    nonisolated public enum SafeDIScope_Api {
@@ -369,7 +370,8 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(apiBuilder: \(readableBuilderType)) {
-		        self.init(__safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder))
+		\(levelFunctions)
+		        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDIScope_Api(apiBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -387,16 +389,17 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	}
 
 	/// The file SafeDI generates for `Inner`, a seam `Home` calls, whose root enum `enumName` declares a struct with one
-	/// member, `member`, building `builtType`, with a readable initializer whose parameter is spelled `readableBuilderType`,
-	/// or none where it is `nil`.
-	private static func calledSeamFile(enumName: String, member: String, builtType: String, readableBuilderType: String?) -> String {
+	/// member, `member`, building `builtType`, with a readable initializer whose parameter is spelled `builderType` and whose
+	/// body declares `levelFunctions`, or none where `readable` is `nil`.
+	private static func calledSeamFile(enumName: String, member: String, builtType: String, readable: (builderType: String, levelFunctions: String)?) -> String {
 		let holeTypeName = String(enumName.dropFirst("SafeDIScope_".count))
 		let label = "\(holeTypeName.prefix(1).lowercased())\(holeTypeName.dropFirst())Builder"
-		let readableInitializer = readableBuilderType.map { """
+		let readableInitializer = readable.map { """
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
-		    public convenience init(\(label): \($0)) {
-		        self.init(__safeDI_\(label): .init(__safeDI_noScope: \(label)))
+		    public convenience init(\(label): \($0.builderType)) {
+		\($0.levelFunctions)
+		        self.init(__safeDI_\(label): __safeDI_noScope_Inner_\(enumName)(\(label)))
 		    }
 		""" } ?? ""
 		return """
@@ -423,6 +426,38 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 		"""
 	}
 
+	/// The local function `Inner`'s readable initializer declares to build its struct of `api`, which forwards an `Int`.
+	private static let innerApiLevelFunction = """
+	        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Inner.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder })
+	        }
+	"""
+
+	/// The local functions `Home`'s readable initializer declares where its member builds `Inner`'s struct over `Home`'s
+	/// builder.
+	private static let homeLevelFunctionsOverInnerApi = """
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(inner: { _ in __safeDI_noScope_Inner_SafeDIScope_Api(__safeDI_builder) })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Inner.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder })
+	        }
+	"""
+
+	/// The local functions `Home`'s readable initializer declares where its member builds `Inner`'s struct over `Default`'s
+	/// level's.
+	private static let homeLevelFunctionsOverInnerServiceOfDefault = """
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(inner_serviceBuilder: { _ in __safeDI_noScope_Inner_SafeDIScope_Service({ __safeDI_noScope_Home_SafeDIScope_Api_Default_Scope(__safeDI_builder) }) })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDIScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Inner.SafeDIScope_Service.__safeDI_Builder<__safeDI_Built> {
+	            .init(service: { _ in __safeDI_builder() })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_Api_Default_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Home.SafeDIScope_Api.Default_Scope.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder })
+	        }
+	"""
+
 	/// The file SafeDI generates for `<prefix>Home`, a seam with a value `count` and a place of `any <prefix>Api` in each
 	/// family, each of whose builders takes a builder struct; the plain family's readable parameter spelled
 	/// `readablePlainBuilderType`, which a hand mutation of the generator changes.
@@ -441,10 +476,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 		            public init(api: @escaping (api_Values) -> __safeDI_Built) {
 		                self.api = api
 		            }
-
-		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		                self.api = { _ in __safeDI_builder() }
-		            }
 		        }
 		    }
 
@@ -460,16 +491,18 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 		            public init(api_Sendable: @escaping @Sendable (api_Sendable_Values) -> __safeDI_Built) {
 		                self.api_Sendable = api_Sendable
 		            }
-
-		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		                self.api_Sendable = { _ in __safeDI_builder() }
-		            }
 		        }
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(count: Int, apiBuilder: \(readablePlainBuilderType), apiSendableBuilder: @escaping @Sendable () -> any \(prefix)Api) {
-		        self.init(__safeDI_count: count, __safeDI_apiBuilder: .init(__safeDI_noScope: apiBuilder), __safeDI_apiSendableBuilder: .init(__safeDI_noScope: apiSendableBuilder))
+		        @Sendable nonisolated func __safeDI_noScope_\(prefix)Home_SafeDIScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> \(prefix)Home.SafeDIScope_Api.__safeDI_Builder<__safeDI_Built> {
+		            .init(api: { _ in __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_\(prefix)Home_SafeDISendableScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> \(prefix)Home.SafeDISendableScope_Api.__safeDI_Builder<__safeDI_Built> {
+		            .init(api_Sendable: { _ in __safeDI_builder() })
+		        }
+		        self.init(__safeDI_count: count, __safeDI_apiBuilder: __safeDI_noScope_\(prefix)Home_SafeDIScope_Api(apiBuilder), __safeDI_apiSendableBuilder: __safeDI_noScope_\(prefix)Home_SafeDISendableScope_Api(apiSendableBuilder))
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -508,10 +541,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	        public init(retainLeaf_Sendable: __safeDI_S24_RetainLive_S24_RetainApiSendableCarrier_S24_RetainLeaf<__safeDI_Built>) {
 	            self.retainLeaf_Sendable = retainLeaf_Sendable
 	        }
-
-	        public convenience init(__safeDI_noScope __safeDI_builder: @escaping SendableErasedInstantiator<Int, __safeDI_Built>.Builder) {
-	            self.init(retainLeaf_Sendable: .init(__safeDI_noScope: __safeDI_builder))
-	        }
 	    }
 
 	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -521,15 +550,17 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	        public init(retainApiBuilder: @escaping @Sendable () -> SendableErasedInstantiator<Int, __safeDI_Built>.Builder) {
 	            self.retainApiBuilder = retainApiBuilder
 	        }
-
-	        public convenience init(__safeDI_noScope __safeDI_builder: @escaping SendableErasedInstantiator<Int, __safeDI_Built>.Builder) {
-	            self.init(retainApiBuilder: { __safeDI_builder })
-	        }
 	    }
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public convenience init(s24_RetainLive_S24_RetainApiSendableBuilder: @escaping SendableErasedInstantiator<Int, any S24_RetainApi>.Builder) {
-	        self.init(__safeDI_s24_RetainLive_S24_RetainApiSendableBuilder: .init(__safeDI_noScope: s24_RetainLive_S24_RetainApiSendableBuilder))
+	        @Sendable nonisolated func __safeDI_noScope_S24_RetainInnerDetail_SafeDISendableCarrierScope_S24_RetainLive_S24_RetainApi<__safeDI_Built>(_ __safeDI_builder: @escaping SendableErasedInstantiator<Int, __safeDI_Built>.Builder) -> S24_RetainInnerDetail.__safeDI_S24_RetainLive_S24_RetainApiSendableCarrier<__safeDI_Built> {
+	            .init(retainLeaf_Sendable: __safeDI_noScope_S24_RetainInnerDetail_SafeDISendableCarrierScope_S24_RetainLive_S24_RetainApi_S24_RetainLeaf_Scope(__safeDI_builder))
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_S24_RetainInnerDetail_SafeDISendableCarrierScope_S24_RetainLive_S24_RetainApi_S24_RetainLeaf_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping SendableErasedInstantiator<Int, __safeDI_Built>.Builder) -> S24_RetainInnerDetail.__safeDI_S24_RetainLive_S24_RetainApiSendableCarrier_S24_RetainLeaf<__safeDI_Built> {
+	            .init(retainApiBuilder: { __safeDI_builder })
+	        }
+	        self.init(__safeDI_s24_RetainLive_S24_RetainApiSendableBuilder: __safeDI_noScope_S24_RetainInnerDetail_SafeDISendableCarrierScope_S24_RetainLive_S24_RetainApi(s24_RetainLive_S24_RetainApiSendableBuilder))
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
@@ -571,11 +602,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	                self.api = api
 	                self.apiLater = apiLater
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.api = { _ in __safeDI_builder() }
-	                self.apiLater = { _ in { _ in __safeDI_builder() } }
-	            }
 	        }
 	    }
 
@@ -596,10 +622,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	            public init(laterBuilder: @escaping (laterBuilder_Values) -> ErasedInstantiator<(), __safeDI_Built>.Builder) {
 	                self.laterBuilder = laterBuilder
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-	                self.laterBuilder = { _ in { _ in __safeDI_builder() } }
-	            }
 	        }
 	    }
 
@@ -617,10 +639,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 
 	            public init(pairBuilder: @escaping (pairBuilder_Values) -> ErasedInstantiator<(id: Int, name: String), __safeDI_Built>.Builder) {
 	                self.pairBuilder = pairBuilder
-	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<(id: Int, name: String), __safeDI_Built>.Builder) {
-	                self.pairBuilder = { _ in __safeDI_builder }
 	            }
 	        }
 	    }
@@ -648,10 +666,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	                public init(panelBuilder: @escaping (panelBuilder_Values) -> ErasedInstantiator<String, __safeDI_Built>.Builder) {
 	                    self.panelBuilder = panelBuilder
 	                }
-
-	                public init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) {
-	                    self.panelBuilder = { _ in __safeDI_builder }
-	                }
 	            }
 	        }
 
@@ -661,10 +675,6 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 
 	            public init(worker: @escaping (worker_Values) -> SafeDIScope_LivePanel_Panel.Worker_Scope.__safeDI_Builder<__safeDI_Built>) {
 	                self.worker = worker
-	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) {
-	                self.worker = { _ in .init(__safeDI_noScope: __safeDI_builder) }
 	            }
 	        }
 	    }
@@ -681,16 +691,30 @@ struct SafeDIToolGraphFuzzerBuilderCallTests {
 	            public init(ticketBuilder: @escaping @Sendable (ticketBuilder_Values) -> SendableErasedInstantiator<Int, __safeDI_Built>.Builder) {
 	                self.ticketBuilder = ticketBuilder
 	            }
-
-	            public init(__safeDI_noScope __safeDI_builder: @escaping SendableErasedInstantiator<Int, __safeDI_Built>.Builder) {
-	                self.ticketBuilder = { _ in __safeDI_builder }
-	            }
 	        }
 	    }
 
 	    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 	    public init(liveApi_ApiBuilder: @escaping () -> any Api, liveLater_LaterBuilder: @escaping () -> any Later, livePair_PairBuilder: @escaping ErasedInstantiator<(id: Int, name: String), any Pair>.Builder, livePanel_PanelBuilder: @escaping ErasedInstantiator<String, any Panel>.Builder, liveTicket_TicketSendableBuilder: @escaping SendableErasedInstantiator<Int, any Ticket>.Builder) {
-	        self.init(__safeDI_liveApi_ApiBuilder: .init(__safeDI_noScope: liveApi_ApiBuilder), __safeDI_liveLater_LaterBuilder: .init(__safeDI_noScope: liveLater_LaterBuilder), __safeDI_livePair_PairBuilder: .init(__safeDI_noScope: livePair_PairBuilder), __safeDI_livePanel_PanelBuilder: .init(__safeDI_noScope: livePanel_PanelBuilder), __safeDI_liveTicket_TicketSendableBuilder: .init(__safeDI_noScope: liveTicket_TicketSendableBuilder))
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_LiveApi_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.SafeDIScope_LiveApi_Api.__safeDI_Builder<__safeDI_Built> {
+	            .init(api: { _ in __safeDI_builder() }, apiLater: { _ in { _ in __safeDI_builder() } })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_LiveLater_Later<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.SafeDIScope_LiveLater_Later.__safeDI_Builder<__safeDI_Built> {
+	            .init(laterBuilder: { _ in { _ in __safeDI_builder() } })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_LivePair_Pair<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<(id: Int, name: String), __safeDI_Built>.Builder) -> Home.SafeDIScope_LivePair_Pair.__safeDI_Builder<__safeDI_Built> {
+	            .init(pairBuilder: { _ in __safeDI_builder })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_LivePanel_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) -> Home.SafeDIScope_LivePanel_Panel.__safeDI_Builder<__safeDI_Built> {
+	            .init(worker: { _ in __safeDI_noScope_Home_SafeDIScope_LivePanel_Panel_Worker_Scope(__safeDI_builder) })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDIScope_LivePanel_Panel_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) -> Home.SafeDIScope_LivePanel_Panel.Worker_Scope.__safeDI_Builder<__safeDI_Built> {
+	            .init(panelBuilder: { _ in __safeDI_builder })
+	        }
+	        @Sendable nonisolated func __safeDI_noScope_Home_SafeDISendableScope_LiveTicket_Ticket<__safeDI_Built>(_ __safeDI_builder: @escaping SendableErasedInstantiator<Int, __safeDI_Built>.Builder) -> Home.SafeDISendableScope_LiveTicket_Ticket.__safeDI_Builder<__safeDI_Built> {
+	            .init(ticketBuilder: { _ in __safeDI_builder })
+	        }
+	        self.init(__safeDI_liveApi_ApiBuilder: __safeDI_noScope_Home_SafeDIScope_LiveApi_Api(liveApi_ApiBuilder), __safeDI_liveLater_LaterBuilder: __safeDI_noScope_Home_SafeDIScope_LiveLater_Later(liveLater_LaterBuilder), __safeDI_livePair_PairBuilder: __safeDI_noScope_Home_SafeDIScope_LivePair_Pair(livePair_PairBuilder), __safeDI_livePanel_PanelBuilder: __safeDI_noScope_Home_SafeDIScope_LivePanel_Panel(livePanel_PanelBuilder), __safeDI_liveTicket_TicketSendableBuilder: __safeDI_noScope_Home_SafeDISendableScope_LiveTicket_Ticket(liveTicket_TicketSendableBuilder))
 	    }
 
 	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.

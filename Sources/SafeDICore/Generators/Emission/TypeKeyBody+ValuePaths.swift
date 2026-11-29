@@ -99,11 +99,12 @@ extension ValuePath {
 			[]
 		case let .read(read):
 			[read]
-		case let .memberRead(_, base),
-		     let .optionalMemberRead(_, base):
+		case let .memberRead(_, base):
 			base.value.reads
 		case let .call(_, value, arguments, _):
 			value.reads + arguments
+		case let .implicitMemberCall(_, arguments):
+			arguments
 		case let .spliced(segments):
 			segments.flatMap(\.reads)
 		}
@@ -116,10 +117,10 @@ extension ValuePath {
 		case .rootDeclaration,
 		     .read,
 		     .passedArgument,
-		     .emptyInitialization:
+		     .emptyInitialization,
+		     .implicitMemberCall:
 			[]
-		case let .memberRead(_, base),
-		     let .optionalMemberRead(_, base):
+		case let .memberRead(_, base):
 			base.value.declaredFunctionNames
 		case let .call(_, value, _, _):
 			value.declaredFunctionNames
@@ -142,12 +143,12 @@ extension ValuePath {
 		switch self {
 		case .rootDeclaration,
 		     .read,
-		     .emptyInitialization:
+		     .emptyInitialization,
+		     .implicitMemberCall:
 			[]
 		case let .passedArgument(name):
 			[name]
-		case let .memberRead(_, base),
-		     let .optionalMemberRead(_, base):
+		case let .memberRead(_, base):
 			base.value.passedArgumentNames
 		case let .call(_, value, _, _):
 			value.passedArgumentNames
@@ -203,8 +204,8 @@ extension PassedArgument {
 		case .rootDeclaration,
 		     .passedArgument,
 		     .memberRead,
-		     .optionalMemberRead,
 		     .call,
+		     .implicitMemberCall,
 		     .emptyInitialization,
 		     .spliced:
 			part(parts: &parts)
@@ -316,8 +317,6 @@ extension TypeKeyLayout {
 			return "\(type.asSource)()"
 		case let .memberRead(name, base):
 			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0).\(name)" }
-		case let .optionalMemberRead(name, base):
-			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0)?.\(name)" }
 		case let .call(name, value, arguments, argumentsWrapper):
 			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
 			var spelledArguments = [String]()
@@ -331,6 +330,13 @@ extension TypeKeyLayout {
 			} else {
 				return "\(receiver).\(name)(\(joined))"
 			}
+		case let .implicitMemberCall(name, arguments):
+			var spelledArguments = [String]()
+			for argument in arguments {
+				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
+				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
+			}
+			return ".\(name)(\(spelledArguments.joined(separator: ", ")))"
 		case let .spliced(segments):
 			var spelled = ""
 			for segment in segments {
@@ -446,8 +452,9 @@ struct StructuralKeyParts {
 		case rootDeclaration(String)
 		case read(String)
 		case passedArgument(String)
-		case member(name: String, base: Int, throughOptional: Bool)
+		case member(name: String, base: Int)
 		case call(name: String, value: Int, arguments: [String], argumentsWrapper: String?)
+		case implicitMemberCall(name: String, arguments: [String])
 		case emptyInitialization(String)
 		case spliced([Segment])
 	}
@@ -466,16 +473,13 @@ struct StructuralKeyParts {
 	/// The id of `value`, reached through its member reads without recursing, since a chain of them can be as deep as the
 	/// configurations it reads through.
 	mutating func id(of value: ValuePath) -> Int {
-		var members = [(name: String, throughOptional: Bool)]()
+		var members = [String]()
 		var current = value
 		var node: Node
 		reading: while true {
 			switch current {
 			case let .memberRead(name, base):
-				members.append((name, false))
-				current = base.value
-			case let .optionalMemberRead(name, base):
-				members.append((name, true))
+				members.append(name)
 				current = base.value
 			case let .rootDeclaration(name):
 				node = .rootDeclaration(name)
@@ -493,6 +497,9 @@ struct StructuralKeyParts {
 					arguments: arguments.map(\.shape),
 					argumentsWrapper: argumentsWrapper?.asSource,
 				)
+				break reading
+			case let .implicitMemberCall(name, arguments):
+				node = .implicitMemberCall(name: name, arguments: arguments.map(\.shape))
 				break reading
 			case let .emptyInitialization(type):
 				node = .emptyInitialization(type.asSource)
@@ -517,10 +524,10 @@ struct StructuralKeyParts {
 	}
 
 	/// The id of `node` read through `members`, the read nearest the node last.
-	private mutating func id(of node: Node, beneath members: [(name: String, throughOptional: Bool)]) -> Int {
+	private mutating func id(of node: Node, beneath members: [String]) -> Int {
 		var id = id(of: node)
 		for member in members.reversed() {
-			id = self.id(of: .member(name: member.name, base: id, throughOptional: member.throughOptional))
+			id = self.id(of: .member(name: member, base: id))
 		}
 		return id
 	}

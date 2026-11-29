@@ -57,7 +57,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			types.append(seamFixtureType(named: "Session", isFinalClass: true, declarations: []))
 			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-			_ = try await ConstructionMemoOracle.$observer.withValue({ _, _, report in continuation.yield(report) }) { [types] in
+			_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) { [types] in
 				var filesToDelete = [URL]()
 				defer {
 					for file in filesToDelete {
@@ -144,6 +144,185 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsOwedFactsOncePerDeclaration_whenChainOfDeclarationsGrows() async throws {
+		// Each declaration of a chain instantiates the next, so the last has every other one above it. The owed facts are
+		// found once for the world: a visit per declaration, n + 1 for n links beneath the root (no fill is built here), where
+		// a walk up each declaration's parents visited n² parents.
+		var visitsByLength = [[Int]]()
+		for length in [8, 32] {
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
+			for link in 0..<length {
+				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var visits = [Int]()
+			for await work in stream where work.step == .findingOwedFacts {
+				visits.append(work.elementCount)
+			}
+			visitsByLength.append(visits)
+		}
+		#expect(visitsByLength == [[9], [33]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
+		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
+		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
+		// each subtree builds held the declarations squared over 128 words, which only a test's report read.
+		var elementsPerDeclaration = [Double]()
+		for length in [64, 1_024] {
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"])]
+			for link in 0..<length {
+				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var elements = [Int]()
+			for await work in stream where work.step == .holdingWorldFacts {
+				elements.append(work.elementCount)
+			}
+			#expect(elements.count == 1)
+			elementsPerDeclaration.append(Double(elements.reduce(0, +)) / Double(length + 1))
+		}
+		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_hashesNoValueInWorld_whenRingOfInstantiatorsHoldsValueSharedByScreens() async throws {
+		// A ring of screens, each of which instantiates the next through an instantiator, the last the first again, with a
+		// value the root shares that each screen receives, a rename and a receive only if available: every property, type,
+		// label, module name and location the world reads is one its records hold an ID of, so it hashes none of them.
+		var types = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screen0: Screen0"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+		]
+		let length = 6
+		for screen in 0..<length {
+			let declarations = [
+				"@Received let session: Session",
+				"@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let renamedSession: Session",
+				"@Received(onlyIfAvailable: true) let banner: Banner?",
+				"@Instantiated let screen\((screen + 1) % length)Builder: Instantiator<Screen\((screen + 1) % length)>",
+			]
+			types.append(seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: declarations))
+		}
+		types.append(seamFixtureType(named: "Banner", isFinalClass: true, declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var worlds = 0
+		var valuesHashed = 0
+		for await work in stream where work.step == .hashingWorldValues {
+			worlds += 1
+			valuesHashed += work.elementCount
+		}
+		#expect(worlds > 0)
+		#expect(valuesHashed == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
+		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
+		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
+		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
+		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
+		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
+		// grew with the square of the chain.
+		var workByLength = [Int]()
+		for length in [8, 32] {
+			var types = [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let feature0: Feature0", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
+				seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
+			]
+			for feature in 0..<length {
+				let declarations = feature + 1 < length ? ["@Instantiated let feature\(feature + 1): Feature\(feature + 1)"] : ["@Received let service: Service"]
+				types.append(seamFixtureType(named: "Feature\(feature)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .orderingCycleParameters {
+				work += counted.elementCount
+			}
+			workByLength.append(work)
+		}
+		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
+		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
+		// a cycle, which has no cycle facts to ask with.
+		#expect(workByLength == [20, 44])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_ordersNoCycleParametersAndHasNoCycleFacts_whenTreeHoldsNoCycle() async throws {
+		// A hub whose paths double at each layer holds no cycle, so its world has no cycle facts, and nothing can ask it the
+		// order of a function's parameters: the step counts no work, however many paths the tree has. The lifelike root,
+		// whose screens open each other, has them, so the check is not of a world that never makes them.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: Self.hubFixture(layerCount: 8), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var orderingSteps = 0
+		for await counted in stream where counted.step == .orderingCycleParameters {
+			orderingSteps += 1
+		}
+		#expect(orderingSteps == 0)
+		#expect(try await report(ofRoot: "Root", in: Self.hubFixture(layerCount: 8)).graph.cycleFacts == nil)
+		#expect(try await report(ofRoot: "Root", in: Self.lifelikeFixture).graph.cycleFacts != nil)
+	}
+
 	private var filesToDelete: [URL]
 
 	/// A root whose tree holds what a real adopter's does: a value shared by its screens, a cycle of screens that open
@@ -175,7 +354,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private func report(ofRoot root: String, in types: [String]) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await ConstructionMemoOracle.$observer.withValue({ _, _, report in continuation.yield(report) }) {
+		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
 			var filesToDelete = [URL]()
 			defer {
 				for file in filesToDelete {
@@ -193,9 +372,14 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
-	/// records, their lookup and the spellings, which text alone reads, hold more.
+	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
+	/// records of its world, which no fact reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
-		let spellings: Set = ["graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations"]
+		let spellings: Set = [
+			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
+			// A per-root map that no fold reads.
+			"mockRootNames",
+		]
 		var columnCount = 0
 		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {
