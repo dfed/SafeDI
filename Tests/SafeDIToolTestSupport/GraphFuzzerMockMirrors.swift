@@ -1748,11 +1748,15 @@ struct GraphFuzzerValueOraclePlan {
 				case 0:
 					return GraphFuzzerOverrideCandidate(label: property.label, builtTypeName: scopeTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: property.type))
 				case 1, 3:
-					// Both expressions call the instantiator themselves, with no argument.
-					guard let builtType = GraphFuzzerMirrorTypes.generic(property.type)?.arguments.first,
-					      model.types[scopeTypeName]?.dependencies.contains(where: { $0.source == .forwarded }) == false
-					else { return nil }
-					return GraphFuzzerOverrideCandidate(label: property.label, builtTypeName: scopeTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: builtType), isBuiltByInstantiator: true)
+					// Both expressions call the instantiator themselves: with no argument where the type forwards nothing, else
+					// each with a fresh sample of what it forwards, as the describer calls it.
+					guard let builtType = GraphFuzzerMirrorTypes.generic(property.type)?.arguments.first, let type = model.types[scopeTypeName] else { return nil }
+					var instantiateArgument = ""
+					if type.dependencies.contains(where: { $0.source == .forwarded }) {
+						guard let sample = samples.forwardedPropertiesSamples.first(where: { $0.type == "\(scopeTypeName).ForwardedProperties" }) else { return nil }
+						instantiateArgument = sample.expression
+					}
+					return GraphFuzzerOverrideCandidate(label: property.label, builtTypeName: scopeTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: builtType), isBuiltByInstantiator: true, instantiateArgument: instantiateArgument)
 				default:
 					return nil
 				}
