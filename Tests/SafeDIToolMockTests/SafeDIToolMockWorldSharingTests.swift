@@ -202,6 +202,42 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	@Test(arguments: [1, 16, 150])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSharedGraphOncePerModule_whenMockRootsShareSubtree(rootCount: Int) async throws {
+		var fixture = (0..<rootCount).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]))
+		fixture.append(seamFixtureType(named: "Leaf", declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var sharedGraphsBuilt = 0
+		var roundsAdded = 0
+		for await counted in stream {
+			if counted.step == .buildingMockWorldsSharedGraph {
+				sharedGraphsBuilt += counted.elementCount
+			} else if counted.step == .addingRoundToSharedGraph {
+				roundsAdded += 1
+			}
+		}
+		// A module shares its mock worlds only where it has two mock roots or more. Where it does, generation builds one
+		// shared graph for the module, which naming, rows and lowering all read, and adds every world to it in one round,
+		// however many roots there are.
+		#expect(sharedGraphsBuilt == (rootCount >= 2 ? 1 : 0))
+		#expect(roundsAdded == (rootCount >= 2 ? 1 : 0))
+	}
+
 	@Test(arguments: [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded(chainLength: Int) async throws {

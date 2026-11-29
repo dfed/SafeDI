@@ -170,6 +170,9 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Building the mock worlds' shared graph of a module (`MockWorldsSharedGraph.init(table:)`): one element per
+		/// build, which generation makes once per module and mock map, whatever its mock roots.
+		case buildingMockWorldsSharedGraph
 		/// Adding a round of seeds to the mock worlds' shared graph (`TypeFactsGraph.SeededRounds.add(_:)`): each seed of the
 		/// round, the calls some worlds' top graphs make into it.
 		case addingRoundToSharedGraph

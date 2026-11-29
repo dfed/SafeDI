@@ -305,6 +305,7 @@ struct MockWorldsSharedGraph: Sendable {
 	/// any world, each of whose slots is `nil` until a round adds it (`addWorlds(_:)`).
 	/// - Parameter table: The module's mock worlds' table.
 	init(table: MockWorldsTable) {
+		GenerationWork.record(1, by: .buildingMockWorldsSharedGraph)
 		self.table = table
 		var roots = [TypeFactsDeclaration]()
 		var topByWorld = [Set<Int32>]()
