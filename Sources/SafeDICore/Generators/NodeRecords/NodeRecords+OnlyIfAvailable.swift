@@ -216,12 +216,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					childBindingsByLabel[property.label, default: []].append(Binding(property: property, state: state))
 				}
 				for (label, bindings) in childBindingsByLabel {
-					if bindsLevelBesideParameters {
-						let besideParameters = bindings.filter { $0.state == .available || $0.property.propertyType.isInstantiator } + (contextInside[label] ?? [])
-						calleeContext[label] = besideParameters.isEmpty ? nil : besideParameters
-					} else {
-						calleeContext[label] = Self.nearestBindings(bindings, shadowing: contextInside[label])
-					}
+					calleeContext[label] = Self.bindingsSeenByCall(amongChildren: bindings, inside: contextInside[label], besideParameters: bindsLevelBesideParameters)
 				}
 				if receivesPassedNil.indices.contains(Int(callee)) {
 					for property in receivesPassedNil[Int(callee)] {
@@ -368,6 +363,21 @@ struct OnlyIfAvailableAnswers: Sendable {
 		renameBindingByVariant[Int(variant)]
 	}
 
+	/// What a call sees of a label its caller's children declare as `children`, each built before, during or after the
+	/// call's branch, where the caller's construction sees `inside` of it (its own context, or the forwarded property or
+	/// dependency its scope does not build that replaces it): on a mock root's level (`besideParameters`), which binds its
+	/// children beside what `mock()` binds, every child built before the call, and each `Instantiator`, followed by
+	/// `inside`; beneath any other node, the nearest of them (`nearestBindings(_:shadowing:)`). `nil` where it sees none.
+	/// The rows' walk above a read only if available (`MockWorldParents`) reads it too, for what each path's call sees.
+	static func bindingsSeenByCall(amongChildren children: [Binding], inside: [Binding]?, besideParameters: Bool) -> [Binding]? {
+		if besideParameters {
+			let besideParameters = children.filter { $0.state == .available || $0.property.propertyType.isInstantiator } + (inside ?? [])
+			return besideParameters.isEmpty ? nil : besideParameters
+		} else {
+			return nearestBindings(children, shadowing: inside)
+		}
+	}
+
 	/// What a call sees of a label its caller's children declare as `bindings`, which are nearer than `shadowed`, what the
 	/// caller sees of the label: the children built before the call, and each `Instantiator` not built yet, which a loop
 	/// of builders may give the read (`binding(reading:in:)`). A child not built yet gives a read nothing, so it is left
@@ -393,13 +403,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				guard existingBindings.map(\.unwrapped) == bindings.map(\.unwrapped) else { throw .onlyIfAvailableAnsweredApart }
-				merged[label] = zip(existingBindings, bindings).map { $0.property.typeDescription.isOptional ? $0 : $1 }
+				merged[label] = try Self.bindings(merging: existingBindings, with: bindings)
 			} else {
 				merged[label] = bindings
 			}
 		}
 		return merged
+	}
+
+	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
+	/// declarations of it: the optional one of each pair, which one parameter carries (`context(merging:with:)`). The rows'
+	/// walk above a read only if available folds what each path's call sees with it (`MockWorldParents`), so a row refuses
+	/// where the world built whole does.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations that differ otherwise.
+	static func bindings(merging existing: [Binding], with other: [Binding]) throws(NodeRecordRefusal) -> [Binding] {
+		guard existing.map(\.unwrapped) == other.map(\.unwrapped) else { throw .onlyIfAvailableAnsweredApart }
+		return zip(existing, other).map { $0.property.typeDescription.isOptional ? $0 : $1 }
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
@@ -460,8 +479,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.
-	private struct Binding: Hashable {
-		enum State: Hashable {
+	/// A declaration of a followed label a call sees, and how it is built where the call is made. The rows' walk above a
+	/// read only if available makes them as the world built whole does (`MockWorldParents`).
+	struct Binding: Hashable, Sendable {
+		enum State: Hashable, Sendable {
 			/// Built before the call's branch, or forwarded.
 			case available
 			/// The property the call's branch builds, or a property of a scope it is built inside.
