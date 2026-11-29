@@ -394,7 +394,16 @@ extension DependencyTreeGenerator {
 		}
 		// The module's pass of rows, before any root is lowered, which each clean world's lowering reads in place of laying
 		// its rows out.
-		let prelaidRows = sharing.flatMap { TypeKeyBody.modulePassOfRows($0.prelaidRowInputs()) }
+		// Where a test turns homes on, the mocks call the homes of the rows the pre-pass decided homed (`MockHomes`).
+		let prelaidRows = sharing.flatMap { sharing in
+			TypeKeyBody.modulePassOfRows(sharing.prelaidRowInputs()).map { prelaid in
+				var prelaid = prelaid
+				if MockBuilderHomesObservation.writesHomes {
+					prelaid.homes = MockHomes(decisions: sharing.homes(), prelaid: prelaid)
+				}
+				return prelaid
+			}
+		}
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole, isOracles: Bool).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
 		let recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {
@@ -584,8 +593,25 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
 		)
+		// Each home a mock calls, and each home a home calls, is declared once, in its type's extension in the file of the
+		// type's own mock (condition 0 of `MockHomes` makes the homed type a mock root of this module).
+		let homeTextsByType = prelaidRows?.homes.map { homes in
+			Dictionary(grouping: homes.declarations(calledFrom: laidOutUnbuiltMockRoots.flatMap(\.lowered.calledHomeRows)), by: \.type)
+		} ?? [:]
 		let generatedRoots = zip(loweredRoots.map(\.root), mergedCodes).map { root, code in
-			GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: root.fulfillers)
+			var code = code
+			if let homeTexts = homeTextsByType[root.typeDescription] {
+				var extensionLines = ["extension \(root.typeDescription.asSource) {"]
+				extensionLines.append(homeTexts.map(\.text).joined(separator: "\n\n"))
+				extensionLines.append("}")
+				let extensionText = extensionLines.joined(separator: "\n")
+				if let mockConditionalCompilation {
+					code += "\n\n#if \(mockConditionalCompilation)\n\(extensionText)\n#endif"
+				} else {
+					code += "\n\n\(extensionText)"
+				}
+			}
+			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: root.fulfillers)
 		}
 
 		// The plan of each of the module's own public mocks, as a module that calls the mock reads it, made from the mock

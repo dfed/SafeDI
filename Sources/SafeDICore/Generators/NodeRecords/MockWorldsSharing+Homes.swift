@@ -61,6 +61,8 @@ struct MockBuilderHome: Equatable, Sendable {
 
 	/// The row's type, whose extension declares the home.
 	let type: TypeDescription
+	/// The type's `mockAttributes`, which the home spells, and which a caller's must equal unless they are empty.
+	let mockAttributes: String
 	/// The labels the row's function captures from above, each with the type of the declaration it captures, in the
 	/// order of the row's reads (`MockWorldsRows.Row.reads`), which is every world's: the home takes each as a parameter,
 	/// before the row's own.
@@ -87,6 +89,7 @@ extension MockWorldsSharing {
 			guard !row.isInSendableFamily else { return .local(.sendableFamily) }
 			return .home(MockBuilderHome(
 				type: instantiable.concreteInstantiable,
+				mockAttributes: instantiable.mockAttributes,
 				capturedParameters: row.reads.compactMap { read in
 					guard !read.isPassed, let type = read.type else { return nil }
 					return Property(label: read.label, typeDescription: type)
@@ -128,4 +131,7 @@ public struct MockBuilderHomesReport: Equatable, Sendable {
 public enum MockBuilderHomesObservation {
 	/// Handed the module's homes after the mock worlds' pre-pass, where it runs.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockBuilderHomesReport) -> Void>?
+	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockHomes`), which the module then
+	/// declares in each homed type's extension. Off unless a test turns it on, until the switch flips.
+	@TaskLocal public static var writesHomes = false
 }

@@ -214,6 +214,7 @@ extension TypeKeyLayout {
 			ownName: leafDescendants[descendant].functionName,
 			calleeNames: descendantCallees(ofPassClass: leafDescendants[descendant].passClass).map { $0.map { leafDescendants[$0].functionName } },
 			boundLocals: leafDescendants[descendant].boundArgumentNames,
+			isLeafDescendant: true,
 		)
 	}
 

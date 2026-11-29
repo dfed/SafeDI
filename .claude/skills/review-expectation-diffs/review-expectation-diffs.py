@@ -444,7 +444,8 @@ def _restored_homes(text, worlds):
                 if item[0] == "function":
                     restored.setdefault(item[1], item[2])
                 else:
-                    own += item[1]
+                    # A home's own body is one level further out than the local function it restores.
+                    own += ["    " + line if line else line for line in item[1]]
             own_parameters = top_level_parts(parameters)[len(claim["captures"]):]
             restored[name] = ["        func %s(%s) -> %s {" % (name, ", ".join(own_parameters), claim["type"])] + own + ["        }"]
         new_body = []
