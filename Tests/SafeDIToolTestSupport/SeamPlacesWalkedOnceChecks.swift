@@ -81,7 +81,8 @@ public enum SeamPlacesWalkedOnceChecks {
 					!facts.isBoundFromCallersArgument && uncarriedJSON(facts) != uncarriedJSON(tree)
 				}
 				if ownDiffer {
-					differing.append("\(path): uncarried \(ownFacts.map(\.property.label)), per site \(treeUncarried.map(\.property.label))")
+					let firstDiffering = zip(ownFacts, treeUncarried).first { facts, tree in !facts.isBoundFromCallersArgument && uncarriedJSON(facts) != uncarriedJSON(tree) }
+					differing.append("\(path): uncarried \(ownFacts.map(\.property.label)), per site \(treeUncarried.map(\.property.label)); first differing facts \(firstDiffering.map { uncarriedJSON($0.0) } ?? "none"), tree \(firstDiffering.map { uncarriedJSON($0.1) } ?? "none")")
 				}
 				// What the hole holds after its own: the copies inside the fills on its route leave uncarried. The calls that
 				// present the site add theirs before those (not from facts yet), so only a hole without them is compared.
