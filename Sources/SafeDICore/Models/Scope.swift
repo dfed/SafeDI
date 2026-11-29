@@ -3597,6 +3597,7 @@ struct SeamHoles: Sendable {
 	func siteID(at sitePath: [Property]) -> SeamSiteID? {
 		siteIDsByPath[sitePath]
 	}
+
 	/// The member call each step of the route to the site at `sitePath` makes (`SeamSignature.Hole.RouteStep.Member`), in
 	/// the route's order: none where the signature holds no such site.
 	func routeMembers(at sitePath: [Property]) -> [SeamSignature.Hole.RouteStep.Member?] {
