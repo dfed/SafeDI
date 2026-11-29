@@ -37,6 +37,7 @@ struct SeamPlacesCursorWorld: Sendable {
 	var world: TypeFactsGraph {
 		view.world
 	}
+
 	/// Each step's edge index among its declaration's edges, or `-1` where two of them take the step: two edges of one
 	/// property, or two fills of one call named by one key.
 	private let edgeByStep: [StepKey: Int32]
