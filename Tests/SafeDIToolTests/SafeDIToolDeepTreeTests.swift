@@ -101,6 +101,18 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_closesCycleOnLazilyInstantiatedDeclaration_whenDeclarationIsDeeperThanStacksWalkedWithoutIndex() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: Self.chainEndingInLazyCycle(depth: 40),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == Self.chainEndingInLazyCycleDependencyTree(depth: 40))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_writesDependencyTree_whenEachOfTwoHundredSiblingsReceivesTheNext() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: Self.receivedChain(length: 200),
@@ -281,6 +293,99 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 
 	"""
+
+	/// The source of `Root`, which instantiates the first of `depth` features, each of which instantiates the next but
+	/// the last, which instantiates a `LazilyInstantiated<LazyService>`. `LazyService` holds an `Instantiator` of `Back`,
+	/// which instantiates `lazyService: LazyService` again and so closes a cycle on the lazily instantiated declaration's
+	/// instance, deeper in the stack than a stack walked without an index holds entries.
+	private static func chainEndingInLazyCycle(depth: Int) -> [String] {
+		var swiftFileContent = [
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(feature0: Feature0) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let feature0: Feature0
+			}
+			""",
+			"""
+			@Instantiable
+			public struct LazyService: Instantiable {
+			    public init(backBuilder: Instantiator<Back>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let backBuilder: Instantiator<Back>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Back: Instantiable {
+			    public init(lazyService: LazyService) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let lazyService: LazyService
+			}
+			""",
+		]
+		for index in 0..<depth {
+			let (label, type) = index + 1 < depth ? ("feature\(index + 1)", "Feature\(index + 1)") : ("lazyService", "LazilyInstantiated<LazyService>")
+			swiftFileContent.append("""
+			@Instantiable
+			public struct Feature\(index): Instantiable {
+			    public init(\(label): \(type)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let \(label): \(type)
+			}
+			""")
+		}
+		return swiftFileContent
+	}
+
+	/// The dependency tree of `chainEndingInLazyCycle(depth:)`.
+	private static func chainEndingInLazyCycleDependencyTree(depth: Int) -> String {
+		var lines = [
+			"extension Root {",
+			"    public init() {",
+		]
+		// Every builder function is declared in the root's body, and `Back` closes the cycle by calling the lazily
+		// instantiated declaration's builder function.
+		for index in 1..<depth {
+			lines.append("        func __safeDI_feature\(index)() -> Feature\(index) {")
+			if index == depth - 1 {
+				lines.append("            let lazyService = LazilyInstantiated<LazyService>(__safeDI_lazyService)")
+				lines.append("            return Feature\(index)(lazyService: lazyService)")
+			} else {
+				lines.append("            let feature\(index + 1): Feature\(index + 1) = __safeDI_feature\(index + 1)()")
+				lines.append("            return Feature\(index)(feature\(index + 1): feature\(index + 1))")
+			}
+			lines.append("        }")
+		}
+		lines += [
+			"        func __safeDI_lazyService() -> LazyService {",
+			"            let backBuilder = Instantiator<Back>(__safeDI_backBuilder)",
+			"            return LazyService(backBuilder: backBuilder)",
+			"        }",
+			"        func __safeDI_backBuilder() -> Back {",
+			"            let lazyService: LazyService = __safeDI_lazyService()",
+			"            return Back(lazyService: lazyService)",
+			"        }",
+			"        func __safeDI_feature0() -> Feature0 {",
+			"            let feature1: Feature1 = __safeDI_feature1()",
+			"            return Feature0(feature1: feature1)",
+			"        }",
+			"        let feature0: Feature0 = __safeDI_feature0()",
+			"        self.init(feature0: feature0)",
+			"    }",
+			"}",
+		]
+		return fileHeader + lines.joined(separator: "\n")
+	}
 
 	/// Four spaces for each of `level` levels of indentation.
 	private static func indentation(_ level: Int) -> String {
