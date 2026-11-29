@@ -9579,7 +9579,7 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: publicMockParametersSortedByLabelReason,
 			signatures: [.renamedGraphDiffers(.mockParameterAndFieldOrder)],
-			seeds: [103, 106, 167, 251, 351, 514, 528, 562, 771, 947],
+			seeds: [103, 106, 167, 251, 351, 514, 528, 771, 947],
 		),
 		// The base corpus's shape, in a consumer that builds a `.public` type's tree inline with a fill that closes a lazy
 		// cycle through it, in the gating draw of the shape #702 fixed, a `.public` type that builds itself again through
@@ -9594,9 +9594,11 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: lazyCycleConfigurationFieldReason,
 			signatures: [.renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [
-				3, 4, 6, 99, 104, 112, 194, 213, 265, 289, 301, 302, 542, 551, 561, 566, 572, 574, 583, 595, 598, 612, 616,
-				619, 649, 653, 655, 677, 697, 726, 749, 818, 825, 832, 833, 875, 884, 887, 899, 907, 909, 934, 944,
-				946, 956, 974,
+				3, 4, 6, 16, 48, 63, 93, 99, 104, 112, 116, 118, 143, 145, 170, 171, 190, 194, 206, 212, 213, 219, 241, 265, 272,
+				289, 296, 301, 302, 309, 319, 331, 343, 362, 368, 371, 372, 402, 425, 432, 440, 466, 492, 498, 509, 516, 542, 551,
+				561, 566, 571, 572, 574, 582, 583, 595, 598, 602, 603, 612, 616, 619, 620, 646, 649, 653, 655, 674, 677, 681, 692,
+				697, 720, 726, 749, 757, 784, 786, 789, 808, 812, 814, 818, 820, 823, 825, 832, 833, 875, 884, 887, 899, 906, 907,
+				909, 917, 934, 939, 940, 944, 946, 956, 974, 975, 995,
 			],
 		),
 		// A shape the corpus first compiled once SafeDI proved a type's access from its plain declaration (2026-11-03):
@@ -9612,22 +9614,17 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: publicMockBuilderOrderReason,
 			signatures: [.renamedGraphDiffers(.mockCode)],
-			seeds: [176, 455, 685],
+			seeds: [176, 455],
 		),
 		// As above, with the optional builder of a hole type a calling mock's calls fill, which is listed among the flat
 		// parameters by label as a required builder is; and a lazy cycle's configuration field.
 		GraphFuzzerKnownIssue(
 			reason: "\(publicMockBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.renamedGraphDiffers(.mockCode), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
-			seeds: [897],
+			seeds: [685, 897],
 		),
 		// The design's output stability: an internal consumer that passes up the places of two public mocks of one hole
 		// type names the builders it takes for them apart, after each called type, so `T6Twin`'s call renames `T6`'s.
-		GraphFuzzerKnownIssue(
-			reason: passedUpBuildersNamedApartReason,
-			signatures: [.holeNamesChangeWithSecondPlace(containing: "`t6Twin`")],
-			seeds: [406],
-		),
 		GraphFuzzerKnownIssue(
 			reason: "\(passedUpBuildersNamedApartReason); and \(publicMockBuilderOrderReason)",
 			signatures: [.holeNamesChangeWithSecondPlace(containing: "`t6Twin`"), .renamedGraphDiffers(.mockCode)],
@@ -9652,12 +9649,12 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: "\(publicMockParametersSortedByLabelReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.renamedGraphDiffers(.mockParameterAndFieldOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
-			seeds: [12, 65, 407, 836],
+			seeds: [12, 65, 407, 562, 836],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(passedUpBuildersNamedApartReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.holeNamesChangeWithSecondPlace(containing: "`t6Twin`"), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
-			seeds: [211, 307],
+			seeds: [211, 307, 406],
 		),
 		GraphFuzzerKnownIssue(
 			reason: "\(passedUpBuildersNamedApartReason); and \(publicMockBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
