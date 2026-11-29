@@ -101,10 +101,14 @@ extension DependencyTreeGenerator {
 		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var mockRoots = [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)]()
 		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
-		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). Only where no
-		// other module's public mock is called: the module's checks of those calls read every root's tree.
-		let leavesTreesUnbuilt = NodeRecordsObservation.laysOutMockRoots && MockRootTreeSkipObservation.leavesTreesUnbuilt && seams.foreignPublicMocks.isEmpty
+		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
+		// scopes hold a call keeps its tree (`MockRootTreeChecks.holdsCall`), which the module's checks of calls read.
+		let leavesTreesUnbuilt = NodeRecordsObservation.laysOutMockRoots && MockRootTreeSkipObservation.leavesTreesUnbuilt
+		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
 		var unbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot)]()
+		// The types with another module's public mock that the worlds of those roots build inline, which the check of
+		// hand-written mocks named like such a mock reads beside the types the built trees reach.
+		var foreignPublicMockTypesUnbuiltRootsBuildInline = Set<TypeDescription>()
 		// The imports each mock root's file takes for the types its tree builds, folded over its world as soon as the mock
 		// root is accepted, so no world's table is kept until the roots are lowered.
 		var foldedMockImportsByType = [TypeDescription: Set<FulfillerImports.Fulfiller>]()
@@ -193,6 +197,7 @@ extension DependencyTreeGenerator {
 						worldAnswers: Self.worldAnswers(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
+						foreignPublicMockTypes: foreignPublicMockTypes,
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot
@@ -201,6 +206,7 @@ extension DependencyTreeGenerator {
 							root: worldRoot,
 							mockedTypeIsActor: instantiable.declarationType == .actorType,
 						).typeNames
+						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 						continue
 					case let .keepsTree(refusal):
@@ -245,13 +251,16 @@ extension DependencyTreeGenerator {
 		}
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
-		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous.
+		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
+		// unbuilt is in none of these walks: its scopes hold no call (`MockRootTreeChecks.holdsCall`), so its tree would hold
+		// none, and the types with such a mock that it builds inline are read from its world
+		// (`UnbuiltMockRoot.foreignPublicMockTypesBuiltInline`).
 		if !seams.foreignPublicMocks.isEmpty {
 			var reachedTypes = Set<TypeDescription>()
 			for (_, mockRoot) in mockRoots {
 				await reachedTypes.formUnion(mockRoot.concreteTypesOfTree())
 			}
-			for type in reachedTypes.intersection(seams.foreignPublicMocks.keys).sorted() {
+			for type in reachedTypes.intersection(seams.foreignPublicMocks.keys).union(foreignPublicMockTypesUnbuiltRootsBuildInline).sorted() {
 				let handWrittenMockLocations = mockScopes.handWrittenMockLocationsByConcreteType[type, default: []]
 				if !handWrittenMockLocations.isEmpty {
 					mockRootErrors.append(.handWrittenMockSharesPublicMockName(type, declaringModuleName: seams.foreignPublicMocks[type]?.declaringModule.moduleName, declaredAt: Array(handWrittenMockLocations)))
