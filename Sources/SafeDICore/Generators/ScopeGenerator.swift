@@ -5967,12 +5967,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// The payloads of the cases on the routes to the places beneath this scope that the seam's tree binds just before this
 	/// scope's builder function (`SeamHoles.valuesBindings(at:)`): empty but where a case nested by type leads through this
 	/// scope's property.
-	nonisolated private var valuesBindings: [SeamHoles.ValuesBinding] {
+	nonisolated var valuesBindings: [SeamHoles.ValuesBinding] {
 		seamAndFillFieldsStorage?.fields.valuesBindings ?? []
 	}
 
 	/// For a hole whose case is a carrier's, how its member takes its values (`SeamHoles.carrierSite(at:)`); `nil` elsewhere.
-	nonisolated private var siteCarrierUse: SeamCarrierValues.Use? {
+	nonisolated var siteCarrierUse: SeamCarrierValues.Use? {
 		seamAndFillFieldsStorage?.fields.siteCarrierUse
 	}
 
@@ -5990,7 +5990,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// The structs the member calls the seam's tree makes at the top of this scope's builder function return, a `@Sendable`
 	/// function (`SeamHoles.memberCallsInsideFunction(at:)`): empty but where a builder struct's `@Sendable` member leads
 	/// through this scope's property.
-	nonisolated private var memberCallsInsideFunction: [SeamHoles.ValuesBinding] {
+	nonisolated var memberCallsInsideFunction: [SeamHoles.ValuesBinding] {
 		seamAndFillFieldsStorage?.fields.memberCallsInsideFunction ?? []
 	}
 

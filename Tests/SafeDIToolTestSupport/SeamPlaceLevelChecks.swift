@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import SafeDICore
 import Testing
 
@@ -205,8 +206,25 @@ extension SeamPlaceLevels {
 			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.caseNameMismatches + placeLevels.placeCaseSiteMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
+			placeLevels.cursorReport.map { appendCursorReportLines(of: $0, seamType: placeLevels.seamType) }
 			enclosingObserver?(placeLevels)
 		}
+	}
+
+	/// Appends one tab-separated line per reader of `report` to the file `SAFEDI_SEAM_HOLES_CURSOR_REPORT` names, when it
+	/// names one: the seam, the reader, its cursors, the cursors answered two ways, those answered two ways in one family,
+	/// the generators the walk visited and the ones the cursor missed. The place graph's measurement of which readers can be
+	/// answered by cursor, deleted with `SeamHolesCursorReport`.
+	private static func appendCursorReportLines(of report: SeamHolesCursorReport, seamType: TypeDescription) {
+		guard let path = ProcessInfo.processInfo.environment["SAFEDI_SEAM_HOLES_CURSOR_REPORT"], !path.isEmpty else { return }
+		let lines = report.readers.map { reader in
+			[seamType.asSource, reader.name, "\(reader.cursors)", "\(reader.cursorsAnsweredTwoWays)", "\(reader.cursorsAnsweredTwoWaysInOneFamily)", "\(report.visits)", "\(report.cursorMisses)"].joined(separator: "\t") + "\n"
+		}.joined()
+		// Opened to append, so that the lines of tests running at once never overwrite each other.
+		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+		guard descriptor >= 0 else { return }
+		let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+		try? handle.write(contentsOf: Data(lines.utf8))
 	}
 
 	private static func pathDescription(of place: Place) -> String {
