@@ -25,7 +25,7 @@
 /// columns the module folds once, `MockWorldsPinColumns`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`), though its lowering still reads the names its walk
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:join:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
@@ -105,7 +105,7 @@ extension DependencyTreeGenerator {
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`) over `graph`, the worlds of every promoted mock root, or
 	/// `nil` where there is no such graph (`MockWorldsGraph`: sharing is off or the module has fewer than two mock roots).
 	/// Each root left unbuilt is named here, and each root that keeps its tree where `treeMockRootsNamedFromWorld` holds the
-	/// root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`).
+	/// root its world names (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:join:)`).
 	/// The pre-pass runs only where no root reported an error, so that every promoted root's world is one of the two.
 	static func mockWorldsSharing(
 		graph: MockWorldsGraph?,
@@ -132,8 +132,11 @@ extension DependencyTreeGenerator {
 /// mock worlds' pre-pass (`MockWorldsSharing`) takes them rather than building them again. Immutable and `Sendable`; it
 /// holds the shared graph and every world's top graph for as long as `generateMockCode` keeps it.
 struct MockWorldsGraph: Sendable {
-	/// - Parameter worlds: The mocked type and world root of each promoted mock root, in any order.
-	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
+	/// - Parameters:
+	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
+	///   - declaredTypeNames: The names of the types the module sees, which the columns' erased instantiators are checked
+	///     through (`MockWorldsColumns`).
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames) {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
@@ -141,7 +144,18 @@ struct MockWorldsGraph: Sendable {
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared
-		columns = MockWorldsColumns(shared: shared)
+		columns = MockWorldsColumns(shared: shared, declaredTypeNames: declaredTypeNames)
+		var indexByMockedType = [TypeDescription: Int]()
+		for (index, world) in worlds.enumerated() {
+			indexByMockedType[world.mockedType] = index
+		}
+		self.indexByMockedType = indexByMockedType
+	}
+
+	/// The join of the world of `mockedType`'s root, from which its decision reads its root's level, its inputs and its
+	/// erased instantiators (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:join:)`).
+	func join(ofMockedType mockedType: TypeDescription) -> MockWorldColumnsJoin? {
+		indexByMockedType[mockedType].map { MockWorldColumnsJoin(world: shared.worlds[$0], columns: columns) }
 	}
 
 	/// Each world's mocked type and root, in type order, the table's order of worlds.
@@ -149,4 +163,5 @@ struct MockWorldsGraph: Sendable {
 	let table: MockWorldsTable
 	let shared: MockWorldsSharedGraph
 	let columns: MockWorldsColumns
+	private let indexByMockedType: [TypeDescription: Int]
 }

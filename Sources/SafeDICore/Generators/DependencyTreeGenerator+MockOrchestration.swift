@@ -113,7 +113,7 @@ extension DependencyTreeGenerator {
 		// root is accepted, so no world's table is kept until the roots are lowered.
 		var foldedMockImportsByType = [TypeDescription: Set<FulfillerImports.Fulfiller>]()
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
-		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`): only where it runs.
+		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:join:)`): only where it runs.
 		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
@@ -214,7 +214,7 @@ extension DependencyTreeGenerator {
 			case let .success(promoted): (mockedType: candidate.instantiable.concreteInstantiable, root: promoted.worldRoot)
 			case .failure: nil
 			}
-		})
+		}, declaredTypeNames: declaredTypeNames)
 		// Then each promoted root decides whether it keeps its tree, and builds it where it does, in candidate order.
 		for (instantiable, isDeclaredInCurrentModule, promotion) in promotedCandidates {
 			let promoted: PromotedMockRoot
@@ -235,6 +235,7 @@ extension DependencyTreeGenerator {
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						foreignPublicMockTypes: foreignPublicMockTypes,
+						join: worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable),
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot
@@ -276,7 +277,7 @@ extension DependencyTreeGenerator {
 					mockedTypeIsActor: instantiable.declarationType == .actorType,
 				).typeNames
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
+				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes, join: worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable)) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks

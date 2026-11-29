@@ -68,10 +68,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesInDeclarationOrder: t - 2 + s,
 			// No dependency is uncovered, so nothing is hidden.
 			.readingMockTreeNamesHidden: 0,
-			// The root's own children, `Shared` and its own leaves: t − 2 already, and stays.
+			// The root's own children, `Shared` and its own leaves, read from the join's top graph: t − 2.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration of the world. Once the erased bit is a column: t.
-			.scanningMockWorldForErased: t - 1 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit: t (before the
+			// columns joined, every declaration of the world: t − 1 + S).
+			.scanningMockWorldForErased: t,
 			// Today: every declaration of the world, and each declaration but the root folded once. Once the module's union
 			// folds each shared declaration once per context: t.
 			.foldingMockSendableConfigurations: 2 * (t - 1 + s) - 1,
@@ -114,11 +115,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// Today: every node of the built graph, once, for the uncovered `engine` `Chain1`'s `engine` hides. Once the
 			// hidden bit is a column: t.
 			.readingMockTreeNamesHidden: t + 2 + s,
-			// The root's own children: t − 2 already, and stays.
+			// The root's own children, read from the join's top graph: t − 2.
 			.readingMockRootInputs: t - 2,
-			// Today: every declaration of the world, none an erased instantiator forwarding other properties. Once the erased
-			// bit is a column: t.
-			.scanningMockWorldForErased: t + 2 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
+			// instantiators: t (before the columns joined, every declaration of the world: t + 2 + S).
+			.scanningMockWorldForErased: t,
 			// Today: every declaration of the world, and each declaration but the root folded once. Once the module's union
 			// folds each shared declaration once per context: t.
 			.foldingMockSendableConfigurations: 2 * (t + 2 + s) - 1,
