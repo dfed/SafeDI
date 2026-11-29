@@ -56,6 +56,10 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 
 	var storedPlacesStorage = [StoredPlaces]()
 
+	/// The places and calls the seam's builders are shaped from, from the tree beside from its facts, where the seam's facts
+	/// graph is built (`DependencyTreeGenerator.placesAndCallsSpelled(fromFactsOf:)`).
+	public var placesAndCallsFromFacts: SeamPlacesAndCallsComparison?
+
 	/// A signature's places and the case of each of its holes (`SeamSignature.places`, `SeamSignature.caseIndexByHole`).
 	public struct StoredPlaces: Sendable {
 		public let places: SeamSignature.Places
@@ -157,4 +161,11 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// Called with the levels of every computation of a seam's holes, when set: by the tests and the graph fuzzer, never by
 	/// the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?
+}
+
+/// The places and calls a seam's builders are shaped from, each spelled with its kind, site path and steps: from the seam's
+/// tree, and from its facts walk (`SeamSiteWalk`), which the tests compare while the signature is written from the tree.
+public struct SeamPlacesAndCallsComparison: Sendable {
+	public let tree: [String]
+	public let facts: [String]
 }
