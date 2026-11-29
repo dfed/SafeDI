@@ -108,6 +108,21 @@ extension SeamSignature.Places {
 			/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`), for `RouteAnswers`; `nil` where no variant's
 			/// function takes a cycle parameter.
 			public let factsCycleParameterLabelsAtPosition: [[[String]]?]
+			/// Beside each of `factsSitePaths`, what its hole holds read off `factsPlaces` along its route: `nil` where the
+			/// route or the case was not assembled.
+			public let factsHoleContents: [HoleContents?]
+
+			/// What of a hole of the seam's own tree the graph from facts gives along the site's route.
+			public struct HoleContents: Sendable {
+				public let declaredPathToOwner: [SeamSignature.Hole.DeclaredProperty]
+				public let typesToOwner: [SeamSignature.Hole.PathType]
+				public let stack: [SeamSignature.Places.StackEntry]
+				public let fields: [SeamSignature.Hole.Field]
+				public let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+				public let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+				public let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+			}
+
 			/// The graph the seam's facts assemble, without the walk's presentation additions.
 			public let factsPlaces: SeamSignature.Places
 		}

@@ -1742,7 +1742,7 @@ extension DependencyTreeGenerator {
 			readsHolesByCase
 		}
 		if placesTheTree, !seamRoot.signature.holes.isEmpty {
-			var placesCursorWorld = SeamPlacesCursorWorld(world: TypeFactsGraph(root: constructionScope, forMockGeneration: false))
+			var placesCursorWorld = SeamPlacesCursorWorld(view: SeamFactsView(ofSeamWorld: TypeFactsGraph(root: constructionScope, forMockGeneration: false)))
 			if readsHolesByCase {
 				placesCursorWorld.assemblingOwnCases(parameters: seamRoot.signature.parameters)
 			}
@@ -2363,12 +2363,13 @@ extension DependencyTreeGenerator {
 		// The place graph the seam's facts drafts assemble, built only for a seam whose tree holds a place or passes a builder
 		// up, as `holes(of:)` builds holes only there. It is handed to `holes(of:)`, never stored in production: the readers of
 		// a signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
-		let assembledPlaces: SeamAssembledPlaces? = if generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
-			SeamPlacesDrafts(world: placesCursorWorld?.world ?? TypeFactsGraph(root: rootScope, forMockGeneration: false)).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+		let factsView: SeamFactsView? = if generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
+			placesCursorWorld?.view ?? SeamFactsView(ofSeamWorld: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 		} else {
 			nil
 		}
-		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, proof: proof, instantiables: instantiables)
+		let assembledPlaces = factsView.map { SeamPlacesDrafts(world: $0.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables)) }
+		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
 		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
 		if let (places, caseIndexBySite) = holesAndPlaces.assembledBesideWalk {
