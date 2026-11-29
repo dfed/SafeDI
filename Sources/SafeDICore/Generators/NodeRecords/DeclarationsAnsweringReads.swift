@@ -82,7 +82,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     then resolve by label and type, as its tree resolves them: each receive beneath a call reads the first
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
-	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
 		// A world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable`
 		// function reads no wrapper's instance and captures nothing.
 		guard !rootLazilyInstantiatedInstanceProperties.isEmpty || (0..<Int32(world.declarationCount)).contains(where: { declaration in
@@ -244,7 +244,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		aboveCallOf callee: VariantID,
 		by caller: VariantID,
 		callerByVariant: [VariantID],
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources,
 	) -> Bool {
 		switch channel {
 		case .optional, .optionalValue:
@@ -303,7 +303,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a receive up among them (`ScopeGenerator.nonSendableWrapperCaptures`): what its type forwards, what a mock root
 	/// cannot build, then its children in the order it builds them (`TypeFactsEdge.buildPosition`), each with the instance
 	/// it offers (`Dependency.lazilyInstantiatedInstanceProperty`, and an alias's of its declared binding).
-	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordSources) -> [String: [Declaration]] {
+	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [String: [Declaration]] {
 		let scope = world.scope(of: declaration)
 		var declarations = [String: [Declaration]]()
 		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {
@@ -327,7 +327,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// type's (`ownReceiveTypes(of:in:)`), and each callee's whose read of the label the call passes through, never one
 	/// the call binds. Folded by a worklist over the calls into each variant, which may close cycles: a variant is queued
 	/// again only when its types grow, so the fold costs the calls times the types of a label.
-	private static func receiveTypesReadFromAbove(in world: some NodeRecordSources) -> [[WorldLabelID: Set<TypeDescription>]] {
+	private static func receiveTypesReadFromAbove(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [[WorldLabelID: Set<TypeDescription>]] {
 		var types = [[WorldLabelID: Set<TypeDescription>]](repeating: [:], count: world.variantCount)
 		var callsInto = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: world.variantCount)
 		var ownTypesByDeclaration = [DeclarationID: [WorldLabelID: Set<TypeDescription>]]()
@@ -367,7 +367,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// The types in which `declaration`'s own type receives each label it reads from above, as the graph reads them
 	/// (`TypeFactsGraph.ownReads`): a node's received dependencies, the fulfilling property of each alias of a label its
 	/// type creates no property of, and what the fills of its calls receive; an alias's fulfilling property; a hole's none.
-	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordSources) -> [WorldLabelID: Set<TypeDescription>] {
+	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [WorldLabelID: Set<TypeDescription>] {
 		var labelIDs = [String: WorldLabelID]()
 		for readID in world.reads(of: declaration) {
 			let label = world.read(readID).label
@@ -410,11 +410,6 @@ struct DeclarationsAnsweringReads: Sendable {
 	}
 
 	private static func opensSendableFunction(_ edge: TypeFactsEdge) -> Bool {
-		switch edge.opens {
-		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
-			true
-		case .none, .instantiatorBuilder:
-			false
-		}
+		edge.opens.isSendable
 	}
 }

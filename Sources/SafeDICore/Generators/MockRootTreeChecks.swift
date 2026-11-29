@@ -53,10 +53,16 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 ///
 /// A public mock's tree holds holes, whose sites a `Sendable` wrapper can hold, so each of its checks needs its tree.
 ///
+/// The scopes are read only where `readsScopes`: where node records lay the root out
+/// (`NodeRecordsObservation.laysOutMockRoots`), and so may leave it with no tree, or a test compares what they say with the
+/// tree (`MockRootTreeChecksObservation`). Any other root keeps its tree, and every check walks it, as 2.4.4 did: reading
+/// its scopes, and asking its world, would only add to the walks. The oracle that compares them shows that a check the
+/// scopes leave out finds nothing, so a root whose scopes are read reports what one whose scopes are not reports.
+///
 /// Memory: the set of scopes visited, while the walk runs; afterwards four flags.
 struct MockRootTreeChecks: Sendable {
-	init(mockRootScope: Scope, isPublicMock: Bool) {
-		guard !isPublicMock else {
+	init(mockRootScope: Scope, readsScopes: Bool) {
+		guard readsScopes else {
 			needingTree = Set(MockRootTreeCheck.allCases)
 			holdsCall = true
 			return
@@ -96,8 +102,8 @@ struct MockRootTreeChecks: Sendable {
 	private(set) var needingTree: Set<MockRootTreeCheck>
 
 	/// Whether a scope of the tree calls another module's seam or public mock, or holds a fill, whose captures only the
-	/// tree's walk judges (`ScopeGenerator.nonSendableWrapperCaptures`' fill branch); `true` for a public mock, whose
-	/// wrapper parameters and holes its world does not hold yet.
+	/// tree's walk judges (`ScopeGenerator.nonSendableWrapperCaptures`' fill branch); `true` where the scopes are not
+	/// read, and for a public mock, whose wrapper parameters and holes its world does not hold yet.
 	let holdsCall: Bool
 
 	/// Whether the root's world must answer the `Sendable` capture check: its scopes say the check needs the tree, and no

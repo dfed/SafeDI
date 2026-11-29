@@ -25,7 +25,7 @@ extension NodeRecords {
 	/// captures a member's wrapper that is not `Sendable`, which the tree reports, in any of its variants. Off a mock, a
 	/// member two parents' loops make different members of again has a variant per parent, each with a record of its own,
 	/// which rebinds that variant's set (`loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
+	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [NodeRecordRefusal] {
 		guard !world.isMockWorld || !world.loopMembersSharedApart.contains(declaration) else { return [.builderLoopSharedApart] }
 		// A rename in a loop has no function, so it makes nothing again: the members that rebind it make its member again.
 		let isUnseenMember = zip(world.edges(from: declaration), world.edgeFacts(from: declaration)).contains { child, edge in
@@ -44,7 +44,7 @@ extension NodeRecords {
 	/// declares its function and is handed nothing: only the root builds it, it hands no configuration to its children,
 	/// and its function is not `@Sendable` (`mockOverrideSlot(of:labeled:typed:in:hasFunction:handsOverridesToChildren:isSendable:)`),
 	/// so a rebinding of it inside another member's function calls it as the root's body does.
-	static func mockLoopMemberTakesNothing(_ member: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func mockLoopMemberTakesNothing(_ member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
 		// A `@Sendable` function the root's body declares captures the local its override is read into
 		// (`NodeRecords+MockSendable.swift`).
 		world.isBuiltByRootAlone(member)
@@ -58,7 +58,7 @@ extension NodeRecords {
 	/// struct, `MockLoopLevels.sendableStructByLevel`), none builds a property nothing fulfills, whose override a member's
 	/// function would take beside its own, and none is a call of another module's public mock, whose function takes no
 	/// level's configuration.
-	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
 		let members = mockLoopMembers(atLevelOf: member, in: world)
 		// A member erased to another type is made again of its concrete type's function, whose rebinding these records
 		// do not erase yet; and a member promoted for an optional receive is bound non-optional, which its rebinding would
@@ -112,7 +112,7 @@ extension NodeRecords {
 
 	/// The members of loops of builders in a mock root's world that `member` makes again or is made again by, each in turn,
 	/// in declaration order: the members one level's argument passes between, which take one type of it.
-	static func mockLoopComponent(of member: DeclarationID, in world: some NodeRecordSources) -> [DeclarationID] {
+	static func mockLoopComponent(of member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [DeclarationID] {
 		var component: Set<DeclarationID> = [member]
 		var stack = [member]
 		while let next = stack.popLast() {
@@ -128,14 +128,14 @@ extension NodeRecords {
 	}
 
 	/// The members of loops of builders at the level that builds `member`, in the order the level builds them.
-	static func mockLoopMembers(atLevelOf member: DeclarationID, in world: some NodeRecordSources) -> [DeclarationID] {
+	static func mockLoopMembers(atLevelOf member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [DeclarationID] {
 		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
 		return world.edges(from: level).filter { isMockLoopMember($0, in: world) }
 	}
 
 	/// Whether a node in `declaration`'s tree builds a property nothing fulfills, whose override `mock()` hands down as an
 	/// argument of its own (`NodeRecords+MockUnavailableDependency.swift`).
-	private static func buildsUnavailableDependency(beneath declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	private static func buildsUnavailableDependency(beneath declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
 		var stack = Array(world.edges(from: declaration))
 		var visited = Set<DeclarationID>()
 		while let next = stack.popLast() {
@@ -201,7 +201,7 @@ extension NodeRecords {
 
 	/// The members of `world`'s loops of builders that take their level's overrides (`MockLoopLevels`), a least fixed
 	/// point over the members, and their levels' names, claimed in declaration order.
-	static func mockLoopLevels(in world: some NodeRecordSources) -> MockLoopLevels {
+	static func mockLoopLevels(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> MockLoopLevels {
 		var levels = MockLoopLevels()
 		guard world.isMockWorld else { return levels }
 		let members = (0..<world.declarationCount).map { DeclarationID($0) }.filter { isMockLoopMember($0, in: world) }
@@ -265,7 +265,7 @@ extension NodeRecords {
 	/// the configuration its level's children read, or `mock()`'s own at the root, read where the level builds the member.
 	/// `nil` where `member` makes again no member that takes overrides (`MockLoopLevels.takingLevel`), whose function then
 	/// reads its override as the root's body does.
-	static func mockLoopLevelArgument(of member: DeclarationID, in world: some NodeRecordSources, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
+	static func mockLoopLevelArgument(of member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
 		guard levels.takingLevel.contains(member),
 		      let home = levels.homeLevelByMember[member],
 		      let parameterName = levels.parameterNameByLevel[home]
@@ -308,7 +308,7 @@ extension NodeRecords {
 	/// The places `level` binds, after the locals of its loop members' overrides, the struct of each loop of `@Sendable`
 	/// members it builds to (`MockLoopLevels.sendableStructByLevel`): `<Struct>(<label>: <the member's local>, …)`, read once
 	/// and handed to every member's function, so that the level spells each member's override once.
-	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordSources, levels: MockLoopLevels) -> [BuiltPlaceRecord] {
+	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [BuiltPlaceRecord] {
 		var homes = Set<DeclarationID>()
 		var structs = [SendableLoopStruct]()
 		for member in world.edges(from: level) {
@@ -349,14 +349,14 @@ extension NodeRecords {
 
 	/// The type of the overrides `level` hands the members of its loops of builders: `mock()`'s own at the root, else the
 	/// level's configuration.
-	private static func mockLoopLevelType(of level: DeclarationID, in world: some NodeRecordSources) -> TypeDescription {
+	private static func mockLoopLevelType(of level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> TypeDescription {
 		level == world.rootDeclaration ? .simple(name: ReservedName.mockOverridesTypeName) : mockConfigurationType(of: world.scope(of: level).instantiable)
 	}
 
 	/// What a rebinding of `member` inside another member's function hands `member`'s function, where the members take
 	/// their level's overrides (`mockLoopLevelArgument(of:in:levels:slots:)`): `member`'s own overrides, its field of the level's,
 	/// where its function takes them, then the level's, where its function takes that.
-	private static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, in world: some NodeRecordSources, levels: MockLoopLevels) -> [PassedArgument] {
+	private static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [PassedArgument] {
 		var arguments = [PassedArgument]()
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
 		let staysOutsideSendableFunctions = level.staysOutsideSendableFunctions
@@ -378,7 +378,7 @@ extension NodeRecords {
 	/// its configuration, or its override closure where it reads no configuration, `@Sendable` for a `@Sendable` member, as
 	/// the local its level reads it into is typed (`mockOverrideType(of:usesHandWrittenMock:isConfigured:isSendable:instantiable:)`).
 	/// `nil` where its function is handed nothing (`mockLoopMemberTakesNothing(_:in:)`).
-	private static func mockLoopOverridesType(of member: DeclarationID, in world: some NodeRecordSources) -> TypeDescription? {
+	private static func mockLoopOverridesType(of member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> TypeDescription? {
 		guard !mockLoopMemberTakesNothing(member, in: world), let property = world.property(of: member) else { return nil }
 		let instantiable = world.scope(of: member).instantiable
 		let usesHandWrittenMock = world.construction(of: member) == .handWrittenMock && instantiable.mockInitializer != nil
@@ -389,7 +389,7 @@ extension NodeRecords {
 
 	/// Whether `declaration` is a member of a loop of builders in a mock root's world: its function makes another member
 	/// again, or a sibling's function makes it again.
-	static func isMockLoopMember(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func isMockLoopMember(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
 		guard world.isMockWorld else { return false }
 		guard world.madeAgain(from: declaration).isEmpty else { return true }
 		return world.parents(of: declaration).contains { parent in
@@ -405,7 +405,7 @@ extension NodeRecords {
 	/// variant (oracle B, check 32 of the per-type facts' checks).
 	/// - Parameter ownFunctionArguments: What a call of the variant's own function hands it, which a member that makes only
 	///   itself again hands its rebinding of itself, under the names its function takes them by.
-	static func loopRebindings(of variant: VariantID, in world: some NodeRecordSources, mockLoopLevels: MockLoopLevels = MockLoopLevels(), ownFunctionArguments: [PassedArgument] = [], enteredSlots: MockEnteredSlots? = nil) -> [GeneratedCode] {
+	static func loopRebindings(of variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, mockLoopLevels: MockLoopLevels = MockLoopLevels(), ownFunctionArguments: [PassedArgument] = [], enteredSlots: MockEnteredSlots? = nil) -> [GeneratedCode] {
 		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
 		let level = mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)

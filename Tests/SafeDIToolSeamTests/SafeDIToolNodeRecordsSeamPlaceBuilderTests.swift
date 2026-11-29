@@ -208,6 +208,13 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			markers: ["place", "profile"],
 		),
 		SeamPlaceBuilderCell(
+			testDescription: "the place is beside a `@Sendable` instantiator",
+			serviceDeclarations: ["@Instantiated public let profile: Profile", "@Instantiated public let workerBuilder: SendableInstantiator<SendableWorker>"],
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(profile: { marked(Profile(userService: $0), \"profile\") }))",
+			reads: ["service.workerBuilder.instantiate()"],
+			markers: ["place", "profile"],
+		),
+		SeamPlaceBuilderCell(
 			testDescription: "two types instantiate places of two hole types under one label",
 			serviceDeclarations: ["@Instantiated public let settings: Settings", "@Instantiated public let ledger: Ledger"],
 			overriddenCall: "Service.mock(otherServiceBuilder: { marked(LiveOtherService(), \"other\") }, userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }, ledger: { marked(Ledger(service: $0), \"ledger\") }))",
@@ -310,6 +317,11 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	    }
 
 	    @Instantiated public let userService: any UserService
+	}
+
+	@Instantiable
+	public final class SendableWorker: Instantiable, @unchecked Sendable {
+	    public init() {}
 	}
 
 	@Instantiable

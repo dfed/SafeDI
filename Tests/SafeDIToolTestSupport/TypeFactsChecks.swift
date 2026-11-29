@@ -43,6 +43,8 @@ import Testing
 ///     what the tree's construction log records), never from the variant's key; and whether a wrapper is still being
 ///     built (rule 2) is left out. Two places of one variant that pass two classes are a finding: the key merged two
 ///     parameter types.
+/// 41. Each read only if available a place's subtree makes of the context above it is answered none by the facts wherever
+///     the tree passes it `nil` (`onlyIfAvailableComparisons(of:)`); a value the facts answer none is counted apart.
 ///
 /// Findings are recorded as issues only where `SAFEDI_TYPE_FACTS_STRICT` is set, until every graph passes; a run that
 /// sets `SAFEDI_TYPE_FACTS_LOG` to a file appends a line per tree to it, with each check's count of findings and its
@@ -152,6 +154,12 @@ enum TypeFactsChecks {
 		var check35DroppedParameterFunctions = [String]()
 		var check35CapturedParameterBytes = 0
 		var line = ""
+		/// Check 41's reads whose label the tree passes `nil` in one form and a value in another at one place: rule 1's one
+		/// answer per label cannot be both, and the comparison leaves them out.
+		var check41PassesBoth = 0
+		/// Check 41's reads the tree passes a value the facts answer none, which no finding counts (`valueAnsweredNone`).
+		var check41ValueAnsweredNone = 0
+		var check41FirstValueAnsweredNone: String?
 	}
 
 	static func findings(of report: TypeFactsReport) -> Result {
@@ -545,6 +553,21 @@ enum TypeFactsChecks {
 				add(35, "the function of \(nodeDescription(node)) takes \(generator.cycleParameters) where the facts give its variant \(factsParameters)")
 			}
 		}
+		// Check 41.
+		for comparison in onlyIfAvailableComparisons(of: report) {
+			result.comparedByCheck[41, default: 0] += 1
+			switch comparison.agreement {
+			case .agrees:
+				break
+			case .treePassesBoth:
+				result.check41PassesBoth += 1
+			case .nilAnsweredByValue:
+				add(41, comparison.description)
+			case .valueAnsweredNone:
+				result.check41ValueAnsweredNone += 1
+				result.check41FirstValueAnsweredNone = result.check41FirstValueAnsweredNone ?? comparison.description
+			}
+		}
 		// Check 33.
 		if !report.forMockGeneration {
 			for (variant, family) in report.variantFamilies.enumerated() where family != "plain" && !(report.holesArePlaces && report.nodes[report.variantNodes[variant]].holdsCaseBeneath) {
@@ -702,7 +725,12 @@ enum TypeFactsChecks {
 			line.append(" check\(check)=\(result.findingsByCheck[check]?.count ?? 0)")
 		}
 		line.append(" check10Exempted=\(result.check10ExemptedPairs) check34Exempted=\(result.check34ExemptedVariants) check38Refused=\(result.check38RefusedWorlds) check10SilentNil=\(result.check10SilentNilReads) nilOrderReads=\(result.nilOrderReads) nilOrderFewerFunctions=\(result.nilOrderFewerFunctions) nilOrderPlaces=\(result.nilOrderPlaces) sendableGapProxy=\(result.sendableGapProxyNodes) check35ClosedOnByAnotherVariant=\(result.check35ClosedOnByAnotherVariant) check35CapturedParameters=\(result.check35CapturedParameters) check35CapturedParameterBytes=\(result.check35CapturedParameterBytes)")
-		line.append(" check10Owed=\(result.check10OwedByFact.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",")) check10OwedUncovered=\(result.check10OwedUncovered.count) test=\(Test.current?.name ?? "")")
+		var fillRefusalCounts = [String: Int]()
+		for refusal in report.fillRefusals {
+			fillRefusalCounts[refusal ?? "modeled", default: 0] += 1
+		}
+		line.append(" fills=\(fillRefusalCounts.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ","))")
+		line.append(" check10Owed=\(result.check10OwedByFact.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",")) check10OwedUncovered=\(result.check10OwedUncovered.count) check41PassesBoth=\(result.check41PassesBoth) check41ValueAnsweredNone=\(result.check41ValueAnsweredNone) test=\(Test.current?.name ?? "")")
 		for check in 11...lastCheck {
 			line.append(" compared\(check)=\(result.comparedByCheck[check] ?? 0)")
 		}
@@ -710,6 +738,9 @@ enum TypeFactsChecks {
 			if let first = result.findingsByCheck[check]?.first {
 				line.append(" first\(check)=«\(first.replacingOccurrences(of: "\n", with: " "))»")
 			}
+		}
+		if let first = result.check41FirstValueAnsweredNone {
+			line.append(" firstValueAnsweredNone37=«\(first)»")
 		}
 		result.line = line + "\n"
 		return result
@@ -756,6 +787,10 @@ enum TypeFactsChecks {
 				} else {
 					owed.insert("unowed")
 				}
+			} else if answers.count == 1, field("being built", of: answers[0]) != "[]" {
+				// One place reads a label being built that the other does not read at all: a call beneath one fill of a
+				// declaration passes that fill on, and beneath another fills the place itself.
+				owed.insert("fillBeingBuilt")
 			} else {
 				owed.insert("unowed")
 			}
@@ -846,8 +881,136 @@ enum TypeFactsChecks {
 		return reads
 	}
 
-	/// The last check's number.
-	static let lastCheck = 40
+	/// One read only if available at one place, as check 41 compares it: what the tree passes it there (`nil` or the
+	/// declaration's binding, each form the place's subtree reads in, from the place's construction log), and the facts'
+	/// answer, the source of the call that builds the place resolved through the calls above it: `none`, or `bound` with
+	/// the answer's form.
+	struct OnlyIfAvailableComparison: Equatable, CustomStringConvertible {
+		enum Agreement: Equatable {
+			case agrees
+			/// The tree passes `nil` in one form and a value in another.
+			case treePassesBoth
+			/// The tree passes `nil` and the facts answer a declaration: the finding.
+			case nilAnsweredByValue
+			/// The tree passes a value the facts answer none: what a root is handed that the facts do not seed yet, a seam's
+			/// parameter or a mock root's binding (`TypeFactsGraph`'s `rootAnswer`).
+			case valueAnsweredNone
+		}
+
+		let place: Int
+		let declaration: String
+		let read: String
+		/// What the tree passes, each form's answer sorted: `nil` or the binding.
+		let tree: [String]
+		let facts: String
+
+		var agreement: Agreement {
+			let treePassesNil = tree.allSatisfy { $0 == "nil" }
+			let treePassesValue = tree.allSatisfy { $0 != "nil" }
+			guard treePassesNil || treePassesValue else { return .treePassesBoth }
+			switch (treePassesNil, facts == "none") {
+			case (true, true), (false, false):
+				return .agrees
+			case (true, false):
+				return .nilAnsweredByValue
+			case (false, true):
+				return .valueAnsweredNone
+			}
+		}
+
+		var description: String {
+			"place \(place) \(declaration) \(read): tree \(tree.joined(separator: ", ")), facts \(facts)"
+		}
+	}
+
+	/// Check 41's comparisons, in place order, then in the order of each place's node's reads: every read only if
+	/// available a place's node reads from above it that the place's construction log answers, but those a mock root pins
+	/// to `nil` (`mock(<label>) = true`), which the facts answer on the `mock` channel. What the tree passes is the logged
+	/// binding, or `nil` where the declaration is generated after the place's branch (`isGeneratedLater`). Where the tree passes `nil`, the
+	/// facts must answer none: the label's nearest declaration provides no form the read reads, a form it reads is being
+	/// built there, or it is built after the branch that leads to the place.
+	static func onlyIfAvailableComparisons(of report: TypeFactsReport) -> [OnlyIfAvailableComparison] {
+		let places = report.places
+		var factsVariantByPlace = [Int?](repeating: nil, count: places.count)
+		var edgeByPlace = [Int?](repeating: nil, count: places.count)
+		var childrenByPlace = [[Int]](repeating: [], count: places.count)
+		for (index, place) in places.enumerated() {
+			if let parent = place.parent {
+				childrenByPlace[parent].append(index)
+			}
+		}
+		if let root = places.first, root.node == 0, !report.variantNodes.isEmpty {
+			factsVariantByPlace[0] = 0
+		}
+		for (index, children) in childrenByPlace.enumerated() {
+			guard let variant = factsVariantByPlace[index], let node = places[index].node else { continue }
+			let edges = report.nodes[node].edges
+			var cursor = 0
+			for child in children {
+				guard let childNode = places[child].node, let edge = edges[cursor...].firstIndex(of: childNode) else { continue }
+				factsVariantByPlace[child] = report.variantCalls[variant][edge]
+				edgeByPlace[child] = edge
+				cursor = edge + 1
+			}
+		}
+		return onlyIfAvailableComparisons(of: report, factsVariantByPlace: factsVariantByPlace, edgeByPlace: edgeByPlace)
+	}
+
+	private static func onlyIfAvailableComparisons(of report: TypeFactsReport, factsVariantByPlace: [Int?], edgeByPlace: [Int?]) -> [OnlyIfAvailableComparison] {
+		let places = report.places
+		/// The facts' answer to `read` at the place, followed up through each call that passes its caller's answer through.
+		func factsAnswer(to read: String, at index: Int) -> String? {
+			var current = index
+			while true {
+				guard let node = places[current].node, let position = report.nodes[node].readsFromAbove.firstIndex(of: read) else { return nil }
+				guard let parent = places[current].parent else {
+					return position < report.rootSources.count ? report.rootSources[position] : nil
+				}
+				guard let parentVariant = factsVariantByPlace[parent], let edge = edgeByPlace[current] else { return nil }
+				let source = report.variantCallSources[parentVariant][edge][position]
+				guard source == "passedThrough" else { return source }
+				current = parent
+			}
+		}
+		/// Whether the nearest declaration of `label` above the place is a child its scope generates after the child the place
+		/// is on the path of, which the tree passes `nil` for (`propertiesGeneratedLater`), though the place's construction
+		/// log, which reads declarations whatever their order, names it. A scope's forwarded properties are bound before
+		/// its children, and a child the place is built inside is being built, which the log answers.
+		func isGeneratedLater(_ label: String, above index: Int) -> Bool {
+			var current = index
+			while let parent = places[current].parent {
+				guard let currentNode = places[current].node, let parentNode = places[parent].node, let generator = places[parent].generator else { return false }
+				let currentLabel = report.nodes[currentNode].label
+				if let declaring = generator.childLabels.firstIndex(of: label) {
+					guard currentLabel != label,
+					      let current = generator.childLabels.firstIndex(of: currentLabel),
+					      let declaringPosition = generator.orderedIndices.firstIndex(of: declaring),
+					      let currentPosition = generator.orderedIndices.firstIndex(of: current)
+					else { return false }
+					return declaringPosition > currentPosition
+				}
+				guard !report.nodes[parentNode].bindings.contains(where: { $0.hasPrefix("\(label): ") }) else { return false }
+				current = parent
+			}
+			return false
+		}
+		var comparisons = [OnlyIfAvailableComparison]()
+		for (index, place) in places.enumerated() {
+			guard let node = place.node, factsVariantByPlace[index] != nil else { continue }
+			for read in report.nodes[node].readsFromAbove where read.hasPrefix("optional(") {
+				let label = String(read.dropFirst("optional(".count).dropLast())
+				guard !place.answeredReads.contains("mock(\(label)) = true") else { continue }
+				let logged = place.answeredReads.filter { $0.hasPrefix("\(read) = ") }.map { String($0.dropFirst("\(read) = ".count)) }.sorted()
+				let tree = !logged.isEmpty && isGeneratedLater(label, above: index) ? logged.map { _ in "nil" } : logged
+				guard !tree.isEmpty, let facts = factsAnswer(to: read, at: index) else { continue }
+				comparisons.append(OnlyIfAvailableComparison(place: index, declaration: place.declaration, read: read, tree: tree, facts: facts))
+			}
+		}
+		return comparisons
+	}
+
+	/// The last check's number; 38 is unused, so its count stays 0.
+	static let lastCheck = 42
 
 	/// Checks 11 to 31: each column of the graph against what the generator decided at each place.
 	///
@@ -889,6 +1052,12 @@ enum TypeFactsChecks {
 	///     memo's property, and its deferral, the `SendableLazilyInstantiated` its tree reads beside the value applied
 	///     (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`),
 	///     the fill's edge found by its key as in 37.
+	/// 42. Each place that closes no cycle builds in a `@Sendable` function (`ScopeGenerator.buildsInSendableFunction`)
+	///     exactly where its node's column says so (`TypeFactsGraph.buildsInSendableFunction`): a `Sendable` wrapper's
+	///     function, or one a cycle closed beneath it from inside a `@Sendable` function that does not enclose it makes
+	///     `@Sendable`, which 20 and 21 read from the edge alone. Its findings are places of a node whose cycle is entered at
+	///     another of its nodes, and places beneath an edge to a node the fold finished before, whose closed cycles the
+	///     fold does not hand on (`TypeFactsFillSendability.Columns.nodeBuildsInSendableFunction`).
 	///
 	/// 33, outside the columns: a production world keys by family only the bodies
 	/// of a seam's tree with a hole beneath, fills included, which read their cases from the `@Sendable` carrier inside a
@@ -1086,6 +1255,11 @@ enum TypeFactsChecks {
 			count(explained ? 19 : 18)
 			if generator.typesDeclaredEscaping != facts.typesDeclaredEscaping {
 				add(explained ? 19 : 18, "place \(index) \(place.declaration) declares \(generator.typesDeclaredEscaping) escaping where its node's union is \(facts.typesDeclaredEscaping)")
+			}
+			// Check 42.
+			count(42)
+			if generator.buildsInSendableFunction != facts.buildsInSendableFunction {
+				add(42, "place \(index) \(place.declaration) builds in a `@Sendable` function \(generator.buildsInSendableFunction) where its node's column says \(facts.buildsInSendableFunction)")
 			}
 			// Check 20 and 21.
 			if let parent = place.parent, let parentNode = places[parent].node, let edge = nodes[parentNode].edges.firstIndex(of: node) {

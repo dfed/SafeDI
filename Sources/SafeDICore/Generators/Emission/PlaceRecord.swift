@@ -112,6 +112,10 @@ struct BuiltPlaceRecord: Sendable {
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
 	/// nothing reads the value.
 	var declaresOnlyItsFunction = false
+	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
+	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
+	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
+	var returnsInsteadOfBindingItsWrapper = false
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.

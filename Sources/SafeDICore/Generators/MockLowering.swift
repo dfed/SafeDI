@@ -41,7 +41,12 @@ public enum MockLowering {
 		let hasNodes: Bool
 		let buildsPropertyNode: Bool
 		let overridesFields: [OverridesField]
+		/// The records, none for a root laid out from its clean world, whose records the module makes once every root is
+		/// lowered, from `cleanConfigurationWalk`.
 		let configurations: [ConfigurationRecord]
+		/// For a root laid out from its clean world, the walk of its configured nodes, whose frontier positions take the
+		/// entries of the module's configuration records (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
+		var cleanConfigurationWalk: MockConfigurationWalk?
 	}
 
 	/// A configuration a node of a mock's tree is configured by: what the `SafeDIMockConfiguration` of its concrete type,
@@ -220,7 +225,7 @@ public enum MockLowering {
 extension ScopeGenerator {
 	/// This mock root's code, lowered from its finished generator tree. The walk rethrows what the steps it shares with the
 	/// emitter throw. `worldRoot` is the mock root's world, where a test observes node records
-	/// (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`),
+	/// (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`),
 	/// and `promotion` what `createMockRootScopeGenerator` decided of the root, where a test compares tree names.
 	func lowerMockRoot(context: MockContext, worldRoot: MockWorldRoot? = nil, promotion: MockRootPromotion? = nil) async throws -> MockLowering.Result {
 		// A mock root's scope is always a root's.
@@ -243,7 +248,7 @@ extension ScopeGenerator {
 		}
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {
 			// A public mock's root (`MockLowering+PublicMocks.swift`).
-			return try await lowerPublicMockRoot(of: instantiable, publicMockContext: publicMockContext, context: context)
+			return try await lowerPublicMockRoot(of: instantiable, publicMockContext: publicMockContext, context: context, worldRoot: worldRoot)
 		} else if propertiesToGenerate.isEmpty,
 		          instantiable.dependencies.isEmpty,
 		          (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false

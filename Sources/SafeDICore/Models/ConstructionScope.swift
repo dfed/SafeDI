@@ -126,6 +126,14 @@ struct ConstructionScope: Sendable {
 			onlyIfAvailable: Bool,
 			declarationReference: String,
 		)
+
+		/// The property the scope lists the child under.
+		var listedProperty: Property {
+			switch self {
+			case let .instantiated(property, _, _, _), let .hole(property, _), let .aliased(property, _, _, _, _):
+				property
+			}
+		}
 	}
 
 	var propertiesToGenerate: [PropertyToGenerate] {
@@ -154,6 +162,18 @@ struct ConstructionScope: Sendable {
 				.fill(hole, ConstructionScope(table: table, record: table[id]), fillContext)
 			case let .passUp(hole):
 				.passUp(hole)
+			}
+		}
+	}
+
+	/// Whether a call of this scope fills a hole (`HoleArgument.fill`), read from the record without making the fill's scope.
+	var fillsAHole: Bool {
+		record.holeArguments.contains { argument in
+			switch argument {
+			case .fill:
+				true
+			case .passUp:
+				false
 			}
 		}
 	}

@@ -36,10 +36,13 @@
 /// table shares nothing a cycle reaches. An expansion resolves them
 /// (`records(expanding:expanded:skipsExpanded:)`).
 ///
-/// Filled serially, once the module's rows are made, by the walks that ask it, and read after. It holds an entry per
-/// (row, canonical pair) reached, what each row's subtree reads of the pair, once asked, and the rows it was made from,
-/// for as long as the mock worlds' report that fills it (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`):
-/// one module's mock generation, under a test's observer only.
+/// Made empty with the module's rows in the mock worlds' pre-pass (`MockWorldsSharing.configurations`), read but not
+/// filled by the roots' concurrent lowerings (`frontier(rowByVariant:)`), and filled serially once every root is lowered,
+/// by the clean worlds' walks in mocked type order (`surface(of:handWrittenMockDefaultParameters:)`), then expanded once
+/// for the module (`configurationRecordsInRootOrder(of:)`). It holds an entry per (row, canonical pair) reached, what each
+/// row's subtree reads of the pair, once asked, and the rows it was made from, for as long as `generateMockCode` keeps the
+/// pre-pass: one module's mock generation. The mock worlds' report fills a copy of its own
+/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`).
 struct MockWorldsConfigurationRecords: Sendable {
 	/// What a configuration walk carries into a node: whether its children's override closures are `@Sendable`, and
 	/// whether its children are built for an actor's argument.
@@ -192,9 +195,30 @@ struct MockWorldsConfigurationRecords: Sendable {
 	/// and walk order, since a subtree is never inside another reach of itself (the rows hold no cycle). So the first record
 	/// of every type of an entry expanded before, by an earlier root or earlier in this root, is a record of that earlier
 	/// expansion, and the later reach, which contributes nothing here, holds no type's first record.
-	func configurationRecordsInRootOrder(of worlds: [[MockWorldConfigurationSurface.Item]]) -> [[MockLowering.ConfigurationRecord]] {
+	///
+	/// Returns the lists, and how many entries they expanded, each at most once: every entry made, where every world whose
+	/// walk asked for entries is among `worlds`.
+	func configurationRecordsInRootOrder(of worlds: [[MockWorldConfigurationSurface.Item]]) -> (recordsByWorld: [[MockLowering.ConfigurationRecord]], expandedEntryCount: Int) {
 		var expanded = [Bool](repeating: false, count: entries.count)
-		return worlds.map { records(expanding: $0, expanded: &expanded, skipsExpanded: true) }
+		let recordsByWorld = worlds.map { records(expanding: $0, expanded: &expanded, skipsExpanded: true) }
+		return (recordsByWorld, expanded.count(where: \.self))
+	}
+
+	/// The surface of the clean world whose walk is `walk` (`NodeRecords.mockConfigurationWalk(in:frontier:handWrittenMockDefaultParameters:)`),
+	/// each frontier position taking the entry of its row and pair, made with its callees' where none is yet: `nil` where
+	/// a record of an entry's subtree says the configuration of no node yet.
+	mutating func surface(of walk: MockConfigurationWalk, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockWorldConfigurationSurface? {
+		var items = [MockWorldConfigurationSurface.Item]()
+		for item in walk.items {
+			switch item {
+			case let .record(record):
+				items.append(.record(record))
+			case let .frontier(row, pair, parentConcreteType, walkOrder):
+				guard let entry = entry(ofRow: row, reachedWith: pair, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+				items.append(.reference(.init(entry: entry, parentConcreteType: parentConcreteType, walkOrder: walkOrder)))
+			}
+		}
+		return MockWorldConfigurationSurface(overridesFields: walk.overridesFields, items: items, pairsByFrontierVariant: walk.pairsByFrontierVariant)
 	}
 
 	/// Appends the records of `reference`'s entry and the entries beneath it, children first, on a stack, since a subtree can
@@ -370,33 +394,47 @@ struct MockWorldConfigurationSurface: Sendable {
 	let pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]]
 }
 
+/// What a clean mock world's walk of its configured nodes makes before it asks any row's entry
+/// (`NodeRecords.mockConfigurationWalk(in:frontier:handWrittenMockDefaultParameters:)`): the members of `mock()`'s overrides
+/// for the root's children, the walk's items, each frontier position its row with the pair its frame carries there, and
+/// the pairs each frontier variant is reached with. A root's lowering makes it beside the other roots', reading the
+/// module's configuration records without filling them; the module's one serial step takes each entry it names
+/// (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`). It holds the world's own records and a
+/// position per frontier variant, for as long as its root's lowering waits for that step.
+struct MockConfigurationWalk: Sendable {
+	let overridesFields: [MockLowering.OverridesField]
+	let items: [NodeRecords.MockConfigurationItem]
+	let pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]]
+}
+
 extension NodeRecords {
 	/// What a mock root whose clean world is `world` declares of its configured nodes (`MockWorldConfigurationSurface`),
 	/// from its records, each frontier variant taking the entry of its row and the pair its frame carries there from
 	/// `configurations` rather than descending: `nil` where a record does not say it yet.
 	/// - Parameter rowByVariant: The row each variant of the top graph takes, `nil` for a variant of the world's own.
 	func mockConfigurationSurface(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		rowByVariant: [Int32?],
 		configurations: inout MockWorldsConfigurationRecords,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockWorldConfigurationSurface? {
-		let frontier = configurations.frontier(rowByVariant: rowByVariant)
+		guard let walk = mockConfigurationWalk(in: world, frontier: configurations.frontier(rowByVariant: rowByVariant), handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+		return configurations.surface(of: walk, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+	}
+
+	/// The walk of a mock root whose clean world is `world` over its configured nodes (`MockConfigurationWalk`), each
+	/// frontier variant `frontier` gives a row recorded with the pair its frame carries there rather than descending: `nil`
+	/// where a record does not say it yet.
+	func mockConfigurationWalk(
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		frontier: MockConfigurationFrontier,
+		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
+	) -> MockConfigurationWalk? {
 		// As `mockRootSurface(in:handWrittenMockDefaultParameters:)` makes them, a frontier child's configuration its row's.
 		guard let fieldSources = Self.mockChildFieldSources(of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: frontier), requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
 		      let walked = mockConfigurationItems(in: world, frontier: frontier, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
-		var items = [MockWorldConfigurationSurface.Item]()
-		for item in walked.items {
-			switch item {
-			case let .record(record):
-				items.append(.record(record))
-			case let .frontier(row, pair, parentConcreteType, walkOrder):
-				guard let entry = configurations.entry(ofRow: row, reachedWith: pair, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
-				items.append(.reference(.init(entry: entry, parentConcreteType: parentConcreteType, walkOrder: walkOrder)))
-			}
-		}
-		return MockWorldConfigurationSurface(overridesFields: fieldSources.map(\.overridesField), items: items, pairsByFrontierVariant: walked.pairsByFrontierVariant)
+		return MockConfigurationWalk(overridesFields: fieldSources.map(\.overridesField), items: walked.items, pairsByFrontierVariant: walked.pairsByFrontierVariant)
 	}
 }
 

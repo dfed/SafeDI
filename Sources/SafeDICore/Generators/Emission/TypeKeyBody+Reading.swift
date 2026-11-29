@@ -37,18 +37,18 @@ extension TypeKeyLayout {
 		var viewsByKey = [ViewKey: Int]()
 		let rootChildren = Self.statementCodes(of: rootBody)
 		declareChildren(rootChildren, ofBody: 0)
-		var frames = [(body: 0, children: rootChildren, next: 0)]
+		var frames = [(body: 0, children: rootChildren, records: [PlaceRecord]?.none, next: 0)]
 		// Closers on the function of a statement the walk has not reached yet: a member of a loop of builders rebinds the
 		// members declared after it in the loop's body.
 		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int)]()
 		while let frame = frames.last {
-			guard frame.next < frame.children.count else {
+			guard frame.next < frame.records?.count ?? frame.children.count else {
 				frames.removeLast()
 				continue
 			}
 			frames[frames.count - 1].next += 1
 			let body = frame.body
-			guard let record = Self.record(of: frame.children[frame.next]) else { return false }
+			guard let record = frame.records.map({ $0[frame.next] }) ?? Self.record(of: frame.children[frame.next]) else { return false }
 			// A statement of the root's body whose tree holds a place the type key cannot lay out keeps the path key's code,
 			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
 			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
@@ -110,9 +110,18 @@ extension TypeKeyLayout {
 						))
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
-						let children = Self.statementCodes(of: built.children)
-						declareChildren(children, ofBody: newBody)
-						frames.append((body: newBody, children: children, next: 0))
+						if let row = built.row, let skeleton = prelaidRows?.skeletons[row] {
+							// A row the module's pass laid out is read from what the pass read of it (`RowSkeleton`).
+							bodies[newBody].positionsByLabel = skeleton.positionsByLabel
+							bodies[newBody].positionsByDeclaredFunction = skeleton.positionsByDeclaredFunction
+							declaredFunctionsByBody[newBody] = skeleton.declaredFunctions
+							skeletonsByBody[newBody] = skeleton
+							frames.append((body: newBody, children: [], records: skeleton.children, next: 0))
+						} else {
+							let children = Self.statementCodes(of: built.children)
+							declareChildren(children, ofBody: newBody)
+							frames.append((body: newBody, children: children, records: nil, next: 0))
+						}
 					}
 				} else {
 					guard built.children.isEmpty, built.cycleParameters.isEmpty else { return false }
@@ -147,7 +156,7 @@ extension TypeKeyLayout {
 						variantBodies.insert(target)
 						let children = Self.statementCodes(of: variant.record.children)
 						declareChildren(children, ofBody: target)
-						frames.append((body: target, children: children, next: 0))
+						frames.append((body: target, children: children, records: nil, next: 0))
 					}
 					statement = .closer(closer, target: target)
 					recordCloser(closer, at: (body: body, index: position), closing: target)
@@ -259,7 +268,7 @@ extension TypeKeyLayout {
 
 	/// A function a statement of a body declares: a place's, at its index among the body's statements, or one a place
 	/// written as text declares, which no closer's function resolves to.
-	enum DeclaredFunction {
+	enum DeclaredFunction: Sendable {
 		case statement(index: Int, record: BuiltPlaceRecord)
 		case text
 	}
