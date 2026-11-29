@@ -149,6 +149,9 @@ struct UnbuiltMockRoot: Sendable {
 struct UnbuiltMockRootNames: Sendable {
 	let names: MockRootNames
 	let levelNames: MockLowering.RootLevelNames
+	/// What the root binds before its nodes, as its records read it (`NodeRecords.mockRootBindings(outerDeclarations:in:)`),
+	/// which the rows of the mock worlds' shared graph answer a receive only if available from (`MockWorldsRows`).
+	let rootBindings: [Property]
 }
 
 extension UnbuiltMockRoot {
@@ -157,7 +160,7 @@ extension UnbuiltMockRoot {
 	/// so that the module's mock generation can name every root left unbuilt before any root is lowered, and the root's
 	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`) reads the same names. The configurations of
 	/// the `Sendable` form are the module's, `sendableConfigurationTypeNames`, unioned over every mock root before any is
-	/// named, which the root's lowering reads too.
+	/// named, which the root's lowering reads too, so a row made from these names reads what its world built whole reads.
 	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>, sendableConfigurationTypeNames: Set<String>) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
@@ -179,7 +182,15 @@ extension UnbuiltMockRoot {
 		)
 		names.namesApart = levelNames.namesApart
 		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
-		return UnbuiltMockRootNames(names: names, levelNames: levelNames)
+		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:)`).
+		let receivesBoundAgain = MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
+		var namedWorld = world
+		namedWorld.mockRootNames = names
+		let outerDeclarationsAroundReceivesBoundAgain = MockLowering.outerDeclarations(of: signature)
+		var outerDeclarations = outerDeclarationsAroundReceivesBoundAgain.beforeReceivesBoundAgain
+		outerDeclarations += receivesBoundAgain
+		outerDeclarations += outerDeclarationsAroundReceivesBoundAgain.afterReceivesBoundAgain
+		return UnbuiltMockRootNames(names: names, levelNames: levelNames, rootBindings: NodeRecords.mockRootBindings(outerDeclarations: outerDeclarations, in: namedWorld))
 	}
 
 	/// The imports the mock of `instantiable` takes outside its tree (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`),

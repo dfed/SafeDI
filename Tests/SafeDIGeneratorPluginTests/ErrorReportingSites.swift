@@ -51,6 +51,12 @@ extension ErrorReportingSite {
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,
+		// Never reported: why a variant of the mock worlds' shared graph has no row, which a world that reaches it answers
+		// by building its records whole, and only a test observes.
+		"MockWorldsRows.NoRowError": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/NodeRecords/MockWorldsRows.swift",
+			code: "let content = switch row.content {",
+		),
 		// Never reported: a world node records refuse keeps the tree's plan, and only a test observes the refusal.
 		"NodeRecordRefusal": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift",
