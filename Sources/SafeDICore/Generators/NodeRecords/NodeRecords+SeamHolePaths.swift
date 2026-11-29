@@ -42,13 +42,10 @@ extension NodeRecords {
 		guard !holdsCycle else { throw .holeOnSeveralPaths }
 		var isPlacedPerPath = [Bool](repeating: false, count: world.variantCount)
 		for variant in postOrder + [world.rootVariant] {
+			// A world without a cycle closes no call on a place above, so each entry places a variant.
 			isPlacedPerPath[Int(variant)] = holesOnSeveralPaths.contains(world.declaration(of: variant)) || entries[Int(variant)].contains { entry in
-				switch entry {
-				case let .place(callee):
-					isPlacedPerPath[Int(callee)]
-				case .closer:
-					false
-				}
+				guard case let .place(callee) = entry else { return false }
+				return isPlacedPerPath[Int(callee)]
 			}
 		}
 		return isPlacedPerPath
