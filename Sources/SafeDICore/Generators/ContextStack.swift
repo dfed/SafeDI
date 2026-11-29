@@ -133,7 +133,7 @@ struct ContextStack: Sendable {
 		// The innermost entry of the key, or none: an entry no scope closes on hides no entry inside it, which would be
 		// the innermost.
 		let key = ClosedOnIndex.key(validatedPropertyClass: validatedPropertyClass, concreteTypeClass: concreteTypeClass)
-		guard let closedOn = closedOnIndex.closedOn(byKey: key), closedOn.foundEntryCount > outermostEntryCountClosingNoCycle else { return nil }
+		guard let closedOn = closedOnIndex?.closedOn(byKey: key), closedOn.foundEntryCount > outermostEntryCountClosingNoCycle else { return nil }
 		return (closedOn.entry, closedOn.index)
 	}
 
@@ -207,10 +207,8 @@ struct ContextStack: Sendable {
 		} else {
 			ClosedOnIndex.ClosedOn(entry: entry, index: node.count - 1, foundEntryCount: node.count)
 		}
-		closedOnIndex = closedOnIndex.setting(
-			ClosedOnIndex.key(validatedPropertyClass: entry.validatedPropertyClass, concreteTypeClass: entry.concreteTypeClass),
-			to: closedOn,
-		)
+		let key = ClosedOnIndex.key(validatedPropertyClass: entry.validatedPropertyClass, concreteTypeClass: entry.concreteTypeClass)
+		closedOnIndex = closedOnIndex?.setting(key, to: closedOn) ?? ClosedOnIndex(key: key, closedOn: closedOn)
 	}
 
 	/// An entry, and the entries outside it, which every stack pushed onto it shares.
@@ -253,8 +251,8 @@ struct ContextStack: Sendable {
 	/// What `entryClosedOn` answers for each key an entry has, the innermost entry's, on a stack deeper than
 	/// `entriesWalkedWithoutIndex`, so that a lookup there walks no entry: a place at depth d asks once for each closed-on
 	/// read its log holds, which a walk of the stack made d times that. Stacks pushed onto this one share it as they share
-	/// its nodes. Empty on a stack no deeper than that, which a lookup walks.
-	private var closedOnIndex = ClosedOnIndex()
+	/// its nodes. `nil` on a stack no deeper than that, which a lookup walks.
+	private var closedOnIndex: ClosedOnIndex?
 	/// How many of the outermost entries no scope closes a cycle on (`closingNoCycleOnItsEntries`): none, nearly always.
 	private var outermostEntryCountClosingNoCycle = 0
 }
@@ -292,20 +290,20 @@ struct ClosedOnIndex: Sendable {
 
 	/// What was last set for `key`, or `nil`.
 	func closedOn(byKey key: UInt64) -> ClosedOn? {
-		var node = root
-		var shift: UInt64 = 0
-		while let current = node {
-			let bit = Self.bit(of: key, at: shift)
-			guard current.bitmap & bit != 0 else { return nil }
-			switch current.slots[current.position(of: bit)] {
-			case let .leaf(leafKey, closedOn):
-				return leafKey == key ? closedOn : nil
-			case let .branch(child):
-				node = child
-				shift += Self.bitsPerLevel
-			}
+		Self.closedOn(byKey: key, in: root, at: 0)
+	}
+
+	/// What was last set for `key` in the trie `node` roots at the level `shift` reads. Recurses once per level, at most
+	/// 13 deep, whatever the stack's depth.
+	private static func closedOn(byKey key: UInt64, in node: TrieNode, at shift: UInt64) -> ClosedOn? {
+		let bit = bit(of: key, at: shift)
+		guard node.bitmap & bit != 0 else { return nil }
+		switch node.slots[node.position(of: bit)] {
+		case let .leaf(leafKey, closedOn):
+			return leafKey == key ? closedOn : nil
+		case let .branch(child):
+			return closedOn(byKey: key, in: child, at: shift + bitsPerLevel)
 		}
-		return nil
 	}
 
 	/// This map with `key` set to `closedOn`.
@@ -313,8 +311,9 @@ struct ClosedOnIndex: Sendable {
 		ClosedOnIndex(root: Self.node(root, setting: key, to: closedOn, at: 0))
 	}
 
-	init() {
-		root = nil
+	/// A map that holds `key` alone, set to `closedOn`.
+	init(key: UInt64, closedOn: ClosedOn) {
+		root = Self.node(nil, setting: key, to: closedOn, at: 0)
 	}
 
 	private init(root: TrieNode) {
@@ -372,5 +371,5 @@ struct ClosedOnIndex: Sendable {
 		return TrieNode(bitmap: node.bitmap, slots: slots)
 	}
 
-	private let root: TrieNode?
+	private let root: TrieNode
 }
