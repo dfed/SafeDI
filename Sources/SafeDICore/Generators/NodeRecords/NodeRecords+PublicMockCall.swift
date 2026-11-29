@@ -79,13 +79,11 @@ extension NodeRecords {
 		// (`MockRootNames.passedUpBuilderName(of:)`); one `mock()` takes no builder for is left to the walk.
 		// An override closure is handed a builder the call passes up as it is, where the call passes the called mock a struct
 		// made of it.
-		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes.
-		let filledLabels: Set<String> = if fills, NodeRecordsObservation.recordsFilledCalls, case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world) {
-			Set(records.rootCallsByLabel.keys)
-		} else {
-			[]
-		}
-		if call.passedParameters.contains(where: { $0.builder != nil && !filledLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
+		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes:
+		// only a builder whose routes reach a place the call does not fill is passed up (`PublicMockCall.passedUpBuilders`),
+		// whether or not the records make the call's fills.
+		let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
+		if call.passedParameters.contains(where: { $0.builder != nil && passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
 		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
