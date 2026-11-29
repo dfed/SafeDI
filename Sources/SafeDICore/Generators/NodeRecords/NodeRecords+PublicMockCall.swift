@@ -60,6 +60,12 @@ extension NodeRecords {
 		if callTakesLabelNamedApart(declaration, in: world) {
 			refusals.append(.mockOverrideNotParentField)
 		}
+		// A configuration `@Sendable`-typed holds the called mock's overrides as a `@Sendable` closure that makes them
+		// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the walk's call calls
+		// (`MockLowering.Walk.publicMockCallNode`) and the record's, which passes the field as it is, does not yet.
+		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) {
+			refusals.append(.mockOverrideNotParentField)
+		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
@@ -267,6 +273,19 @@ extension NodeRecords {
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does.
 		return isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
+	}
+}
+
+extension NodeRecords {
+	/// Whether a configuration `declaration`, a call of another module's public mock that takes overrides, reads its
+	/// overrides from holds them as a `@Sendable` closure: the configuration of a node that builds the call is
+	/// `@Sendable`-typed (`MockRootNames.sendableConfigurationTypeNames`), as every configuration read inside a
+	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are.
+	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		world.parents(of: declaration).contains { parent in
+			parent.parent != world.rootDeclaration
+				&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
+		}
 	}
 }
 
