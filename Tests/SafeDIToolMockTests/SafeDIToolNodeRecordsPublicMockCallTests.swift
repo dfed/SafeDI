@@ -3383,6 +3383,111 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFillsTreeInItsBody_whenTypeThatFillsBuilderInstantiatesAnother() async throws {
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await mockOfRoot(
+				feed: Self.screen(holdsService: true),
+				app: """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(session: Session, screen: Screen) {
+				        self.session = session
+				        self.screen = screen
+				    }
+
+				    @Instantiated let session: Session
+				    @Instantiated let screen: Screen
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init(cache: Cache) {
+				        self.cache = cache
+				    }
+
+				    @Instantiated let cache: Cache
+				}
+
+				@Instantiable
+				public final class Cache: Instantiable {
+				    public init() {}
+				}
+				""",
+			)
+		}
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screen: screen
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.session = session
+		                self.screen = screen
+		            }
+
+		            let session: (() -> Session)?
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values) -> Service {
+		                func __safeDI_service() -> DefaultService {
+		                    let cache = Cache()
+		                    return DefaultService(cache: cache)
+		                }
+		                let service: Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope) })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_2F46B0DE7B1E5FE8.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(), session: session, safeDIOverrides: safeDIOverrides.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(session: session, screen: screen)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallFillsPlaceBeneathTypeOfCalledMocksTree() async throws {
 		// `Screen`'s place is `Row`'s, so the call's root level function's member for `row` calls the level function of
 		// `Row`'s level, whose member holds the fill's body.
@@ -4038,8 +4143,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTypeInstantiatesValue() async throws {
-		// The fill's tree holds a node beneath the filled type, which the records of a filled call do not lay out yet.
+	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTypeInstantiatesInstantiator() async throws {
+		// The fill's tree holds an `Instantiator`, which the records of a filled call do not lay out yet: they make only a
+		// tree of constants.
 		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await mockOfRoot(
 				feed: Self.screen(holdsService: true),
@@ -4053,6 +4159,129 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 				    @Instantiated let session: Session
 				    @Instantiated let screen: Screen
+				}
+
+				@Instantiable
+				public final class Clock: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init(clockBuilder: Instantiator<Clock>) {
+				        self.clockBuilder = clockBuilder
+				    }
+
+				    @Instantiated let clockBuilder: Instantiator<Clock>
+				}
+				""",
+			)
+		}
+		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndTwoFillsBuildOneTypeThatInstantiatesValue() async throws {
+		// The walk declares once the body two fills share, which no record of a filled call spells yet.
+		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await mockOfRoot(
+				feed: Self.screen(holdsService: true),
+				app: """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(session: Session, screen: Screen, secondScreen: Screen) {
+				        self.secondScreen = secondScreen
+				        self.session = session
+				        self.screen = screen
+				    }
+
+				    @Instantiated let session: Session
+				    @Instantiated let screen: Screen
+				    @Instantiated let secondScreen: Screen
+				}
+
+				@Instantiable
+				public final class Clock: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init(clock: Clock) {
+				        self.clock = clock
+				    }
+
+				    @Instantiated let clock: Clock
+				}
+				""",
+			)
+		}
+		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTreeBuildsTypeThatDeclaresPublicMock() async throws {
+		// A place of a public mock built inline in a fill's tree is bound from a builder `mock()` takes, which no record reads
+		// yet, so a fill whose tree builds a type that declares a public mock is left to the walk.
+		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await mockOfRoot(
+				feed: Self.screen(holdsService: true),
+				app: """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(session: Session, screen: Screen) {
+				        self.session = session
+				        self.screen = screen
+				    }
+
+				    @Instantiated let session: Session
+				    @Instantiated let screen: Screen
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Clock: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init(clock: Clock) {
+				        self.clock = clock
+				    }
+
+				    @Instantiated let clock: Clock
+				}
+				""",
+			)
+		}
+		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndRootBuildsDeclarationOfFillsTree() async throws {
+		// `Root` builds `clock` with its override where the fill's tree builds it with none: one declaration two ways, which
+		// the records of a filled call do not make yet.
+		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await mockOfRoot(
+				feed: Self.screen(holdsService: true),
+				app: """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(session: Session, screen: Screen, clock: Clock) {
+				        self.clock = clock
+				        self.session = session
+				        self.screen = screen
+				    }
+
+				    @Instantiated let session: Session
+				    @Instantiated let screen: Screen
+				    @Instantiated let clock: Clock
 				}
 
 				@Instantiable

@@ -1368,6 +1368,8 @@ struct NodeRecords: Sendable {
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
 				?? fillClaim(of: declaration, in: world)
+				// So is each node only a fill's tree builds (`insideFillClaim(of:in:filledCalls:)`).
+				?? insideFillClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				// Asked last: it claims every node of a mock root's world that no kind before it claimed.
 				?? mockConstructionClaim(of: declaration, in: world)
 		}

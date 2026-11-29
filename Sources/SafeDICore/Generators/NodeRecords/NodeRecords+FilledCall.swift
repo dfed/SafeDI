@@ -367,6 +367,47 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk
+	/// down from its fills, the first time it is asked.
+	mutating func isBuiltBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		if let isBeneathFillByDeclaration {
+			return isBeneathFillByDeclaration[Int(declaration)]
+		} else {
+			var isBeneathFill = Array(repeating: false, count: world.declarationCount)
+			var pending = [DeclarationID]()
+			for fill in 0..<DeclarationID(world.declarationCount) where world.construction(of: fill) == .fill {
+				pending.append(contentsOf: world.edges(from: fill))
+			}
+			while let node = pending.popLast() {
+				guard !isBeneathFill[Int(node)] else { continue }
+				isBeneathFill[Int(node)] = true
+				pending.append(contentsOf: world.edges(from: node))
+			}
+			isBeneathFillByDeclaration = isBeneathFill
+			return isBeneathFill[Int(declaration)]
+		}
+	}
+
+	/// Whether one call of `world` passes one fill that builds `fill`'s type: counted over every edge of the world to a
+	/// fill in one pass, the first time it is asked.
+	mutating func isOnlyFillOfItsType(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		let type = world.scope(of: fill).instantiable.concreteInstantiable
+		if let fillCountByType {
+			return fillCountByType[type] == 1
+		} else {
+			var counts = [TypeDescription: Int]()
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				for target in world.edges(from: declaration) where world.construction(of: target) == .fill {
+					counts[world.scope(of: target).instantiable.concreteInstantiable, default: 0] += 1
+				}
+			}
+			fillCountByType = counts
+			return counts[type] == 1
+		}
+	}
+
+	private var fillCountByType: [TypeDescription: Int]?
+	private var isBeneathFillByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }
