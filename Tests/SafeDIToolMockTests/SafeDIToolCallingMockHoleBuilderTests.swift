@@ -266,9 +266,55 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		"""])
 	}
 
+	// MARK: Tests – work
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsEachRootEnumInWorkLinearInTheBuilders_whenCallOfPublicMockFillsManyHoleTypes() async throws {
+		// `Root`'s mock calls `F`'s public mock, which takes a builder for each of n hole types, and fills them all. Each enum
+		// and place case of the call's dispatchers asks for the root enum of its hole type's family: scanned for among the
+		// builders, that took work growing with n squared; looked up, it grows with n.
+		var workPerBuilder = [Double]()
+		for holeTypeCount in [20, 40, 80] {
+			let modules = Self.modulesOfCallFillingEveryHoleType(count: holeTypeCount)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .findingRootEnumOfAFamily {
+				work += counted.elementCount
+			}
+			workPerBuilder.append(Double(work) / Double(holeTypeCount))
+		}
+		#expect(workPerBuilder.allSatisfy { $0 > 0 })
+		#expect(workPerBuilder.allSatisfy { $0 <= workPerBuilder[0] * 1.1 }, "work per builder at 20, 40 and 80 hole types: \(workPerBuilder)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `F`, in module `Feat`, with a public mock, instantiating one value of each of `count` protocols of module `Base`; a
+	/// mock root of module `App` that instantiates `F`, beside a fulfilling type of each protocol.
+	private static func modulesOfCallFillingEveryHoleType(count: Int) -> [ModuleFixture] {
+		let holeTypes = 0..<count
+		let protocols = holeTypes.map { "public protocol Api\($0): Sendable {}" }.joined(separator: "\n")
+		let parameters = holeTypes.map { "api\($0): any Api\($0)" }.joined(separator: ", ")
+		let assignments = holeTypes.map { "\n        self.api\($0) = api\($0)" }.joined()
+		let properties = holeTypes.map { "\n    @Instantiated let api\($0): any Api\($0)" }.joined()
+		let fulfillers = holeTypes.map { "\n\n@Instantiable(fulfillingAdditionalTypes: [(any Api\($0)).self])\npublic struct Live\($0): Api\($0), Instantiable {\n    public init() {}\n}" }.joined()
+		return [
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: ["BaseTypes.swift": "import SafeDI\n\n\(protocols)"]),
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": "import Base\nimport SafeDI\n\n@Instantiable(generateMock: .public)\npublic struct F: Instantiable {\n    init(\(parameters)) {\(assignments)\n    }\n\(properties)\n}",
+			], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": "import Base\nimport Feat\nimport SafeDI\(fulfillers)\n\n@Instantiable(generateMock: true)\npublic struct Root: Instantiable {\n    public init(f: F) {\n        self.f = f\n    }\n\n    @Instantiated let f: F\n}",
+			], dependencies: ["Base", "Feat"]),
+		]
+	}
 
 	/// `Root`, in module `App`, instantiates `F`, whose public mock module `Feat` generates, and `F` instantiates `api`,
 	/// which only `App`'s `Live` fulfills: `Root`'s mock calls `F`'s and fills `api` with `Live`.
