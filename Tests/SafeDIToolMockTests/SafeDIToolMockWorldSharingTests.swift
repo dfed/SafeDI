@@ -1478,6 +1478,164 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesRowsOfWorldWhoseRootKeepsTree_whenTreeCheckNeedsTree() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(token: Token, panel: Panel, badge: Badge) {
+					        self.token = token
+					        self.panel = panel
+					        self.badge = badge
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let panel: Panel
+					    @Instantiated let badge: Badge
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Sidebar: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(token: Token, clock: Clock) {
+					        self.token = token
+					        self.clock = clock
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let clock: Clock
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Badge: Instantiable {
+					    public init(token: Token?) {
+					        self.token = token
+					    }
+
+					    @Received(onlyIfAvailable: true) let token: Token?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Token: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Clock: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Screen` declares `token` again beneath it in two forms, so the check of cycle labels needs its tree and the root
+		// keeps it; its world still names it, so the pre-pass names it from its world and its world takes `clock`'s row
+		// beside `Sidebar`'s. Its records, made with the world's names, equal those the tree's names make built whole.
+		#expect(report.printed == """
+		rows:
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
+		worlds:
+		Screen: clean, own 3, shared 1, built whole 4
+		Sidebar: clean, own 2, shared 1, built whole 3
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWholeAsItsRootKeepsTree_whenRootCallsAnotherModulesPublicMock() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(analytics: Analytics) {
+			        self.analytics = analytics
+			    }
+
+			    @Instantiated let analytics: Analytics
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen, banner: Banner) {
+			        self.screen = screen
+			        self.banner = banner
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Sidebar: Instantiable {
+			    public init(banner: Banner) {
+			        self.banner = banner
+			    }
+
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable
+			public final class Banner: Instantiable {
+			    public init(icon: Icon) {
+			        self.icon = icon
+			    }
+
+			    @Instantiated let icon: Icon
+			}
+
+			@Instantiable
+			public final class Icon: Instantiable {
+			    public init() {}
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// The module calls `Feed`'s public mock, so every root keeps its tree. `Root`'s world calls it, which its world
+		// cannot name (`MockTreeNamesFromWorld.Refusal.callOrPlace`), so its world is built whole; `Sidebar` calls none, so
+		// its world names it, and it is clean: it takes `icon`'s row, where `Root`'s world makes every record itself.
+		#expect(report.printed == """
+		rows:
+		0: icon: Icon, reading sendableConfigurationTypeNames(): []
+		worlds:
+		Root: built whole (rootKeepsTree), own 3, shared 0, built whole 3
+		Sidebar: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1606,9 +1764,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
 	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
 	/// rows, and builds no world whole but the oracle's.
-	private static func sharingReport(
+	private static func sharingReport<Output: GeneratedFilesByName>(
 		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> TestOutput,
+		_ body: (inout [URL]) async throws -> Output,
 	) async throws -> MockWorldSharingReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
@@ -1629,23 +1787,50 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let report = try #require(reports.first, "The mock worlds’ pre-pass never called the sharing observer")
 		// Every clean world's configuration records, made from the rows' entries, are those of the world built whole.
 		#expect(report.configurationDifferences == [])
-		// Every world the report finds clean is laid out clean, and no clean root's lowering builds its world whole. A world
-		// the pre-pass decides clean whose clean records refuse it falls back to its world built whole, which the report
-		// finds refused too or whose clean records it finds refused.
-		#expect(report.cleanWorldsLoweredCount == report.worlds.count { $0.builtWholeReason == nil })
+		// Every root laid out from its clean world is one the report finds clean, and no clean root's lowering builds its
+		// world whole. A world the pre-pass decides clean whose clean records refuse it falls back to its world built whole,
+		// which the report finds refused too, or whose clean records it finds refused; a root that keeps its tree is lowered
+		// from its tree whatever the report finds.
+		#expect(report.cleanWorldsLoweredCount <= report.worlds.count { $0.builtWholeReason == nil })
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
 		let unsharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
 				try await body(&filesMade)
 			}
 		}
-		let sharedFiles = try #require(sharedOutput.generatedFiles)
-		let unsharedFiles = try #require(unsharedOutput.generatedFiles)
+		let sharedFiles = try #require(sharedOutput.generatedFilesByName)
+		let unsharedFiles = try #require(unsharedOutput.generatedFilesByName)
 		#expect(sharedFiles.keys.sorted() == unsharedFiles.keys.sorted())
 		for (name, unsharedFile) in unsharedFiles.sorted(by: { $0.key < $1.key }) {
 			#expect(sharedFiles[name] == unsharedFile, "\(name) is generated otherwise with sharing on")
 		}
 		return report
+	}
+}
+
+/// What a run generated, each file by name, which `sharingReport` compares between sharing on and off.
+private protocol GeneratedFilesByName {
+	var generatedFilesByName: [String: String]? { get }
+}
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension TestOutput: GeneratedFilesByName {
+	fileprivate var generatedFilesByName: [String: String]? {
+		generatedFiles
+	}
+}
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension MultiModuleTestOutput: GeneratedFilesByName {
+	/// Every module's generated files, each named after its module.
+	fileprivate var generatedFilesByName: [String: String]? {
+		var files = [String: String]()
+		for moduleName in moduleNames {
+			for (name, file) in modules[moduleName]?.generatedFiles ?? [:] {
+				files["\(moduleName)/\(name)"] = file
+			}
+		}
+		return files
 	}
 }
 

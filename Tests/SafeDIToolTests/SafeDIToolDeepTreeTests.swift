@@ -101,6 +101,24 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_writesDependencyTree_whenFunctionALazyCycleClosesOnBuildsAChainOfOneHundredTwentyFeatures() async throws {
+		// Every run compares the per-type facts' parameters of each function a lazy cycle closes on with the tree's
+		// (`UnpassableCycleLabelChecks`), so the facts walk this function's body, the whole chain, as the tree does: deeper
+		// than the 81 to 106 levels at which a recursive walk overflowed a concurrency thread's stack on a Mac. The tree's
+		// own build of this shape grows faster than the chain (45 s at 200 features, 8 s at 100), so the chain is not longer.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: Self.chainInsideLazyCycle(depth: 120),
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			// The time the compiler takes for nested builder functions grows exponentially with their depth.
+			skipCompileVerification: true,
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == Self.chainInsideLazyCycleDependencyTree(depth: 120))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_writesDependencyTree_whenEachOfTwoHundredSiblingsReceivesTheNext() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: Self.receivedChain(length: 200),
@@ -338,6 +356,91 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			""")
 		}
 		return swiftFileContent
+	}
+
+	/// The source of `Root`, which instantiates `Cycle`, of `Cycle`, which instantiates `Feature0` and an
+	/// `Instantiator<Reopener>`, of `Reopener`, which instantiates `Cycle` again, closing a lazy cycle on its function, and
+	/// of `depth` features, each of which instantiates the next but the last.
+	private static func chainInsideLazyCycle(depth: Int) -> [String] {
+		var swiftFileContent = [
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(cycle: Cycle) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let cycle: Cycle
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Cycle: Instantiable {
+			    public init(feature0: Feature0, reopenerBuilder: Instantiator<Reopener>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let feature0: Feature0
+			    @Instantiated let reopenerBuilder: Instantiator<Reopener>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Reopener: Instantiable {
+			    public init(cycle: Cycle) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let cycle: Cycle
+			}
+			""",
+		]
+		for index in 0..<depth {
+			let nextFeatureParameter = index + 1 < depth ? "feature\(index + 1): Feature\(index + 1)" : ""
+			let nextFeatureDeclaration = index + 1 < depth ? "\n\n    @Instantiated let feature\(index + 1): Feature\(index + 1)" : ""
+			swiftFileContent.append("""
+			@Instantiable
+			public struct Feature\(index): Instantiable {
+			    public init(\(nextFeatureParameter)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }\(nextFeatureDeclaration)
+			}
+			""")
+		}
+		return swiftFileContent
+	}
+
+	/// The tree `chainInsideLazyCycle(depth:)` generates: every builder function at the root's level, as the type key lays
+	/// the functions out.
+	private static func chainInsideLazyCycleDependencyTree(depth: Int) -> String {
+		var lines = [
+			"extension Root {",
+			"    public init() {",
+			"        func __safeDI_cycle() -> Cycle {",
+			"            let feature0: Feature0 = __safeDI_feature0()",
+			"            let reopenerBuilder = Instantiator<Reopener>(__safeDI_reopenerBuilder)",
+			"            return Cycle(feature0: feature0, reopenerBuilder: reopenerBuilder)",
+			"        }",
+			"        func __safeDI_reopenerBuilder() -> Reopener {",
+			"            let cycle: Cycle = __safeDI_cycle()",
+			"            return Reopener(cycle: cycle)",
+			"        }",
+		]
+		for index in 0..<(depth - 1) {
+			lines.append("        func __safeDI_feature\(index)() -> Feature\(index) {")
+			if index + 2 < depth {
+				lines.append("            let feature\(index + 1): Feature\(index + 1) = __safeDI_feature\(index + 1)()")
+			} else {
+				lines.append("            let feature\(index + 1) = Feature\(index + 1)()")
+			}
+			lines.append("            return Feature\(index)(feature\(index + 1): feature\(index + 1))")
+			lines.append("        }")
+		}
+		lines.append("        let cycle: Cycle = __safeDI_cycle()")
+		lines.append("        self.init(cycle: cycle)")
+		lines.append("    }")
+		lines.append("}")
+		return fileHeader + lines.joined(separator: "\n")
 	}
 
 	/// The source of `Root`, which instantiates `Feature0` through an `Instantiator`, and of `depth` features, each of which

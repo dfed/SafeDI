@@ -180,16 +180,6 @@ extension TypeKeyLayout {
 				functionCode[owner] = code
 				if let key, let prelaid = prelaidText(ofClass: owner, code) {
 					rowTexts[key] = prelaid.withoutEmptyLines
-					rowReads[key.row] = reads[membersByClass[owner][0]].map { label in
-						switch outcomes[owner][label] {
-						case .passed?:
-							RowRead(label: label, isPassed: true, type: parameterTypes[owner][label])
-						case let .captured(declaration)?:
-							RowRead(label: label, isPassed: false, type: type(of: declaration, label: label))
-						case .none?, nil:
-							RowRead(label: label, isPassed: false, type: nil)
-						}
-					}
 					functionCode[owner] = replayingNames(of: prelaid, inClass: owner)
 				}
 			}

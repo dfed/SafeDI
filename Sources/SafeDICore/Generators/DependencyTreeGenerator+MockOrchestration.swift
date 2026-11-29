@@ -115,6 +115,9 @@ extension DependencyTreeGenerator {
 		// The root of each world whose mock root keeps its tree, by mocked type, which the mock worlds' pre-pass reads
 		// (`MockWorldsSharing`).
 		var treeWorldRootsByType = [TypeDescription: ConstructionScope]()
+		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
+		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`): only where it runs.
+		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
 		// The concrete types whose configuration each mock root's tree reads in a `Sendable` scope, folded from its world.
@@ -240,6 +243,9 @@ extension DependencyTreeGenerator {
 				).typeNames
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
 				treeWorldRootsByType[instantiable.concreteInstantiable] = mockRootTree.worldRoot
+				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
+					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
+				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
 				worldAnswersByMockedType[instantiable.concreteInstantiable] = mockRootTree.worldAnswers
 			} catch let error as DependencyTreeGeneratorError {
@@ -372,10 +378,12 @@ extension DependencyTreeGenerator {
 		// The sharing report is made where a test observes it and the pre-pass ran.
 		let sharingObserver = MockWorldSharingObservation.observer
 		// The mock worlds' pre-pass, before any root is lowered, where a test turns sharing on and the module has two mock
-		// roots or more: each root left unbuilt is named once here, and its lowering reads those names.
+		// roots or more: each root left unbuilt is named once here, and its lowering reads those names; a root that keeps
+		// its tree is named here where its world names it, and its lowering reads its tree's names.
 		let sharing = Self.mockWorldsSharing(
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeWorldRootsByType: treeWorldRootsByType,
+			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 		)
