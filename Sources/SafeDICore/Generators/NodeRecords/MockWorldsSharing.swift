@@ -170,13 +170,51 @@ struct MockWorldsSharing: Sendable {
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
 		var pending = sharedWorld.frontierCalls.map { rowOfVariant[Int($0.sharedVariant)] }
+		var rowDeclarations = [Int32]()
 		while let row = pending.popLast() {
 			guard let row, case .success = rows.rows[Int(row)].content else { return .reachesSharedVariantThatIsNoRow }
 			guard !isVisited[Int(row)] else { continue }
 			isVisited[Int(row)] = true
+			rowDeclarations.append(shared.graph.declaration(of: rows.rows[Int(row)].sharedVariant))
 			pending += rows.rows[Int(row)].callees.map(Optional.some)
 		}
+		// The world built whole lays the places that build one type in one way out as one function, shared across their
+		// labels and wrapper kinds (`TypeKeyBody`), where a clean world lays a row out as the row's own and names its
+		// function apart: a world that builds a type in one way at a declaration of a row it takes and at another is built
+		// whole, where the two take two labels or either is built in a function of its own. A constant whose type takes
+		// nothing is built in line under one label, so it counts only beside another label.
+		var placesByBuiltAlike = [BuiltAlike: (label: String, isBuiltInFunction: Bool)]()
+		func buildsAlikeApart(_ declaration: DeclarationID, in graph: TypeFactsGraph, inserting: Bool) -> Bool {
+			let key = BuiltAlike(declaration, in: graph)
+			let label = graph.property(of: declaration)?.label ?? ""
+			let isBuiltInFunction = graph.kind(of: declaration) != .constant || !graph.scope(of: declaration).instantiable.dependencies.isEmpty
+			if let existing = placesByBuiltAlike[key] {
+				return existing.label != label || existing.isBuiltInFunction || isBuiltInFunction
+			}
+			if inserting {
+				placesByBuiltAlike[key] = (label, isBuiltInFunction)
+			}
+			return false
+		}
+		for declaration in rowDeclarations {
+			guard !buildsAlikeApart(declaration, in: shared.graph, inserting: true) else { return .buildsTypeAlikeInRowAndElsewhere }
+		}
+		for declaration in 1..<Int32(topGraph.declarationCount) where !isFrontier[Int(declaration)] {
+			guard !buildsAlikeApart(declaration, in: topGraph, inserting: false) else { return .buildsTypeAlikeInRowAndElsewhere }
+		}
 		return nil
+	}
+
+	/// What the world built whole's type key reads first of a place (`TypeKeyBody`): the type it builds and its
+	/// construction, whatever wrapper holds it.
+	private struct BuiltAlike: Hashable {
+		let builtType: TypeDescription
+		let construction: TypeFactsConstruction
+
+		init(_ declaration: DeclarationID, in graph: TypeFactsGraph) {
+			builtType = graph.scope(of: declaration).instantiable.concreteInstantiable
+			construction = graph.construction(of: declaration)
+		}
 	}
 
 	/// Every world, in the order the module lowers its mock roots.

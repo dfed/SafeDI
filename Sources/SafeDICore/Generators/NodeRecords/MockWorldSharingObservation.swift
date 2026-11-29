@@ -80,6 +80,10 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// graph, whose own children and parents the top graph does not hold, so its records cannot refuse what the world
 		/// built whole refuses of such a node (`NodeRecordRefusal.sendable`).
 		case sendableFunctionBuildsSharedSubtree
+		/// The world builds one type with one construction at a declaration of a row it takes and at another declaration,
+		/// under another label or in a function of its own, which the world built whole lays out as one function shared
+		/// across the places (`TypeKeyBody`) and its clean world as one per place.
+		case buildsTypeAlikeInRowAndElsewhere
 		/// The world reaches two variants of one shared declaration that differ only in the class a read is offered (a
 		/// root statement, a parameter, or nothing): built whole, the world joins their calls into one variant, whose
 		/// outcome neither shared variant has.
