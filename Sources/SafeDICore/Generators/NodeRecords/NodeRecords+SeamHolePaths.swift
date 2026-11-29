@@ -90,7 +90,9 @@ extension NodeRecords {
 			guard case let .place(callee) = entry, isPlacedPerPath[Int(callee)] else { return }
 			let sitePathCount = sitePath.count
 			// Every node a call reaches is built as a property: the root is called by none.
-			if let property = world.property(of: world.declaration(of: callee)) { sitePath.append(property) }
+			if let property = world.property(of: world.declaration(of: callee)) {
+				sitePath.append(property)
+			}
 			stack.append(SeamHolePathFrame(
 				variant: callee,
 				sitePathCount: sitePathCount,
