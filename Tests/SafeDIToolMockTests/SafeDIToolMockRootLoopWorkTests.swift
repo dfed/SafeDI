@@ -402,22 +402,22 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
 					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { sharingContinuation.yield($0) }) {
 						try await TypeFactsImportsObservation.$comparesWalk.withValue(TaskLocalFunction { importContinuation.yield($0) }) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-							if isFeatured || fulfillsAcrossModules {
-								_ = try await executeSafeDIToolMultiModuleTest(
-									modules: [
-										Self.contracts,
-										Self.impl,
-										ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
-									],
-									integration: .moduleInfo,
-									compileVerification: .skipped,
-									filesToDelete: &filesMade,
-								)
-							} else {
-								_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+							try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+								if isFeatured || fulfillsAcrossModules {
+									_ = try await executeSafeDIToolMultiModuleTest(
+										modules: [
+											Self.contracts,
+											Self.impl,
+											ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
+										],
+										integration: .moduleInfo,
+										compileVerification: .skipped,
+										filesToDelete: &filesMade,
+									)
+								} else {
+									_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+								}
 							}
-						}
 						}
 					}
 				}
