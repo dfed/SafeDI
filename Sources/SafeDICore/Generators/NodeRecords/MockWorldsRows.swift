@@ -43,7 +43,9 @@
 /// declaration receives or renames a label only if available is answered by the world from the declaration's ancestors
 /// (`MockWorldParents.answersAbove(_:reading:)`, `renameAnswers(_:fulfilledBy:)`) and, where a path reaches the mock
 /// root's level, from what the root binds of the label (`rootBindings(ofLabel:)`), each a question of the row's log, so
-/// two worlds that answer alike share the row; `DeclarationsAnsweringReads` judges a world,
+/// two worlds that answer alike share the row; a read from above no declaration of the shared graph answers is typed
+/// by the same question of the root's bindings (`reads(of:in:arrivals:answers:rootBindings:)`), so two worlds whose
+/// roots bind the label otherwise take two rows; `DeclarationsAnsweringReads` judges a world,
 /// whose refusal takes no row, so it does not run here.
 ///
 /// Built only where a test observes the rows (`MockWorldsRowsObservation`) or turns sharing on, by the mock worlds'
@@ -89,7 +91,7 @@ struct MockWorldsRows: Sendable {
 		/// Whether the variant is built in the `@Sendable` family (`TypeFactsWorld.family(of:)`), a fact of the shared
 		/// variant.
 		let isInSendableFamily: Bool
-		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:)`), one entry per label, in the order
+		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:rootBindings:)`), one entry per label, in the order
 		/// of the declaration's reads: none where the row has no record. That order is the shared variant's, its reads' IDs
 		/// in the shared graph, which `TypeFactsGraph.init` interns where the shared graph's walk first meets each read
 		/// (`ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`, over the shared subtree alone), so it is the
@@ -210,7 +212,7 @@ struct MockWorldsRows: Sendable {
 	let walkStepCountByWorld: [Int]
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
-	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:)`).
+	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).
 	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
@@ -258,7 +260,7 @@ struct MockWorldsRows: Sendable {
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
 			)
-			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers))
+			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
 		} catch let refusal as NodeRecordRefusal {
 			return (.failure(NoRowError(reason: .refused(refusal))), [])
 		} catch {
@@ -271,13 +273,16 @@ struct MockWorldsRows: Sendable {
 	/// outcome (`TypeFactsWorld.outcomes(of:)`), which the seeds tell variants apart by (`TypeFactsGraph.Seed.Outcome`,
 	/// whose class a root statement or a parameter is), says whether it is passed (a parameter) or captured. A passed read
 	/// is typed as the function takes it; a captured one by the declaration its key names (`declaredProperty(ofKey:)`,
-	/// which a seed carries as `TypeFactsGraph.Seed.Answer.property`); a read nothing answers has no type. A read only if
-	/// available is keyed alike whatever answers it (rule 1), so its key names no declaration and the graph no type: it is
-	/// typed by the form the declaration's tree receives (`receivedForm(of:by:)`) where `answers` hands it a value (the
+	/// which a seed carries as `TypeFactsGraph.Seed.Answer.property`); a read no declaration of the graph answers is
+	/// typed by what the mock root binds of its label before its nodes (`rootBindings`: a parameter of `mock()` or an
+	/// override, which no node holds; the row's logged question, `MockWorldsRowWorld.rootBindings(ofLabel:)`, or the
+	/// bindings of the world built whole), the binding of the form the declaration's tree receives, and has no type where
+	/// the root binds none. A read only if available is keyed alike whatever answers it (rule 1), so its key names no
+	/// declaration and the graph no type: it is typed by the form the declaration's tree receives (`receivedForm(of:by:)`) where `answers` hands it a value (the
 	/// row's logged answers, or the records' of the world built whole) and has none where they pass it `nil`. Of one
 	/// label's reads, a passed one decides, then one with a type. The declaration's read of its own label, whether it is
 	/// being built, is no read from above.
-	static func reads(of variant: VariantID, in graph: TypeFactsGraph, arrivals: TypeFactsReadArrivals, answers: OnlyIfAvailableAnswers) -> [RowRead] {
+	static func reads(of variant: VariantID, in graph: TypeFactsGraph, arrivals: TypeFactsReadArrivals, answers: OnlyIfAvailableAnswers, rootBindings: (String) -> [Property]) -> [RowRead] {
 		let declaration = graph.declaration(of: variant)
 		let readIDs = Array(graph.reads(of: declaration))
 		let outcomes = Array(graph.outcomes(of: variant))
@@ -316,7 +321,13 @@ struct MockWorldsRows: Sendable {
 					graph.parameterType(of: variant, readID, arrivals: arrivals)?.property.typeDescription
 				case .captured, .readBeforeSendableFunction:
 					graph.declaredProperty(ofKey: keys[position])?.typeDescription
-				case .none, .keysVariant:
+				case .none:
+					// No declaration of the graph answers the read, so what the mock root binds of the label before its nodes
+					// does: a parameter of `mock()` or an override, which no node of the graph holds.
+					graph.receivedForm(of: readID, by: declaration).flatMap { form in
+						rootBindings(label).first { $0.typeDescription == form.typeDescription }?.typeDescription
+					}
+				case .keysVariant:
 					nil
 				}
 			}
@@ -474,10 +485,16 @@ struct MockWorldsRowWorld: NodeRecordSources {
 				return declared
 			}
 		}
-		guard answers.contains(.mockRoot), let parents else { return nil }
-		let bindings = parents.rootBindings(ofLabel: property.label)
-		names.log.record(.parents(.rootBindings(label: property.label)), answer: MockWorldParentsQuestion.spelled(bindings))
-		return bindings.first { ScopeGenerator.provides($0, aFormReadBy: property) }
+		guard answers.contains(.mockRoot), parents != nil else { return nil }
+		return rootBindings(ofLabel: property.label).first { ScopeGenerator.provides($0, aFormReadBy: property) }
+	}
+
+	/// What the world's mock root binds of `label` before its nodes (`MockWorldParents.rootBindings(ofLabel:)`), asked of
+	/// the world and logged. Only a row made for a world asks it, whose records read the world's parents.
+	func rootBindings(ofLabel label: String) -> [Property] {
+		let bindings = parents?.rootBindings(ofLabel: label) ?? []
+		names.log.record(.parents(.rootBindings(label: label)), answer: MockWorldParentsQuestion.spelled(bindings))
+		return bindings
 	}
 
 	var mockRootNames: LoggedMockRootNames {
@@ -761,12 +778,16 @@ extension MockWorldsRows {
 			// variant at that place reads, answered as its records answer it. Both are sorted by their spelling: the row's
 			// order is the shared graph's (`Row.reads`), which a row shared by worlds whose own orders differ cannot match
 			// in each, and the order is no difference of meaning
-			// (`generate_findsNoDifferenceInReads_whenTwoRootsBuildReadLabelsInOppositeOrders`).
+			// (`generate_findsNoDifferenceInReads_whenTwoRootsBuildReadLabelsInOppositeOrders`). A read no declaration answers
+			// is typed by what the lowered root binds of its label, read from the world built whole, apart from the row's
+			// logged question (`generate_typesReadByRootsBinding_whenSharedSubtreeRequiresValueEachRootTakesAsFlatParameter`
+			// fails on a row that types it otherwise).
 			let wholeArrivals = TypeFactsReadArrivals(world: whole)
+			let wholeRootBindings = NodeRecords.mockRootBindings(outerDeclarations: builtWhole.outerDeclarations, in: whole)
 			for (sharedVariant, wholeVariant) in pending {
 				guard let rowID = rowOfVariant[Int(sharedVariant)], case .success = rows[Int(rowID)].content else { continue }
 				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
-				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:)).sorted()
+				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers, rootBindings: { label in wholeRootBindings.filter { $0.label == label } }).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
 					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
 				}
@@ -932,7 +953,7 @@ public struct MockWorldsRowsReport: Equatable, Sendable {
 		public let namesRead: [String]
 		/// Whether the row's variant is of the `Sendable` family (`TypeFactsWorld.family(of:)`), which `printed` leaves out.
 		public let isInSendableFamily: Bool
-		/// What the row's function reads from above (`MockWorldsRows.reads(of:in:arrivals:answers:)`), each spelled
+		/// What the row's function reads from above (`MockWorldsRows.reads(of:in:arrivals:answers:rootBindings:)`), each spelled
 		/// `label passed|captured type`, `nil` for a read nothing answers, which `printed` leaves out.
 		public let reads: [String]
 	}

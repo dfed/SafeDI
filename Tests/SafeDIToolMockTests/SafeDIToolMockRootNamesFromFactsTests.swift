@@ -67,7 +67,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
-		  from facts: none
+		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		BetaScreen: left unbuilt
 		  flatParameters: []
@@ -83,7 +83,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
-		  from facts: none
+		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		""")
 	}
@@ -115,7 +115,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
-		  from facts: none
+		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		BetaScreen: left unbuilt
 		  flatParameters: []
@@ -131,7 +131,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: [logger: Logger?]
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
-		  from facts: none
+		  from facts: receivedProperties [logger: Logger?], rows read 1
 		  differences: []
 		""")
 	}
@@ -252,7 +252,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: []
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
-		  from facts: none
+		  from facts: receivedProperties [], rows read 1
 		  differences: []
 		GammaScreen: left unbuilt
 		  flatParameters: [forwarded id: Int named id, default count: Int = 3 named count, received clock: Clock named clock]
@@ -268,7 +268,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  rootBindings: [id: Int, count: Int, clock: Clock]
 		  typesDeclaredEscaping: []
 		  loopMembersBoundNowhere: []
-		  from facts: none
+		  from facts: receivedProperties [clock: Clock], rows read 1
 		  differences: []
 		""")
 	}
@@ -361,9 +361,361 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(reports[0] == reports[1])
 	}
 
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceivedSetOfEachRootFromOneRow_whenMockRootsShareSubtree(rootCount: Int) async throws {
+		var declarations = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			"""
+		}
+		declarations += [
+			"""
+			@Instantiable
+			public struct Shared: Instantiable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			}
+			""",
+			"""
+			@Instantiable
+			public struct First: Instantiable {
+			    public init(second: Second) {
+			        self.second = second
+			    }
+
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Second: Instantiable {
+			    public init(third: Third) {
+			        self.third = third
+			    }
+
+			    @Instantiated let third: Third
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Third: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let source = declarations.joined(separator: "\n\n")
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Each root's one frontier call takes the row of `first`, which holds the rows beneath it: the facts read that one
+		// row's reads per root, however many roots share it.
+		#expect(report.receivedSets == (0..<rootCount).map { "Screen\($0): today [], from facts [], rows read 1, differences []" })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceivedSetFromRowsAsToday_whenSharedSubtreeRenamesDependency() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(service: Service, consumer: Consumer) {
+					        self.service = service
+					        self.consumer = consumer
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let consumer: Consumer
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Service: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init(source: Service) {
+					        self.source = source
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let source: Service
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `consumer` renames `service`, which `panel` declares above it, so its row reads nothing from above the root, as
+		// its world built whole receives nothing: each root takes the rows of `service` and of `consumer`.
+		#expect(report.receivedSets == [
+			"AlphaScreen: today [], from facts [], rows read 2, differences []",
+			"BetaScreen: today [], from facts [], rows read 2, differences []",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceivedSetFromRowsAsToday_whenSharedSubtreeReceivesLazyWrapperOnlyIfAvailable() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(session: LazilyInstantiated<Session>, badge: Badge) {
+					        self.session = session
+					        self.badge = badge
+					    }
+
+					    @Instantiated let session: LazilyInstantiated<Session>
+					    @Instantiated let badge: Badge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Session: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Badge: Instantiable {
+					    public init(session: LazilyInstantiated<Session>?) {
+					        self.session = session
+					    }
+
+					    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `badge` receives `session` only if available, which `panel` declares lazily above it, so nothing is received from
+		// above the root.
+		#expect(report.receivedSets == [
+			"AlphaScreen: today [], from facts [], rows read 1, differences []",
+			"BetaScreen: today [], from facts [], rows read 1, differences []",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceivedSetFromRowsAsToday_whenSharedSubtreeRequiresValueEachRootTakesAsFlatParameter() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + Self.panelBuildingSectionBuildingConsumer + [
+					"""
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init(name: Name) {
+					        self.name = name
+					    }
+
+					    @Received let name: Name
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `consumer`'s row reads `name`, which nothing in the shared graph declares, typed by what each root binds of it
+		// before its nodes: the flat parameter `name: Name` each `mock()` takes, as the world built whole binds it.
+		#expect(report.receivedSets == [
+			"AlphaScreen: today [name: Name], from facts [name: Name], rows read 1, differences []",
+			"BetaScreen: today [name: Name], from facts [name: Name], rows read 1, differences []",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceivedSetFromRowsAsToday_whenSharedSubtreeReceivesValueOnlyIfAvailableThatNothingBuilds() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + Self.panelBuildingSectionBuildingConsumer + [
+					"""
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init(name: Name?) {
+					        self.name = name
+					    }
+
+					    @Received(onlyIfAvailable: true) let name: Name?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// A row types a read only if available by the form its tree receives, so `consumer`'s row reads `name: Name?`.
+		#expect(report.receivedSets == [
+			"AlphaScreen: today [name: Name?], from facts [name: Name?], rows read 1, differences []",
+			"BetaScreen: today [name: Name?], from facts [name: Name?], rows read 1, differences []",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesNoRootFromFacts_whenItsWorldIsBuiltWholeBecauseCycleRunsThroughItsRoot() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct Dashboard: Instantiable {
+					    public init(detailBuilder: Instantiator<Detail>) {
+					        self.detailBuilder = detailBuilder
+					    }
+
+					    @Instantiated let detailBuilder: Instantiator<Detail>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Detail: Instantiable {
+					    public init(dashboardBuilder: Instantiator<Dashboard>) {
+					        self.dashboardBuilder = dashboardBuilder
+					    }
+
+					    @Instantiated let dashboardBuilder: Instantiator<Dashboard>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Sidebar: Instantiable {
+					    public init(icon: Icon) {
+					        self.icon = icon
+					    }
+
+					    @Instantiated let icon: Icon
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Icon: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Dashboard`'s root is on the cycle through `detailBuilder` and `dashboardBuilder`, so its world is built whole and
+		// has no rows to name it from; `Sidebar`'s world is clean and takes no row, its every record its own.
+		#expect(report.printed == """
+		Dashboard: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [detailBuilder: Instantiator<Detail>]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: []
+		  propertyNodeBindingNames: [detailBuilder]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: []
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: none
+		  differences: []
+		Sidebar: left unbuilt
+		  flatParameters: []
+		  childrenInBuildOrder: [icon: Icon]
+		  receivedProperties: []
+		  requiredReceivedProperties: []
+		  onlyIfAvailableUnwrappedReceivedProperties: []
+		  receivesPassedNil: []
+		  namesApart: []
+		  propertyNodeBindingNames: [icon]
+		  aliasBindingNamesApart: []
+		  renames: []
+		  rootBindings: []
+		  typesDeclaredEscaping: []
+		  loopMembersBoundNowhere: []
+		  from facts: receivedProperties [], rows read 0
+		  differences: []
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private static let panelBuildingSectionBuildingConsumer = [
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(consumer: Consumer) {
+		        self.consumer = consumer
+		    }
+
+		    @Instantiated let consumer: Consumer
+		}
+		""",
+		"""
+		public struct Name {}
+		""",
+	]
+
+	private static let screensInstantiatingPanel = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+	]
 
 	private static let screensSharingClock = [
 		"""
@@ -480,6 +832,15 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 }
 
 extension MockRootNamesFromFactsReport {
+	/// Each root named from facts, a line with its received set today and from facts, the rows the facts read, and the
+	/// differences.
+	fileprivate var receivedSets: [String] {
+		roots.compactMap { root in
+			guard let today = root.today, let fromFacts = root.fromFacts else { return nil }
+			return "\(root.mockedType): today [\(today.receivedProperties.joined(separator: ", "))], from facts [\(fromFacts.receivedProperties.joined(separator: ", "))], rows read \(root.rowReadsVisited), differences [\(root.differences.joined(separator: "; "))]"
+		}
+	}
+
 	/// Each root, a line naming it and whether it keeps its tree, then each field of today's projection, whether facts
 	/// name it, and the differences.
 	fileprivate var printed: String {
@@ -493,7 +854,11 @@ extension MockRootNamesFromFactsReport {
 			for field in today.fields {
 				lines.append("  \(field.name): [\(field.values.joined(separator: ", "))]")
 			}
-			lines.append("  from facts: \(root.fromFacts == nil ? "none" : "made")")
+			if let fromFacts = root.fromFacts {
+				lines.append("  from facts: receivedProperties [\(fromFacts.receivedProperties.joined(separator: ", "))], rows read \(root.rowReadsVisited)")
+			} else {
+				lines.append("  from facts: none")
+			}
 			lines.append("  differences: [\(root.differences.joined(separator: "; "))]")
 		}
 		return lines.joined(separator: "\n")
