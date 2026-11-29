@@ -638,7 +638,7 @@ func executeSafeDIToolMultiModuleTest(
 																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
 																													try await tool.generate()
 																												}
-																								}
+																											}
 																										}
 																									}
 																								}

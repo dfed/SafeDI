@@ -389,7 +389,7 @@ func executeSafeDIToolTest(
 																													try await tool.generate()
 																												}
 																											}
-																							}
+																										}
 																									}
 																								}
 																							}
