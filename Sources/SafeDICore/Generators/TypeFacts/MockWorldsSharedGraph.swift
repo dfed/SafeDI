@@ -209,6 +209,11 @@ extension TypeFactsGraph {
 			/// names declared, beside which a list of the names claimed goes.
 			var namesDeclaredInBuilderFunctionsBeneath = [String]()
 		}
+
+		/// The labels and read sets of the required receives beneath the declaration, down to a declaration of each label,
+		/// as the mock worlds' pin columns fold them (`MockWorldsPinColumns`): what a world's pins meet beneath its frontier.
+		/// Empty in the shared graph's own rows; the top graphs are handed them with the rows.
+		var requiredSetsBeneath = [MockWorldsPinColumns.RequiredSet]()
 	}
 
 	/// A mock world's top graph: the world's graph from `root`, in which each declaration `frontierRows` gives rows of is a
@@ -273,7 +278,8 @@ extension TypeFactsGraph {
 /// declarations, and its frontier as leaves whose rows the shared graph gives by value. The shared graph is built twice:
 /// once for its rows, which no seed changes and which the top graphs need, and once seeded with the calls the top graphs
 /// make into it. Both builds grow with the shared declarations, never with the worlds that reach them; a later change can
-/// split the graph's initializer so that its variants alone are found the second time.
+/// split the graph's initializer so that its variants alone are found the second time. The mock worlds' pin columns
+/// (`MockWorldsPinColumns`) are folded once, over the first build, and handed to the top graphs with the rows.
 ///
 /// Per world it keeps the top graph, the calls the world makes into the shared graph, each from a variant of a frontier
 /// of the top graph to the shared variant it lands on, and, for each shared declaration the world reaches, the parents
@@ -297,11 +303,15 @@ struct MockWorldsSharedGraph: Sendable {
 		var treeNamesDeclarationVisits = 0
 		let treeNamesBeneath = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
 		self.treeNamesDeclarationVisits = treeNamesDeclarationVisits
+		// The pin columns are folded once, over the rows' build, and each frontier's rows carry its sets, which the top
+		// graph's pins read where they meet the frontier.
+		let pinColumns = MockWorldsPinColumns(shared: rowsGraph)
 		let topGraphs = topByWorld.enumerated().map { world, top in
 			TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true) { declaration in
 				guard let id = table.declarationID(of: declaration), !top.contains(id), let node = rowsGraph.graph.index(of: declaration) else { return nil }
 				var rows = rowsGraph.frontierRowsByNode[node]
 				rows.treeNames = treeNamesBeneath[node]
+				rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
 				return rows
 			}
 		}
