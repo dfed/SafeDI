@@ -119,7 +119,7 @@ enum TypeKeyBody {
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
-		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
+		guard layout.capturesEveryVariantReadFromAbove() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
@@ -387,6 +387,10 @@ struct TypeKeyLayout {
 	/// statement of the root's body, by that statement's position: its function captures the statement, as today's does
 	/// (`rootStatementsCapturedByVariants()`).
 	var rootStatementsCapturedByVariant = [Int: [String: Int]]()
+	/// For each variant body, the labels it reads from above and takes no cycle parameter of that every edge into it
+	/// resolves to one statement of the root's body, by that statement's position: its function captures the statement
+	/// (`capturesEveryVariantReadFromAbove`).
+	var rootStatementsCapturedByVariantRead = [Int: [String: Int]]()
 	var parameterTypes = [[String: TypeDescription]]()
 	/// The value each cycle parameter of a place holds at every call of its function, where every call passes one.
 	var normalizedCycleParameters = [Int: [String: PathValue]]()

@@ -285,6 +285,9 @@ extension TypeKeyLayout {
 	/// `@Sendable`.
 	func checkSendableMarks() -> Bool {
 		for owner in membersByClass.indices.dropFirst() where isDecorated[owner] {
+			// A `@Sendable` variant captures no root statement: whether each read of it may cross into the function is not
+			// judged yet, so the layout keeps the path key's body.
+			guard !membersByClass[owner].contains(where: { rootStatementsCapturedByVariantRead[$0]?.isEmpty == false }) else { return false }
 			for member in membersByClass[owner] {
 				guard let record = bodies[member].record,
 				      !record.constructionReads.contains(where: \.staysOutsideSendableFunctions),
@@ -441,6 +444,8 @@ struct StructuralKeyParts {
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
+		/// A root statement a variant of the per-type plan captures for a label it takes no parameter of.
+		case variantCapture(label: String, rootIndex: Int)
 		/// A call of a built place's function or a closer's.
 		case call(property: String, isErased: Bool, isExtension: Bool)
 		case passedArgumentCount(Int)

@@ -97,7 +97,8 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case placeNotRead
 	/// A view's reads from outside it do not resolve (`computeReads`).
 	case readsNotResolved
-	/// A variant's body reads a label it takes no cycle parameter of.
+	/// A variant's body reads a label it takes no cycle parameter of, which its edges resolve to other declarations, or to
+	/// one outside the root's body.
 	case variantReadsLabelItTakesNoParameterOf
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce

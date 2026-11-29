@@ -67,11 +67,29 @@ extension TypeKeyLayout {
 		return dependents
 	}
 
-	/// Whether no variant of the per-type plan reads a declaration from above that it does not take as a cycle parameter: a
-	/// variant has no place of its own, so every read it makes from above is one each call passes, or one no declaration
-	/// answers, which its body is built with `nil` for.
-	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { escapingReads[$0].values.allSatisfy { $0 == PathValue.none } }
+	/// Whether every read a variant of the per-type plan makes from above, of a label it takes no cycle parameter of, is
+	/// one its function can capture, and which root statement each captures (`rootStatementsCapturedByVariantRead`). A
+	/// variant has no place of its own, so such a read is one no declaration answers, which its body is built with `nil`
+	/// for, or one every edge into the variant resolves to one statement of the root's body: each closing statement that
+	/// calls it, the one that enters it and those inside variants of its loop alike, each judged at its own call
+	/// (`resolution(of:atPlace:edge:)`), so a declaration a variant's body binds above a call hides the root's. Where two
+	/// edges resolve the label apart, or one resolves it outside the root's body, the function would take it as a
+	/// parameter, which no call passes: the layout keeps the path key's body.
+	mutating func capturesEveryVariantReadFromAbove() -> Bool {
+		rootStatementsCapturedByVariantRead = [:]
+		for variant in variantBodies.sorted() {
+			for (label, value) in escapingReads[variant].sorted(by: { $0.key < $1.key }) where value != PathValue.none {
+				var position: Int?
+				for call in closersByTarget[variant] ?? [] {
+					guard case let .statement(body: 0, index: index) = resolution(of: label, atPlace: variant, edge: (parent: call.body, position: call.index)),
+					      position == nil || position == index
+					else { return false }
+					position = index
+				}
+				rootStatementsCapturedByVariantRead[variant, default: [:]][label] = position
+			}
+		}
+		return true
 	}
 
 	/// The views other than the root's, each after every view its body builds or, for a variant of the per-type plan, first

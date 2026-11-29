@@ -72,9 +72,11 @@ extension TypeKeyLayout {
 					let labels = domain.labels.union(closed.labels)
 					// A view whose closers call a function declared outside it keeps the declarations themselves, but for a member of
 					// a loop of builders whose closers call only its siblings (`KeyedDeclaration`).
-					// A view inside a variant's body is keyed by kind too: a variant reads only its cycle parameters, at which
-					// `lookUp` stops, so no look-up from a view inside it resolves past the variant's body to the first call
-					// that gives the body its parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
+					// A view inside a variant's body is keyed by kind too: a variant reads from above only its cycle parameters,
+					// at which `lookUp` stops, and root statements every edge into it resolves alike, which the kind holds by
+					// index (`KeyedDeclaration.root`), so no look-up from a view inside it resolves past the variant's body to a
+					// declaration of the first call's path alone; `capturesEveryVariantReadFromAbove` gives up on the layout
+					// otherwise.
 					let keysByKind = closed.keysByKind
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()
@@ -607,8 +609,8 @@ extension TypeKeyLayout {
 	/// parent (`resolution(of:atPlace:edge:)`). A variant of the per-type plan has no place of its own, so it resolves a
 	/// label where its first call is made.
 	func resolution(of label: String, atPlace body: Int) -> PathValue {
-		// A variant reads only its cycle parameters (`variantsReadOnlyTheirCycleParameters`), and its body is read where its
-		// first call is.
+		// A variant reads from above only its cycle parameters and root statements every call resolves alike
+		// (`capturesEveryVariantReadFromAbove`), and its body is read where its first call is.
 		if variantBodies.contains(body), bodies[body].cycleParameterLabels.contains(label), let firstCall = closersByTarget[body]?.first {
 			closerValue(of: label, closing: firstCall, onPlace: body)
 		} else {

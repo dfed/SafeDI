@@ -142,6 +142,56 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenCycleVariantReadsValueSeamDeclaresOnce() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.linkBackReadingToken(isSeam: true, tokenDeclaredBy: .home), moduleMembershipArguments: ["--module-name", "Feature"])
+		// Every call of `Left`'s and `Right`'s variants, from `First`'s body and from `Second`'s, resolves the `token` the
+		// `Leaf` beneath them receives to `Home`'s one declaration of it, so their functions capture it, as the tree's do.
+		#expect(forcers == """
+		Home\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeForRoot_whenCycleVariantReadsValueRootDeclaresOnce() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.linkBackReadingToken(isSeam: false, tokenDeclaredBy: .home))
+		#expect(forcers == """
+		Home\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTreeForSeamsOwnRoot_whenCallsOfCycleVariantResolveItsReadToOtherDeclarations() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.linkBackReadingToken(isSeam: true, tokenDeclaredBy: .homeAndSecond), moduleMembershipArguments: ["--module-name", "Feature"])
+		// The calls from `First`'s body resolve `token` to `Home`'s declaration and those from `Second`'s to `Second`'s own, so
+		// no one capture gives every call its value, and the world keeps its tree.
+		#expect(forcers == """
+		Home\tseam world, kind notLaidOut
+		roots that built a tree: 1 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTreeForSeamsOwnRoot_whenValueCycleVariantReadsIsDeclaredWhereItsFunctionIsNotPlaced() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.linkBackReadingToken(isSeam: true, tokenDeclaredBy: .middle), moduleMembershipArguments: ["--module-name", "Feature"])
+		// Every call resolves `token` to `Middle`'s one declaration, which the root's body, where the variants' functions are
+		// declared, cannot see, so the world keeps its tree.
+		#expect(forcers == """
+		Home\tseam world, kind notLaidOut
+		roots that built a tree: 1 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreeForSeamsOwnRoot_whenEveryCycleMemberOfItsWorldIsBuiltOneWay() async throws {
 		let (forcers, _) = try await treeForcers(
 			of: [
@@ -611,6 +661,36 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: leafReceivesOnlyIfAvailable ? ["@Received(onlyIfAvailable: true) let token: Token?"] : []),
 		]
+	}
+
+	/// Which types of `linkBackReadingToken(isSeam:tokenDeclaredBy:)` instantiate `token`.
+	private enum TokenDeclarer {
+		/// `Home` alone.
+		case home
+		/// `Home`, and `Second` again beneath it.
+		case homeAndSecond
+		/// `Middle`, which `Home` instantiates and which builds `First` and `Second` in its place.
+		case middle
+	}
+
+	/// `seamWithLinkBack(leafReceivesOnlyIfAvailable: false)`'s cycles, with a `Leaf` that receives a `token` declared as
+	/// `tokenDeclaredBy` says, beneath `Home`, a seam or a root.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func linkBackReadingToken(isSeam: Bool, tokenDeclaredBy: TokenDeclarer) -> [String] {
+		let screens = ["@Instantiated let first: First", "@Instantiated let second: Second"]
+		var files = [
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Home", isSeam: isSeam, isRoot: !isSeam, isFinalClass: true, declarations: tokenDeclaredBy == .middle ? ["@Instantiated let middle: Middle"] : ["@Instantiated let token: Token"] + screens),
+			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			seamFixtureType(named: "Second", isFinalClass: true, declarations: (tokenDeclaredBy == .homeAndSecond ? ["@Instantiated let token: Token"] : []) + ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
+			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let token: Token"]),
+		]
+		if tokenDeclaredBy == .middle {
+			files.append(seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let token: Token"] + screens))
+		}
+		return files
 	}
 
 	private mutating func treeForcers(of files: [String], buildDOTFileOutput: Bool = false, moduleMembershipArguments: [String] = []) async throws -> (forcers: String, heldTaskCounts: [Int]) {

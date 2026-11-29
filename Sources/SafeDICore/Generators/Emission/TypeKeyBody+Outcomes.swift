@@ -123,12 +123,22 @@ extension TypeKeyLayout {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
 			for label in reads[membersByClass[owner][0]] {
 				// Every label a variant of the per-type plan reads from above is a parameter of its body
-				// (`CycleVariantRecord.parameters`), or one its body was built with `nil` for, which it reads as `nil`
-				// (`variantsReadOnlyTheirCycleParameters`). Its function captures a parameter every call passes one statement of
-				// the root's body, declared before the function, and takes every other one.
+				// (`CycleVariantRecord.parameters`), one every edge into it resolves to one root statement, or one its body was
+				// built with `nil` for, which it reads as `nil` (`capturesEveryVariantReadFromAbove`). Its function captures a
+				// parameter every call passes one statement of the root's body, declared before the function, and takes every
+				// other one.
 				let capturedPositions = Set(membersByClass[owner].map { rootStatementsCapturedByVariant[$0]?[label] })
 				if !bodies[variant].cycleParameterLabels.contains(label) {
-					outcomes[owner][label] = ReadOutcome.none
+					// A read every edge resolves to one root statement is captured where the function sees it. The class key
+					// holds the statement (`structuralKey`), so every member captures the same one. A function declared before
+					// it would read `nil` where the path key reads the statement, which `checkEveryRead` refuses.
+					if let position = rootStatementsCapturedByVariantRead[variant]?[label],
+					   typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
+					{
+						outcomes[owner][label] = .captured(.statement(owner: 0, index: position))
+					} else {
+						outcomes[owner][label] = ReadOutcome.none
+					}
 				} else if capturedPositions.count == 1,
 				          let position = capturedPositions.first ?? nil,
 				          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
