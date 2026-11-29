@@ -185,11 +185,8 @@ struct TypeFactsGraph: Sendable {
 			case .none:
 				ids.id(of: node.scope.concreteTypeID)
 			case .alias, .hole:
-				if let property = node.property {
-					ids.id(ofType: property.typeDescription.asInstantiatedType)
-				} else {
-					ids.id(of: node.scope.concreteTypeID)
-				}
+				// A leaf is built as its own property, never `nil` (`init(leafOf:…)`).
+				node.property.map { ids.id(ofType: $0.typeDescription.asInstantiatedType) } ?? -1
 			}
 		}
 		let kinds = nodes.map(Self.kind(of:))
@@ -978,6 +975,8 @@ struct TypeFactsGraph: Sendable {
 			reads: reads,
 			readTable: readInterner.values,
 			ids: &ids,
+			nodeProperties: nodeProperties,
+			propertyLabels: propertyFactsOfNodes.labels,
 			bindings: bindings,
 			bindingOffsets: bindingOffsets,
 			bindingsBefore: bindingsBefore,
@@ -1242,6 +1241,8 @@ struct TypeFactsGraph: Sendable {
 		reads: ReadsFromAbove,
 		readTable: [Read],
 		ids: inout TypeFactsWorldIDs,
+		nodeProperties: [Int32],
+		propertyLabels: [Int32],
 		bindings: [TypeFactsWorldBinding],
 		bindingOffsets: [Int32],
 		bindingsBefore: [Int32],
@@ -1323,7 +1324,7 @@ struct TypeFactsGraph: Sendable {
 				let parentScope = graph.nodes[Int(madeAgain.parentByMember[index])].scope
 				let parentForms = parentScope.sortedDeclaredPropertyForms
 				for target in targets {
-					guard let propertyID = graph.nodes[Int(target.node)].propertyID, let property = ids.existingID(of: propertyID) else { continue }
+					let property = nodeProperties[Int(target.node)]
 					if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
 						reboundByLabelByNode[index][target.label] = (property, declared.forms.sorted().map(\.asSource).joined(separator: ", "), declared.property.propertyType)
 					}
@@ -1355,8 +1356,9 @@ struct TypeFactsGraph: Sendable {
 			// spelling.
 			let bound: Int32?
 			let beingBuilt: Bool
-			if child.key.leaf != .alias, let childLabel = ids.existingLabelID(ofPropertyOf: child), childLabel == read.label {
-				bound = ids.existingID(ofPropertyOf: child)
+			let childProperty = nodeProperties[Int(edgeTargets[edge])]
+			if child.key.leaf != .alias, childProperty >= 0, propertyLabels[Int(childProperty)] == read.label {
+				bound = childProperty
 				beingBuilt = true
 			} else {
 				let start = Int(bindingOffsets[node])

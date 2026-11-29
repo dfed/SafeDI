@@ -208,43 +208,9 @@ struct TypeFactsWorldIDs: Sendable {
 		}
 	}
 
-	/// `id(ofPropertyOf:)`, when the world has given it one.
-	mutating func existingID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
-		if let propertyID = declaration.propertyID {
-			existingID(of: propertyID)
-		} else if let property = declaration.property {
-			existingID(of: property)
-		} else {
-			nil
-		}
-	}
-
-	/// The world's ID of the label of the property `declaration` is built as, or of a leaf's own property, when the world
-	/// has given it one.
-	mutating func existingLabelID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
-		if let propertyID = declaration.propertyID {
-			existingLabelID(of: propertyID)
-		} else if let property = declaration.property {
-			existingID(ofLabel: property.label)
-		} else {
-			nil
-		}
-	}
-
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
 		properties.existingID(ofValue: property, hashed: &valuesHashed)
-	}
-
-	/// The world's ID of `property`, when the world has given it one.
-	mutating func existingID(of property: PropertyID) -> Int32? {
-		properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) }
-	}
-
-	/// The world's ID of `property`'s label, when the world has given it one.
-	mutating func existingLabelID(of property: PropertyID) -> Int32? {
-		let label = interner.labelID(of: property)
-		return labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
 	}
 
 	/// The world's ID of `label`, when the world has given it one.
@@ -286,17 +252,6 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 
 	func existingID(ofClass classID: Int32) -> Int32? {
 		idByClass[classID]
-	}
-
-	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID
-	/// by value is found by value, and its class then remembered.
-	mutating func existingID(ofClass classID: Int32, hashed: inout Int, _ value: () -> Value) -> Int32? {
-		if let id = idByClass[classID] {
-			return id
-		}
-		guard !values.isEmpty, let id = existingID(ofValue: value(), hashed: &hashed) else { return nil }
-		idByClass[classID] = id
-		return id
 	}
 
 	mutating func id(ofValue value: Value, hashed: inout Int) -> Int32 {
