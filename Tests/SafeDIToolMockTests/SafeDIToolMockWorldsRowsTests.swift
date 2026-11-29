@@ -1849,6 +1849,80 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// A rename only if available in the shared subtree whose fulfilling label is still being built where it is declared
+	/// (`Section`, beneath `name`'s own tree) is bound to `nil`, so the rows of `section` and of the rename read the
+	/// fulfilling label `nil`, as the world built whole passes it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsNothingOfRenamedLabel_whenSharedRenameOnlyIfAvailableIsBoundToNil() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensInstantiatingPanel + [
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(name: Name) {
+					        self.name = name
+					    }
+
+					    @Instantiated let name: Name
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Name: Instantiable {
+					    public init(section: Section) {
+					        self.section = section
+					    }
+
+					    @Instantiated let section: Section
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Section: Instantiable {
+					    public init(label: Name?) {
+					        self.label = label
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "name", ofType: Name.self, onlyIfAvailable: true) let label: Name?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 name: Name, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v1 section: Section, record, calls [2]
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  namesApartOfLabel(label): false
+		  namesApartOfLabel(name): false
+		  renameAnswers(d2 name: Name): [nothing]
+		  firstParentCapturesOverridesLocal(d1): false
+		  sendableConfigurationTypeNames(): []
+		2: v2 label: Name?, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  renameAnswers(d2 name: Name): [nothing]
+		  nameApart(label: Name?): nil
+		rows per variant: [1, 1, 1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [0]
+		""")
+		#expect(report.rows.map(\.reads) == [[], ["name passed nil"], ["name passed nil"]])
+		#expect(report.differences == [])
+	}
+
 	/// `Panel`, which builds `Section`, which builds `Consumer`, whose one dependency is `receive` of `type`.
 	private static func panelBuildingSectionBuildingConsumer(receiving receive: String, ofType type: String) -> [String] {
 		[
