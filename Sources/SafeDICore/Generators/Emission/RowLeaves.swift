@@ -93,8 +93,9 @@ extension TypeKeyLayout {
 		}
 		var rowsToWalk = Set<Int32>()
 		var headersOfReadBodies = Set<String>()
+		// A row the world walks is a body it reads too.
 		for owner in membersByClass.indices.dropFirst() where leafSkeleton(ofClass: owner) == nil {
-			for member in membersByClass[owner] where skeletonsByBody[member] == nil {
+			for member in membersByClass[owner] {
 				if let header = structuralHeaderText(of: member) {
 					headersOfReadBodies.insert(header)
 				}
@@ -103,7 +104,12 @@ extension TypeKeyLayout {
 		// A row the world reads as a leaf and also meets beneath another leaf is one class of the world built whole, numbered
 		// where it is met first: a leaf that reaches another leaf, or a class the world read itself, is walked instead, with
 		// the rows between, and every other leaf still reads.
-		let passClassesOfLeaves = Set(membersByClass.indices.compactMap { leafSkeleton(ofClass: $0)?.passClass })
+		var passClassesOfLeaves = Set<Int>()
+		for owner in membersByClass.indices {
+			if let passClass = leafSkeleton(ofClass: owner)?.passClass, !passClassesOfLeaves.insert(passClass).inserted, let row = classes[passClass].row {
+				rowsToWalk.insert(row)
+			}
+		}
 		var descendantByPassClass = [Int: Int]()
 		classPositions = []
 		leafDescendants = []
@@ -113,6 +119,10 @@ extension TypeKeyLayout {
 			classPositions.append(position)
 			position += 1
 			guard let skeleton = leafSkeleton(ofClass: owner) else { continue }
+			// A leaf whose class starts as a body the world reads could share that body's class.
+			if classes[skeleton.passClass].header.map(headersOfReadBodies.contains) == true, let row = classes[skeleton.passClass].row {
+				rowsToWalk.insert(row)
+			}
 			let first = leafDescendants.count
 			// The walk reads a row’s statements in order, each one’s beneath it before the next.
 			var pending = classes[skeleton.passClass].calleeClasses.compactMap(\.self).reversed().map { (passClass: $0, parent: skeleton.passClass) }
@@ -122,8 +132,8 @@ extension TypeKeyLayout {
 				let prelaidClass = classes[passClass]
 				parentByPassClass[passClass] = parent
 				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, !passClassesOfLeaves.contains(passClass) else {
-					// A leaf met beneath another stays a leaf: the walk into the other reads it as one.
-					var walked: Int? = passClassesOfLeaves.contains(passClass) ? parent : passClass
+					// A leaf met beneath another is walked too: two leaves of one row would each declare its function.
+					var walked: Int? = passClass
 					while let next = walked {
 						if let row = classes[next].row {
 							rowsToWalk.insert(row)
