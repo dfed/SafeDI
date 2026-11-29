@@ -1164,6 +1164,10 @@ jobs:
             # Mocks: a graph the shards' normalizer leaves differing is judged by the rewrite of the approved mock
             # differences over its kept outputs, and only what the rewrite leaves fails (lead, 11-28 22:04Z). The pairs
             # it leaves are uploaded as `mock-gate-left`.
+            # ci.yml checks the same on a pull request; a dispatched run has no such check before it.
+            if [ -f Scripts/node-records-mock-approved-differences.py ] && ! cmp -s Scripts/node-records-mock-approved-differences.py .github/scripts/switch-attack/approved-differences.py; then
+              echo "::error::The gate's approved-differences.py differs from Scripts/node-records-mock-approved-differences.py on this commit: copy the source over it."; exit 1
+            fi
             rewrite=0
             .github/scripts/switch-attack/rewrite-kept-pairs.sh "$RUNNER_TEMP/reports" "$RUNNER_TEMP/mock-gate-left" > "$RUNNER_TEMP/rewrite-verdict.txt" 2>&1 || rewrite=$?
             { echo "### Kept differing graphs, after the rewrite of the approved mock differences"; echo '```'; cat "$RUNNER_TEMP/rewrite-verdict.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
