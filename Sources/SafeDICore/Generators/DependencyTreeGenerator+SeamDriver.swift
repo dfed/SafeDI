@@ -2431,7 +2431,10 @@ extension DependencyTreeGenerator {
 		// root's own until the seam world reads the module's set. It is handed to `holes(of:)`, never stored: the readers of a
 		// signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
 		let assembledPlaces: SeamAssembledPlaces? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
-			SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false)).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+			// The work of assembling it is no run's, so the tests that count a run's work count none of it.
+			GenerationWork.$observer.withValue(nil) {
+				SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false)).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+			}
 		} else {
 			nil
 		}
