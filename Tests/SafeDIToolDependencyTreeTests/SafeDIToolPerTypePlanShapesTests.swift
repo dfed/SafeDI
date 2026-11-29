@@ -2633,8 +2633,10 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
-		// `T3` is forwarded a name and receives the root's service, which its function captures, as `T2`'s does.
+	mutating func generate_keepsRootOffNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
+		// `T3` is forwarded a name and receives the root's service, which its function captures, as `T2`'s does. `T2` is built
+		// by value and holds an instantiator of itself, so node records refuse the world (`cycleReentersTypeAsAnotherProperty`)
+		// and the root keeps the release's code.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let t2: T2
@@ -2658,8 +2660,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == [:])
-		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(choices == ["Root": nil])
+		#expect(rootsLaidOutFromNodeRecords == [])
 	}
 
 	@Test
