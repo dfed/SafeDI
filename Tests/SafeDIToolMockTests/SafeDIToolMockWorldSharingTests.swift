@@ -2324,6 +2324,88 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `BetaScreen` builds `name` as a `LazilyInstantiated<Name>` and `AlphaScreen` takes a `Name` as its mock's parameter,
+	/// and `consumer`, a row beneath each world's `panel`, receives `name: Name`: Beta's row reads the wrapper's instance,
+	/// Alpha's the value itself, so the two worlds' rows are spelled apart.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsRowsReadApart_whenOneRootBuildsReadValueLazilyAndOtherTakesItAsParameter() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(name: LazilyInstantiated<Name>, panel: Panel) {
+				        self.name = name
+				        self.panel = panel
+				    }
+
+				    @Instantiated let name: LazilyInstantiated<Name>
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(consumer: Consumer) {
+				        self.consumer = consumer
+				    }
+
+				    @Instantiated let consumer: Consumer
+				}
+
+				@Instantiable
+				public struct Consumer: Instantiable {
+				    public init(name: Name) {
+				        self.name = name
+				    }
+
+				    @Received let name: Name
+				}
+
+				@Instantiable
+				public struct Name: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 1, built whole 4
+		BetaScreen: clean, own 2, shared 1, built whole 4
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

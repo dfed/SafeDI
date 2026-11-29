@@ -176,7 +176,18 @@ extension TypeKeyBody {
 	/// never the module's every row: where the pass of every row refuses, it is run again over the rows it lays out each
 	/// alone. A row with no function is written in the body that places it, so it is no row of the pass.
 	static func modulePassOfRows(_ inputs: [RowPrelayInput]) -> PrelaidRows? {
-		let rows = inputs.filter(\.record.hasFunction)
+		// The pass declares each label its rows capture once, outside every row: a label two rows capture under different
+		// types, as where one root builds a value lazily and another takes it as its mock's parameter, has no one type to
+		// declare it with, so the rows that capture it are left to the worlds that read them.
+		var capturedTypeSources = [String: Set<String>]()
+		for row in inputs where row.record.hasFunction {
+			for read in row.reads where !read.isPassed {
+				capturedTypeSources[read.label, default: []].insert(read.type?.asSource ?? "")
+			}
+		}
+		let rows = inputs.filter { row in
+			row.record.hasFunction && row.reads.allSatisfy { read in read.isPassed || capturedTypeSources[read.label, default: []].count == 1 }
+		}
 		var capturedTypes = [String: TypeDescription]()
 		for row in rows {
 			for read in row.reads where !read.isPassed {
