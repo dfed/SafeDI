@@ -866,29 +866,38 @@ public final class InstantiableVisitor: SyntaxVisitor {
 
 	/// Diagnoses `type`, the type of a dependency SafeDI supplies, when it names an opaque type (`some P`): generated
 	/// code spells a dependency's type (a mock's parameter or override closure, a seam's parameter), and only the
-	/// declaration that writes `some P` can spell it. The fix-it spells each `some` as `any`, which takes the same values.
+	/// declaration that writes `some P` can spell it. Where every `some` is the type itself, what an optional wraps, an
+	/// array's element or a dictionary's value, the fix-it spells each as `any`, which takes the same values, or every
+	/// value the type takes and more inside a collection (`ExistentialReplacement`). Anywhere else, such as a generic
+	/// type's argument, `any` can name a type that takes none of its values (`Box<any P>` takes no `Box<Impl>`), so
+	/// the error offers no fix-it.
 	private func diagnoseOpaqueDependencyType(_ type: TypeSyntax) {
-		guard reportsDiagnostics else {
+		guard reportsDiagnostics, let replacement = Self.existentialReplacement(of: type) else {
 			return
 		}
-		let rewriter = OpaqueTypeSpelledAsExistential()
-		let existentialType = rewriter.rewrite(type)
-		guard rewriter.spellsOpaqueType else {
-			return
-		}
-		diagnostics.append(Diagnostic(
-			node: type,
-			error: FixableInstantiableError.opaqueDependencyType(
-				spelling: type.trimmedDescription,
-				existentialSpelling: existentialType.trimmedDescription,
-			),
-			changes: [
-				.replace(
-					oldNode: Syntax(type),
-					newNode: existentialType,
+		switch replacement {
+		case .takesSameValues, .takesMoreValues:
+			let existentialType = OpaqueTypeSpelledAsExistential().rewrite(type)
+			diagnostics.append(Diagnostic(
+				node: type,
+				error: FixableInstantiableError.opaqueDependencyType(
+					spelling: type.trimmedDescription,
+					existentialSpelling: existentialType.trimmedDescription,
+					takesMoreValues: replacement == .takesMoreValues,
 				),
-			],
-		))
+				changes: [
+					.replace(
+						oldNode: Syntax(type),
+						newNode: existentialType,
+					),
+				],
+			))
+		case .takesOtherValues:
+			diagnostics.append(Diagnostic(
+				node: type,
+				message: FixableInstantiableError.opaqueDependencyTypeInsideAnotherType(spelling: type.trimmedDescription).diagnostic,
+			))
+		}
 	}
 
 	/// Reports that `name`, which generated code binds or refers to, collides with `reservation`, naming it without the
@@ -1022,19 +1031,80 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	}
 }
 
-/// Rewrites each opaque type (`some P`) of a type into the existential that takes the same values (`any P`).
+/// Rewrites each opaque type (`some P`) of a type into the existential spelled with `any` in its place (`any P`).
 private final class OpaqueTypeSpelledAsExistential: SyntaxRewriter {
-	/// Whether the type rewritten names an opaque type.
-	private(set) var spellsOpaqueType = false
-
 	override func visit(_ node: SomeOrAnyTypeSyntax) -> TypeSyntax {
 		guard node.someOrAnySpecifier.tokenKind == .keyword(.some) else {
 			return super.visit(node)
 		}
-		spellsOpaqueType = true
 		var existential = node
 		existential.someOrAnySpecifier = node.someOrAnySpecifier.with(\.tokenKind, .keyword(.any))
 		return TypeSyntax(existential)
+	}
+}
+
+/// Finds whether a type names an opaque type (`some P`) anywhere in it.
+private final class OpaqueTypeFinder: SyntaxVisitor {
+	private(set) var findsOpaqueType = false
+
+	override func visit(_ node: SomeOrAnyTypeSyntax) -> SyntaxVisitorContinueKind {
+		if node.someOrAnySpecifier.tokenKind == .keyword(.some) {
+			findsOpaqueType = true
+		}
+		return .visitChildren
+	}
+
+	static func spellsOpaqueType(_ type: TypeSyntax) -> Bool {
+		let finder = OpaqueTypeFinder(viewMode: .sourceAccurate)
+		finder.walk(type)
+		return finder.findsOpaqueType
+	}
+}
+
+/// What a dependency's type spelled with `any` in place of each `some` takes, compared with the type as written.
+private enum ExistentialReplacement: Int, Comparable {
+	/// Every `some` is the type itself, or what an optional wraps: `any P` takes exactly the values `some P` takes.
+	case takesSameValues
+	/// Some `some` is an array's element or a dictionary's value: `[any P]` takes every `[some P]`, which converts.
+	case takesMoreValues
+	/// Some `some` is anywhere else, such as a generic type's argument: `Box<any P>` takes no `Box<Impl>`.
+	case takesOtherValues
+
+	static func < (lhs: Self, rhs: Self) -> Bool {
+		lhs.rawValue < rhs.rawValue
+	}
+}
+
+extension InstantiableVisitor {
+	/// What `type` spelled with `any` in place of each `some` takes, or `nil` when `type` names no opaque type.
+	fileprivate static func existentialReplacement(of type: TypeSyntax) -> ExistentialReplacement? {
+		if let opaqueType = type.as(SomeOrAnyTypeSyntax.self), opaqueType.someOrAnySpecifier.tokenKind == .keyword(.some) {
+			OpaqueTypeFinder.spellsOpaqueType(opaqueType.constraint) ? .takesOtherValues : .takesSameValues
+		} else if let wrappedType = type.as(OptionalTypeSyntax.self)?.wrappedType
+			?? type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self)?.wrappedType
+			?? parenthesizedType(of: type)
+		{
+			existentialReplacement(of: wrappedType)
+		} else if let arrayType = type.as(ArrayTypeSyntax.self) {
+			existentialReplacement(of: arrayType.element).map { max($0, .takesMoreValues) }
+		} else if let dictionaryType = type.as(DictionaryTypeSyntax.self), !OpaqueTypeFinder.spellsOpaqueType(dictionaryType.key) {
+			existentialReplacement(of: dictionaryType.value).map { max($0, .takesMoreValues) }
+		} else {
+			OpaqueTypeFinder.spellsOpaqueType(type) ? .takesOtherValues : nil
+		}
+	}
+
+	/// The type `type` holds in parentheses, `(some P)`, which is that type, or `nil` when `type` is no such tuple.
+	private static func parenthesizedType(of type: TypeSyntax) -> TypeSyntax? {
+		guard let tupleType = type.as(TupleTypeSyntax.self),
+		      tupleType.elements.count == 1,
+		      let element = tupleType.elements.first,
+		      element.firstName == nil,
+		      element.ellipsis == nil
+		else {
+			return nil
+		}
+		return element.type
 	}
 }
 
