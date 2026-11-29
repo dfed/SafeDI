@@ -343,7 +343,8 @@ extension TypeFactsGraph: NodeRecordSources {
 	}
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
-		key >= 0 ? propertyTable[Int(answerProperties[Int(key)])] : nil
+		// An answer that stands for twins being built names no one property (`TypeFactsGraph.answers`).
+		key >= 0 && answerProperties[Int(key)] >= 0 ? propertyTable[Int(answerProperties[Int(key)])] : nil
 	}
 
 	/// A graph with no root (the mock worlds' shared graph, whose variants start from the calls the worlds make into it,

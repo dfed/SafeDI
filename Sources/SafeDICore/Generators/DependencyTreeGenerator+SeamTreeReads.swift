@@ -72,7 +72,7 @@ extension DependencyTreeGenerator {
 			}
 			requiredReceivedProperties = properties(in: graph.receives.requiredIncludingFills)
 			requiredAliasFulfillingProperties = properties(in: graph.receives.requiredAliasFulfilling)
-			typesDeclaredEscaping = Set(graph.typesDeclaredEscaping.columns(inRow: 0).map { graph.typeTable[Int($0)] })
+			typesDeclaredEscaping = Set(graph.typesDeclaredEscapingBeneathRoot().map { graph.typeTable[Int($0)] })
 			receivers = FactsReceiversWalk(graph: graph, instantiables: instantiables).receivers
 			parameterReads = ParameterReads(facts: graph)
 			let names = Self.builderFunctionNames(in: graph)
@@ -817,7 +817,7 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// a set of the nodes visited, which dies with the walk.
 	private static func labelsReadAtSites(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
 		var labels = Set<String>()
-		guard graph.holesBeneath.contains(0, inRow: 0) else { return labels }
+		guard graph.unionFacts().holesBeneath.contains(0, inRow: 0) else { return labels }
 		for label in graph.labelTexts.indices {
 			var visited: Set = [0]
 			var pending = [0]

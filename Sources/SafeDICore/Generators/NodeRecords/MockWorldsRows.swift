@@ -585,10 +585,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.providesFormRead(by: answer, read, beneath: declaration)
 	}
 
-	var cycleFacts: TypeFactsCycleFacts? {
-		graph.cycleFacts
-	}
-
 	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		graph.parameterOrder(of: declaration, in: cycleFacts)
 	}
@@ -603,6 +599,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
 		graph.parameters(of: variant, arrivals: arrivals, in: cycleFacts)
+	}
+
+	var cycleFacts: TypeFactsCycleFacts? {
+		graph.cycleFacts
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {

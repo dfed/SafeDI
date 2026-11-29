@@ -41,6 +41,10 @@ struct ConstructionScope: Sendable {
 		record.concreteTypeID
 	}
 
+	var typeFactsIDs: TypeFactsRecordIDs {
+		record.typeFactsIDs
+	}
+
 	/// The IDs this scope's record holds, and what each projects.
 	var interner: ConstructionInterner {
 		table.interner
