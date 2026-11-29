@@ -61,6 +61,7 @@ struct FilledCallRecords: Sendable {
 			throw refusal
 		}
 		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
+		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: nil)
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
@@ -305,9 +306,10 @@ public struct FilledCallRecordsObservation: Sendable {
 			return escaping
 		}
 		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
+		var filledCalls = FilledCallRecordsMemo()
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
 			// A call refused for nothing but that its record is not assembled yet.
-			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world).refusals) == [.fill],
+			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
 			      let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration })
 			else { continue }
 			let records: FilledCallRecords
@@ -330,4 +332,22 @@ public struct FilledCallRecordsObservation: Sendable {
 		}
 		observer(FilledCallRecordsObservation(root: root, functions: functions, closureArguments: closureArguments))
 	}
+}
+
+/// The records of each filled call of one world (`NodeRecordSources.filledCallRecords(of:)`), each made once: a call's claim
+/// (`NodeRecords.filledSeamCallClaim(of:in:filledCalls:)`) and its place (`NodeRecords.filledSeamCallRecord`) both read
+/// them, and made for each, every filled call's records were made twice.
+struct FilledCallRecordsMemo {
+	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
+	mutating func records(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		if let records = recordsByCall[call] {
+			return records
+		} else {
+			let records = world.filledCallRecords(of: call)
+			recordsByCall[call] = records
+			return records
+		}
+	}
+
+	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 }

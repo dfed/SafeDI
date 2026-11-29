@@ -197,8 +197,10 @@ struct MockWorldsRows: Sendable {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return .failure(NoRowError(reason: .readsNameMockRootBindsApart)) }
 		let kind: NodeRecordKind
+		// The records of the world's filled calls, which the kind and the record both read, made once for this variant.
+		var filledCalls = FilledCallRecordsMemo()
 		do {
-			kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
+			kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world, filledCalls: &filledCalls)
 		} catch {
 			return .failure(NoRowError(reason: .refused(error)))
 		}
@@ -238,6 +240,7 @@ struct MockWorldsRows: Sendable {
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
+				filledCalls: &filledCalls,
 			)
 			return .success(made.record)
 		} catch let refusal as NodeRecordRefusal {

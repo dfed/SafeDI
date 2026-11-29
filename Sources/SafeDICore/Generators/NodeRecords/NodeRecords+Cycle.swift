@@ -21,7 +21,7 @@
 extension NodeRecords {
 	/// The claim of `declaration` as a node on a cycle, which discharges the refusal of the cycle, or `nil` where it is on
 	/// none. A node on a cycle another kind claims is that kind's, closed on as this kind's is
-	/// (`NodeRecords.kindAndRefusals(of:in:)`).
+	/// (`NodeRecords.kindAndRefusals(of:in:filledCalls:)`).
 	static func cycleClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> NodeRecordClaim? {
 		guard world.isOnCycle(declaration) else { return nil }
 		return NodeRecordClaim(kind: .cycle, discharges: [.cycle])

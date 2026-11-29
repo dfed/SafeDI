@@ -118,8 +118,8 @@ extension DependencyTreeGenerator {
 	/// world (`NodeRecordRefusal.fill`), so the root goes to its tree without them. That walk only narrows: the records'
 	/// own refusal still judges every other world. Where records of filled calls are on
 	/// (`NodeRecordsObservation.recordsFilledCalls`), records judge a world that passes a fill too, and `validatesFillsOnTree`
-	/// says the root laid out from them still needs its tree, for `validateFills` alone, until node records refuse every fill
-	/// it reports.
+	/// says so: the root laid out from them builds no tree, since records refuse every fill `validateFills` may report, and a
+	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`).
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func seamWorldRootLayout(
 		of instantiable: Instantiable,

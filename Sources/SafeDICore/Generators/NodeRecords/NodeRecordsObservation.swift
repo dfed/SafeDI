@@ -67,10 +67,20 @@ public enum NodeRecordsObservation {
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
 	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 
-	/// Handed the name of each root laid out from its node records whose fills `validateFills` reports on its tree
-	/// (`RootScopeInfo.fillValidationTree`): node records accepted a world whose code the tree's checks reject. Only a test
-	/// sets it.
-	@TaskLocal public static var acceptedRootWithFillFindings: TaskLocalFunction<@Sendable (String) -> Void>?
+	/// Handed each root laid out from its node records whose seam call passes a fill, with the checks of the tree built
+	/// beside its records (`RootScopeInfo.fillValidationTree`): `validateFills` and the check of the captures of
+	/// `@Sendable` builders. Where either throws, node records accepted a world whose code the tree's checks reject. Only
+	/// a test sets it.
+	@TaskLocal public static var judgesRootFillsOnTree: TaskLocalFunction<@Sendable (RootFillsOnTree) async -> Void>?
+
+	/// A root laid out from its node records whose seam call passes a fill, and the checks of fills on the tree built
+	/// beside its records.
+	public struct RootFillsOnTree: Sendable {
+		/// The root's name.
+		public let root: String
+		/// Throws where a check of fills reports on the root's tree.
+		public let check: @Sendable () async throws -> Void
+	}
 
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?
