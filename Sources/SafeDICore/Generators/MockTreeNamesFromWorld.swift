@@ -832,6 +832,22 @@ public enum MockTreeNamesObservation {
 		]
 	}
 
+	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
+	/// same field of `world`, computed from its world with no tree
+	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
+	/// each projected to text: its guard, which hashes its signature, its tiers, and each parameter with its access.
+	static func fields(of tree: PublicMockPlan, besideThoseOf world: PublicMockPlan) -> [MockTreeNamesReport.Field] {
+		func parameters(_ parameters: [PublicMockParameter]) -> String {
+			parameters.map { "\($0.name): \($0.typeSource) = \($0.defaultSource ?? "none") \($0.access)" }.joined(separator: "; ")
+		}
+		return [
+			MockTreeNamesReport.Field(field: "publicMockGuardTypeName", tree: tree.guardTypeName, world: world.guardTypeName),
+			MockTreeNamesReport.Field(field: "publicMockTiers", tree: tree.tiers.map { "\($0)" }.joined(separator: ", "), world: world.tiers.map { "\($0)" }.joined(separator: ", ")),
+			MockTreeNamesReport.Field(field: "publicMockParameters", tree: parameters(tree.parameters), world: parameters(world.parameters)),
+			MockTreeNamesReport.Field(field: "publicMockNoTierParameters", tree: parameters(tree.noTierParameters), world: parameters(world.noTierParameters)),
+		]
+	}
+
 	/// What the public mock of `instantiable` reads of the declarations its tree builds its types from, from the tree's
 	/// nodes, `tree`, beside the same read from the world's, `world`, each projected to text: the modules of each label's
 	/// receivers, which its plan admits (`ScopeGenerator.receiverModules(ofTypesBuiltFrom:context:)`), and its receivers in
@@ -946,6 +962,24 @@ public enum MockTreeNamesObservation {
 							.map(\.description)
 							.joined(separator: "; ")
 					}
+					let treeParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: tree.names, inputs: inputs)
+					let worldParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: world.names, inputs: worldInputs.inputs)
+					var worldRootLevelProperties = [Property]()
+					for case let .property(property, isUnavailableDependency: false) in MockLowering.rootLevelNodes(ofWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true)) {
+						worldRootLevelProperties.append(property)
+					}
+					comparedFields.append(contentsOf: fields(
+						of: ScopeGenerator.publicMockPlan(of: instantiable, parameters: treeParameters, parameterNames: ScopeGenerator.mockRootParameterNames(of: treeParameters), context: publicMockContext),
+						besideThoseOf: ScopeGenerator.publicMockPlan(
+							of: instantiable,
+							parameters: worldParameters,
+							parameterNames: ScopeGenerator.mockRootParameterNames(of: worldParameters),
+							rootLevelProperties: worldRootLevelProperties,
+							builtInstantiables: worldBuiltFrom,
+							treePropertyNodes: [],
+							context: publicMockContext,
+						),
+					))
 					comparedFields.append(MockTreeNamesReport.Field(
 						field: "publicMockParameterFindings",
 						tree: findings(ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: tree.names, inputs: inputs), builtFrom: tree.names.propertyNodes.map(\.instantiable)),

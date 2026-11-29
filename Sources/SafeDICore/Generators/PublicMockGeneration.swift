@@ -213,10 +213,11 @@ extension ScopeGenerator {
 }
 
 extension ScopeGenerator {
-	/// The nodes at a mock root's level that the mock builds for dependencies the mocked type's tree receives, which a
-	/// public mock takes as parameters that default to `nil`: every node but those of the mocked type's own
-	/// `@Instantiated` dependencies, including one the mock builds as the `LazilyInstantiated` its tree receives.
-	static func publicMockPromotedNodes(of instantiable: Instantiable, in nodes: [MockTreeNames.PropertyNode]) -> [MockTreeNames.PropertyNode] {
+	/// The properties of the nodes at a mock root's level, `properties`, that the mock builds for dependencies the mocked
+	/// type's tree receives, which a public mock takes as parameters that default to `nil`: every node's but those of the
+	/// mocked type's own `@Instantiated` dependencies, including one the mock builds as the `LazilyInstantiated` its tree
+	/// receives.
+	static func publicMockPromotedProperties(of instantiable: Instantiable, amongRootLevelProperties properties: [Property]) -> [Property] {
 		let ownProperties = Set(instantiable.dependencies.lazy.filter { dependency in
 			switch dependency.source {
 			case .instantiated:
@@ -225,10 +226,10 @@ extension ScopeGenerator {
 				false
 			}
 		}.map(\.property))
-		return nodes.filter { node in
-			!ownProperties.contains(node.property)
-				&& !(node.property.propertyType.isLazilyInstantiated && node.property.typeDescription.lazilyInstantiatedInstanceType.map {
-					ownProperties.contains(Property(label: node.property.label, typeDescription: $0))
+		return properties.filter { property in
+			!ownProperties.contains(property)
+				&& !(property.propertyType.isLazilyInstantiated && property.typeDescription.lazilyInstantiatedInstanceType.map {
+					ownProperties.contains(Property(label: property.label, typeDescription: $0))
 				} ?? false)
 		}
 	}
@@ -407,7 +408,30 @@ extension ScopeGenerator {
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let treePropertyNodes = parameters.treeNames.propertyNodes
-		let rootPropertyNodes = treePropertyNodes.filter { $0.parentIndex == nil }
+		return publicMockPlan(
+			of: instantiable,
+			parameters: parameters,
+			parameterNames: parameterNames,
+			rootLevelProperties: treePropertyNodes.filter { $0.parentIndex == nil }.map(\.property),
+			builtInstantiables: treePropertyNodes.map(\.instantiable),
+			treePropertyNodes: treePropertyNodes,
+			context: context,
+		)
+	}
+
+	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
+	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, and the tree's
+	/// nodes, `treePropertyNodes`, which only its calls of other modules' public mocks are read from: a mock root's world
+	/// that answers holds no call (`MockTreeNamesFromWorld`), so it answers the plan with none.
+	static func publicMockPlan(
+		of instantiable: Instantiable,
+		parameters: MockRootParameters,
+		parameterNames: MockRootParameterNames,
+		rootLevelProperties: [Property],
+		builtInstantiables: [Instantiable],
+		treePropertyNodes: [MockTreeNames.PropertyNode],
+		context: PublicMockContext,
+	) -> PublicMockPlan {
 		var plan = publicMockPlan(
 			of: instantiable,
 			forwardedDependencies: parameters.forwardedDependencies,
@@ -417,8 +441,8 @@ extension ScopeGenerator {
 			flatReceivedParameterMockDefaults: parameters.flatReceivedParameterMockDefaults,
 			flatUncoveredParameters: parameters.flatUncoveredParameters,
 			// D1 lane hook (lane C): a promoted node is passed as its property, which the mock lowering can name too.
-			promotedNodes: publicMockPromotedNodes(of: instantiable, in: rootPropertyNodes).map { node in
-				(property: node.property, name: disambiguatedLabel(for: node.property, labelMap: parameters.rootLabelMap))
+			promotedNodes: publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: rootLevelProperties).map { property in
+				(property: property, name: disambiguatedLabel(for: property, labelMap: parameters.rootLabelMap))
 			},
 			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
@@ -426,9 +450,9 @@ extension ScopeGenerator {
 			builders: parameters.mockBuilders,
 			// A public mock takes each property received only if available as a parameter, so only the tree's nodes make
 			// a `SafeDIOverrides`.
-			hasOverrides: !rootPropertyNodes.isEmpty,
+			hasOverrides: !rootLevelProperties.isEmpty,
 			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-			receiverModulesByLabel: receiverModules(in: parameters.treeNames.propertyNodes, context: context),
+			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context),
 			context: context,
 		)
 		plan.noTierParameters = noTierParameters(in: treePropertyNodes, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)

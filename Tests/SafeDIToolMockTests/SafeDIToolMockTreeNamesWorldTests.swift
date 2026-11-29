@@ -1187,6 +1187,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "publicMockReceiverModules") == "logger: none")
 		#expect(report.worldValue(of: "publicMockTreeReceivers") == "Panel child: Child; Child logger: Logger")
+		#expect(report.worldValue(of: "publicMockParameters") == "logger: Logger? = nil public; safeDIOverrides: SafeDIOverrides = .init() public")
 	}
 
 	@Test

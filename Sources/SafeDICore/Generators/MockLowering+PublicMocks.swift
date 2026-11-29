@@ -76,7 +76,7 @@ extension ScopeGenerator {
 	}
 
 	/// The properties of the root's children, `orderedChildren`, that the public mock of `instantiable` promotes for received
-	/// dependencies, which it takes as optional parameters (`publicMockPromotedNodes(of:in:)`): every child but the mocked
+	/// dependencies, which it takes as optional parameters (`publicMockPromotedProperties(of:amongRootLevelProperties:)`): every child but the mocked
 	/// type's own instantiated properties and a `LazilyInstantiated` of one's instance.
 	func publicMockPromotedProperties(of instantiable: Instantiable, among orderedChildren: [OrderedChild]) -> Set<Property> {
 		guard instantiable.generateMock == .public else { return [] }
