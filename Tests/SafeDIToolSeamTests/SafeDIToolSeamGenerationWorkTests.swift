@@ -63,7 +63,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the carrier a sibling requires grows with the children of one scope, which shape E does not grow: the test
 		// below counts it on a seam whose own type builds many children.
 		// The walk that finds the values a seam tier omits enters only a subtree that holds a call omitting a parameter or a
-		// scope closing a lazy cycle, which shape E has neither of: the test of layers of screens below counts it.
+		// scope closing a lazy cycle, which shape E has neither of: the test of layers of screens below counts it. The place
+		// graph that judges a seam's own tree in its place is drafted only to such calls: the same test counts it, and
+		// `SafeDIToolSeamLazyCycleTests` counts a seam's tree that falls back to the walk.
 		// Reading a fill's tree and finding what calls inside a fill hide hand each scope a copy of what is above it, so their
 		// work grows with the paths times the layers, as 2.4.1's walks of the same trees did; the fill channel of the per-type
 		// facts (`TypeFactsGraph`), which judges fills without the tree, removes both walks.
@@ -82,7 +84,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
 		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
 		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily])
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -215,8 +217,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// four and six layers, 160 and 1,456 visits each.
 		let visits = try await visitsInLayersOfScreens()
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 96, .findingSeamReceivers: 100, .findingSeamTierOmissions: 0],
-			[.collectingBuilderFunctionNames: 160, .findingSeamReceivers: 196, .findingSeamTierOmissions: 0],
+			[.collectingBuilderFunctionNames: 96, .findingSeamReceivers: 100, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 160, .findingSeamReceivers: 196, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
 		])
 	}
 
@@ -231,8 +233,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			layer + 1 == layerCount ? ["@Instantiated let screen\(layer)x\(position)Builder: Instantiator<Screen\(layer)x\(position)>"] : []
 		})
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 128, .findingSeamReceivers: 116, .findingSeamTierOmissions: 0],
-			[.collectingBuilderFunctionNames: 192, .findingSeamReceivers: 212, .findingSeamTierOmissions: 0],
+			[.collectingBuilderFunctionNames: 128, .findingSeamReceivers: 116, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 192, .findingSeamReceivers: 212, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
 		])
 	}
 
@@ -257,18 +259,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			},
 		)
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 288, .findingSeamReceivers: 196, .findingSeamTierOmissions: 0],
-			[.collectingBuilderFunctionNames: 480, .findingSeamReceivers: 356, .findingSeamTierOmissions: 0],
+			[.collectingBuilderFunctionNames: 288, .findingSeamReceivers: 196, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 480, .findingSeamReceivers: 356, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
 		])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_walksOnlyPathsToCallOmittingParameter_whenFirstLayerCallsTierThatOmitsParameter() async throws {
+	mutating func generate_judgesEachSeamsOwnTreeOnLevelsBeforeItsCalls_whenFirstLayerCallsTierThatOmitsParameter() async throws {
 		// The layers of screens above, each screen of the first layer also calling `Library`'s `Panel`, whose `public` tier
-		// omits the `token` its `Badge` receives only if available, since `Token` is internal. The walk that finds the
-		// values a tier omits enters the call in each screen of the first layer, and none of the layers beneath, which hold
-		// no such call: the same visits at four and six layers.
+		// omits the `token` its `Badge` receives only if available, since `Token` is internal. Each screen of the first layer
+		// is a seam, whose own tree is judged on its place graph drafted to the calls that omit a parameter
+		// (`SeamTierOmissionsFromPlaces`): one level, the screen's root before the call, read for one label, and none of the
+		// layers beneath, which hold no such call. The walk of the tree enters nothing: the same work at four and six layers.
 		let visits = try await visitsInLayersOfScreens(
 			screenDeclarations: { layer, _, _ in layer == 0 ? ["@Instantiated let panel: Panel"] : [] },
 			libraryModule: ModuleFixture(
@@ -297,8 +300,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			),
 		)
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 216, .findingSeamReceivers: 212, .findingSeamTierOmissions: 4],
-			[.collectingBuilderFunctionNames: 344, .findingSeamReceivers: 404, .findingSeamTierOmissions: 4],
+			[.collectingBuilderFunctionNames: 216, .findingSeamReceivers: 212, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 4],
+			[.collectingBuilderFunctionNames: 344, .findingSeamReceivers: 404, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 4],
 		])
 	}
 
@@ -391,7 +394,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				)
 			}
 			continuation.finish()
-			let countedSteps: [GenerationWork.Step] = [.collectingBuilderFunctionNames, .findingSeamReceivers, .findingSeamTierOmissions]
+			let countedSteps: [GenerationWork.Step] = [.collectingBuilderFunctionNames, .findingSeamReceivers, .findingSeamTierOmissions, .judgingSeamTierOmissionsFromPlaces]
 			var visits = Dictionary(uniqueKeysWithValues: countedSteps.map { ($0, 0) })
 			for await work in stream where countedSteps.contains(work.step) {
 				visits[work.step, default: 0] += work.elementCount

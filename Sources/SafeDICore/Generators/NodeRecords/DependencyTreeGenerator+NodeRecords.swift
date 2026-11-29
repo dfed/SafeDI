@@ -225,6 +225,9 @@ extension DependencyTreeGenerator {
 			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`).
 			return code
 		case let .nodeRecords(layout, comparisonTree):
+			// Before the comparison, as for a root laid out from its tree, so that a reader that keeps a root's last report
+			// keeps the comparison.
+			reportPlacesDraft(of: rootInfo)
 			if let comparisonTree, let observer = NodeRecordsObservation.observer {
 				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
 			}
@@ -250,6 +253,7 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
+			reportPlacesDraft(of: rootInfo)
 			guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
 				// A seam's own root is laid out from its node records where they accept its world, holes included: each hole
 				// they accept is reached on one route (`NodeRecords.holesReachedOnSeveralRoutes(in:)`). Its tree is still
@@ -382,6 +386,36 @@ extension DependencyTreeGenerator {
 		}
 		let differences = GenerationWork.$observer.withValue(nil) { FillLevelsObservation.differences(of: observations, in: world, seamTree: seamTree) }
 		return (planned, differences)
+	}
+
+	/// Hands a test that observes node records the report of how the drafts of the place graph of `rootInfo`, a seam's own
+	/// root laid out from its records or its tree, differ from its stored places. A run a test observes keeps every root's
+	/// scope (`RootScopeInfo.kept(_:)`), so every seam's own root is reported.
+	private static func reportPlacesDraft(of rootInfo: RootScopeInfo) {
+		if let observer = NodeRecordsObservation.observer, let ownSeamRoot = rootInfo.ownSeamRoot, let rootScope = rootInfo.rootScope {
+			observer(placesDraftReport(of: rootInfo.instantiable, rootScope: rootScope, places: ownSeamRoot.signature.places, parameters: ownSeamRoot.signature.parameters))
+		}
+	}
+
+	/// The report, of its own, of how the drafts of `seam`'s place graph, read off the facts world of its own root,
+	/// `rootScope`, differ from `places`, its stored graph.
+	private static func placesDraftReport(of seam: Instantiable, rootScope: ConstructionScope, places: SeamSignature.Places, parameters: [SeamSignature.Parameter]) -> NodeRecordsReport {
+		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
+		report.placesDraftDifferences = GenerationWork.$observer.withValue(nil) {
+			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
+			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
+			var differences = drafts.levelAndSiteDifferences(from: places)
+			differences += drafts.passedUpCases().passedUpDifferences(from: places)
+			differences += drafts.closedOnDifferences(from: places)
+			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
+			differences += drafts.levelFieldDifferences(from: places)
+			differences += assembly.differences(from: places)
+			differences += assembly.caseDifferences(of: drafts, from: places)
+			differences += assembly.placesInTreeDifferences(of: drafts, from: places)
+			return differences
+		}
+		return report
 	}
 
 	/// The report of a root laid out from `layout`, its node records, beside `tree`, the tree a test builds for it: every
