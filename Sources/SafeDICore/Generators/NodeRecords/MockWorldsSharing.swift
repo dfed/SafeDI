@@ -156,6 +156,16 @@ struct MockWorldsSharing: Sendable {
 		}
 		// The world built whole refuses a variant whose calls answer a label apart, which no row's record sees.
 		guard !rows.answersALabelApartByWorld[index] else { return .answersOnlyIfAvailableLabelApart }
+		// A node of the top graph built in a `@Sendable` function of its own is refused, built whole, where a child of it
+		// builds children or has another parent (`NodeRecords.mockSendableRefusals(of:in:)`), which the top graph cannot
+		// tell of a child it calls into the shared graph: that child's edges and its shared parents are the shared graph's.
+		var isFrontier = [Bool](repeating: false, count: topGraph.declarationCount)
+		for call in sharedWorld.frontierCalls {
+			isFrontier[Int(topGraph.declaration(of: call.frontierVariant))] = true
+		}
+		for declaration in 0..<Int32(topGraph.declarationCount) where NodeRecords.isBuiltInSendableFunction(declaration, in: topGraph) && !topGraph.isOnCycle(declaration) {
+			guard !topGraph.edges(from: declaration).contains(where: { isFrontier[Int($0)] }) else { return .sendableFunctionBuildsSharedSubtree }
+		}
 		// Every row the world takes, its frontier's and those they call, holds a record.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)

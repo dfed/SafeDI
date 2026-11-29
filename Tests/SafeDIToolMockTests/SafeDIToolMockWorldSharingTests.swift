@@ -2896,7 +2896,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
-		#expect(report.cleanWorldFallbackCount == 2)
+		// The pre-pass already builds each world whole, since a `@Sendable` function of its top graph builds a frontier
+		// (`MockWorldSharingReport.BuiltWholeReason.sendableFunctionBuildsSharedSubtree`), so no clean lowering falls back.
+		#expect(report.cleanWorldFallbackCount == 0)
 	}
 
 	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
