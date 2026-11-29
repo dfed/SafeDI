@@ -70,8 +70,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesHidden: 0,
 			// The root's own children, `Shared` and its own leaves.
 			.readingMockRootInputs: t - 2,
-			// Every declaration of the world.
-			.scanningMockWorldForErased: t - 1 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit
+			// (`MockWorldsSharedColumns`): t (over the world built whole: t − 1 + S).
+			.scanningMockWorldForErased: t,
 			// The fold over the added root's world: every declaration of it, and each state but the root's.
 			.foldingMockSendableConfigurations: 2 * (t - 1 + s) - 1,
 			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
@@ -86,6 +87,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// No receive is required, so no column holds a set and no label is pinnable: nothing to fold or walk.
 			.foldingMockRootPinColumns: 0,
 			.findingMockRootPins: 0,
+			// The columns are folded once per module over the shared chain, which an added root does not change.
+			.foldingMockWorldColumns: 0,
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
 		#expect(sharingDifferences == [])
@@ -113,8 +116,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesHidden: t + 2 + s,
 			// The root's own children.
 			.readingMockRootInputs: t - 2,
-			// Every declaration of the world, `Chain3`'s erased instantiators among them.
-			.scanningMockWorldForErased: t + 2 + s,
+			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
+			// instantiators: t (over the world built whole: t + 2 + S).
+			.scanningMockWorldForErased: t,
 			// The fold over the added root's world, as without the features.
 			.foldingMockSendableConfigurations: 2 * (t + 2 + s) - 1,
 			// Two capture checks, one with each world that answers the tree's checks, each scanning the world for a
@@ -128,6 +132,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// No receive is required, so no column holds a set and no label is pinnable: nothing to fold or walk.
 			.foldingMockRootPinColumns: 0,
 			.findingMockRootPins: 0,
+			// The columns are folded once per module over the shared chain, which an added root does not change.
+			.foldingMockWorldColumns: 0,
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused) })
 		#expect(sharingDifferences == [])
@@ -358,6 +364,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.collectingTypesOfATree,
 		.foldingMockRootPinColumns,
 		.findingMockRootPins,
+		.foldingMockWorldColumns,
 	]
 
 	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`, the

@@ -121,7 +121,7 @@ extension DependencyTreeGenerator {
 		var sendableConfigurationTypeNamesOfUnbuiltRootsSharingWorlds = [TypeDescription: Set<String>]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
-		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`): only where it runs.
+		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:join:)`): only where it runs.
 		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
 		// Why each mock root keeps its tree, by mocked type, only where a test compares the roots' names with those read from
 		// per-type facts (`MockRootNamesFromFactsObservation`).
@@ -207,7 +207,18 @@ extension DependencyTreeGenerator {
 		// sharing on and two roots or more were promoted.
 		let worldsGraph = MockWorldsGraph(worlds: promotedCandidates.compactMap { candidate in
 			(try? candidate.promotion.get()).map { (mockedType: candidate.instantiable.concreteInstantiable, root: $0.worldRoot) }
-		})
+		}, declaredTypeNames: declaredTypeNames)
+		// Where a test compares the worlds' joined answers with the worlds built whole, before any root decides, so that an
+		// error a root's tree reports does not end the run before the comparison.
+		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let worldsGraph {
+			var comparedRoots = [TypeDescription: MockWorldColumnsObservation.ComparedRoot]()
+			for (instantiable, _, promotion) in promotedCandidates {
+				if let promoted = try? promotion.get() {
+					comparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, received: promoted.allReceived)
+				}
+			}
+			observer(MockWorldColumnsObservation.report(of: worldsGraph, comparedRoots: comparedRoots))
+		}
 		// Then each promoted root decides whether it keeps its tree, and builds it where it does, in candidate order.
 		for (instantiable, isDeclaredInCurrentModule, promotion) in promotedCandidates {
 			// Each mock root reports the first error it finds, and the errors of every mock root are reported.
@@ -230,6 +241,7 @@ extension DependencyTreeGenerator {
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						foreignPublicMockTypes: foreignPublicMockTypes,
+						join: worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable),
 					) {
 					case let .leftUnbuilt(unbuilt):
 						if sharesMockWorlds {
@@ -269,7 +281,7 @@ extension DependencyTreeGenerator {
 				}
 				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds)
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				if sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
+				if sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes, join: worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable)) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks

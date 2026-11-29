@@ -386,11 +386,15 @@ func executeSafeDIToolTest(
 																									try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
 																										// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
 																										try await MockTreeNamesChecks.sweeping {
-																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																												// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
-																												try await MockHomeClaimsObservation.$observer.withValue(recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) }) {
-																													try await tool.generate()
+																											// Where a sweep names a report, each module's worlds' joined answers beside the worlds built whole
+																											// (`MockWorldColumnsChecks`).
+																											try await MockWorldColumnsChecks.sweeping {
+																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																													// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
+																													try await MockHomeClaimsObservation.$observer.withValue(recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) }) {
+																														try await tool.generate()
+																													}
 																												}
 																											}
 																										}
