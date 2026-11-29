@@ -71,7 +71,7 @@ extension SeamPlacesDrafts {
 			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
 			switch parentDraft.opens {
 			case .none, .instantiatorBuilder:
-				guard world.isMadeSendableByCycle[Int(world.declaration(of: draft.id.variant))] else { return nil }
+				guard world.isMadeSendableByClosingCall(draft.id.variant) else { return nil }
 				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
 			case .sendableInstantiatorBuilder:
 				return .init(property: property, function: .instantiator(builtType: builtType))

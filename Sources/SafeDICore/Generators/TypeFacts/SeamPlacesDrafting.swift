@@ -295,7 +295,7 @@ struct SeamPlacesDrafts: Sendable {
 				// own builder function where a cycle makes it `@Sendable`.
 				let opensSendableFunction = edge.opens.opensSendableFunction
 					|| (edge.isFill && fillByEdge[edgeOffset + index]?.buildsInSendableFunction == true)
-					|| world.isMadeSendableByCycle[Int(world.declaration(of: callee))]
+					|| world.isMadeSendableByClosingCall(callee)
 				let reached = opensSendableFunction ? SeamPlacesFamilies.sendable : families[Int(variant)]
 				guard !families[Int(callee)].isSuperset(of: reached) else { continue }
 				families[Int(callee)].formUnion(reached)
