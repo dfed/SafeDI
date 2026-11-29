@@ -135,6 +135,52 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsFillAboveCycleFunctionInItsPlace_whenCallBeneathClosesOnMemberAboveTheFill() async throws {
+		// `Root` builds `Hub` through `hubBuilder`, and `App` fills `A`'s `api` with `LiveApi`, which opens `Join`; `Join` and
+		// `Join2` open each other, and `B`, beneath `Join`, builds `hubBuilder` again, so the fill is on the cycle through
+		// `Hub`. No call beneath `Join`'s function builds `LiveApi` again, yet `B`'s call, which closes on `Hub` above the
+		// fill, reenters it, so the place of `Join`'s function keeps the fill above it as the tree does.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Tag", declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received public let tag: Tag"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "Join", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "Join2", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let aBuilder: Instantiator<A>"]),
+		]
+		let app = [
+			seamFixtureType(named: "LiveApi", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?", "@Instantiated public let joinBuilder: Instantiator<Join>"], conformances: ", Api")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (factsLines: [String], todaysTreeLines: [String]).self)
+		var filesToDelete = filesToDelete
+		try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, _, _, factsLines, todaysTreeLines in
+			if root == "Root" {
+				continuation.yield((factsLines, todaysTreeLines))
+			}
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		self.filesToDelete = filesToDelete
+		continuation.finish()
+		var observations = [(factsLines: [String], todaysTreeLines: [String])]()
+		for await observation in stream {
+			observations.append(observation)
+		}
+		#expect(observations.count == 1)
+		#expect(observations.map(\.factsLines) == observations.map(\.todaysTreeLines))
+		#expect(observations.first?.factsLines.first?.hasPrefix("Join for joinBuilder: Instantiator<Join> beneath [Hub for hubBuilder: Instantiator<Hub>, LiveApi for api: any Api] takes tag: Tag from Join2.tag: Tag at ") == true)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
 		// `A` builds `left` and `right`, the two builders of the first layer, and each builder of a layer builds both of the
 		// next, the last building `B`, which builds `A` again: every layer is inside the function the cycle closes on, and
