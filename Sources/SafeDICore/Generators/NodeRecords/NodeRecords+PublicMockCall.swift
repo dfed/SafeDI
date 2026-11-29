@@ -228,14 +228,23 @@ extension NodeRecords {
 			var values = builderStructValues
 			// A configuration `@Sendable`-typed holds the overrides as a `@Sendable` closure that makes them, `nil` by default
 			// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
-			// (`MockLowering.Walk.publicMockCallNode`).
-			values[arguments.count] = callReadsOverridesOfSendableForm(declaration, in: world) == true
-				? .spliced([.value(slot.value), .text("?() ?? .init()")])
-				: slot.value
+			// (`MockLowering.Walk.publicMockCallNode`): where the call reads the field, and, for a function handed the
+			// overrides, where each call of the function hands them.
+			let callsField = callReadsOverridesOfSendableForm(declaration, in: world) == true
+			func made(by field: ValuePath) -> ValuePath {
+				.spliced([.value(field), .text("?() ?? .init()")])
+			}
+			values[arguments.count] = callsField && slot.passedArguments.isEmpty ? made(by: slot.value) : slot.value
 			argumentValues = values
 			arguments.append(PlaceRead(argumentLabel: overridesProperty.label, label: overridesProperty.label, property: overridesProperty, source: .binding(label: overridesProperty.label)))
 			alternatives = []
-			passedArguments = slot.passedArguments
+			passedArguments = callsField
+				? slot.passedArguments.map { argument in
+					var handed = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					handed.bindsBeforeCall = argument.bindsBeforeCall
+					return handed
+				}
+				: slot.passedArguments
 		} else {
 			// A mock that takes no overrides is configured by an override closure, which the enclosing configuration holds
 			// under the node's label, called with what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
@@ -287,12 +296,15 @@ extension NodeRecords {
 	/// `@Sendable`-typed (`MockRootNames.sendableConfigurationTypeNames`), as every configuration read inside a
 	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are.
 	/// `nil` where the nodes that build the call hold them in both forms.
+	/// A call built in a `@Sendable` function of its own, which the walk also hands the closure whatever its parent's
+	/// configuration (`MockLowering.Walk.publicMockCallNode`'s `overridesAreSendable`), is never asked: the stage-1
+	/// refusal `sendable` keeps its world on the walk.
 	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool? {
 		let forms = Set(world.parents(of: declaration).map { parent in
 			parent.parent != world.rootDeclaration
 				&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
 		})
-		return forms.count > 1 ? nil : forms.first ?? false
+		return forms.count > 1 ? nil : forms.contains(true)
 	}
 }
 
