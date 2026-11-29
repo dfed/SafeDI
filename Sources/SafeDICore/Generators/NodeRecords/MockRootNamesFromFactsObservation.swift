@@ -178,6 +178,40 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		today == fromFacts ? nil : "\(mockedType) imports: today [\(today.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
 	}
 
+	/// The concrete types whose configuration the mocks of the roots left unbuilt read in a `Sendable` scope, as the module
+	/// reads them: folded in two steps, each world's own declarations and then the shared declarations once for the module
+	/// (`TypeFactsSendableConfigurations.typeNames(ofWorlds:of:sharedDeclarationFolds:)`), sorted.
+	public let sendableConfigurationTypeNamesFromFacts: [String]
+	/// The same as the union of the folds of each of those roots' worlds whole (`TypeFactsSendableConfigurations.init(root:mockedTypeIsActor:)`),
+	/// as the module read them before, sorted.
+	public let sendableConfigurationTypeNamesFoldedWhole: [String]
+	/// How the two differ (`sendableConfigurationsDifference(foldedWhole:fromFacts:)`), `nil` where they agree.
+	public let sendableConfigurationsDifference: String?
+	/// How many folds of a shared declaration the module's second step made: each shared declaration at most once per
+	/// context it is built in, however many roots reach it.
+	public let sharedDeclarationsFoldedForSendableConfigurations: Int
+
+	/// The line `sendableConfigurationsDifference` holds where the module's `Sendable` configuration names from facts differ
+	/// from the union of the worlds' folds whole, `nil` where they agree.
+	public static func sendableConfigurationsDifference(foldedWhole: [String], fromFacts: [String]) -> String? {
+		foldedWhole == fromFacts ? nil : "Sendable configurations: folded whole [\(foldedWhole.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
+	}
+
+	/// For each root left unbuilt whose lowering's actor scan answered from its top graph and the shared graph's bits
+	/// (`MockWorldsActorScan.readsSendableFieldBeneathActor(ofWorld:)`) differs from the scan of its world built whole,
+	/// the line `actorScanDifference(wholeWorld:fromFacts:ofMockedType:)` makes, in mocked type order.
+	public let actorScanDifferences: [String]
+	/// The roots left unbuilt whose actor scan from facts finds a `Sendable` field beneath an actor, in mocked type order.
+	public let rootsReadingSendableFieldBeneathActor: [String]
+	/// How many declarations the actor scan's one pass over the shared graph visited: each shared declaration once.
+	public let actorScanDeclarationsVisited: Int
+
+	/// The line in `actorScanDifferences` where a root's actor scan from facts differs from its world's built whole, `nil`
+	/// where they agree.
+	public static func actorScanDifference(wholeWorld: Bool, fromFacts: Bool, ofMockedType mockedType: String) -> String? {
+		wholeWorld == fromFacts ? nil : "\(mockedType) reads a Sendable field beneath an actor: world built whole \(wholeWorld), from facts \(fromFacts)"
+	}
+
 	/// How many declarations of the mock worlds' shared graph have their own imports read (`MockWorldsOwnImports`): each
 	/// once, however many roots reach it.
 	public let sharedDeclarationsImportsAreFoldedFor: Int
@@ -284,6 +318,19 @@ extension MockRootNamesProjection {
 extension MockRootNamesFromFactsReport {
 	/// What naming a clean root from its world's top graph reads beside the pre-pass, which the driver hands it only where a
 	/// test observes the names from facts.
+	/// How the module's `Sendable` configuration names were folded, which the driver hands the report: from facts in two
+	/// steps, and as the union of the folds of each root left unbuilt's world whole, which only the report's oracle folds.
+	struct SendableConfigurations: Sendable {
+		let fromFacts: Set<String>
+		let foldedWhole: Set<String>
+		let sharedDeclarationFolds: Int
+		/// The actor scan's differences and visits (`MockRootNamesFromFactsReport.actorScanDifferences`), set once the
+		/// module's names are known.
+		var actorScanDifferences = [String]()
+		var rootsReadingSendableFieldBeneathActor = [String]()
+		var actorScanDeclarationsVisited = 0
+	}
+
 	struct TopGraphNaming {
 		/// What each root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`), by mocked type, which
 		/// spells what the top graph's root receives as it spells what the world built whole's does.
@@ -296,8 +343,15 @@ extension MockRootNamesFromFactsReport {
 	/// The report of `sharing`'s mock roots: each root left unbuilt among `unbuiltMockRoots`, projected from today's names,
 	/// and, where the pre-pass decides its world clean, from the names `topGraphNaming` makes of its world's top graph; and
 	/// each root that keeps its tree with `treeRootRefusals`' reason for it, in the order of `sharing.worlds`, mocked type
-	/// order.
-	init(sharing: MockWorldsSharing, unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal], topGraphNaming: TopGraphNaming) {
+	/// order; and the module's `Sendable` configuration names as `sendableConfigurations` holds them.
+	init(sharing: MockWorldsSharing, unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal], topGraphNaming: TopGraphNaming, sendableConfigurations: SendableConfigurations) {
+		sendableConfigurationTypeNamesFromFacts = sendableConfigurations.fromFacts.sorted()
+		sendableConfigurationTypeNamesFoldedWhole = sendableConfigurations.foldedWhole.sorted()
+		sendableConfigurationsDifference = Self.sendableConfigurationsDifference(foldedWhole: sendableConfigurationTypeNamesFoldedWhole, fromFacts: sendableConfigurationTypeNamesFromFacts)
+		sharedDeclarationsFoldedForSendableConfigurations = sendableConfigurations.sharedDeclarationFolds
+		actorScanDifferences = sendableConfigurations.actorScanDifferences
+		rootsReadingSendableFieldBeneathActor = sendableConfigurations.rootsReadingSendableFieldBeneathActor
+		actorScanDeclarationsVisited = sendableConfigurations.actorScanDeclarationsVisited
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
 		for (instantiable, unbuilt) in unbuiltMockRoots {
 			unbuiltByType[instantiable.concreteInstantiable] = (instantiable, unbuilt)
