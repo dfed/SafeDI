@@ -274,10 +274,11 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsAppRootsTree_whenRootsSeamCallDefersParameterSendable() async throws {
+	mutating func generate_laysOutAppRoot_whenRootsSeamCallDefersParameterSendable() async throws {
 		// `Screen`'s `Panel`, built in a `SendableInstantiator`'s `@Sendable` function, receives `token`, so the seam defers
-		// its pass-through `token` `@Sendable`, and the capture check reads `Root`'s call of it from `Root`'s tree. `Screen`'s
-		// own root's keys are seeded from its parameters, so node records lay it out with no tree.
+		// its pass-through `token` `@Sendable`: `Root`'s call reads it from inside a `@Sendable` closure, which captures a
+		// `Token`, no wrapper, so the capture check (`DeclarationsAnsweringReads`) refuses nothing. `Screen`'s own root's
+		// keys are seeded from its parameters, so node records lay it out with no tree.
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
@@ -288,9 +289,9 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
-		Root\tseam call defers a parameter @Sendable
+		Root\tnone
 		Screen\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 
 		""")
 	}
@@ -385,9 +386,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsAppRootsTree_whenRootsSeamCallOmitsParameter() async throws {
+	mutating func generate_laysOutAppRoot_whenRootsSeamCallOmitsParameterNoDeclarationProvides() async throws {
 		// `Library`'s `Panel`, whose `public` tier omits the `token` its `Badge` receives only if available, since `Token`
-		// is internal: `App`'s call of that tier is one `validateNoSeamTierOmitsProvidedValue` judges from `Root`'s tree.
+		// is internal: `Root`'s world holds no `token`, so its call passes `nil` as the inline build would, and the facts'
+		// check (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) refuses nothing.
 		let forcersByRoot = try await treeForcersReported(byModules: [
 			ModuleFixture(
 				name: "Library",
@@ -417,7 +419,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 				"import Library\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel"]),
 			], dependencies: ["Library"]),
 		])
-		#expect(forcersByRoot["Root"] == ["seam call omits a parameter"])
+		#expect(forcersByRoot["Root"] == [])
 	}
 
 	@Test

@@ -7735,7 +7735,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
 		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
 		// argument's closure declares, which no closure argument of the record spells.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, forwardedProperties.isEmpty, let declaredFunctionName {
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
@@ -8372,6 +8372,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		      cycleClosedOnDeclarations.isEmpty,
 		      fillCallerReads.innerScopeParameters.isEmpty
 		else { return false }
+		return receivesOnlyWhatItIsHanded(handedParameterFields: handedParameterFields)
+	}
+
+	/// Whether every receive of this fill's tree reads a field the fill binds or `handedParameterFields` in the form it
+	/// reads, or a memo the fill binds that serves it, rather than the caller's declaration.
+	nonisolated func receivesOnlyWhatItIsHanded(handedParameterFields: [SeamSignature.Hole.Field]) -> Bool {
 		// A receive is handed when a field the fill binds gives the form it reads, as `reads(_:)` matches them, or the memo
 		// the fill binds serves it. A receive of another form under a handed field's label (a deferred parameter's wrapper
 		// beside its value) reads the caller's declaration, as does a receive only if available of a label no field gives.
@@ -8485,6 +8491,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				declaresFunction: fill.fillDeclaresFunction(fillPlaceBindings: fillPlaceBindings),
 				readLabels: Set(fill.receivedProperties.map(\.label)),
 				holdsPlace: fill.containsBuildSite || fill.passesUpBuilder,
+				readsCallersFormOfHandedLabel: !fill.receivesOnlyWhatItIsHanded(handedParameterFields: body.parametersByKey[key] ?? []),
 			)
 		}
 		let ownKeys = Set(fills.map(\.key) + body.callDispatchers.map(\.key))
@@ -9936,11 +9943,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				// A seam call's forwarded values are bound inside its text, which lists only the reads outside it.
 				// One the engine spells where its place is binds the wrapper of its function as a built place does
 				// (`InPlaceCall`): its body holds the call's guard among its statements, with nothing a loop or a fill binds first,
-				// and its function takes the values the wrapper is forwarded. A call that is forwarded values has no record yet,
-				// in any run, so the type key keeps the text of every root that holds one: laid out by the type key, such a root
-				// declares a lazily instantiated builder function that reads nothing in the root's body, where its text nests
-				// it in the function that uses it. `seamCallClaim(of:in:)` refuses the call to match.
-				forwardedProperties.isEmpty ? try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd) : nil
+				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
+				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
+				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}
