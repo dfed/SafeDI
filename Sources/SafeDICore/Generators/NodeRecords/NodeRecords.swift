@@ -87,7 +87,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// `NodeRecordKind.lazy`'s, and in a mock root's world production's term joins the record the node's override decorates
 	/// (`joiningProductionMarks(_:to:of:in:)`). Also a world whose records read a wrapper's instance where no record does
 	/// yet: a rename whose variant keys no read of its fulfilling label, or that reads an instance through an optional
-	/// binding, a seam's own root handed one, and a mock root's scope that declares or forwards a lazily instantiated property.
+	/// binding, a seam's own root handed one that its tree reads only if available or renames, and a mock root's scope that
+	/// declares or forwards a lazily instantiated property.
 	case lazy
 	/// The node's type receives a property only if available.
 	case onlyIfAvailable
@@ -625,7 +626,7 @@ struct NodeRecords: Sendable {
 					parametersOfConstruction[parameter.property.label] = parameter
 				}
 			}
-			instancePropertiesInFunction[Int(variant)] = applying(parametersOfConstruction, to: Self.lazilyInstantiatedInstanceProperties(of: world.declaration(of: variant), variant: variant, in: world))
+			instancePropertiesInFunction[Int(variant)] = applying(parametersOfConstruction, to: Self.lazilyInstantiatedInstanceProperties(of: world.declaration(of: variant), variant: variant, in: world).union(answeringDeclarations.rootInstancesReceived(by: variant)))
 			instancePropertiesReadInFunction[Int(variant)] = applying(parametersOfConstruction, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 			// A label the place declares is its own children's nearest declaration.
 			for label in Self.labelsDeclared(by: world.declaration(of: variant), in: world) {
@@ -886,15 +887,20 @@ struct NodeRecords: Sendable {
 	}
 
 	/// Refuses `declaration`'s world where its type reads what a seam's root is handed in a way node records do not write:
-	/// as `lazy`, a receive or a rename of one of the instances of `LazilyInstantiated` properties the root is handed,
-	/// which its tree reads through the wrapper and the records would read as a binding of the label; as `renameOrHole`,
+	/// as `lazy`, a receive only if available or a rename of one of the instances of `LazilyInstantiated` properties the
+	/// root is handed, which its tree reads through the wrapper and the records would read as a binding of the label (a
+	/// required receive the records read through the wrapper too,
+	/// `DeclarationsAnsweringReads.rootInstancesReceived(by:)`); as `renameOrHole`,
 	/// the seam's own rename that keeps a deferred parameter's label, which the tree binds from the parameter's
 	/// autoclosure and writes no record of.
 	private static func checkReadsNoSeamRootValue(of seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordVariantFacts) throws(NodeRecordRefusal) {
 		guard let seamTree else { return }
 		let readsAnInstance = world.scope(of: declaration).instantiable.dependencies.contains { dependency in
 			switch dependency.source {
-			case .received:
+			case .received(onlyIfAvailable: false):
+				// Read through the wrapper (`DeclarationsAnsweringReads.rootInstancesReceived(by:)`).
+				false
+			case .received(onlyIfAvailable: true):
 				seamTree.rootLazilyInstantiatedInstanceProperties.contains(dependency.property.asUnwrappedProperty)
 			case let .aliased(fulfillingProperty, _, _):
 				seamTree.rootLazilyInstantiatedInstanceProperties.contains(fulfillingProperty.asUnwrappedProperty)

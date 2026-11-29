@@ -91,9 +91,11 @@ struct DeclarationsAnsweringReads: Sendable {
 		}) else {
 			sendableFunctionCapturesWrapper = false
 			lazilyInstantiatedInstancePropertiesByVariant = []
+			rootInstancesReceivedByVariant = []
 			return
 		}
 		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		var rootInstancesReceivedByVariant = [Set<Property>](repeating: [], count: rootLazilyInstantiatedInstanceProperties.isEmpty ? 0 : world.variantCount)
 		// The root's own body reads what it is handed.
 		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
 		var sendableFunctionCapturesWrapper = false
@@ -163,6 +165,11 @@ struct DeclarationsAnsweringReads: Sendable {
 						let instanceProperties = answeringDeclaration >= 0 ? world.scope(of: answeringDeclaration).declaredLazilyInstantiatedInstanceProperties : rootLazilyInstantiatedInstanceProperties
 						for property in instanceProperties where property.label == label {
 							lazilyInstantiatedInstancePropertiesByVariant[Int(callee)].insert(property)
+							// The callee's own type receives the instance of a wrapper the seam's root is handed, which its
+							// construction reads through the wrapper, as the tree does.
+							if answeringDeclaration < 0, world.scope(of: world.declaration(of: callee)).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: false) && $0.property.asUnwrappedProperty == property }) {
+								rootInstancesReceivedByVariant[Int(callee)].insert(property)
+							}
 						}
 					}
 					guard opensSendableFunction else { continue }
@@ -200,6 +207,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		}
 		self.sendableFunctionCapturesWrapper = sendableFunctionCapturesWrapper
 		self.lazilyInstantiatedInstancePropertiesByVariant = lazilyInstantiatedInstancePropertiesByVariant
+		self.rootInstancesReceivedByVariant = rootInstancesReceivedByVariant
 	}
 
 	/// The by-value properties `variant`'s body reads as a wrapper's instance, of the labels its whole tree reads from
@@ -209,12 +217,21 @@ struct DeclarationsAnsweringReads: Sendable {
 		lazilyInstantiatedInstancePropertiesByVariant.isEmpty ? [] : lazilyInstantiatedInstancePropertiesByVariant[Int(variant)]
 	}
 
+	/// The instances of the `LazilyInstantiated` properties a seam's root is handed that `variant`'s own type receives by
+	/// value, where no declaration of the tree answers the read: its construction reads each through the wrapper, which
+	/// its key, holding no declaration of the root's parameters, does not show.
+	func rootInstancesReceived(by variant: VariantID) -> Set<Property> {
+		rootInstancesReceivedByVariant.isEmpty ? [] : rootInstancesReceivedByVariant[Int(variant)]
+	}
+
 	/// Whether a `@Sendable` function of the world reads, from outside it, a wrapper that is not `Sendable`.
 	let sendableFunctionCapturesWrapper: Bool
 
 	/// By variant; empty in a world that declares no lazily instantiated property, whose root is handed none, and that
 	/// opens no `@Sendable` function.
 	private let lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]
+	/// By variant; empty unless the root is a seam's own that is handed a lazily instantiated property.
+	private let rootInstancesReceivedByVariant: [Set<Property>]
 
 	/// Whether every read of `label` through `channel` that `callee`'s tree makes is passed `nil` where `answeringDeclaration`,
 	/// the scope that declares the label, answers it: a read only if available (`optional`, `optionalValue`) of the
