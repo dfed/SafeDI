@@ -1483,7 +1483,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
+	mutating func mock_callsOverridesClosure_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
@@ -1602,8 +1602,51 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == ["mockOverrideNotParentField"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesCall_whenOneParentsConfigurationIsSendableAndAnothersIsNot() async throws {
+		let (_, reports) = try await mockOfRoot(
+			feed: Self.sendableScreen,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(middleBuilder: SendableInstantiator<Middle>, other: Other) {
+			        self.middleBuilder = middleBuilder
+			        self.other = other
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			    @Instantiated let other: Other
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, Sendable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Other: Instantiable, Sendable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(reports.map(\.everyRefusal) == [["mockOverrideNotParentField", "sendable"]])
 	}
 
 	@Test

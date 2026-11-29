@@ -36,7 +36,20 @@ extension ValuePath {
 			case let .optionalMemberRead(name, base):
 				members.append((name, true))
 				current = base.value
-			// No record holds the term beneath a call or a splice: a record reads its configuration's field
+			// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
+			// place, calls the field of its configuration that makes the called mock's overrides
+			// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
+			case let .spliced(segments) where members.isEmpty:
+				return .spliced(segments.map { segment in
+					switch segment {
+					case let .value(value):
+						.value(value.resolvingHandedToChildrenByPlacingBody(to: handed))
+					case .text,
+					     .declaredFunction:
+						segment
+					}
+				})
+			// No record holds the term beneath a call or any other splice: a record reads its configuration's field
 			// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
 			// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
 			// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
