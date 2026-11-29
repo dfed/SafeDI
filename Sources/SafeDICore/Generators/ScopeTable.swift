@@ -88,11 +88,11 @@ final class ScopeRecord: Sendable {
 	let holeArguments: [HoleArgument]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
 	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
-	/// when the record is made, for the facts, the tree and the records that each read them.
+	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
 	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
 	/// What the one fill of each case nested by type that the call fills binds, by the case's key
 	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
-	/// Found once, when the record is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
+	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// See `Scope.fillReceivedProperties`.
@@ -145,11 +145,17 @@ final class ScopeRecord: Sendable {
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
 		self.holeArguments = holeArguments
-		let calledBuilders = scope.calledBuilders
+		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
+		// the inner seams' readers nor the called seam's place query.
+		var filledPlaces = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in holeArguments {
+			filledPlaces.append(hole)
+		}
+		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
 		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
 		let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
-		for case let .fill(hole, _, _) in holeArguments {
+		for hole in filledPlaces {
 			if let labels = innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
 				labelsSomeInnerRouteLacksBySite[hole.site] = labels
 			}
@@ -158,7 +164,7 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
-		let placesQuery = calledBuilders?.builtPlacesQuery
+		let placesQuery = placesByCaseKey.isEmpty ? nil : calledBuilders?.builtPlacesQuery
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}

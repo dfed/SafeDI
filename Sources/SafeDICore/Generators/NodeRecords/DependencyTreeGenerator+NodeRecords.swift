@@ -144,11 +144,14 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
-		// The checks read only the world's scopes, so a world that goes to its tree for a fill walks no facts it never reads.
-		let checks = seamCallChecks(of: constructionScope.scopesOfWorld)
-		let passesFill = checks.contains(.seamCallCheck(.passesFill))
-		guard !passesFill || NodeRecordsObservation.recordsFilledCalls else { return (nil, checks + readersOfEveryTree, false) }
+		// With filled calls off, records refuse every filled call, so the checks read only the world's scopes, and a world
+		// that goes to its tree for a fill builds no facts it never reads.
+		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
+		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
 		let world = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
+		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
+		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
+		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
 		return (layout, treeForcers, passesFill)
 	}
