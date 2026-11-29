@@ -321,14 +321,13 @@ struct MockWorldsRows: Sendable {
 					graph.parameterType(of: variant, readID, arrivals: arrivals)?.property.typeDescription
 				case .captured, .readBeforeSendableFunction:
 					graph.declaredProperty(ofKey: keys[position])?.typeDescription
-				case .none:
+				case .none, .keysVariant:
 					// No declaration of the graph answers the read, so what the mock root binds of the label before its nodes
-					// does: a parameter of `mock()` or an override, which no node of the graph holds.
+					// does: a parameter of `mock()` or an override, which no node of the graph holds. A read of a channel that
+					// carries a value, as each read here is, never keys its variant (`TypeFactsOutcomes.Input.CellRule`).
 					graph.receivedForm(of: readID, by: declaration).flatMap { form in
 						rootBindings(label).first { $0.typeDescription == form.typeDescription }?.typeDescription
 					}
-				case .keysVariant:
-					nil
 				}
 			}
 			let entry = RowRead(label: label, isPassed: isPassed, type: type)

@@ -278,12 +278,7 @@ extension MockWorldsSharing {
 				continue
 			}
 			let cleanOverrides = overrides(ofParentOf: topGraph.declaration(of: variant), in: topGraph)
-			let placed: PlaceRecord = if case let .built(built) = cleanRecord {
-				.built(built.resolvingHandedToChildrenByPlacingBody(to: cleanOverrides))
-			} else {
-				cleanRecord
-			}
-			differences += MockWorldsRows.differences(between: placed, and: wholeRecord, resolvedTo: overrides(ofParentOf: whole.declaration(of: wholeVariant), in: whole)).map { "\(label): \($0)" }
+			differences += MockWorldsRows.differences(between: cleanRecord.resolvingBuiltRecordsHandedToChildren(to: cleanOverrides), and: wholeRecord, resolvedTo: overrides(ofParentOf: whole.declaration(of: wholeVariant), in: whole)).map { "\(label): \($0)" }
 		}
 		return differences
 	}

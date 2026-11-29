@@ -1232,6 +1232,71 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// Each root builds `ticker` itself, and so does `Section`, which the roots share: the roots' own `ticker` stays in each
+	/// world's top graph, and `Section`'s is a row of the shared graph, which both worlds take, laid out as built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesRowOfSharedDeclaration_whenRootAndSharedDeclarationBuildOneLabel() async throws {
+		let screens = ["AlphaScreen", "BetaScreen"].map { name in
+			"""
+			@Instantiable(generateMock: true)
+			public struct \(name): Instantiable {
+			    public init(ticker: Ticker, panel: Panel) {
+			        self.ticker = ticker
+			        self.panel = panel
+			    }
+
+			    @Instantiated let ticker: Ticker
+			    @Instantiated let panel: Panel
+			}
+			"""
+		}
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: screens + [
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(section: Section) {
+					        self.section = section
+					    }
+
+					    @Instantiated let section: Section
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Section: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ticker: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: ticker: Ticker, reading sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 1, built whole 3
+		BetaScreen: clean, own 2, shared 1, built whole 3
+		differences:
+		""")
+		#expect(report.differences == [])
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRowsOnce_whenEveryMockRootNamesDeepUncoveredDependencyApart(rootCount: Int) async throws {
