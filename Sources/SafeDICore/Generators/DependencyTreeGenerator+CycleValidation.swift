@@ -1204,7 +1204,7 @@ extension DependencyTreeGenerator {
 			if scope.publicMockCall != nil || walksSeamCallFills && scope.seamCall != nil {
 				let innerScopeReaders = scope.calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
 				for case let .fill(hole, fillScope) in scope.holeArguments {
-					fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: scope.publicMockCall != nil, innerScopeReaders: innerScopeReaders).hiddenFromCaller))
+					fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: scope.publicMockCall != nil, labelsSomeInnerRouteLacks: innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole) ?? []).hiddenFromCaller))
 				}
 			}
 			self.fills = fills

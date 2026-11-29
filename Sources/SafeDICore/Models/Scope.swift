@@ -903,20 +903,22 @@ extension CalledBuilders {
 	/// What the one fill of a case nested by type binds, `places` being the call's places of the case
 	/// (`ScopeGenerator.caseFields(of:)`): read over every route to the case from the place graph, a place the call passes up
 	/// from the graph of the seam whose tree holds it (`holdingCase(ofSite:in:)`), never from the places alone, whose lists
-	/// are their first route's only; from the places where `placesQuery` is `nil` or does not hold one of them. A label some
-	/// route of the inner seam's enum holds and another lacks is read of the caller's scope too
-	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`). The tree's fills and the per-type facts' fill rows both read it.
-	static func caseFields(of places: [SeamSignature.Hole], calledBuilders: CalledBuilders?, in placesQuery: SeamSignature.Places.Query?, innerScopeReaders: InnerScopeReaders?) -> ScopeGenerator.CaseFields {
+	/// are their first route's only; from the places where `placesQuery` is `nil` or does not hold one of them. A place
+	/// inside a fill of an inner seam's builder reads, through the scope value the inner seam handed that fill, a label
+	/// that some route of the inner seam's enum holds and another does not: on that other route inline reads the caller's
+	/// declaration, as for a label one place of the case carries and another does not, so such a label, by its place's
+	/// site in `labelsSomeInnerRouteLacksBySite` (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), is read of the
+	/// caller's scope too. A call's record finds it once (`ScopeRecord.caseFieldsByCaseKey`), for the tree's fills, the
+	/// records' and the per-type facts' fill rows.
+	static func caseFields(of places: [SeamSignature.Hole], calledBuilders: CalledBuilders?, in placesQuery: SeamSignature.Places.Query?, labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]) -> ScopeGenerator.CaseFields {
 		var caseFields = if let placesQuery, let firstPlace = places.first, let holdingCases = calledBuilders?.holdingCases(ofSites: places.map(\.site), in: placesQuery) {
 			ScopeGenerator.caseFields(ofResolvedCases: holdingCases, hole: firstPlace)
 		} else {
 			ScopeGenerator.caseFields(of: places)
 		}
-		if let innerScopeReaders {
-			let fieldLabels = Set(caseFields.fields.map(\.property.label))
-			for place in places {
-				caseFields.callerReadLabels.formUnion(innerScopeReaders.labelsSomeInnerRouteLacks(of: place).intersection(fieldLabels))
-			}
+		let fieldLabels = Set(caseFields.fields.map(\.property.label))
+		for place in places {
+			caseFields.callerReadLabels.formUnion(labelsSomeInnerRouteLacksBySite[place.site, default: []].intersection(fieldLabels))
 		}
 		return caseFields
 	}
@@ -1333,19 +1335,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
 			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
 		}
-		// A place inside a fill of an inner seam's builder reads, through the scope value the inner seam handed that fill, a
-		// label that some route of the inner seam's enum holds and another does not: on that other route inline reads the
-		// caller's declaration, as for a label one place of the case carries and another does not.
-		let innerScopeReaders = scope.calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
-		// The call holds one place per case of the called seam's place graph, and reads what every route to the case
-		// hands from the graph (`SeamSignature.placesHandedToCallers`), a place the call passes up from the graph of the
-		// seam whose tree holds it (`CalledBuilders.holdingCase(ofSite:in:)`), never from the place, whose lists are its
-		// first route's only. A call whose graph was not built, or whose run does not hold the graph of a seam on the way
-		// to a place it passes up, reads its places.
-		let placesQuery = scope.calledBuilders?.builtPlacesQuery
-		var caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-			CalledBuilders.caseFields(of: places, calledBuilders: scope.calledBuilders, in: placesQuery, innerScopeReaders: innerScopeReaders)
-		}
+		// What each case's one fill binds, read over every route to the case, which the call's record found once
+		// (`ScopeRecord.caseFieldsByCaseKey`).
+		var caseFieldsByCaseKey = scope.caseFieldsByCaseKey
 		// A public mock's caller decides per route, and a route whose nearest type binds another form of a value its fill
 		// reads converts it, so the fill takes each value its case's payload does not carry in the form it reads
 		// (`parameterField(of:reading:)`). A route on which no type binds the value hands the fill the caller's, which the root
@@ -1753,7 +1745,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	mutating func fillJudgementTreeToBuild() -> (fill: Fill, context: ScopeRecord.FillContext)? {
 		guard treeClosesCycleOnFillPath, let builtFrom = fillBuiltFrom, builtFrom.fill.emitsCode else { return nil }
 		fillBuiltFrom = nil
-		return (builtFrom.fill, ScopeRecord.FillContext(propertyID: builtFrom.context.propertyID, contextStack: builtFrom.context.contextStack.closingNoCycleOnItsEntries, fillPathIDs: builtFrom.context.fillPathIDs, ownerTypeID: builtFrom.context.ownerTypeID))
+		return (builtFrom.fill, ScopeRecord.FillContext(propertyID: builtFrom.context.propertyID, contextStack: builtFrom.context.contextStack.closingNoCycleOnItsEntries))
 	}
 
 	/// Keeps `judgementTree`, the judgement tree of this fill, for its generator. What the tree read of the context above
