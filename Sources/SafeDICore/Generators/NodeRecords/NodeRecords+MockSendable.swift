@@ -44,11 +44,11 @@ extension NodeRecords {
 		isBuiltInSendableFunction(declaration, in: world) ? [.sendable] : []
 	}
 
-	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a grandchild
-	/// that builds children of
-	/// its own or has another parent, or a child or grandchild that reads its override into a local of its own (a node built in a `@Sendable` function, or a wrapper
-	/// an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a local
-	/// whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
+	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
+	/// beneath a child of it that has another parent or is on a cycle, or a child or node beneath one that reads its
+	/// override into a local of its own (a node built in a `@Sendable` function, or a wrapper an actor is sent), whose
+	/// function would be handed the local's field across the `@Sendable` function; and a node off every cycle whose
+	/// parents' bodies would name its local apart differently. A child wrapper that builds nothing
 	/// captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), unless it has another parent, when
 	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), in a world with no cycle
 	/// (`checkMockCycles(in:slots:)`). A node with more than one parent is built by one function the root's body declares,
@@ -72,15 +72,17 @@ extension NodeRecords {
 		guard !world.isOnCycle(declaration) else { return [] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			guard !isBuiltInSendableFunction(child, in: world), !isWrapperSentToActor(child, in: world) else { return [.sendable] }
-			// A child that builds children reads its own override of the local, and hands its children their fields of it,
-			// one level down: a grandchild builds nothing of its own.
-			for grandchild in world.edges(from: child) {
-				guard !world.isOnCycle(grandchild),
-				      world.hasExactlyOneParent(grandchild),
-				      world.edges(from: grandchild).isEmpty,
-				      !isBuiltInSendableFunction(grandchild, in: world),
-				      !isWrapperSentToActor(grandchild, in: world)
+			// A child that builds children reads its own field of the local, and hands each node it builds that node's field
+			// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`): each node beneath the child has one
+			// parent, so each is visited once, and none reads a local of its own.
+			var beneathChild = Array(world.edges(from: child))
+			while let descendant = beneathChild.popLast() {
+				guard !world.isOnCycle(descendant),
+				      world.hasExactlyOneParent(descendant),
+				      !isBuiltInSendableFunction(descendant, in: world),
+				      !isWrapperSentToActor(descendant, in: world)
 				else { return [.sendable] }
+				beneathChild.append(contentsOf: world.edges(from: descendant))
 			}
 		}
 		return []
@@ -162,13 +164,13 @@ extension NodeRecords {
 		return world.firstParentCapturesOverridesLocal(declaration) || readsOverridesOfChildCapturingLocal(declaration, in: world)
 	}
 
-	/// Whether a node of a mock root's world is the one child of a child of a `@Sendable` function that captures the local
-	/// (`NodeRecordSources.firstParentCapturesOverridesLocal(_:)`): its function, declared in the root's body and called
-	/// inside the child's, captures the local too, and reads its field of the child's field
-	/// (`mockOverridesOfChildren(of:in:slots:)`). `mockSendableRefusals(of:in:)` refuses a node deeper down.
+	/// Whether a node of a mock root's world is the one child of a node that has one parent and is a child of a
+	/// `@Sendable` function that captures the local (`NodeRecordSources.firstParentCapturesOverridesLocal(_:)`), or of a
+	/// node beneath one so, at any depth: its function, declared in the root's body and called inside the child's, captures
+	/// the local too, and reads its field of its parent's field (`mockOverridesOfChildren(of:in:slots:)`).
 	private static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		guard world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration else { return false }
-		return world.hasExactlyOneParent(parent) && world.firstParentCapturesOverridesLocal(parent)
+		return world.hasExactlyOneParent(parent) && (world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world))
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
@@ -197,10 +199,10 @@ extension NodeRecords {
 				isConfigured: true,
 				in: world,
 			))
-		} else if parent != world.rootDeclaration, world.hasExactlyOneParent(parent), world.firstParentCapturesOverridesLocal(parent), let property = world.property(of: parent), let sendableParent = world.parents(of: parent).first?.parent {
-			// A child of a `@Sendable` function that captures its local hands its children its own field of that local, as
-			// the walk's copy nested in the `@Sendable` function reads it.
-			.member(property.label, of: mockOverridesOfChildren(of: sendableParent, in: world, slots: slots))
+		} else if parent != world.rootDeclaration, world.hasExactlyOneParent(parent), world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world), let property = world.property(of: parent), let parentsParent = world.parents(of: parent).first?.parent {
+			// A child of a `@Sendable` function that captures its local, or a node beneath one, hands its children its own
+			// field of its parent's, as the walk's copy nested in the `@Sendable` function reads it.
+			.member(property.label, of: mockOverridesOfChildren(of: parentsParent, in: world, slots: slots))
 		} else {
 			.passedArgument(ReservedName.mockOverridesParameterName)
 		}
