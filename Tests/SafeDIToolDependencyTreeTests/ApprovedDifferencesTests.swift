@@ -251,9 +251,152 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
 	}
 
+	// MARK: Tests – entry 43, a mock row's function copied for a second call
+
+	@Test
+	func normalized_approvesEntry43_whenCopyIsNamedApartAndDeclaredAfterItsCall() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.copyNamedApartText, treeText: Self.copyNamedApartTreeText)?.entries == [43])
+	}
+
+	@Test
+	func normalized_approvesEntry43_whenCopyIsDeclaredForItsOwnLabel() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.copyForOwnLabelText, treeText: Self.copyForOwnLabelTreeText)?.entries == [43])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCopysBodyReadsAnotherBinding() {
+		// The copy reads `otherSession`, so its value is not the function's it would be replaced by.
+		let nodeRecordsText = Self.copyForOwnLabelText.replacingOccurrences(
+			of: "    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }\n}\nfunc __safeDI_card(",
+			with: "    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, otherSession) } else { Leaf(parent: parent, session: otherSession) }\n}\nfunc __safeDI_card(",
+		)
+		#expect(nodeRecordsText != Self.copyForOwnLabelText)
+		#expect(RowCopyRewrite.rewritten(nodeRecordsText, treeText: Self.copyForOwnLabelTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenACallNamesACopyTheTextDoesNotDeclare() {
+		// The copy's declaration is gone and its call still names it: no function is a copy to remove, so nothing approves
+		// the call of a function the text does not declare.
+		let nodeRecordsText = Self.copyNamedApartText.replacingOccurrences(
+			of: "\nfunc __safeDI_leafBuilder_(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {\n    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }\n}",
+			with: "",
+		)
+		#expect(nodeRecordsText != Self.copyNamedApartText)
+		#expect(nodeRecordsText.contains("__safeDI_leafBuilder_("))
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.copyNamedApartTreeText) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTreesTextDeclaresTheCopyToo() {
+		// The world built whole declares `__safeDI_cardLeafBuilder` as well, so the clean world's is no copy of a function
+		// the world built whole shares.
+		let treeText = Self.copyForOwnLabelText.replacingOccurrences(of: "    __safeDI_cardLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)", with: "    __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)")
+		#expect(treeText != Self.copyForOwnLabelText)
+		#expect(RowCopyRewrite.rewritten(Self.copyForOwnLabelText, treeText: treeText) == nil)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A mock root's clean world, shrunk by hand from the shape seed 2793 draws: the row `leafBuilder`, which `panel`
+	/// reaches, is declared again for the call beneath `cardBuilder`, named apart and after the function that calls it.
+	private static let copyNamedApartText = """
+	let session = Session()
+	func __safeDI_leafBuilder(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
+	}
+	func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Panel(leafBuilder: leafBuilder) }
+	}
+	let panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+	func __safeDI_cardBuilder(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Card(leafBuilder: leafBuilder) }
+	}
+	func __safeDI_leafBuilder_(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
+	}
+	"""
+
+	/// The world built whole beside `copyNamedApartText`, which shares the row's one function.
+	private static let copyNamedApartTreeText = """
+	let session = Session()
+	func __safeDI_leafBuilder(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
+	}
+	func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Panel(leafBuilder: leafBuilder) }
+	}
+	let panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+	func __safeDI_cardBuilder(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Card(leafBuilder: leafBuilder) }
+	}
+	"""
+
+	/// A mock root's clean world, shrunk by hand from the shape seed 1544 draws: two rows of one type under two labels,
+	/// `panelLeafBuilder` and `cardLeafBuilder`, each declared for its own label.
+	private static let copyForOwnLabelText = """
+	let session = Session()
+	func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
+	    let panelLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
+	}
+	func __safeDI_panelLeafBuilder(parent: Root, safeDIOverrides: ((Root, Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }
+	}
+	func __safeDI_cardLeafBuilder(parent: Root, safeDIOverrides: ((Root, Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }
+	}
+	func __safeDI_card(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let frameBuilder = Instantiator<Frame> {
+	        __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
+	    }
+	    let cardLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_cardLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Card(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
+	}
+	let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+	"""
+
+	/// The world built whole beside `copyForOwnLabelText`, which builds both rows with the first label's function.
+	private static let copyForOwnLabelTreeText = """
+	let session = Session()
+	func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
+	    let panelLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
+	}
+	func __safeDI_panelLeafBuilder(parent: Root, safeDIOverrides: ((Root, Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }
+	}
+	func __safeDI_card(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let frameBuilder = Instantiator<Frame> {
+	        __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
+	    }
+	    let cardLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Card(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
+	}
+	let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+	"""
 
 	/// Lays out `Root`, which builds `Shared` through a `first` and a `second` wrapper, and compares its values, compiled,
 	/// with the tree's; returns both outputs and the entries the check of node records approved for each report.

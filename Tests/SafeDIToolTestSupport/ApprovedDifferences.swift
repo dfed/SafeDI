@@ -35,11 +35,14 @@ struct ApprovedDifference: Sendable {
 }
 
 enum ApprovedDifferences {
-	/// Every approved difference the check of node records knows, in the order it applies them.
+	/// Every approved difference the check of node records knows, in the order it applies them. Entry 43 goes first: it
+	/// removes a copy only where the tree's text declares no function of the copy's name, which entry 29, renaming the copy
+	/// back to the name of the function it copies, would otherwise make it do.
 	/// Entry 39 (one builder per mocked type) is not here: its rewrite puts each mocked type's home back from the
 	/// `homeClaims` a test records beside its output, reading each home from the emitted file of its type's module, so
 	/// `review-expectation-diffs`'s approved file holds it (`restoreHomes`).
 	static let all: [ApprovedDifference] = [
+		ApprovedDifference(entry: 43, name: "a mock row's function copied for a second call", rewrite: RowCopyRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 29, name: "a function named apart from another body's", rewrite: NameKeptApartRewrite.rewritten),
@@ -240,6 +243,60 @@ extension FunctionText {
 			return true
 		}
 		return false
+	}
+}
+
+/// Entry 43, a mock row's function copied for a second call. A mock root's clean world lays out each row it takes from
+/// the row's own layout, so a row two calls reach can be declared once for each, the second a copy named apart
+/// (`__safeDI_t0Builder_`) or for its own label (`__safeDI_t7Builder` beside `__safeDI_t6Builder`); the world built whole
+/// shares one function per type key across the calls. Its values are the same, since the copy reads what the function it
+/// copies reads. The rewrite removes each function declared in the same scope as an earlier one whose parameters, return
+/// type and body are that one's, apart from its name, where the world built whole declares no function of the copy's name,
+/// and calls the earlier one wherever the copy was called. The rewritten text must then be the world built whole's byte for
+/// byte, so a copy that reads another declaration than the function it copies, a call of a copy the text does not
+/// declare, and a copy the world built whole declares too each leave the difference standing; and the clean world's text
+/// holds no more lines than the world built whole's and the copies'.
+enum RowCopyRewrite {
+	static func rewritten(_ cleanText: String, treeText: String) -> String? {
+		var code = FunctionText(cleanText)
+		var removedLineCount = 0
+		while let removed = code.removeNextCopy(treeText: treeText) {
+			removedLineCount += removed
+		}
+		guard removedLineCount > 0,
+		      cleanText.components(separatedBy: "\n").count <= treeText.components(separatedBy: "\n").count + removedLineCount
+		else { return nil }
+		return code.text
+	}
+}
+
+extension FunctionText {
+	/// Removes the next function that copies an earlier one declared in its scope, where `treeText` declares no function
+	/// of its name, calls the earlier one in its place, and returns the number of lines removed.
+	mutating func removeNextCopy(treeText: String) -> Int? {
+		let functions = functions
+		// The function whose body declares `function`, or `nil` for the text's own scope.
+		func declaringBody(of function: Function) -> Range<Int>? {
+			functions.filter { $0.range.lowerBound < function.range.lowerBound && $0.range.upperBound >= function.range.upperBound }
+				.min { $0.range.count < $1.range.count }?.range
+		}
+		// The declaration's lines with its own name taken out, so that two functions are compared apart from their names.
+		func linesApartFromName(of function: Function) -> [String] {
+			lines[function.range].map { Self.replacingReferences(to: function.name, with: "", in: $0) }
+		}
+		for (position, copy) in functions.enumerated() where !treeText.contains("func \(copy.name)(") {
+			let copiedLines = linesApartFromName(of: copy)
+			guard let original = functions[..<position].first(where: { original in
+				original.name != copy.name
+					&& declaringBody(of: original) == declaringBody(of: copy)
+					&& linesApartFromName(of: original) == copiedLines
+			})
+			else { continue }
+			lines.removeSubrange(copy.range)
+			lines = lines.map { Self.replacingReferences(to: copy.name, with: original.name, in: $0) }
+			return copy.range.count
+		}
+		return nil
 	}
 }
 
