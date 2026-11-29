@@ -175,9 +175,13 @@ extension TypeFactsGraph {
 		/// rows, which are made before it, and set on the rows each top graph takes (`MockWorldsSharedGraph`).
 		var treeNames = TreeNames()
 
-		/// What a mock root's tree names read beneath a frontier, by value, as the frontier's other rows are held: each of a
-		/// subtree's facts that a declaration above the frontier can change is a flag the top graph's walk joins with what it
-		/// finds above, so that no world walks the subtree again.
+		/// What a mock root's tree names read beneath a frontier: the uncovered dependencies and the properties bound to `nil`
+		/// by value, as the frontier's other rows are held, each of a subtree's facts that a declaration above the frontier
+		/// can change a flag the top graph's walk joins with what it finds above, so that no world walks the subtree again;
+		/// and the builder function names and declared labels by reference, through the frontier's shared declaration
+		/// (`MockWorldsTreeNameLists`), since a union over the subtree is all a root reads of them. The by-value rows are
+		/// still a copy of the subtree's per shared declaration, which grows with the declarations times the uncovered
+		/// dependencies beneath each.
 		struct TreeNames: Sendable {
 			/// One dependency the subtree instantiates that no child builds, by property, at the first declaration of the
 			/// subtree that leaves it uncovered in the tree's walk (generation order, depth first).
@@ -201,13 +205,11 @@ extension TypeFactsGraph {
 			/// The properties nothing fulfills that the declarations reached from the frontier outside every `@Sendable`
 			/// builder function bind to `nil`, the frontier's own first, each once, in the tree's walk's order.
 			var unavailablePropertiesOutsideSendableFunctions = [Property]()
-			/// The names of the builder functions the declarations strictly beneath the frontier are built in, sorted.
-			/// These are the names the declarations beneath declare; a list of the names a root claims beside them goes
-			/// beside it.
-			var builderFunctionNamesBeneath = [String]()
-			/// The labels the declarations strictly beneath the frontier declare in their builder functions, sorted, as the
-			/// names declared, beside which a list of the names claimed goes.
-			var namesDeclaredInBuilderFunctionsBeneath = [String]()
+			/// The declaration's position in the mock worlds' shared graph built for its rows, from which a root's tree names
+			/// read the names of the builder functions beneath the frontier and the labels those functions declare, as a union
+			/// over the shared graph's built edges (`MockWorldsTreeNameListReader`), never a copy of the subtree's names.
+			/// `nil` in the shared graph's own rows, which are made before it.
+			var sharedDeclaration: DeclarationID?
 		}
 
 		/// The labels and read sets of the required receives beneath the declaration, down to a declaration of each label,
@@ -229,42 +231,35 @@ extension TypeFactsGraph {
 		)
 	}
 
-	/// Each node's rows by value, from the shared graph's own rows.
-	static func frontierRows(
-		of graph: OrderedGraph<TypeFactsDeclaration>,
-		properties: [Property],
-		types: [TypeDescription],
-		labels: [String],
-		reads: (table: [Read], rows: BitRows),
-		forms: (table: [OnlyIfAvailableForm], rows: BitRows),
-		receives: TypeFactsReceives,
-		onlyIfAvailable: BitRows,
-		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
-		typesBeneath: BitRows,
-		typesDeclaredEscaping: BitRows,
-		kinds: [TypeFactsKind],
-	) -> [FrontierRows] {
-		graph.nodes.indices.map { node in
-			FrontierRows(
-				required: receives.required.columns(inRow: node).map { properties[Int($0)] },
-				onlyIfAvailable: onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
-				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
-				requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
-				typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
-				typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
-				reads: reads.rows.columns(inRow: node).map { readID in
-					let read = reads.table[Int(readID)]
-					return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
-				},
-				formsRead: forms.rows.columns(inRow: node).map { formID in
-					let form = forms.table[Int(formID)]
-					return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
-				},
-				buildsMockChildWithOverride: graph.edges(from: node).contains { child in
-					NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
-				},
-			)
-		}
+	/// A frontier's rows by value, from the rows of the mock worlds' shared graph built with no seed, which this graph is:
+	/// made for the nodes the top graphs hold as frontiers, never for every node.
+	/// - Parameters:
+	///   - node: The frontier's node in this graph.
+	///   - inputs: What this graph's build handed out (`init(walk:…seedInputs:)`).
+	func frontierRows(ofNode node: Int, inputs: SeedInputs) -> FrontierRows {
+		let properties = propertyTable
+		let types = typeTable
+		let labels = labelTexts
+		let forms = inputs.forms
+		return FrontierRows(
+			required: receives.required.columns(inRow: node).map { properties[Int($0)] },
+			onlyIfAvailable: inputs.onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
+			onlyIfAvailableUnwrappedIncludingRequired: inputs.onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
+			requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
+			typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
+			typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
+			reads: reads.rows.columns(inRow: node).map { readID in
+				let read = readTable[Int(readID)]
+				return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
+			},
+			formsRead: forms.rows.columns(inRow: node).map { formID in
+				let form = forms.table[Int(formID)]
+				return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
+			},
+			buildsMockChildWithOverride: graph.edges(from: node).contains { child in
+				NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
+			},
+		)
 	}
 }
 
@@ -275,11 +270,11 @@ extension TypeFactsGraph {
 /// (`NodeRecordSources`), with one root per seed.
 ///
 /// Each world is built as a top graph (`TypeFactsGraph.init(topOf:forMockGeneration:frontierRows:)`): its own
-/// declarations, and its frontier as leaves whose rows the shared graph gives by value. The shared graph is built twice:
-/// once for its rows, which no seed changes and which the top graphs need, and once seeded with the calls the top graphs
-/// make into it. Both builds grow with the shared declarations, never with the worlds that reach them; a later change can
-/// split the graph's initializer so that its variants alone are found the second time. The mock worlds' pin columns
-/// (`MockWorldsPinColumns`) are folded once, over the first build, and handed to the top graphs with the rows.
+/// declarations, and its frontier as leaves whose rows the shared graph gives by value. The shared graph is built once,
+/// with no seed, for its rows, which no seed changes and which the top graphs need; its variants and outcomes are then
+/// found again from the calls the top graphs make into it (`TypeFactsGraph.seeded(with:inputs:)`), over the same columns. Both
+/// steps grow with the shared declarations, never with the worlds that reach them. The mock worlds' pin columns
+/// (`MockWorldsPinColumns`) are folded once, over the build, and handed to the top graphs with the rows.
 ///
 /// Per world it keeps the top graph, the calls the world makes into the shared graph, each from a variant of a frontier
 /// of the top graph to the shared variant it lands on, and, for each shared declaration the world reaches, the parents
@@ -287,8 +282,8 @@ extension TypeFactsGraph {
 /// in the shared graph.
 ///
 /// Built only where a test observes the mock worlds' sharing. It holds the shared graph, each world's top graph, and the
-/// worlds' calls and parents for as long as `generateMockCode` keeps it: one run's mock generation. The build of the
-/// shared graph for its rows dies with the initializer.
+/// worlds' calls and parents for as long as `generateMockCode` keeps it: one run's mock generation. The build with no
+/// seed, and the inputs it keeps for seeding (`TypeFactsGraph.SeedInputs`), die with the initializer.
 struct MockWorldsSharedGraph: Sendable {
 	/// - Parameter table: The module's mock worlds' table.
 	init(table: MockWorldsTable) {
@@ -298,19 +293,28 @@ struct MockWorldsSharedGraph: Sendable {
 			roots.append(contentsOf: table.frontierDeclarations(ofWorld: world).map(table.declaration(ofID:)))
 			topByWorld.append(Set(table.topDeclarations(ofWorld: world)))
 		}
-		let rowsGraph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [])
+		var seedInputs = TypeFactsGraph.SeedInputs()
+		let rowsGraph = TypeFactsGraph(walk: TypeFactsWalk(roots: roots, frontierRows: { _ in nil }), forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [], frontierRows: { _ in nil }, seedInputs: &seedInputs)
 		// What a root's tree names read beneath each shared declaration, in one pass over the rows' graph, for every world.
 		var treeNamesDeclarationVisits = 0
-		let treeNamesBeneath = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
+		let (treeNamesBeneath, treeNameLists) = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
 		self.treeNamesDeclarationVisits = treeNamesDeclarationVisits
+		self.treeNameLists = treeNameLists
+		uncoveredDependencyEntriesHeld = treeNamesBeneath.reduce(0) { $0 + $1.uncoveredDependencies.count }
+		unavailablePropertyEntriesHeld = treeNamesBeneath.reduce(0) { $0 + $1.unavailablePropertiesOutsideSendableFunctions.count }
 		// The pin columns are folded once, over the rows' build, and each frontier's rows carry its sets, which the top
 		// graph's pins read where they meet the frontier.
 		let pinColumns = MockWorldsPinColumns(shared: rowsGraph)
+		// Each frontier's rows, made when a top graph first holds the frontier, for every top graph that holds it; dies with
+		// the initializer.
+		var frontierRowsByNode = [TypeFactsGraph.FrontierRows?](repeating: nil, count: rowsGraph.graph.nodes.count)
 		let topGraphs = topByWorld.enumerated().map { world, top in
 			TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true) { declaration in
 				guard let id = table.declarationID(of: declaration), !top.contains(id), let node = rowsGraph.graph.index(of: declaration) else { return nil }
-				var rows = rowsGraph.frontierRowsByNode[node]
+				var rows = frontierRowsByNode[node] ?? rowsGraph.frontierRows(ofNode: node, inputs: seedInputs)
+				frontierRowsByNode[node] = rows
 				rows.treeNames = treeNamesBeneath[node]
+				rows.treeNames.sharedDeclaration = DeclarationID(node)
 				rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
 				return rows
 			}
@@ -332,7 +336,7 @@ struct MockWorldsSharedGraph: Sendable {
 			}
 			callsByWorld.append(calls)
 		}
-		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds)
+		let graph = rowsGraph.seeded(with: seeds, inputs: seedInputs)
 		self.graph = graph
 		ownImports = MockWorldsOwnImports(graph: graph.graph)
 		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
@@ -564,9 +568,119 @@ struct MockWorldsSharedGraph: Sendable {
 	/// How many declarations the one pass that computes what a root's tree names read beneath each shared declaration
 	/// visited (`TypeFactsGraph.FrontierRows.TreeNames`): one per shared declaration, however many worlds reach it.
 	let treeNamesDeclarationVisits: Int
+	/// Each shared declaration's own builder function name and declared labels, and its built children, which a root's
+	/// tree names read beneath each of its frontiers.
+	let treeNameLists: MockWorldsTreeNameLists
+	/// How many entries the shared declarations' rows of uncovered dependencies hold together, and how many their rows of
+	/// properties bound to `nil` outside every `@Sendable` builder function hold, which a test reads to show how they grow.
+	let uncoveredDependencyEntriesHeld: Int
+	let unavailablePropertyEntriesHeld: Int
 	/// What each shared declaration needs imported itself, by node of `graph`, held once per module: a clean root's imports
 	/// read it beneath each of its frontiers.
 	let ownImports: MockWorldsOwnImports
+}
+
+/// Each declaration of the mock worlds' shared graph built for its rows, by its position there: the names it declares
+/// itself, the name of the builder function it is built in and the labels that function declares (its dependencies'),
+/// each name by its ID among `names`, and the declarations it builds (`MockTreeNamesFromWorld`'s built children). A
+/// frontier's builder function names and declared labels are the union of the own names of every declaration beneath it
+/// along these edges (`MockWorldsTreeNameListReader`), so the module holds each declaration's names once, however many
+/// declarations or worlds reach it.
+///
+/// Made once, in the pass that computes the shared declarations' tree names
+/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:declarationVisits:)`), and held by the shared graph for as
+/// long as `generateMockCode` keeps it: one module's mock generation. Its names are the fields of a declared list; a list
+/// of the names a root claims would go beside them, by the same IDs.
+struct MockWorldsTreeNameLists: Sendable {
+	/// Every distinct name, by ID, in the order the pass first met it.
+	let names: [String]
+	/// Each declaration's own builder function name's ID, or -1 for a declaration that is built in none (an alias).
+	let ownBuilderFunctionNames: [Int32]
+	/// Each declaration's own declared labels' IDs, each declaration's in a run starting at its offset; the last offset is
+	/// the count.
+	let ownNamesDeclaredOffsets: [Int32]
+	let ownNamesDeclared: [Int32]
+	/// Each declaration's built children, in a run starting at its offset; the last offset is the count.
+	let builtChildOffsets: [Int32]
+	let builtChildren: [Int32]
+
+	/// How many own names the lists hold: one builder function name per declaration built in one, and each declaration's
+	/// declared labels.
+	var namesHeld: Int {
+		ownBuilderFunctionNames.count(where: { $0 >= 0 }) + ownNamesDeclared.count
+	}
+
+	func builtChildren(of declaration: DeclarationID) -> ArraySlice<Int32> {
+		builtChildren[Int(builtChildOffsets[Int(declaration)])..<Int(builtChildOffsets[Int(declaration) + 1])]
+	}
+
+	func ownNamesDeclared(of declaration: DeclarationID) -> ArraySlice<Int32> {
+		ownNamesDeclared[Int(ownNamesDeclaredOffsets[Int(declaration)])..<Int(ownNamesDeclaredOffsets[Int(declaration) + 1])]
+	}
+}
+
+/// What a root's tree names read of the shared declarations beneath its frontiers (`MockWorldsTreeNameLists`): one walk
+/// beneath each frontier over the built edges, by ID alone, each declaration read once per root however many paths or
+/// frontiers reach it, and then the names of those it read, each once, sorted. One reader serves every root of a module
+/// in turn: each root's reads are stamped apart, so no set is allocated or cleared per root.
+///
+/// It holds the lists and a stamp per declaration and per name for as long as its caller keeps it: the naming of one
+/// module's mock roots.
+struct MockWorldsTreeNameListReader {
+	init(lists: MockWorldsTreeNameLists) {
+		self.lists = lists
+		declarationStamps = [Int](repeating: 0, count: lists.ownBuilderFunctionNames.count)
+		builderFunctionNameStamps = [Int](repeating: 0, count: lists.names.count)
+		declaredNameStamps = [Int](repeating: 0, count: lists.names.count)
+	}
+
+	/// How many shared declarations the current root's reads visited: each declaration beneath one of its frontiers, once.
+	var sharedDeclarationsVisited: Int {
+		declarationsRead.count
+	}
+
+	/// Starts the reads of another root.
+	mutating func startRoot() {
+		stamp += 1
+		declarationsRead.removeAll(keepingCapacity: true)
+	}
+
+	/// Reads every declaration strictly beneath `declaration`, a frontier's shared declaration, that the current root has
+	/// not read yet.
+	mutating func read(beneath declaration: DeclarationID) {
+		var pending = Array(lists.builtChildren(of: declaration))
+		while let next = pending.popLast() {
+			guard declarationStamps[Int(next)] != stamp else { continue }
+			declarationStamps[Int(next)] = stamp
+			declarationsRead.append(next)
+			pending.append(contentsOf: lists.builtChildren(of: next))
+		}
+	}
+
+	/// The builder function names and the declared labels of every declaration the current root read, each once, sorted.
+	mutating func namesRead() -> (builderFunctionNames: [String], namesDeclaredInBuilderFunctions: [String]) {
+		var builderFunctionNames = [String]()
+		var namesDeclared = [String]()
+		for declaration in declarationsRead {
+			let builderFunctionName = lists.ownBuilderFunctionNames[Int(declaration)]
+			if builderFunctionName >= 0, builderFunctionNameStamps[Int(builderFunctionName)] != stamp {
+				builderFunctionNameStamps[Int(builderFunctionName)] = stamp
+				builderFunctionNames.append(lists.names[Int(builderFunctionName)])
+			}
+			for name in lists.ownNamesDeclared(of: declaration) where declaredNameStamps[Int(name)] != stamp {
+				declaredNameStamps[Int(name)] = stamp
+				namesDeclared.append(lists.names[Int(name)])
+			}
+		}
+		return (builderFunctionNames.sorted(), namesDeclared.sorted())
+	}
+
+	private let lists: MockWorldsTreeNameLists
+	private var stamp = 0
+	private var declarationsRead = [DeclarationID]()
+	private var declarationStamps: [Int]
+	private var builderFunctionNameStamps: [Int]
+	private var declaredNameStamps: [Int]
 }
 
 extension MockWorldsSharedGraph {
