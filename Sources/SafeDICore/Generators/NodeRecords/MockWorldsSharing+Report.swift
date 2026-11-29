@@ -74,7 +74,7 @@ extension MockWorldsSharing {
 			guard let records = clean.0?.records, let builtWhole = clean.1, let wholeRecords = builtWhole.records else { return nil }
 			return PrelaidRowsWorld(mockedType: world.mockedType.asSource, rootBody: records.rootBody, wholeRootBody: wholeRecords.rootBody, outerDeclarations: builtWhole.outerDeclarations)
 		}
-		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, rows: rows.rows.map { ($0.isInSendableFamily, $0.reads) })
+		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, prelaid: TypeKeyBody.modulePassOfRows(prelaidRowInputs()))
 		differences += prelaidRowsComparison.differences
 		var configurations = MockWorldsConfigurationRecords(rows: rows)
 		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
