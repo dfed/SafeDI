@@ -65,7 +65,8 @@ extension ScopeGenerator {
 		// again are declarations the nodes' reads resolve to.
 		let bindings = rootBindings(levelNames)
 		let bindsOnlyNodes = MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings)
-		let outerDeclarations = MockLowering.outerDeclarations(around: bindings.receivesBoundAgain, declarationsAroundReceivesBoundAgain)
+		// A clean world's records are declared inside what its top graph's level gives, never what its world built whole does.
+		let outerDeclarations = cleanWorld?.outerDeclarations ?? MockLowering.outerDeclarations(around: bindings.receivesBoundAgain, declarationsAroundReceivesBoundAgain)
 		func report(refusal: NodeRecordRefusal?, everyRefusal: [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
 			guard cleanWorld == nil, isLaidOut || reportsRefusal else { return }
 			var report = NodeRecordsReport(
