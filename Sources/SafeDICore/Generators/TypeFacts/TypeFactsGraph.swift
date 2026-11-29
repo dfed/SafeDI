@@ -379,12 +379,9 @@ struct TypeFactsGraph: Sendable {
 			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
 			let propertyValues = ids.properties.values
 			for fillsOfCall in fillsOfCalls {
-				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(
-					receivedByFillTarget: { edge in
-						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
-					},
-					publicMockCallFillStructBindings: recordFacts(of: fillsOfCall.scope).publicMockCallFillStructBindings,
-				)
+				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(publicMockCallFillStructBindings: recordFacts(of: fillsOfCall.scope).publicMockCallFillStructBindings) { edge in
+					Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
+				}
 				fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
 				handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
 			}
@@ -3047,7 +3044,7 @@ struct FillsOfCall {
 	/// which the call's record decides alone: `publicMockCallFillStructBindings`, made once per record for the module
 	/// (`TypeFactsRecordFacts.publicMockCallFillStructBindings`), in the order of the call's fill arguments, which is the
 	/// order of its fill edges.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>, publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+	func structBindings(publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings], receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		guard !isPublicMockCall else {
 			var bindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
 			for ((edge, _), bindings) in zip(fillEdges, publicMockCallFillStructBindings) {
