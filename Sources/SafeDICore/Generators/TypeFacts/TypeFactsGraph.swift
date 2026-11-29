@@ -204,7 +204,7 @@ struct TypeFactsGraph: Sendable {
 		var ownOnlyIfAvailable = [[Int32]]()
 		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
 		// Each node's own receives only if available with the dependency that makes each, which the mock root's pins judge.
-		var ownOnlyIfAvailableReceives = [[(property: Int32, dependency: Dependency)]](repeating: [], count: nodes.count)
+		var ownOnlyIfAvailableReceives = [[OwnOnlyIfAvailableReceive]](repeating: [], count: nodes.count)
 		var declared = [[Int32]]()
 		var ownEscapingTypes = [[Int32]]()
 		var frontierTypesBeneath = [[Int32]](repeating: [], count: nodes.count)
@@ -230,7 +230,7 @@ struct TypeFactsGraph: Sendable {
 					if node.isOnlyIfAvailableAlias {
 						onlyIfAvailable.append(properties.id(of: fulfillingProperty))
 						if let dependency = node.scope.instantiable.dependencies.first(where: { $0.property == node.property }) {
-							ownOnlyIfAvailableReceives[index].append((properties.id(of: fulfillingProperty), dependency))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: properties.id(of: fulfillingProperty), dependency: dependency))
 						}
 						onlyIfAvailableUnwrapped.append(properties.id(of: fulfillingProperty.asUnwrappedProperty))
 					} else {
@@ -261,7 +261,7 @@ struct TypeFactsGraph: Sendable {
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(properties.id(of: dependency.property))
 							onlyIfAvailableUnwrapped.append(properties.id(of: dependency.property.asUnwrappedProperty))
-							ownOnlyIfAvailableReceives[index].append((properties.id(of: dependency.property), dependency))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: properties.id(of: dependency.property), dependency: dependency))
 						} else {
 							required.append(properties.id(of: dependency.property))
 						}
@@ -271,7 +271,7 @@ struct TypeFactsGraph: Sendable {
 						if isOnlyIfAvailable {
 							onlyIfAvailable.append(properties.id(of: fulfillingProperty))
 							onlyIfAvailableUnwrapped.append(properties.id(of: fulfillingProperty.asUnwrappedProperty))
-							ownOnlyIfAvailableReceives[index].append((properties.id(of: fulfillingProperty), dependency))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: properties.id(of: fulfillingProperty), dependency: dependency))
 						} else {
 							required.append(properties.id(of: fulfillingProperty))
 						}
@@ -486,7 +486,7 @@ struct TypeFactsGraph: Sendable {
 			onlyIfAvailable: onlyIfAvailableRows,
 			onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 			ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
-			frontierOnlyIfAvailable: frontiers.indices.map { frontiers[$0] == nil ? nil : (ownOnlyIfAvailable[$0], ownOnlyIfAvailableUnwrapped[$0]) },
+			frontierOnlyIfAvailable: frontiers.indices.map { frontiers[$0] == nil ? nil : FrontierOnlyIfAvailable(exact: ownOnlyIfAvailable[$0], unwrapped: ownOnlyIfAvailableUnwrapped[$0]) },
 			properties: properties.values,
 			unwrapped: propertyFactsOfNodes.unwrapped,
 			hiddenExactly: { node, insert in

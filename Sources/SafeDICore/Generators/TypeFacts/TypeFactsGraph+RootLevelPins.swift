@@ -19,6 +19,29 @@
 // SOFTWARE.
 
 extension TypeFactsGraph {
+	/// A receive only if available a node of the world declares itself, by the ID of its property. A struct, never a
+	/// tuple, in every array `rootLevelReceives` takes: under Swift 6.2.1 on Linux, a debug build of a merge that held
+	/// these arrays as arrays of labeled tuples crashed destroying a `TypeFactsReport` ("Bad pointer dereference"), which
+	/// the same merge under Swift 6.2 did not.
+	struct OwnOnlyIfAvailableReceive: Sendable {
+		let property: Int32
+		let dependency: Dependency
+	}
+
+	/// The receives only if available a frontier of a top graph reads from above, as the rows of its shared subtree hold
+	/// them, by property ID: exactly, and unwrapped. A struct for the reason `OwnOnlyIfAvailableReceive` gives.
+	struct FrontierOnlyIfAvailable: Sendable {
+		let exact: [Int32]
+		let unwrapped: [Int32]
+	}
+
+	/// A frontier's rows of the pinnable receives, exactly and unwrapped. A struct for the reason
+	/// `OwnOnlyIfAvailableReceive` gives.
+	private struct FrontierPinnableRows {
+		let exact: BitRows
+		let unwrapped: BitRows
+	}
+
 	/// What the root of a mock root's world and each of its children receive from above, with the mock root's pins
 	/// applied (`TypeFactsMockRootPins`): a receive only if available the mock passes `nil` because a required receive
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no
@@ -44,8 +67,8 @@ extension TypeFactsGraph {
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
-		ownOnlyIfAvailableReceives: [[(property: Int32, dependency: Dependency)]],
-		frontierOnlyIfAvailable: [(exact: [Int32], unwrapped: [Int32])?],
+		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
+		frontierOnlyIfAvailable: [FrontierOnlyIfAvailable?],
 		properties: [Property],
 		unwrapped: [Int32],
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
@@ -136,9 +159,9 @@ extension TypeFactsGraph {
 			followsEdge: followsEdge,
 		).rows
 		// A frontier's rows are a shared subtree's, which no pin reaches: they stay as they are, hidden as the world hides them.
-		let frontierRows: (exact: BitRows, unwrapped: BitRows)? = if frontierOnlyIfAvailable.contains(where: { $0 != nil }) {
-			(
-				ReadsFromAbove(
+		let frontierRows: FrontierPinnableRows? = if frontierOnlyIfAvailable.contains(where: { $0 != nil }) {
+			FrontierPinnableRows(
+				exact: ReadsFromAbove(
 					graph: graph,
 					own: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
 						for property in frontierOnlyIfAvailable[node]?.exact ?? [] where isPinnable(property) {
@@ -148,7 +171,7 @@ extension TypeFactsGraph {
 					hidden: BitRows(rowCount: nodes.count, columnCount: properties.count, columnsOfRow: hiddenExactly),
 					followsEdge: followsEdge,
 				).rows,
-				ReadsFromAbove(
+				unwrapped: ReadsFromAbove(
 					graph: graph,
 					own: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
 						for property in frontierOnlyIfAvailable[node]?.unwrapped ?? [] where isPinnable(property) {
