@@ -217,10 +217,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 				for (label, bindings) in childBindingsByLabel {
 					if bindsLevelBesideParameters {
-						let besideParameters = bindings.filter { $0.state == .available || $0.property.propertyType.isInstantiator } + (contextInside[label] ?? [])
+						// A child built after the call is no declaration the call sees (`nearestBindings`).
+						let besideParameters = bindings.filter { $0.state == .available } + (contextInside[label] ?? [])
 						calleeContext[label] = besideParameters.isEmpty ? nil : besideParameters
 					} else {
-						calleeContext[label] = Self.nearestBindings(bindings, shadowing: contextInside[label])
+						calleeContext[label] = Self.nearestBindings(bindings, shadowing: contextInside[label], keepsInstantiatorsBuiltLater: !world.isMockWorld)
 					}
 				}
 				if receivesPassedNil.indices.contains(Int(callee)) {
@@ -269,7 +270,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && renamedLabels.isDisjoint(with: labelsOneCallAnswers)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, mergesInstantiatorsOneCallLacks: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -369,12 +370,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// What a call sees of a label its caller's children declare as `bindings`, which are nearer than `shadowed`, what the
-	/// caller sees of the label: the children built before the call, and each `Instantiator` not built yet, which a loop
-	/// of builders may give the read (`binding(reading:in:)`). A child not built yet gives a read nothing, so it is left
-	/// out, and a call that sees only such children sees no declaration (`nil`), as a call does whose caller declares none;
-	/// where a declaration above is available, though, the children hide it, which the mark `hiddenAvailable` keeps.
-	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?) -> [Binding]? {
-		var nearest = bindings.filter { $0.state == .available || $0.property.propertyType.isInstantiator }
+	/// caller sees of the label: the children built before the call, and, where `keepsInstantiatorsBuiltLater`, each
+	/// `Instantiator` not built yet, which a loop of builders may give the read (`binding(reading:in:)`). A child not built
+	/// yet gives a read nothing, so it is left out, and a call that sees only such children sees no declaration (`nil`), as
+	/// a call does whose caller declares none; where a declaration above is available, though, the children hide it, which
+	/// the mark `hiddenAvailable` keeps. A mock's world keeps no `Instantiator` not built yet: a loop member reads its
+	/// loop's builders from its own rebindings (`TypeFactsWorld.madeAgain(from:)`), and a read of one by any other type
+	/// finds no declaration, so the call is passed `nil` as a call whose caller declares none is.
+	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?, keepsInstantiatorsBuiltLater: Bool) -> [Binding]? {
+		var nearest = bindings.filter { $0.state == .available || (keepsInstantiatorsBuiltLater && $0.property.propertyType.isInstantiator) }
 		if !nearest.contains(where: { $0.state == .available }), let hidden = shadowed?.first(where: { $0.state == .available || $0.state == .hiddenAvailable }) {
 			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable))
 		}
@@ -386,20 +390,40 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// parameter, which the call that sees nothing passes `nil` (the engine's `TypeKeyBody.spelledArgument`), so one
 	/// variant serves a call that answers a read only if available and a call that does not. Where the calls see
 	/// declarations that differ only in that one's is the optional form of the other's, the variant sees the optional
-	/// ones, which the same parameter carries. Each merge only adds a label or makes a declaration optional, so the
-	/// result does not depend on the order the calls are met in.
+	/// ones, which the same parameter carries. Where `mergesInstantiatorsOneCallLacks`, in a mock's world, an
+	/// `Instantiator` of a label one call sees beside the declarations both see, which the other call's caller builds
+	/// after it (`nearestBindings`), is taken as a label is: a read of it is a parameter the other call passes `nil`. Each
+	/// merge only adds a label or an `Instantiator`, or makes a declaration optional, and an `Instantiator` provides no form
+	/// another declaration of its label provides, so the result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]]) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], mergesInstantiatorsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				guard existingBindings.map(\.unwrapped) == bindings.map(\.unwrapped) else { throw .onlyIfAvailableAnsweredApart }
-				merged[label] = zip(existingBindings, bindings).map { $0.property.typeDescription.isOptional ? $0 : $1 }
+				merged[label] = try Self.bindings(merging: existingBindings, with: bindings, mergesInstantiatorsOneCallLacks: mergesInstantiatorsOneCallLacks)
 			} else {
 				merged[label] = bindings
 			}
 		}
 		return merged
+	}
+
+	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
+	/// the optional one where the calls see a declaration and its optional form, then, where
+	/// `mergesInstantiatorsOneCallLacks`, each `Instantiator` only one of them sees.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states or another
+	///   order, or one sees a declaration the other does not that is not such an `Instantiator`.
+	private static func bindings(merging existing: [Binding], with other: [Binding], mergesInstantiatorsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
+		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
+		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
+		let existingShared = existing.filter { otherProperties.contains($0.property.asUnwrappedProperty) }
+		let otherShared = other.filter { existingProperties.contains($0.property.asUnwrappedProperty) }
+		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
+			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
+		guard existingShared.map(\.unwrapped) == otherShared.map(\.unwrapped),
+		      onlyOneCallSees.isEmpty || (mergesInstantiatorsOneCallLacks && onlyOneCallSees.allSatisfy(\.property.propertyType.isInstantiator))
+		else { throw .onlyIfAvailableAnsweredApart }
+		return zip(existingShared, otherShared).map { $0.property.typeDescription.isOptional ? $0 : $1 } + onlyOneCallSees
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
