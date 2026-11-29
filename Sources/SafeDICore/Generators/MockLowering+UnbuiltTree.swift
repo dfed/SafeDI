@@ -93,6 +93,7 @@ struct UnbuiltMockRoot: Sendable {
 		let worldRoot = promoted.worldRoot
 		var declarationVisits = 0
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
+		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits),
 		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: promoted.allReceived)
 		else { return .keepsTree(.treeNames) }
@@ -101,14 +102,17 @@ struct UnbuiltMockRoot: Sendable {
 		// each checked as the tree checks a child it builds, through no other module's names
 		// (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree checks through
 		// its hole's modules, is no place of a mock root's world.
+		var declarationsScanned = 0
 		let holdsErasedInstantiatorForwardingOtherProperties = (0..<Int32(world.declarationCount)).contains { declaration in
-			switch world.kind(of: declaration) {
+			declarationsScanned += 1
+			return switch world.kind(of: declaration) {
 			case .erasedInstantiator, .sendableErasedInstantiator:
 				!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
 			case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
 				false
 			}
 		}
+		GenerationWork.record(declarationsScanned, by: .scanningMockWorldForErased)
 		guard !holdsErasedInstantiatorForwardingOtherProperties else { return .keepsTree(.erasedInstantiator) }
 		return .leftUnbuilt(UnbuiltMockRoot(
 			worldRoot: MockWorldRoot(scope: worldRoot, receivesPassedNil: promoted.receivesPassedNil),

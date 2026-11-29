@@ -351,6 +351,7 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
+		GenerationWork.record(visitedScopesInMockTree.count, by: .promotingMockRoot)
 		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
 			throw error
 		}
@@ -508,6 +509,7 @@ extension DependencyTreeGenerator {
 				extendedTypes: extendedTypeDeclarations,
 				walksFillsOfPublicMockCalls: compilesGeneratedMocks,
 			)
+			GenerationWork.record(constructions.count, by: .promotingMockRoot)
 			let inaccessibleConstructions = Self.inaccessibleConstructions(
 				constructions,
 				from: emittingModule,
@@ -748,6 +750,7 @@ extension DependencyTreeGenerator {
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
 		guard checks.asksWorldForSendableCaptures || checks.asksWorldForCycleLabels || comparesTree else { return nil }
 		let world = TypeFactsGraph(root: ConstructionScope(table: promoted.mockRootTable, record: promoted.mockRootRecord), forMockGeneration: true)
+		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 		let findsSendableCapture = !checks.asksWorldForSendableCaptures && !comparesTree ? nil : DeclarationsAnsweringReads(
 			world: world,
 			mockRoot: DeclarationsAnsweringReads.MockRoot(
@@ -760,6 +763,7 @@ extension DependencyTreeGenerator {
 					}.map { DeclarationsAnsweringReads.Declaration(property: $0.asUnwrappedProperty, instanceProperty: instanceProperty) }.sorted { $0.property < $1.property }
 				},
 			),
+			countingWorkAs: .findingMockSendableCapture,
 		).sendableFunctionCapturesWrapper
 		return MockRootWorldAnswers(
 			findsSendableCapture: findsSendableCapture,
@@ -1590,6 +1594,7 @@ extension DependencyTreeGenerator {
 				fillScopeIndex += 1
 			}
 		}
+		GenerationWork.record(walkedScopes.count, by: .promotingMockRoot)
 		return orderedIndices.map { promotedChildren[$0] }
 	}
 
@@ -1600,7 +1605,10 @@ extension DependencyTreeGenerator {
 	/// the scopes left to walk, since a tree can be as deep as the module has types.
 	private func validateMockRootScopeForCycles(_ mockRootScope: Scope) throws {
 		var scopesToWalk = [ScopeToWalkForCycles(scope: mockRootScope, propertyStack: [], scopeStack: [], lazilyInstantiatedDeclarations: [:])]
+		var scopesWalked = 0
+		defer { GenerationWork.record(scopesWalked, by: .promotingMockRoot) }
 		while let scopeToWalk = scopesToWalk.popLast() {
+			scopesWalked += 1
 			let scope = scopeToWalk.scope
 			let propertyStack = scopeToWalk.propertyStack
 			// Check dependencies for cycles (catches @Received references back to ancestors).

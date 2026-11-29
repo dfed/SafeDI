@@ -90,9 +90,12 @@ struct TypeFactsSendableConfigurations: Sendable {
 		var declarationsToFold = graph.edges(from: 0).map { (node: Int($0), parentContext: rootContext) }
 		// The contexts each declaration was folded in, a bit each.
 		var foldedContexts = [UInt8](repeating: 0, count: graph.nodes.count)
+		// The (declaration, context) states folded, which `GenerationWork` counts with the declarations.
+		var statesFolded = 0
 		while let (node, parentContext) = declarationsToFold.popLast() {
 			guard foldedContexts[node] & parentContext.bit == 0 else { continue }
 			foldedContexts[node] |= parentContext.bit
+			statesFolded += 1
 			if keyIsOnCycle[Int(cycleKeyByNode[node])] {
 				declarationsToFold += folding.foldPaths(from: node, parentContext: parentContext, componentByKey: componentByKey)
 			} else {
@@ -103,6 +106,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 			}
 		}
 		typeNames = folding.typeNames
+		GenerationWork.record(graph.nodes.count + statesFolded, by: .foldingMockSendableConfigurations)
 	}
 
 	/// The concrete types, as spelled, whose configuration takes the `Sendable` form.
