@@ -44,7 +44,7 @@ public enum SeamPlacesWalkedOnceChecks {
 				holeByPath[spelled(hole.sitePath)] = hole
 			}
 			var differing = [String]()
-			for (path, (route, opensSendableFunction)) in zip(facts, zip(siteWalk.factsRoutes, siteWalk.factsSitesOpenSendableFunction)) {
+			for (path, (route, (opensSendableFunction, cycleParameterLabelsAtPosition))) in zip(facts, zip(siteWalk.factsRoutes, zip(siteWalk.factsSitesOpenSendableFunction, siteWalk.factsCycleParameterLabelsAtPosition))) {
 				guard let hole = holeByPath[path] else { continue }
 				guard let route else {
 					differing.append("\(path): unassembled")
@@ -62,10 +62,8 @@ public enum SeamPlacesWalkedOnceChecks {
 				if query.stack(along: route).map({ "\($0.property.asSource)@\($0.concreteType.asSource)" }) != zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map({ "\($0.asSource)@\($1.asSource)" }) {
 					differing.append("\(path): stack")
 				}
-				let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: opensSendableFunction, places: siteWalk.factsPlaces)
-				// Until the per-variant cycle fold lands, a graph where a variant's function takes different cycle parameters at
-				// different places lists one variant's at every route (`factsTakeDifferentCycleParametersAtSomePlace`).
-				if !siteWalk.factsTakeDifferentCycleParametersAtSomePlace, answers.fields.map({ json($0) }) != hole.fields.map({ json($0) }) {
+				let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: opensSendableFunction, places: siteWalk.factsPlaces, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
+				if answers.fields.map({ json($0) }) != hole.fields.map({ json($0) }) {
 					let factsFields = answers.fields.map { json($0) }
 					let treeFields = hole.fields.map { json($0) }
 					let first = factsFields.indices.first { $0 >= treeFields.count || factsFields[$0] != treeFields[$0] } ?? factsFields.count
@@ -77,7 +75,7 @@ public enum SeamPlacesWalkedOnceChecks {
 						}.joined(separator: " / ")
 					}
 					let treeRoute = observation.siteHoles.firstIndex { $0.innerSeamType == nil && spelled($0.sitePath) == path }.map { observation.routeBySite[$0] }
-					differing.append("\(path): facts route \(describe(route, in: siteWalk.factsPlaces)); tree route \(treeRoute.map { describe($0, in: observation.places) } ?? "none")")
+					differing.append("\(path): facts route \(describe(route, in: siteWalk.factsPlaces)), cycle parameters taken \(cycleParameterLabelsAtPosition.map { "\($0)" } ?? "as listed"); tree route \(treeRoute.map { describe($0, in: observation.places) } ?? "none")")
 					differing.append("\(path): fields \(answers.fields.map(\.property.label)), per site \(hole.fields.map(\.property.label)); first differing facts \(factsFields.dropFirst(first).first ?? "none"), tree \(treeFields.dropFirst(first).first ?? "none")")
 				}
 			}

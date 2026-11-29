@@ -623,7 +623,7 @@ extension DependencyTreeGenerator {
 				factsRoutes: factsSites.map(\.route),
 				factsSitesOpenSendableFunction: factsSites.map(\.opensSendableFunction),
 				factsCaseIndices: factsSites.map(\.caseIndex),
-				factsTakeDifferentCycleParametersAtSomePlace: assembledPlaces.takesDifferentCycleParametersAtSomePlace,
+				factsCycleParameterLabelsAtPosition: factsSites.map(\.cycleParameterLabelsAtPosition),
 				factsPlaces: assembledPlaces.places,
 			)
 		}

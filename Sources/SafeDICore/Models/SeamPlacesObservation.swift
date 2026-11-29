@@ -104,11 +104,10 @@ extension SeamSignature.Places {
 			public let factsSitesOpenSendableFunction: [Bool]
 			/// Beside each of `factsSitePaths`, its own case in `factsPlaces`, `nil` where none was assembled.
 			public let factsCaseIndices: [Int?]
-			/// Whether some variant's function takes different cycle parameters at different places
-			/// (`SeamAssembledPlaces.takesDifferentCycleParametersAtSomePlace`): the graph from facts lists one variant's cycle
-			/// parameters at every route to it until the facts core's per-variant cycle fold lands, so the fields along its
-			/// routes are not yet the walk's.
-			public let factsTakeDifferentCycleParametersAtSomePlace: Bool
+			/// Beside each of `factsSitePaths`, the labels each level of its route takes as cycle parameters at its place
+			/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`), for `RouteAnswers`; `nil` where no variant's
+			/// function takes a cycle parameter.
+			public let factsCycleParameterLabelsAtPosition: [[[String]]?]
 			/// The graph the seam's facts assemble, without the walk's presentation additions.
 			public let factsPlaces: SeamSignature.Places
 		}

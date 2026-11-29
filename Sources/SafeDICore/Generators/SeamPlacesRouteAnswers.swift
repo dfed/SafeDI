@@ -38,12 +38,23 @@ extension SeamSignature.Places {
 		/// The positions on the route whose level opens a `@Sendable` function, in route order.
 		public private(set) var openingPositions = [Int]()
 
-		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places) {
+		/// - Parameter cycleParameterLabelsAtPosition: Where a variant's levels list the cycle parameters its function takes at
+		///   any of its places, the labels the function takes at each position's place, in the order it takes them: a cycle
+		///   parameter the place does not take is no declaration of the route. `nil` where each level's list is its place's.
+		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil) {
 			self.route = route
 			// The order the labels are bound in: a label bound again moves to its later place.
 			var labelsInBindingOrder = [String]()
 			for (position, level) in route.levels.enumerated() {
-				for (index, declaration) in places.declarationsBeforeAnyNextProperty(ofLevel: level).enumerated() {
+				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
+				var indices = Array(declarations.indices)
+				if let labelsTaken = cycleParameterLabelsAtPosition?[position], let firstParameter = indices.first(where: { declarations[$0].isCycleParameter }) {
+					// The parameters the place takes stand where the level lists its first, in the order the place takes them.
+					let taken = labelsTaken.compactMap { label in declarations.firstIndex { $0.isCycleParameter && $0.field.property.label == label } }
+					indices = indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
+				}
+				for index in indices {
+					let declaration = declarations[index]
 					let label = declaration.field.property.label
 					if nearest.updateValue((position, index), forKey: label) != nil {
 						labelsInBindingOrder.removeAll { $0 == label }
