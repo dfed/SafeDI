@@ -248,18 +248,21 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 5, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 3, growsWith: "seams of the module", lane: "facts core"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 7, growsWith: "seams of the module", lane: "facts core"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamTreeReads.swift": PendingRootedSites(count: 1, growsWith: "seams of the module, where a test observes their reads", lane: "facts core"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 3, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockLowering+Walk.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 9, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockTreeNamesFromWorld.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "lane 7"),
-		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 5, growsWith: "production roots the records lay out", lane: "node records integrator"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 16, growsWith: "production and seam-world roots the records lay out", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
 		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReceivedValueSupplies.swift": PendingRootedSites(count: 2, growsWith: "seam roots", lane: "facts core"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
+		"Sources/SafeDICore/Models/ConstructionScope.swift": PendingRootedSites(count: 1, growsWith: "nothing: the declaration of `scopesOfWorld` itself", lane: "node records integrator, with the refusal bit"),
 	]
 
 	/// What a rooted site spells (`SourceRule.typeFactsRootedInitializer`), the patterns `rooted-sites.sh` counts.

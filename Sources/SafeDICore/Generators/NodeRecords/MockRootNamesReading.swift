@@ -30,6 +30,7 @@ protocol MockRootNamesReading {
 	func passedUpBuilderName(of property: Property) -> String?
 	func uncoveredParameterName(of property: Property) -> String?
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding?
+	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder?
 	var namesBoundAgain: [String: [TypeDescription: String]] { get }
 	var namesApart: [String: [TypeDescription: String]] { get }
 	var namesUncoveredParameterApart: Bool { get }

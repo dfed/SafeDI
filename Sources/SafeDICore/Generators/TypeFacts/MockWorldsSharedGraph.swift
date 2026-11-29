@@ -485,7 +485,8 @@ extension TypeFactsGraph {
 		return zip(readTexts, outcomes.forms(of: Int32(variant))).map(OutcomeCell.init(read:form:)).sorted { $0.read < $1.read }
 	}
 
-	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:)`).
+	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:arrivals:in:)`):
+	/// none in a world that holds no cycle.
 	func parameterFacts(of variant: Int) -> String {
 		"\((cycleFacts.map { parameters(of: VariantID(variant), arrivals: TypeFactsReadArrivals(world: self), in: $0) } ?? []).map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
 	}
