@@ -69,3 +69,28 @@ extension SeamPlaceLevels {
 		}
 	}
 }
+
+extension SeamPlaceLevels {
+	/// Each builder whose access or type found from the cases of its places differs from the one found from its sites, and
+	/// each place whose case's builder differs from the first builder whose walk of the enums meets its site. Holds while a
+	/// builder can be found from its sites, and lets every builder and place read the cases.
+	var builderFromCasesMismatches: [String] {
+		guard let comparison = buildersFromCasesComparison else { return [] }
+		var mismatches = [String]()
+		for builder in comparison.builders {
+			let byCase = Self.spelled(builder.byCase)
+			let bySite = Self.spelled(builder.bySite)
+			if byCase != bySite {
+				mismatches.append("The builder \(builder.label) of \(seamType.asSource) is \(byCase) by its cases and \(bySite) by its sites")
+			}
+		}
+		for place in comparison.places where place.builderLabelByCase != place.builderLabelBySite {
+			mismatches.append("The place \(place.sitePath.map(\.label).joined(separator: ".")) of \(seamType.asSource) takes \(place.builderLabelByCase) by its case and \(place.builderLabelBySite) by its site")
+		}
+		return mismatches
+	}
+
+	private static func spelled(_ answer: SeamBuildersFromCasesComparison.Answer) -> String {
+		"[access \(answer.tierAccess) cause \(answer.accessCause.map { "\($0)" } ?? "-") narrowed by \(answer.narrowingInnerSeam?.asSource ?? "-") type \(answer.readableParameterType.asSource)]"
+	}
+}

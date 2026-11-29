@@ -1379,6 +1379,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		ownerLazilyInstantiatedInstanceProperties: Set<Property> = [],
 		carrierSite: SeamHoles.CarrierSite? = nil,
 		siteRouteMembers: [SeamSignature.Hole.RouteStep.Member?] = [],
+		sitePlacesCursor: SeamPlacesCursor? = nil,
 	) {
 		scopeData = .hole(property: holeProperty, erasedToConcreteExistential: erasedToConcreteExistential, site: site)
 		self.ownerPropertyStack = ownerPropertyStack
@@ -1434,6 +1435,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		seamAndFillFields.valuesBindings = carrierSite?.formations ?? []
 		seamAndFillFields.siteCarrierUse = carrierSite?.use
 		seamAndFillFields.siteRouteMembers = siteRouteMembers
+		seamAndFillFields.sitePlacesCursor = sitePlacesCursor
 		seamAndFillFieldsStorage = SeamAndFillFieldsStorage.storing(seamAndFillFields)
 		isBuiltByFill = false
 		fillReturnsWrapperBuilder = false
@@ -1695,6 +1697,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"fillFieldSelection": .copied,
 			"siteCarrierUse": .recomputed,
 			"siteRouteMembers": .recomputed,
+			"sitePlacesCursor": .copied,
 			"fillCarrierUse": .copied,
 			"fillJudgementTree": .copied,
 			"fillsStoodFor": .copied,
@@ -5207,6 +5210,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 		/// No signature, call or guard reads it, so no caller depends on another module's setting.
 		var generatesPlainInitializers = false
+		/// The seam's facts graph for the pass whose tree is built from this root, which places each generator of the tree
+		/// (`SeamPlacesCursor`): set only on the root a pass builds its tree from, once the signature it is built from holds
+		/// a hole, and never kept past the pass.
+		var placesCursorWorld: SeamPlacesCursorWorld?
 
 		/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 		/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it
@@ -5312,6 +5319,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var fillFieldSelection: FillFieldSelection?
 		var siteCarrierUse: SeamCarrierValues.Use?
 		var siteRouteMembers: [SeamSignature.Hole.RouteStep.Member?] = []
+		var sitePlacesCursor: SeamPlacesCursor?
 		var fillCarrierUse: SeamCarrierValues.Use?
 		var fillJudgementTree: ScopeGenerator?
 		var fillsStoodFor: [FillStoodFor] = []
@@ -5358,6 +5366,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				|| fillFieldSelection != nil
 				|| siteCarrierUse != nil
 				|| !siteRouteMembers.isEmpty
+				|| sitePlacesCursor != nil
 				|| fillCarrierUse != nil
 				|| fillJudgementTree != nil
 		}
@@ -5967,18 +5976,24 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// The payloads of the cases on the routes to the places beneath this scope that the seam's tree binds just before this
 	/// scope's builder function (`SeamHoles.valuesBindings(at:)`): empty but where a case nested by type leads through this
 	/// scope's property.
-	nonisolated private var valuesBindings: [SeamHoles.ValuesBinding] {
+	nonisolated var valuesBindings: [SeamHoles.ValuesBinding] {
 		seamAndFillFieldsStorage?.fields.valuesBindings ?? []
 	}
 
 	/// For a hole whose case is a carrier's, how its member takes its values (`SeamHoles.carrierSite(at:)`); `nil` elsewhere.
-	nonisolated private var siteCarrierUse: SeamCarrierValues.Use? {
+	nonisolated var siteCarrierUse: SeamCarrierValues.Use? {
 		seamAndFillFieldsStorage?.fields.siteCarrierUse
 	}
 
 	/// For a hole's site, the member call each step of its route makes (`SeamHoles.routeMembers(at:)`); empty elsewhere.
 	nonisolated var siteRouteMembers: [SeamSignature.Hole.RouteStep.Member?] {
 		seamAndFillFieldsStorage?.fields.siteRouteMembers ?? []
+	}
+
+	/// For a hole's site, where the seam's place graph builds it (`SeamPlacesCursor`): `nil` elsewhere, in a tree built
+	/// before the seam's signature holds a place, and where the graph places no edge of the site.
+	nonisolated var sitePlacesCursor: SeamPlacesCursor? {
+		seamAndFillFieldsStorage?.fields.sitePlacesCursor
 	}
 
 	/// For a fill of a place whose case is a seam's carrier's, how the fill takes the case's values: the struct of the run
@@ -5990,7 +6005,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// The structs the member calls the seam's tree makes at the top of this scope's builder function return, a `@Sendable`
 	/// function (`SeamHoles.memberCallsInsideFunction(at:)`): empty but where a builder struct's `@Sendable` member leads
 	/// through this scope's property.
-	nonisolated private var memberCallsInsideFunction: [SeamHoles.ValuesBinding] {
+	nonisolated var memberCallsInsideFunction: [SeamHoles.ValuesBinding] {
 		seamAndFillFieldsStorage?.fields.memberCallsInsideFunction ?? []
 	}
 

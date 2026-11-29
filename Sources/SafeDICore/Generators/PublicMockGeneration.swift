@@ -628,7 +628,7 @@ extension ScopeGenerator {
 				accessCause: builder.accessCause,
 				role: .received(Property(label: builder.label, typeDescription: functionType), isRequired: true),
 				builder: builder,
-				hole: holes.first { shapedBuilders?.builderBySite[$0.site]?.label == builder.label },
+				hole: shapedBuilders?.holesWithBuilders.first { $0.builder.label == builder.label }?.hole,
 			))
 			leadingParameters[leadingParameters.count - 1].narrowerTierNames = builder.narrowerTierLabels
 		}

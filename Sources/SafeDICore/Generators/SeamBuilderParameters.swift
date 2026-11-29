@@ -604,6 +604,7 @@ extension DependencyTreeGenerator {
 				)
 			},
 		)
+		observedPlaceLevels?.cursorReport = assembledPlaces.map { SeamHolesCursorReport(tree: generator, places: $0) }
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (hole, caseIndex) in zip(holes, caseIndexByHole) where caseIndex >= 0 {
 			caseIndexBySite[hole.site] = caseIndex
@@ -634,6 +635,7 @@ extension DependencyTreeGenerator {
 			observedPlaceLevels.isPublicMock = isPublicMock
 			observedPlaceLevels.caseNamesComparisons = builders.caseNamesComparisons
 			observedPlaceLevels.placeCaseSiteComparisons = builders.placeCaseSiteComparisons
+			observedPlaceLevels.buildersFromCasesComparison = builders.buildersFromCasesComparison
 			SeamPlaceLevels.observer?(observedPlaceLevels)
 		}
 	}
