@@ -239,15 +239,18 @@ enum NodeRecordsChecks {
 						}
 					}) {
 						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-							let outcome = Self.outcome(of: report)
+							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
 								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
 							}
 							if let reportPath {
-								let state = report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
-								append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.map(String.init).joined(separator: ","))\n", toFileAt: reportPath)
+								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
+								append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
 							}
-							enclosingObserver?(report)
+							// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
+							if !report.comparesWholeMockText {
+								enclosingObserver?(report)
+							}
 						}) {
 							try await body()
 						}
@@ -256,6 +259,51 @@ enum NodeRecordsChecks {
 			}
 		}
 	}
+
+	/// `outcome(of:)`, with the entries named as text, except for a mock root's whole text laid out from its records
+	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or equals it once the
+	/// approved mock differences are rewritten out of it by `Scripts/node-records-mock-approved-differences.py`, whose
+	/// entries then account for every difference. Otherwise each difference fails, and so does the first line the
+	/// rewritten texts differ on.
+	static func outcomeJudgingMockText(of report: NodeRecordsReport) -> (differences: [String], approvedEntries: [String]) {
+		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
+			let outcome = outcome(of: report)
+			return (outcome.differences, outcome.approvedEntries.map(String.init))
+		}
+		let directory = TestTemporaryDirectory.uniquePath(prefix: "safedi-mock-text-")
+		defer { try? FileManager.default.removeItem(at: directory) }
+		let recordsFile = directory.appendingPathComponent("records.swift")
+		let walkFile = directory.appendingPathComponent("walk.swift")
+		let process = Process()
+		let output = Pipe()
+		do {
+			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+			try texts.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
+			try texts.tree.write(to: walkFile, atomically: true, encoding: .utf8)
+			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+			process.arguments = ["python3", mockApprovedDifferencesScript.path, recordsFile.path, walkFile.path]
+			process.standardOutput = output
+			process.standardError = output
+			try process.run()
+		} catch {
+			return (report.differences + ["the approved mock differences could not be judged: \(error)"], [])
+		}
+		let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+		process.waitUntilExit()
+		let approvedPrefix = "equal after rewrite (entries: "
+		guard process.terminationStatus == 0, printed.hasPrefix(approvedPrefix), printed.hasSuffix(")") else {
+			return (report.differences + ["after the approved mock differences: \(printed)"], [])
+		}
+		let entries = printed.dropFirst(approvedPrefix.count).dropLast()
+		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
+	}
+
+	/// The script that rewrites the approved mock differences, in this checkout.
+	private static let mockApprovedDifferencesScript = URL(fileURLWithPath: #filePath)
+		.deletingLastPathComponent()
+		.deletingLastPathComponent()
+		.deletingLastPathComponent()
+		.appendingPathComponent("Scripts/node-records-mock-approved-differences.py")
 
 	/// The differences of `report` that fail its test, and the entries of the approved differences that account for the
 	/// rest. A root's differences are approved only together: the code laid out from its records, each approved

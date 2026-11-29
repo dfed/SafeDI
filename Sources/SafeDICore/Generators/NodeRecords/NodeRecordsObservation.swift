@@ -350,6 +350,9 @@ public struct NodeRecordsReport: Sendable {
 	/// Whether the root is a mock's: its records are compared with no tree's, so `differences` is empty, and a test
 	/// compares the code laid out from them, or the values that code builds, with the mock's walk's.
 	public var isMockRoot = false
+	/// Whether the report compares a mock root's whole text laid out from its records with the text its walk writes,
+	/// in a report of its own beside the root's report (`DependencyTreeGenerator.reportMockTextDifferences`).
+	public var comparesWholeMockText = false
 	/// The root's code as its tree spells it and as it is laid out from node records, where both were laid out: what a
 	/// test rewrites by the approved differences before it reports the root as differing.
 	public var comparedTexts: NodeRecordsComparedTexts?

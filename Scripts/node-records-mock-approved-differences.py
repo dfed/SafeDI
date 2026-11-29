@@ -59,8 +59,9 @@ def block_end(lines,i):
     j=i+1
     while j<len(lines) and lines[j]!=close: j+=1
     return j
-LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration: ')
-LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration): [^,]*$')
+# a level's argument named apart from a property's builder takes trailing underscores (entry 11)
+LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration_*: ')
+LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration_*): [^,]*$')
 def find_call_arg(line,name):
     """returns (start,end,expr) of ', safeDIOverrides: EXPR' in a call of name"""
     for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',line):
@@ -118,7 +119,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
     level=set()
     for line in lines:
-        if '_loopConfiguration: ' not in line: continue
+        if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
             if name in line:
                 r=find_call_arg(line,name)
@@ -502,7 +503,7 @@ def unhoist(text,walk=None):
             hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
-                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
+                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
                     e=block_end(body,k)
                     # entry 10: a public mock's guard line stands before the function that calls the mock
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
@@ -623,8 +624,12 @@ def e6(text,walk=None):
         out.append(line)
     return '\n'.join(out)
 E6_CALL=re.compile(r'(?<![\w.`])(?:(?:[A-Z]\w*\.)*[A-Z]\w*(?:\.\w+)?|safeDIBuilder)\(')
+E4=re.compile(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2')
 def e4(text,walk=None):
-    return re.sub(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2',r'\1 = \2',text,flags=re.M)
+    # a binding the walk writes with its type too, as a member of a loop of builders binds a builder under a rename,
+    # is no difference and keeps its type
+    stated=set(line.strip() for line in walk.split('\n')) if walk is not None else set()
+    return '\n'.join(line if line.strip() in stated else E4.sub(r'\1 = \2',line) for line in text.split('\n'))
 def e20(text,walk=None):
     # entry 20, cycle kind form c: the places list's declaration and the calls that hand it on are removed.
     # What a function then reads of its configuration, and every other line, stays in the byte comparison.
