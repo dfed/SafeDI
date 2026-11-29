@@ -514,12 +514,18 @@ extension DependencyTreeGenerator {
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
 		let sortedHoles = order.map { holes[$0] }
 		guard draftsPlaceLevels else {
-			guard presentsAssembledPlaces, let assembledPlaces else { return HolesAndPlaces(holes: sortedHoles) }
-			// Each place a call presents is a case of its own for each call; its hole is the first call's.
-			for presented in presentedPlaces {
-				guard presented.calledCase.caseIndex >= 0,
-				      let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presented.callRoute, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase)
-				else { return HolesAndPlaces(holes: sortedHoles) }
+			// Each place a call presents is a case of its own for each call; its hole is the first call's. A call whose seam's
+			// graph was not built names no case.
+			let passedUpCaseIndices = presentedPlaces.compactMap { presented in
+				presented.calledCase.caseIndex >= 0 ? assembledPlaces?.passedUpCaseIndex(presentedByCallAt: presented.callRoute, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase) : nil
+			}
+			guard presentsAssembledPlaces, let assembledPlaces, passedUpCaseIndices.count == presentedPlaces.count else {
+				if assembledPlaces != nil {
+					GenerationWork.record(1, by: .presentingSeamHolesWithoutPlaceGraph)
+				}
+				return HolesAndPlaces(holes: sortedHoles)
+			}
+			for (presented, caseIndex) in zip(presentedPlaces, passedUpCaseIndices) {
 				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 					calledCopyDeclarations: presented.place.calledCopyDeclarations,
 					uncarriedReplacedOnPathsToCalls: [],

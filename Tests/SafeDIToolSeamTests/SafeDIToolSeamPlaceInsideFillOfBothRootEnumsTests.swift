@@ -237,6 +237,30 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_presentsPlaceGraphOfSeamCallingFillRootThatPassesPlaceUp_whenFillOfCaseOfBothRootEnumsIsSeamWithPlace() async {
+		// As above: `Outer`'s call of `Inner` passes `SeamService`'s `gadget` up from the root of a fill that serves both of
+		// `Inner`'s root enums, so the fill's function is `@Sendable`, and the case `Outer`'s graph holds for it is too.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try? await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(middle: [
+					Self.seamWithPlace(named: "SeamService", fulfilling: "Service"),
+					Self.outer,
+				]),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var seamsWithoutPlaceGraph = 0
+		for await work in stream where work.step == .presentingSeamHolesWithoutPlaceGraph {
+			seamsWithoutPlaceGraph += work.elementCount
+		}
+		#expect(seamsWithoutPlaceGraph == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlacePassedUpByNestedFillRoot_whenNestedFillRootIsSeamWithPlace() async {
 		// `DefaultService` calls `Deep`, whose `widget` `Middle` fills with `SeamWidget`, a seam of its own whose `gadget` only
 		// `App` can fill: the nested fill's root is a call that passes `gadget` up, and the error names it. A fill whose root is
