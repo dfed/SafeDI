@@ -190,36 +190,15 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The checks of the seam calls of a world whose declarations' scopes are `scopes` that read the tree, where no fact answers them yet (`SeamCallCheck`), in
-	/// `SeamCallCheck` order: a call that passes a fill, whose fills `validateFills` judges, a call that omits a parameter
-	/// or takes one on no tier, whose omission of a value the tree
-	/// provides `validateNoSeamTierOmitsProvidedValue` reports, and a call that defers a parameter `@Sendable`, whose
-	/// capture of a wrapper that is not `Sendable` `NonSendableWrapperCapture.capturingSeamType` reports. The walk visits
-	/// every declaration's scope of the world: each scope's fill fact (`fillsAHole`, the fact node records refuse a fill
-	/// on), and, for a scope that holds a seam call, its omitted and no-tier parameters and `@Sendable` deferrals. Each
-	/// check is named where any scope of the world could make it fire, whether or not it does.
+	/// `SeamCallCheck` order: a call that passes a fill, whose fills `validateFills` judges. A call's `@Sendable`
+	/// deferrals, and its omitted and no-tier parameters, are reads `DeclarationsAnsweringReads` follows, which refuses a
+	/// world where the tree would report either. Each scope is asked its fill fact
+	/// (`fillsAHole`, the fact node records refuse a fill on). The check is named where any scope of the world could make
+	/// it fire, whether or not it does.
 	static func seamCallChecks(of scopes: some Sequence<ConstructionScope>) -> [TreeForcer] {
-		var passesFill = false
-		var omitsParameter = false
-		var defersSendableParameter = false
-		for scope in scopes {
-			// The same fact node records refuse a fill on (`refusalsOfBuiltByInitializer(_:in:)`, `seamCallClaim(of:in:)`).
-			passesFill = passesFill || scope.fillsAHole
-			if let seamCall = scope.seamCall {
-				omitsParameter = omitsParameter || !seamCall.omittedParameters.isEmpty || !seamCall.noTierParameters.isEmpty
-				defersSendableParameter = defersSendableParameter || seamCall.parameters.contains { $0.deferral == .deferred(isSendable: true) }
-			}
-		}
-		var checks = [TreeForcer]()
-		if passesFill {
-			checks.append(.seamCallCheck(.passesFill))
-		}
-		if omitsParameter {
-			checks.append(.seamCallCheck(.tierOmitsParameter))
-		}
-		if defersSendableParameter {
-			checks.append(.seamCallCheck(.defersSendableParameter))
-		}
-		return checks
+		// The same fact node records refuse a fill on (`refusalsOfBuiltByInitializer(_:in:)`, `seamCallClaim(of:in:)`).
+		let passesFill = scopes.contains { $0.fillsAHole }
+		return passesFill ? [.seamCallCheck(.passesFill)] : []
 	}
 
 	/// The kind node records refuse the world of `rootInfo`, a root of a module with seams, with; empty where they make its

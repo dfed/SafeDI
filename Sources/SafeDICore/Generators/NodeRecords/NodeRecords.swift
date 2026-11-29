@@ -51,6 +51,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// (`DeclarationsAnsweringReads.sendableFunctionCapturesWrapper`): an error the tree reports, which the records
 	/// cannot, so the world keeps its tree.
 	case sendableFunctionCapturesWrapper
+	/// A seam call passes `nil` for a parameter its tier omits, or no tier takes, where the world holds a value for it
+	/// (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`): an error the tree reports, which the records cannot, so
+	/// the world keeps its tree.
+	case seamCallOmitsProvidedValue
 	/// The node is built as an `ErasedInstantiator`, or as a constant or an `Instantiator` erased to its property's type,
 	/// which `erasedClaim(of:in:)` discharges: its record is `NodeRecordKind.erased`'s.
 	case erased
@@ -101,9 +105,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The node is a hole of a seam's tree, or on the route to one, that the tree reaches along more than one path: the names
 	/// a route binds follow its path, so one variant per node cannot hold the place.
 	case holeOnSeveralPaths
-	/// The node is a hole of a seam's tree held in, or reached through, a wrapper but an `Instantiator`: an erased, lazy or
-	/// `@Sendable` one, whose builder function binds what the hole's place reads apart, which hole records do not write yet.
-	case holeInWrapper
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
@@ -468,6 +469,7 @@ struct NodeRecords: Sendable {
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
 			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
+			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
@@ -476,9 +478,11 @@ struct NodeRecords: Sendable {
 			world: world,
 			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [],
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
+			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
 		)
-		// The tree reports the capture as an error, which the records cannot.
+		// The tree reports the capture, and a seam call's omission of a value, as errors, which the records cannot.
 		guard !answeringDeclarations.sendableFunctionCapturesWrapper else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
+		guard !answeringDeclarations.seamCallOmitsProvidedValue else { throw NodeRecordRefusal.seamCallOmitsProvidedValue }
 		// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel = seamTree?.seamRoot.autoclosureCallByLabel(of: world.scope(of: world.rootDeclaration).instantiable) ?? [:]
 		func edgeIndices(of declaration: DeclarationID) -> [Int] {
@@ -518,6 +522,7 @@ struct NodeRecords: Sendable {
 				of: variant,
 				declaration: declaration,
 				kind: kinds[Int(declaration)],
+				memberCallPlaces: seamHoles.map { Self.memberCallPlaces(of: declaration, in: world, seamHoles: $0, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties) } ?? [],
 				children: children,
 				childrensEscaping: childrensEscaping,
 				functionName: functionName,
@@ -1258,17 +1263,20 @@ struct NodeRecords: Sendable {
 			}
 		}
 		do {
-			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world))
+			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [])
 		} catch {
 			refusals.insert(error)
 		}
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
+			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
 		)
 		if answeringDeclarations.sendableFunctionCapturesWrapper {
 			refusals.insert(.sendableFunctionCapturesWrapper)
 		}
+		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its tree's check
+		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		if world.dropsClosingOfVariantMetAgain {
 			refusals.insert(.closingOfVariantMetAgainDropped)
 		}
@@ -1471,7 +1479,8 @@ extension NodeRecords {
 		/// By declaration, whether it has a configuration to read its overrides from; `nil` where every declaration has one.
 		let hasConfigurationByDeclaration: [Bool]?
 
-		/// The record of `variant`, a node of `kind`, made of `children`, its children's places, and the types its function
+		/// The record of `variant`, a node of `kind`, made of `memberCallPlaces` (empty but on a route to a seam's hole) and
+		/// `children`, its children's places, and the types its function
 		/// spells `@escaping`. `instanceProperties` are what a receive by value reads as a wrapper's instance, which every
 		/// record of a construction passes its arguments. A filled call's record reads `childPlaces`, its children's places
 		/// by declaration, and `typesDeclaredEscapingOf`, the escaping types of a declaration's first variant.
@@ -1479,6 +1488,7 @@ extension NodeRecords {
 			of variant: VariantID,
 			declaration: DeclarationID,
 			kind: NodeRecordKind,
+			memberCallPlaces: [GeneratedCode],
 			children: [GeneratedCode],
 			childrensEscaping: Set<TypeDescription>,
 			functionName: String?,
@@ -1493,10 +1503,11 @@ extension NodeRecords {
 			let escaping = NodeRecords.typesDeclaredEscaping(by: declaration, in: world, besideChildrens: childrensEscaping)
 			// A member of a loop of builders first makes again the members its tree receives, whatever its kind
 			// (`NodeRecords+Loops.swift`).
-			// A place of a seam's own mock is bound from its builder before the node's children, which read it.
+			// A place of a seam's own mock is bound from its builder before the node's children, which read it, and the member
+			// calls a `@Sendable` builder function makes on a route to a hole's place (`memberCallPlaces`) come first of all.
 			let builtChildren = children
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
-				NodeRecords.mockPlaceBuilderBindings(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(of: variant, in: world, mockLoopLevels: mockLoopLevels, ownFunctionArguments: ownFunctionArguments, enteredSlots: enteredSlots) + builtChildren
+				memberCallPlaces + NodeRecords.mockPlaceBuilderBindings(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(of: variant, in: world, mockLoopLevels: mockLoopLevels, ownFunctionArguments: ownFunctionArguments, enteredSlots: enteredSlots) + builtChildren
 			}
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
