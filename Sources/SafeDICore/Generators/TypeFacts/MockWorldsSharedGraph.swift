@@ -231,42 +231,35 @@ extension TypeFactsGraph {
 		)
 	}
 
-	/// Each node's rows by value, from the shared graph's own rows.
-	static func frontierRows(
-		of graph: OrderedGraph<TypeFactsDeclaration>,
-		properties: [Property],
-		types: [TypeDescription],
-		labels: [String],
-		reads: (table: [Read], rows: BitRows),
-		forms: (table: [OnlyIfAvailableForm], rows: BitRows),
-		receives: TypeFactsReceives,
-		onlyIfAvailable: BitRows,
-		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
-		typesBeneath: BitRows,
-		typesDeclaredEscaping: BitRows,
-		kinds: [TypeFactsKind],
-	) -> [FrontierRows] {
-		graph.nodes.indices.map { node in
-			FrontierRows(
-				required: receives.required.columns(inRow: node).map { properties[Int($0)] },
-				onlyIfAvailable: onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
-				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
-				requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
-				typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
-				typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
-				reads: reads.rows.columns(inRow: node).map { readID in
-					let read = reads.table[Int(readID)]
-					return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
-				},
-				formsRead: forms.rows.columns(inRow: node).map { formID in
-					let form = forms.table[Int(formID)]
-					return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
-				},
-				buildsMockChildWithOverride: graph.edges(from: node).contains { child in
-					NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
-				},
-			)
-		}
+	/// A frontier's rows by value, from the rows of the mock worlds' shared graph built with no seed, which this graph is:
+	/// made for the nodes the top graphs hold as frontiers, never for every node.
+	/// - Parameters:
+	///   - node: The frontier's node in this graph.
+	///   - inputs: What this graph's build handed out (`init(walk:…seedInputs:)`).
+	func frontierRows(ofNode node: Int, inputs: SeedInputs) -> FrontierRows {
+		let properties = propertyTable
+		let types = typeTable
+		let labels = labelTexts
+		let forms = inputs.forms
+		return FrontierRows(
+			required: receives.required.columns(inRow: node).map { properties[Int($0)] },
+			onlyIfAvailable: inputs.onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
+			onlyIfAvailableUnwrappedIncludingRequired: inputs.onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
+			requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
+			typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
+			typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
+			reads: reads.rows.columns(inRow: node).map { readID in
+				let read = readTable[Int(readID)]
+				return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
+			},
+			formsRead: forms.rows.columns(inRow: node).map { formID in
+				let form = forms.table[Int(formID)]
+				return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
+			},
+			buildsMockChildWithOverride: graph.edges(from: node).contains { child in
+				NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
+			},
+		)
 	}
 }
 
@@ -277,11 +270,11 @@ extension TypeFactsGraph {
 /// (`NodeRecordSources`), with one root per seed.
 ///
 /// Each world is built as a top graph (`TypeFactsGraph.init(topOf:forMockGeneration:frontierRows:)`): its own
-/// declarations, and its frontier as leaves whose rows the shared graph gives by value. The shared graph is built twice:
-/// once for its rows, which no seed changes and which the top graphs need, and once seeded with the calls the top graphs
-/// make into it. Both builds grow with the shared declarations, never with the worlds that reach them; a later change can
-/// split the graph's initializer so that its variants alone are found the second time. The mock worlds' pin columns
-/// (`MockWorldsPinColumns`) are folded once, over the first build, and handed to the top graphs with the rows.
+/// declarations, and its frontier as leaves whose rows the shared graph gives by value. The shared graph is built once,
+/// with no seed, for its rows, which no seed changes and which the top graphs need; its variants and outcomes are then
+/// found again from the calls the top graphs make into it (`TypeFactsGraph.seeded(with:inputs:)`), over the same columns. Both
+/// steps grow with the shared declarations, never with the worlds that reach them. The mock worlds' pin columns
+/// (`MockWorldsPinColumns`) are folded once, over the build, and handed to the top graphs with the rows.
 ///
 /// Per world it keeps the top graph, the calls the world makes into the shared graph, each from a variant of a frontier
 /// of the top graph to the shared variant it lands on, and, for each shared declaration the world reaches, the parents
@@ -289,8 +282,8 @@ extension TypeFactsGraph {
 /// in the shared graph.
 ///
 /// Built only where a test observes the mock worlds' sharing. It holds the shared graph, each world's top graph, and the
-/// worlds' calls and parents for as long as `generateMockCode` keeps it: one run's mock generation. The build of the
-/// shared graph for its rows dies with the initializer.
+/// worlds' calls and parents for as long as `generateMockCode` keeps it: one run's mock generation. The build with no
+/// seed, and the inputs it keeps for seeding (`TypeFactsGraph.SeedInputs`), die with the initializer.
 struct MockWorldsSharedGraph: Sendable {
 	/// - Parameter table: The module's mock worlds' table.
 	init(table: MockWorldsTable) {
@@ -300,7 +293,8 @@ struct MockWorldsSharedGraph: Sendable {
 			roots.append(contentsOf: table.frontierDeclarations(ofWorld: world).map(table.declaration(ofID:)))
 			topByWorld.append(Set(table.topDeclarations(ofWorld: world)))
 		}
-		let rowsGraph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [])
+		var seedInputs = TypeFactsGraph.SeedInputs()
+		let rowsGraph = TypeFactsGraph(walk: TypeFactsWalk(roots: roots, frontierRows: { _ in nil }), forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [], frontierRows: { _ in nil }, seedInputs: &seedInputs)
 		// What a root's tree names read beneath each shared declaration, in one pass over the rows' graph, for every world.
 		var treeNamesDeclarationVisits = 0
 		let (treeNamesBeneath, treeNameLists) = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
@@ -311,10 +305,14 @@ struct MockWorldsSharedGraph: Sendable {
 		// The pin columns are folded once, over the rows' build, and each frontier's rows carry its sets, which the top
 		// graph's pins read where they meet the frontier.
 		let pinColumns = MockWorldsPinColumns(shared: rowsGraph)
+		// Each frontier's rows, made when a top graph first holds the frontier, for every top graph that holds it; dies with
+		// the initializer.
+		var frontierRowsByNode = [TypeFactsGraph.FrontierRows?](repeating: nil, count: rowsGraph.graph.nodes.count)
 		let topGraphs = topByWorld.enumerated().map { world, top in
 			TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true) { declaration in
 				guard let id = table.declarationID(of: declaration), !top.contains(id), let node = rowsGraph.graph.index(of: declaration) else { return nil }
-				var rows = rowsGraph.frontierRowsByNode[node]
+				var rows = frontierRowsByNode[node] ?? rowsGraph.frontierRows(ofNode: node, inputs: seedInputs)
+				frontierRowsByNode[node] = rows
 				rows.treeNames = treeNamesBeneath[node]
 				rows.treeNames.sharedDeclaration = DeclarationID(node)
 				rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
@@ -338,7 +336,7 @@ struct MockWorldsSharedGraph: Sendable {
 			}
 			callsByWorld.append(calls)
 		}
-		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds)
+		let graph = rowsGraph.seeded(with: seeds, inputs: seedInputs)
 		self.graph = graph
 		ownImports = MockWorldsOwnImports(graph: graph.graph)
 		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
