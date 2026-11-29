@@ -65,7 +65,7 @@ struct MockWorldsSharing: Sendable {
 		init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
 			self.worlds = worlds
 			table = MockWorldsTable(worlds: worlds)
-			shared = MockWorldsSharedGraph(table: table)
+			shared = MockWorldsSharedGraph(everyWorldOf: table)
 		}
 	}
 

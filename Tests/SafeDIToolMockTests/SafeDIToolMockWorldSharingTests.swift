@@ -238,6 +238,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			// shared subtree.
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
 			#expect(work.sharedDeclarationsVisitedForImports == k * k)
+			// Generation adds every world in one round, so the shared graph's outcomes are found once for each of its
+			// variants, one per link.
+			#expect(work.roundsAdded == 1)
+			#expect(work.sharedOutcomeVariants == k)
+			// Added one world per round, as the rounds' oracle adds them, the outcomes are found again each round for every
+			// variant so far: the first world reaches every link, so each of the k rounds finds k variants' outcomes, the
+			// rounds times the variants.
+			#expect(work.roundsAddedOnePerWorld == k)
+			#expect(work.sharedOutcomeVariantsOnePerWorld == k * k)
 		}
 	}
 
@@ -3311,9 +3320,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var topGraphDeclarationsVisitedForNames = 0
 		var sharedDeclarationsReadForNames = 0
 		var sharedDeclarationsVisitedForImports = 0
+		var roundsAdded = 0
+		var sharedOutcomeVariants = 0
+		var roundsAddedOnePerWorld = 0
+		var sharedOutcomeVariantsOnePerWorld = 0
 
 		var description: String {
-			"graphs \(graphDeclarationsBuilt), whole \(worldsBuiltWholeForNames), top visits \(topGraphDeclarationsVisitedForNames), shared reads \(sharedDeclarationsReadForNames), imports \(sharedDeclarationsVisitedForImports)"
+			"graphs \(graphDeclarationsBuilt), whole \(worldsBuiltWholeForNames), top visits \(topGraphDeclarationsVisitedForNames), shared reads \(sharedDeclarationsReadForNames), imports \(sharedDeclarationsVisitedForImports), rounds \(roundsAdded), outcomes \(sharedOutcomeVariants), rounds one per world \(roundsAddedOnePerWorld), outcomes one per world \(sharedOutcomeVariantsOnePerWorld)"
 		}
 	}
 
@@ -3331,9 +3344,37 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			}
 		}
 		continuation.finish()
-		for await counted in stream where counted.step == .buildingTypeFactsGraphs {
-			work.graphDeclarationsBuilt += counted.elementCount
+		for await counted in stream {
+			if counted.step == .buildingTypeFactsGraphs {
+				work.graphDeclarationsBuilt += counted.elementCount
+			} else if counted.step == .addingRoundToSharedGraph {
+				work.roundsAdded += 1
+			} else if counted.step == .findingSharedGraphOutcomes {
+				work.sharedOutcomeVariants += counted.elementCount
+			}
 		}
+		// The table's observer adds the rounds' oracle, whose graph adds one world per round, beside generation's.
+		let (oracleStream, oracleContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+					}
+				}
+			}
+		}
+		oracleContinuation.finish()
+		for await counted in oracleStream {
+			if counted.step == .addingRoundToSharedGraph {
+				work.roundsAddedOnePerWorld += 1
+			} else if counted.step == .findingSharedGraphOutcomes {
+				work.sharedOutcomeVariantsOnePerWorld += counted.elementCount
+			}
+		}
+		// That run also builds generation's graph and the table's own, each of one round as the first run's is.
+		work.roundsAddedOnePerWorld -= 2 * work.roundsAdded
+		work.sharedOutcomeVariantsOnePerWorld -= 2 * work.sharedOutcomeVariants
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}

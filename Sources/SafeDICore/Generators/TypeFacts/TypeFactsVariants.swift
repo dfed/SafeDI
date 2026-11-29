@@ -148,21 +148,6 @@ struct TypeFactsVariants: Sendable {
 		case parameter
 	}
 
-	/// The variants of a graph whose bodies are called from outside it, from `seeds` instead of a root: the mock worlds'
-	/// shared graph (`MockWorldsSharedGraph`), each of whose seeds is a call a mock world's top graph makes into it. Two
-	/// seeds of one key are one variant. A seed's variant is called from outside, so it is never called once.
-	init(
-		graph: OrderedGraph<some Hashable & Sendable>,
-		reads: ReadsFromAbove,
-		seeds: [Seed],
-		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
-		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
-		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
-		offeredClass: @escaping (_ read: Int32, _ isBound: Bool) -> OfferedClass,
-	) {
-		self.init(graph: graph, reads: reads, seeds: seeds, rootSources: [], binding: binding, family: family, key: key, madeAgain: nil, bucket: TypeFactsVariants.hash, offeredClass: offeredClass)
-	}
-
 	private init(
 		graph: OrderedGraph<some Hashable & Sendable>,
 		reads: ReadsFromAbove,
@@ -175,17 +160,104 @@ struct TypeFactsVariants: Sendable {
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 	) {
-		var columns = Columns(tracksOffered: offeredClass != nil)
-		columns.rootSources = rootSources
-		var bucketByHash = [Int: Int32]()
-		var nextInBucket = [Int32]()
-		var scratchKeys = [Int32]()
-		var scratchOffered = [UInt8]()
-		var scratchSources = [AnswerSource]()
-		var work = 0
+		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources)
+		worklist.run(seeds: seeds, graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
+		self.init(finishing: worklist, graph: graph)
+	}
+
+	/// The variants `worklist` found, with whether each is called once, which is joined over every call into it: only
+	/// once every seed is added (`TypeFactsGraph.SeededRounds`).
+	init(finishing worklist: Worklist, graph: OrderedGraph<some Hashable & Sendable>) {
+		let columns = worklist.columns
+		var callsOfVariant = [Int32](repeating: 0, count: columns.nodes.count)
+		for callee in columns.callees {
+			callsOfVariant[Int(callee)] += 1
+		}
+		var isSeedVariant = [Bool](repeating: false, count: columns.nodes.count)
+		for variant in worklist.seedVariants {
+			isSeedVariant[Int(variant)] = true
+		}
+		isCalledOnce = columns.nodes.indices.map { variant in
+			!isSeedVariant[variant] && callsOfVariant[variant] == 1 && !graph.isOnCycle(Int(columns.nodes[variant]))
+		}
+		seedVariants = worklist.seedVariants
+		self.columns = columns
+		work = worklist.work
+	}
+
+	/// The variants `worklist` found so far, between two rounds of seeds: every per-key fact, and no fact joined over the
+	/// calls into a variant, which a later round can add to (`isCalledOnce` is empty).
+	init(roundOf worklist: Worklist) {
+		isCalledOnce = []
+		seedVariants = worklist.seedVariants
+		columns = worklist.columns
+		work = worklist.work
+	}
+
+	/// The worklist that finds a graph's variants, kept between rounds of seeds: a round interns its seeds after every
+	/// variant found before it and walks on from where the last round stopped, so every variant and call found before keeps
+	/// its ID, and a variant a later seed's key equals is the one found before. A variant's keys, callees and sources are
+	/// its key's alone, so a later round adds variants and never changes one found before; only the facts joined over the
+	/// calls into a variant (`isCalledOnce`) wait for the last round (`init(finishing:graph:)`).
+	///
+	/// It holds the variants' columns and the buckets that intern them, for as long as its owner keeps adding rounds: the
+	/// mock worlds' shared graph's build (`TypeFactsGraph.SeededRounds`), or one initializer's.
+	struct Worklist: Sendable {
+		init(tracksOffered: Bool, rootSources: [AnswerSource]) {
+			columns = Columns(tracksOffered: tracksOffered)
+			columns.rootSources = rootSources
+		}
+
+		/// Interns `seeds` as variants and walks every variant not walked yet, the ones they reach included, to the end.
+		mutating func run(
+			seeds: [Seed],
+			graph: OrderedGraph<some Hashable & Sendable>,
+			reads: ReadsFromAbove,
+			binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
+			family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
+			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+			madeAgain: (edges: MadeAgainEdges, binding: (_ node: Int, _ read: Int32) -> VariantBinding?)?,
+			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
+			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
+		) {
+			if isClosed {
+				// The last offsets the round before appended close its runs; this round's variants' runs follow theirs.
+				columns.callOffsets.removeLast()
+				columns.sourceOffsets.removeLast()
+			}
+			for seed in seeds {
+				scratchKeys = seed.keys
+				scratchOffered = seed.offered
+				seedVariants.append(variant(of: seed.node, family: seed.family, bucket: bucket))
+			}
+			while next < columns.nodes.count {
+				let caller = next
+				next += 1
+				let node = Int(columns.nodes[caller])
+				let callerFamily = columns.families[caller]
+				columns.callOffsets.append(Int32(columns.callees.count))
+				for (edgeIndex, target) in graph.edges(from: node).enumerated() {
+					let edge = graph.edgeOffset(of: node) + edgeIndex
+					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, binding: { binding(edge, $0) }, reads: reads, key: key, bucket: bucket, offeredClass: offeredClass)
+				}
+				if let madeAgain {
+					columns.madeAgainOffsets.append(Int32(columns.callees.count))
+					// A member made again is the parent's member, built in the family its parent's edge builds it in. The caller
+					// stands for the parent there: a caller in another family than the parent's is a `@Sendable` member, which
+					// rebinds only `@Sendable` members (a plain one is `nonSendableWrapperCaptures`' error), each of whose edges
+					// fixes its family whatever it is given.
+					for (target, parentEdge) in zip(madeAgain.edges.targets(of: node), madeAgain.edges.parentEdges(of: node)) {
+						appendCall(of: target, from: caller, of: node, family: { family(Int(parentEdge), callerFamily) }, binding: { madeAgain.binding(node, $0) }, reads: reads, key: key, bucket: bucket, offeredClass: offeredClass)
+					}
+				}
+			}
+			columns.callOffsets.append(Int32(columns.callees.count))
+			columns.sourceOffsets.append(Int32(columns.sources.count))
+			isClosed = true
+		}
 
 		/// The variant of `node` in `family` with the scratch answers, made if no variant has its key.
-		func variant(of node: Int32, family: VariantFamily) -> Int32 {
+		private mutating func variant(of node: Int32, family: VariantFamily, bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int) -> Int32 {
 			let hash = bucket(node, family, scratchKeys)
 			var candidate = bucketByHash[hash] ?? -1
 			while candidate >= 0 {
@@ -200,16 +272,19 @@ struct TypeFactsVariants: Sendable {
 			return made
 		}
 
-		var seedVariants = [Int32]()
-		for seed in seeds {
-			scratchKeys = seed.keys
-			scratchOffered = seed.offered
-			seedVariants.append(variant(of: seed.node, family: seed.family))
-		}
-		var next = 0
 		/// Appends the call of `target` from `caller`, a variant of `node`, with the answers `binding` gives and the caller's
 		/// own passed through for the rest.
-		func appendCall(of target: Int32, from caller: Int, of node: Int, family calleeFamily: () -> VariantFamily, binding: (_ read: Int32) -> VariantBinding?) {
+		private mutating func appendCall(
+			of target: Int32,
+			from caller: Int,
+			of node: Int,
+			family calleeFamily: () -> VariantFamily,
+			binding: (_ read: Int32) -> VariantBinding?,
+			reads: ReadsFromAbove,
+			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
+			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
+		) {
 			scratchKeys.removeAll(keepingCapacity: true)
 			scratchOffered.removeAll(keepingCapacity: true)
 			scratchSources.removeAll(keepingCapacity: true)
@@ -233,47 +308,24 @@ struct TypeFactsVariants: Sendable {
 			}
 			columns.sourceOffsets.append(Int32(columns.sources.count))
 			columns.sources.append(contentsOf: scratchSources)
-			let callee = variant(of: target, family: calleeFamily())
+			let callee = variant(of: target, family: calleeFamily(), bucket: bucket)
 			columns.callees.append(callee)
 		}
 
-		while next < columns.nodes.count {
-			let caller = next
-			next += 1
-			let node = Int(columns.nodes[caller])
-			let callerFamily = columns.families[caller]
-			columns.callOffsets.append(Int32(columns.callees.count))
-			for (edgeIndex, target) in graph.edges(from: node).enumerated() {
-				let edge = graph.edgeOffset(of: node) + edgeIndex
-				appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, binding: { binding(edge, $0) })
-			}
-			if let madeAgain {
-				columns.madeAgainOffsets.append(Int32(columns.callees.count))
-				// A member made again is the parent's member, built in the family its parent's edge builds it in. The caller
-				// stands for the parent there: a caller in another family than the parent's is a `@Sendable` member, which
-				// rebinds only `@Sendable` members (a plain one is `nonSendableWrapperCaptures`' error), each of whose edges
-				// fixes its family whatever it is given.
-				for (target, parentEdge) in zip(madeAgain.edges.targets(of: node), madeAgain.edges.parentEdges(of: node)) {
-					appendCall(of: target, from: caller, of: node, family: { family(Int(parentEdge), callerFamily) }, binding: { madeAgain.binding(node, $0) })
-				}
-			}
-		}
-		columns.callOffsets.append(Int32(columns.callees.count))
-		columns.sourceOffsets.append(Int32(columns.sources.count))
-		var callsOfVariant = [Int32](repeating: 0, count: columns.nodes.count)
-		for callee in columns.callees {
-			callsOfVariant[Int(callee)] += 1
-		}
-		var isSeedVariant = [Bool](repeating: false, count: columns.nodes.count)
-		for variant in seedVariants {
-			isSeedVariant[Int(variant)] = true
-		}
-		isCalledOnce = columns.nodes.indices.map { variant in
-			!isSeedVariant[variant] && callsOfVariant[variant] == 1 && !graph.isOnCycle(Int(columns.nodes[variant]))
-		}
-		self.seedVariants = seedVariants
-		self.columns = columns
-		self.work = work
+		fileprivate var columns: Columns
+		private var bucketByHash = [Int: Int32]()
+		private var nextInBucket = [Int32]()
+		private var scratchKeys = [Int32]()
+		private var scratchOffered = [UInt8]()
+		private var scratchSources = [AnswerSource]()
+		/// The next variant to walk: every variant before it is walked.
+		private var next = 0
+		/// Whether the last run appended the offsets that close its runs, which the next run removes.
+		private var isClosed = false
+		/// The reads of edges' targets the worklist answered, summed over every round.
+		private(set) var work = 0
+		/// The variant each seed is, in the order of every round's seeds.
+		private(set) var seedVariants = [Int32]()
 	}
 
 	var count: Int {
@@ -344,7 +396,7 @@ struct TypeFactsVariants: Sendable {
 		columns.nodes.count * 2 + columns.keys.count + columns.keyOffsets.count + columns.callees.count + columns.callOffsets.count + columns.madeAgainOffsets.count + columns.sources.count * 3 + columns.sourceOffsets.count
 	}
 
-	private struct Columns {
+	fileprivate struct Columns {
 		/// Whether variants are told apart by the classes seeds offer (`OfferedClass`): only in a graph built from seeds,
 		/// so that a graph built from its root holds no column of them.
 		let tracksOffered: Bool

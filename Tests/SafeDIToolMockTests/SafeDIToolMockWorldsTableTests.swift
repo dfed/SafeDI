@@ -1012,6 +1012,32 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksSharedVariantSendableFromEveryRound_whenLastWorldAddedCallsSharedSubtreeInSendableFunction() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					Self.type("AlphaScreen", mocked: true, instantiating: [("panel", "Panel")]),
+					Self.type("BetaScreen", mocked: true, instantiating: [("panel", "Panel")]),
+					Self.type("GammaScreen", mocked: true, instantiating: [("panelBuilder", "SendableInstantiator<Panel>")]),
+					Self.type("Panel", instantiating: [("store", "SessionStore")]),
+					Self.type("SessionStore", instantiating: [("clock", "Clock")]),
+					Self.type("Clock"),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `GammaScreen`, the last world, calls `store` inside `panelBuilder`'s `@Sendable` function, and the others outside
+		// any. Added one world per round, the `@Sendable` marks are made once, after the last round, from every round's
+		// calls, so `GammaScreen`'s call marks `store`'s variant as the one round's does: the rounds' oracle finds no
+		// difference, where marks made after the first round would leave it unmarked.
+		#expect(reports.count == 1)
+		#expect(reports.flatMap(\.differences) == [])
+		#expect(reports.first?.sharedVariantCount == 4)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
