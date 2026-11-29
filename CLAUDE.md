@@ -162,6 +162,7 @@ If your session started outside the worktree you are editing, scoped rules and n
 | "Validation boundaries": a diagnostic, a macro check, a plugin check | `.claude/rules/validation-boundaries.md` |
 | reserved names, nested-type qualification, identifier spelling, `any` | `.claude/rules/reserved-names-and-spelling.md` |
 | "Cycle mechanisms": cycle closing, builder function names, sibling order, deep walks | `.claude/rules/cycle-generation.md` |
+| "Cycle mechanisms": `isPropertyCycle`, `cycleEdges`, memoized walks, erasure | `.claude/rules/cycle-edges.md` |
 | "Cycle mechanisms": a cycle or received-property walk | `.claude/rules/cycle-validation.md` |
 | "Mock generation specifics": `mock()` bodies, hand-written mocks, overrides | `.claude/rules/mock-generation.md` |
 | `mockRootParameters` or `seamMockBuilders` in `ScopeGenerator.swift`, which does not load it | `.claude/rules/mock-generation.md` |
