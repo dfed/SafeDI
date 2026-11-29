@@ -27,6 +27,21 @@ import SafeDICore
 /// `SeamPlacesOracle.mismatches(of:)` reports what this finds beside its own.
 public enum SeamPlacesWalkedOnceChecks {
 	public static func mismatches(of observation: SeamSignature.Places.Observation) -> [String] {
+		siteWalkMismatches(of: observation) + walkedOnceMismatches(of: observation)
+	}
+
+	/// The walk of the seam's tree from facts (`SeamSiteWalk`) must reach the tree's own sites, path for path, in the
+	/// tree's order.
+	private static func siteWalkMismatches(of observation: SeamSignature.Places.Observation) -> [String] {
+		guard let siteWalk = observation.siteWalk else { return [] }
+		let tree = siteWalk.treeSitePaths.map(spelled)
+		let facts = siteWalk.factsSitePaths.map(spelled)
+		guard tree != facts else { return [] }
+		let firstDifference = tree.indices.first { $0 >= facts.count || tree[$0] != facts[$0] } ?? tree.count
+		return ["The facts walk of `\(observation.seamType.asSource)` reaches \(facts.count) sites, the tree \(tree.count); first difference at \(firstDifference): tree \(tree.dropFirst(firstDifference).first ?? "none"), facts \(facts.dropFirst(firstDifference).first ?? "none")"]
+	}
+
+	private static func walkedOnceMismatches(of observation: SeamSignature.Places.Observation) -> [String] {
 		guard let walked = observation.walkedOnce else { return [] }
 		var found = [String]()
 		func record(_ mismatch: String) {
