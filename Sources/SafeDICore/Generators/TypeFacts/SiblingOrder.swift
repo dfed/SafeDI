@@ -124,6 +124,10 @@ enum SiblingOrder {
 		/// its tree receives its own property, which its builder function rebinds (`ScopeGenerator`'s
 		/// `reboundPropertiesByChildIndex`); empty for every other child.
 		var reboundByChild = [[Int]]()
+		/// The children on a loop that a sibling outside their loop, or a rename, reads: the rest are read only inside their
+		/// loop (`ScopeGenerator`'s `loopMembersReadOnlyInsideTheirLoop()`). Only a generated child reads: a child that lists
+		/// a property a sibling lists before it is never built.
+		var readOutsideTheirLoop = Set<Int>()
 	}
 
 	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Result {
@@ -133,6 +137,14 @@ enum SiblingOrder {
 		let loops = found.loopByChild
 		result.loopByChild = loops
 		result.reboundByChild = found.reboundByChild
+		if loops.contains(where: { $0 >= 0 }) {
+			let firstListingIndices = Set(graph.siblings.map(\.index))
+			for (index, dependencies) in graph.dependencies.enumerated() where firstListingIndices.contains(index) || children[index].property < 0 {
+				for dependency in dependencies where children[index].isAlias || loops[dependency] != loops[index] {
+					result.readOutsideTheirLoop.insert(dependency)
+				}
+			}
+		}
 		// One child, or none, has no sibling to order against, but can be a loop of its own.
 		guard children.count > 1 else {
 			result.orderedIndices = Array(children.indices)

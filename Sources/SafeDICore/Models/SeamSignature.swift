@@ -2516,6 +2516,7 @@ struct CalledBuilders: Sendable {
 		self.caseIndexByHole = caseIndexByHole
 		self.placesOfSeamsBeneath = placesOfSeamsBeneath
 		self.everyPlace = everyPlace
+		holeTypes = holes.map(\.holeType)
 		var holeBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (index, hole) in holes.enumerated() where holeBySite[hole.site] == nil {
@@ -2547,6 +2548,9 @@ struct CalledBuilders: Sendable {
 	}
 
 	let holes: [SeamSignature.Hole]
+	/// Each hole's type, in hole order, spelled once when the builders are made so that a query for one builder's holes
+	/// compares stored values (`holesOfItsHoleTypeReached(by:)`). One per hole, held as long as the builders.
+	private let holeTypes: [SeamSignature.HoleType]
 	let builders: [SeamSignature.Builder]
 	let scopeEnums: [SeamSignature.ScopeEnum]
 	/// Every place of the called seam, where the call holds one place per case (`SeamSignature.placesHandedToCallers`),
@@ -2589,9 +2593,9 @@ struct CalledBuilders: Sendable {
 	/// The holes of `builder`'s hole type whose sites its enum reaches (`SeamSignature.ScopeEnum.sitesReached(from:in:)` over
 	/// `enumsByKey`), in hole order: a bit test per hole, never a walk.
 	func holesOfItsHoleTypeReached(by builder: SeamSignature.Builder) -> [SeamSignature.Hole] {
-		holes.indices.compactMap { index in
-			let hole = holes[index]
-			return hole.holeType == builder.enumKey.holeType && reach.reaches(holeAt: index, from: builder.enumKey) ? hole : nil
+		let holeType = builder.enumKey.holeType
+		return holes.indices.compactMap { index in
+			holeTypes[index] == holeType && reach.reaches(holeAt: index, from: builder.enumKey) ? holes[index] : nil
 		}
 	}
 

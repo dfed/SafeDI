@@ -138,6 +138,11 @@ public struct GenerationWork: Sendable {
 		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
 		/// cannot read.
 		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
+		/// A seam whose holes take no place graph from its facts (`SeamAssembledPlaces`), so that their readers go by each
+		/// site's path: one for each seam whose tree holds a place or passes one up, where the graph leaves a case out, holds
+		/// one level for routes on which a builder function can take different cycle parameters, or holds no case for an own
+		/// site or for a place a call presents. Zero of these lets `sitePath` go.
+		case presentingSeamHolesWithoutPlaceGraph
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

@@ -348,9 +348,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            return __safeDI_fillBody_70D4DB0CC12BFC0C()
-		        }
-		        func __safeDI_fillBody_70D4DB0CC12BFC0C() -> ErasedInstantiator<(), AnyRouting>.Builder {
 		            func __safeDI_routerBuilder() -> Router {
 		                let x = X(renamed: nil)
 		                let renamed: X? = x // Declared as Router.renamed
@@ -461,9 +458,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder() -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            return __safeDI_fillBody_701BD6C0CD3B6BA1()
-		        }
-		        func __safeDI_fillBody_701BD6C0CD3B6BA1() -> ErasedInstantiator<(), AnyRouting>.Builder {
 		            func __safeDI_routerBuilder() -> Router {
 		                let renamed = X(renamed: nil)
 		                return Router(renamed: renamed)
@@ -1000,9 +994,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_router_AnyRoutingBuilder_Service_routerBuilder(analytics: Analytics) -> ErasedInstantiator<(), AnyRouting>.Builder {
-		            return __safeDI_fillBody_568BD8F59A10016B(analytics: analytics)
-		        }
-		        func __safeDI_fillBody_568BD8F59A10016B(analytics: Analytics) -> ErasedInstantiator<(), AnyRouting>.Builder {
 		            func __safeDI_routerBuilder(analytics: Analytics) -> Router {
 		                func __safeDI_tBuilder() -> T {
 		                    let analytics = Analytics()

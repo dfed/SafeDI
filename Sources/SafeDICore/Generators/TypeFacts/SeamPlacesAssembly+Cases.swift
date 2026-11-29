@@ -99,7 +99,8 @@ extension SeamPlacesLevelAssembly {
 		}
 		let passedUp = drafts.passedUpCases()
 		let naming = SeamPlacesDrafts.namingRoutes(
-			to: passedUp.map { draftCase in ([draftCase.owner], draftCase.siteOpensSendableFunction ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
+			// A case a `@Sendable` fill's root passes up is in that function on every route to the call, as one whose site opens one.
+			to: passedUp.map { draftCase in ([draftCase.owner], draftCase.siteOpensSendableFunction || SeamPlacesDrafts.edgeFillsInSendableFunction(draftCase.owner, in: drafts.world) ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
 			in: drafts.world,
 			buildsInLine: drafts.buildsInLine,
 			holdsPlace: drafts.holdsPlace,

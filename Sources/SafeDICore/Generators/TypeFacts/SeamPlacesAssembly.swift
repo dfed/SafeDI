@@ -267,7 +267,9 @@ extension SeamPlacesDrafts {
 		for (variant, entry) in fillEntriesByVariant.sorted(by: { $0.key < $1.key }).flatMap({ variant, entries in entries.map { (variant, $0) } }) {
 			guard let callDraft = draftByLevel[entry.call] else { continue }
 			let hole = entry.hole
-			let opened: SeamSignature.Places.SendableFunctionOpened? = entry.fill.buildsInSendableFunction ? .init(property: hole.property, function: .other) : nil
+			// The fill's function is `@Sendable` where the seam takes the hole `@Sendable`, and where the fill of a call is reached
+			// in its `@Sendable` family too (`TypeFactsFill.buildsInSendableFunction`), as the walk opens it (`fields(of:)`).
+			let opened: SeamSignature.Places.SendableFunctionOpened? = Self.edgeFillsInSendableFunction(entry.call, in: world) ? .init(property: hole.property, function: .other) : nil
 			let pathSegment = hole.pathBeforePropertyInItsFill
 			let list = indexOfList(entryDeclarations(of: entry), builtType: nil, opensSendableFunction: opened, pathSegment: pathSegment)
 			let key = SeamSignature.Places.LevelKey(builtType: nil, nextProperty: hole.property, isSeamRoot: false, isInFill: true, filledType: world.typeTable[Int(entry.fill.calledType)], filledCase: entry.calledCase)

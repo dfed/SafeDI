@@ -541,7 +541,12 @@ extension DependencyTreeGenerator {
 			return presentsEvery
 		}
 		guard draftsPlaceLevels else {
-			guard presentsAssembledPlaces, let assembledPlaces, presentPassedUpPlaces(in: assembledPlaces) else { return HolesAndPlaces(holes: sortedHoles) }
+			guard presentsAssembledPlaces, let assembledPlaces, presentPassedUpPlaces(in: assembledPlaces) else {
+				if assembledPlaces != nil {
+					GenerationWork.record(1, by: .presentingSeamHolesWithoutPlaceGraph)
+				}
+				return HolesAndPlaces(holes: sortedHoles)
+			}
 			return HolesAndPlaces(holes: sortedHoles, places: assembledPlaces.places(presentedWith: presentationByCase), caseIndexBySite: assembledCaseIndexBySite)
 		}
 		// The paths to the calls that close cycles, after every place's and call's: where a cycle re-enters a scope is a fact
@@ -649,6 +654,7 @@ extension DependencyTreeGenerator {
 			observedPlaceLevels.isPublicMock = isPublicMock
 			observedPlaceLevels.caseNamesComparisons = builders.caseNamesComparisons
 			observedPlaceLevels.placeCaseSiteComparisons = builders.placeCaseSiteComparisons
+			observedPlaceLevels.buildersFromCasesComparison = builders.buildersFromCasesComparison
 			SeamPlaceLevels.observer?(observedPlaceLevels)
 		}
 	}
