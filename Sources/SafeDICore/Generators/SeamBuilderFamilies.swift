@@ -287,7 +287,7 @@ extension DependencyTreeGenerator {
 		scopeTypeNames: ScopeTypeNames = .seam,
 		bindsReceivesAgain: Bool = false,
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
-		factsWorld: TypeFactsGraph? = nil,
+		factsView: SeamFactsView? = nil,
 	) -> ShapedBuilders {
 		let flatHoles = holesAndPlaces.holes
 		guard !flatHoles.isEmpty else { return ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderByCase: []) }
@@ -339,7 +339,7 @@ extension DependencyTreeGenerator {
 		// The fills a call inside a fill of the same call can re-enter, found once for the tree.
 		let reenteredFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
 		let placesAndCallsOfTree = placesAndCalls(in: generator, reenteredFillsByKey: reenteredFillsByKey)
-		let placesAndCallsFromFacts = comparesBuildersFromCases ? factsWorld.map { SeamPlacesAndCallsComparison(tree: placesAndCallsOfTree.map(spelling(of:)), facts: placesAndCallsSpelled(fromFactsOf: $0)) } : nil
+		let placesAndCallsFromFacts = comparesBuildersFromCases ? factsView.map { SeamPlacesAndCallsComparison(tree: placesAndCallsOfTree.map(spelling(of:)), facts: placesAndCallsSpelled(fromFactsOf: $0)) } : nil
 		for reached in placesAndCallsOfTree {
 			switch reached {
 			case let .reenteringCall(sitePath, steps):
@@ -1440,10 +1440,11 @@ extension DependencyTreeGenerator {
 		path.map(\.label).joined(separator: ".")
 	}
 
-	/// The places and calls of the seam `world` is the facts graph of, spelled as `spelling(of:)` spells the tree's, in the
+	/// The places and calls of the seam `view` shows the facts of, spelled as `spelling(of:)` spells the tree's, in the
 	/// order the facts walk reaches them (`SeamSiteWalk`): what the tests compare with the tree's, until the builders are
 	/// shaped from the walk.
-	static func placesAndCallsSpelled(fromFactsOf world: TypeFactsGraph) -> [String] {
+	static func placesAndCallsSpelled(fromFactsOf view: SeamFactsView) -> [String] {
+		let world = view.world
 		struct Step {
 			let type: String
 			let label: String
@@ -1457,7 +1458,7 @@ extension DependencyTreeGenerator {
 		func typeSpelling(of declaration: DeclarationID) -> String {
 			declaration < 0 ? "?" : world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable.asSource
 		}
-		var walk = SeamSiteWalk(world: world)
+		var walk = SeamSiteWalk(view: view)
 		// The steps and the site path after each step of the walk's route, as the tree's frames hold them: a call's are read
 		// after the walk pops its step.
 		var stepsByRouteStep = [[Step]]()
