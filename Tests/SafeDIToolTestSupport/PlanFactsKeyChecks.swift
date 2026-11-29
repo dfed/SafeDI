@@ -30,9 +30,7 @@ enum PlanFactsKeyChecks {
 		_ operation: () async throws -> Result,
 	) async throws -> Result {
 		try await PlanFactsKeyObservation.$observer.withValue(TaskLocalFunction { decided, factsAnswer, plansAnswer in
-			if factsAnswer != plansAnswer {
-				Issue.record(Comment(rawValue: "The facts give \(decided) as \(factsAnswer) where the plan gives it as \(plansAnswer)"))
-			}
+			CheckKnownIssues.judge(decided, of: .planFactsKey, kind: "body", fails: factsAnswer != plansAnswer, Comment(rawValue: "The facts give \(decided) as \(factsAnswer) where the plan gives it as \(plansAnswer)"))
 			enclosingObserver?(decided, factsAnswer, plansAnswer)
 		}) {
 			try await operation()

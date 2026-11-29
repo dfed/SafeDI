@@ -824,9 +824,10 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	}
 
 	@Test
-	mutating func treeNames_refuses_whenMockPassesNilToReceivePinnedByRequiredReceive() async throws {
+	mutating func treeNames_equalTreesNames_whenMockPassesNilToReceivePinnedByRequiredReceive() async throws {
 		// `Screen`'s required `token: Instantiator<Token>` pins the `Leaf` `Screen` builds, which the mock passes `nil`
-		// (`MockReceivesPassedNil`), a fact of places the world does not hold.
+		// (`MockReceivesPassedNil`), so `leaf` waits on no promoted `token: Token` and keeps its declaration's place, while
+		// the `Leaf` the promoted `source` builds reads `token: Token`, so `source` waits on it.
 		let report = try await report(of: "Screen", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -878,7 +879,108 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == "pins")
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "childrenInBuildOrder") == "leaf: Leaf, token: Instantiator<Token>, token: Token, source: Source")
+	}
+
+	@Test
+	mutating func treeNames_equalTreesInputs_whenMockedTypesRequiredWrapperPinsReceiveOfOtherKindOnlyIfAvailable() async throws {
+		// `A`'s required `token: LazilyInstantiated<Token>` pins both `Leaf`s' `SendableLazilyInstantiated<Token>?`, so the
+		// root's subtree receives the pinned form from nowhere: the mock neither binds nor offers it.
+		let report = try await report(of: "A", in: [
+			"""
+			@Instantiable
+			public struct Token: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: SendableLazilyInstantiated<Token>?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: SendableLazilyInstantiated<Token>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(token: Token, leaf: Leaf) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let token: Token
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(token: LazilyInstantiated<Token>, source: Source, leaf: Leaf) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let token: LazilyInstantiated<Token>
+			    @Instantiated let source: Source
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedProperties") == "token: LazilyInstantiated<Token>")
+	}
+
+	@Test
+	mutating func treeNames_equalTreesNames_whenRequiredReceiveInPromotedTreePinsReceiveBeneathIt() async throws {
+		// The promoted `Source` requires `token: Instantiator<Token>`, which pins the `Leaf` it builds, so `source` waits on
+		// the promoted `token: Token` that `Screen` requires no longer, only on the instantiator.
+		let report = try await report(of: "Screen", in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(source: Source, token: Token) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let source: Source
+			    @Received let token: Token
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(token: Instantiator<Token>, leaf: Leaf) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "childrenInBuildOrder") == "token: Instantiator<Token>, source: Source, token: Token")
 	}
 
 	@Test

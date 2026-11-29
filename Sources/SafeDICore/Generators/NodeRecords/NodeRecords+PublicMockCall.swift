@@ -60,6 +60,12 @@ extension NodeRecords {
 		if callTakesLabelNamedApart(declaration, in: world) {
 			refusals.append(.mockOverrideNotParentField)
 		}
+		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
+		// parent's configuration holds as they are and another's as a `@Sendable` closure
+		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
+		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
+			refusals.append(.mockOverrideNotParentField)
+		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
@@ -220,11 +226,25 @@ extension NodeRecords {
 			// The called mock's overrides are its own: the node hands no configuration to children, since it has none.
 			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: overridesType, in: world, hasFunction: hasFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			var values = builderStructValues
-			values[arguments.count] = slot.value
+			// A configuration `@Sendable`-typed holds the overrides as a `@Sendable` closure that makes them, `nil` by default
+			// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
+			// (`MockLowering.Walk.publicMockCallNode`): where the call reads the field, and, for a function handed the
+			// overrides, where each call of the function hands them.
+			let callsField = callReadsOverridesOfSendableForm(declaration, in: world) == true
+			func made(by field: ValuePath) -> ValuePath {
+				.spliced([.value(field), .text("?() ?? .init()")])
+			}
+			values[arguments.count] = callsField && slot.passedArguments.isEmpty ? made(by: slot.value) : slot.value
 			argumentValues = values
 			arguments.append(PlaceRead(argumentLabel: overridesProperty.label, label: overridesProperty.label, property: overridesProperty, source: .binding(label: overridesProperty.label)))
 			alternatives = []
-			passedArguments = slot.passedArguments
+			passedArguments = callsField
+				? slot.passedArguments.map { argument in
+					var handed = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					handed.bindsBeforeCall = argument.bindsBeforeCall
+					return handed
+				}
+				: slot.passedArguments
 		} else {
 			// A mock that takes no overrides is configured by an override closure, which the enclosing configuration holds
 			// under the node's label, called with what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
@@ -243,7 +263,7 @@ extension NodeRecords {
 		}
 		var record = BuiltPlaceRecord(
 			// A call the mock makes for an optional property it promotes is bound as the unwrapped type it returns, as every
-			// node the mock builds is bound non-optional (`mockConstructionRecord(of:variant:in:unavailableProperties:lazilyInstantiatedInstanceProperties:receivesBoundAgain:enteredSlots:wrapperArgumentNames:typesDeclaredEscaping:children:)`); the optional receiver takes it
+			// node the mock builds is bound non-optional (`mockConstructionRecord(of:variant:in:unavailableProperties:lazilyInstantiatedInstanceProperties:receivesBoundAgain:enteredSlots:hasConfigurationByDeclaration:wrapperArgumentNames:typesDeclaredEscaping:children:)`); the optional receiver takes it
 			// through optional promotion.
 			property: property.typeDescription.isOptional ? Property(label: property.label, typeDescription: property.typeDescription.unwrapped) : property,
 			// Production's erasure, which joins the call's claim (`joiningProductionMarks(_:to:of:in:)`), wraps the call in
@@ -267,6 +287,24 @@ extension NodeRecords {
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does.
 		return isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
+	}
+}
+
+extension NodeRecords {
+	/// Whether the configuration `declaration`, a call of another module's public mock that takes overrides, reads its
+	/// overrides from holds them as a `@Sendable` closure: the configuration of a node that builds the call is
+	/// `@Sendable`-typed (`MockRootNames.sendableConfigurationTypeNames`), as every configuration read inside a
+	/// `@Sendable` function is. `mock()`'s own overrides, which a call the root builds reads, hold them as they are.
+	/// `nil` where the nodes that build the call hold them in both forms.
+	/// A call built in a `@Sendable` function of its own, which the walk also hands the closure whatever its parent's
+	/// configuration (`MockLowering.Walk.publicMockCallNode`'s `overridesAreSendable`), is never asked: the stage-1
+	/// refusal `sendable` keeps its world on the walk.
+	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool? {
+		let forms = Set(world.parents(of: declaration).map { parent in
+			parent.parent != world.rootDeclaration
+				&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
+		})
+		return forms.count > 1 ? nil : forms.contains(true)
 	}
 }
 

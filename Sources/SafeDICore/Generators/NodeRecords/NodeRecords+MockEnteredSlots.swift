@@ -181,16 +181,7 @@ struct MockEnteredSlots: Sendable {
 		// path, which a configured declaration of its configuration enters. It has none where no declaration built as a
 		// property is configured with its configuration: the walk then builds it with no override, which leaves each of
 		// its construction's default-valued parameters to its default.
-		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
-		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
-		var pendingConfigured = [world.rootDeclaration]
-		while let declaration = pendingConfigured.popLast() {
-			walkStepCount += 1
-			for child in world.edges(from: declaration) where !isReachedAlongKeptEdges[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: declaration, in: world) {
-				isReachedAlongKeptEdges[Int(child)] = true
-				pendingConfigured.append(child)
-			}
-		}
+		let isReachedAlongKeptEdges = Self.isReachedAlongKeptEdgesByDeclaration(in: world, walkStepCount: &walkStepCount)
 		var configuredConfigurations = Set<Configuration>()
 		for (declaration, _) in declarationsBuiltAsProperties where isReachedAlongKeptEdges[Int(declaration)] {
 			configuredConfigurations.insert(configurationBuilt(by: declaration))
@@ -280,6 +271,24 @@ struct MockEnteredSlots: Sendable {
 			leavesOut: mayBeEnteredLeftOutByDeclaration.contains(true),
 			slotCount: slots.count,
 		)
+	}
+
+	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
+	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
+	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
+	/// no place of its type to read one from, and the walk builds it with no override.
+	static func isReachedAlongKeptEdgesByDeclaration(in world: some NodeRecordSources, walkStepCount: inout Int) -> [Bool] {
+		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
+		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
+		var pendingConfigured = [world.rootDeclaration]
+		while let declaration = pendingConfigured.popLast() {
+			walkStepCount += 1
+			for child in world.edges(from: declaration) where !isReachedAlongKeptEdges[Int(child)] && !NodeRecords.mockConfigurationLeavesOut(child, builtBy: declaration, in: world) {
+				isReachedAlongKeptEdges[Int(child)] = true
+				pendingConfigured.append(child)
+			}
+		}
+		return isReachedAlongKeptEdges
 	}
 
 	/// A configuration a new place may read: a concrete type, built the one way.

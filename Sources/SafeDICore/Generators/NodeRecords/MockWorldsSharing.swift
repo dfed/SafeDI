@@ -28,8 +28,9 @@
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
-/// that lowers the roots. It holds the shared graph, every row's record and every world's top graph for as long as
-/// `generateMockCode` keeps it: one module's mock generation.
+/// that lowers the roots. It holds the shared graph, every row's record, every world's top graph and the rows'
+/// configuration records with no entry for as long as `generateMockCode` keeps it: one module's mock generation. The
+/// driver fills a copy of those records once every root is lowered (`MockWorldsConfigurationRecords`).
 struct MockWorldsSharing: Sendable {
 	/// One mock root's world, as the pre-pass is handed it.
 	struct World: Sendable {
@@ -76,15 +77,19 @@ struct MockWorldsSharing: Sendable {
 				rootBindingsByWorld.append([])
 			}
 		}
-		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
+		let rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
+		self.rows = rows
+		configurations = MockWorldsConfigurationRecords(rows: rows)
 		self.namesByMockedType = namesByMockedType
 		self.indexByMockedType = indexByMockedType
 		self.outerDeclarationsByWorld = outerDeclarationsByWorld
 	}
 
 	/// What a clean world's lowering reads of the pre-pass (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`):
-	/// the world's top graph, its calls into the shared graph, the module's rows and the row the world takes of each shared
-	/// variant. It holds the top graph and refers to the module's rows, for as long as the root's lowering keeps it.
+	/// the world's top graph, its calls into the shared graph, the module's rows, the row the world takes of each shared
+	/// variant, and the module's configuration records as the pre-pass made them, which the lowering reads without
+	/// filling (`MockWorldsConfigurationRecords.frontier(rowByVariant:)`). It holds the top graph and refers to the
+	/// module's rows and records, for as long as the root's lowering keeps it.
 	struct CleanWorld: Sendable {
 		/// The world's top graph (`MockWorldsSharedGraph.World.topGraph`), its names those of no root yet: the lowering
 		/// gives it the root's.
@@ -93,6 +98,7 @@ struct MockWorldsSharing: Sendable {
 		let rows: MockWorldsRows
 		/// The row the world takes of each shared variant (`MockWorldsRows.rowOfVariantByWorld`).
 		let rowOfVariant: [Int32?]
+		let configurations: MockWorldsConfigurationRecords
 		/// What the world's records are declared inside, read from its top graph (`MockWorldsSharing.outerDeclarations(ofMockedType:)`).
 		let outerDeclarations: [Property]
 
@@ -110,7 +116,7 @@ struct MockWorldsSharing: Sendable {
 	/// else `nil`: its lowering lays it out from its top graph and its rows, and builds no world whole.
 	func cleanWorld(ofMockedType mockedType: TypeDescription) -> CleanWorld? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
-		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], outerDeclarations: outerDeclarations)
+		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations)
 	}
 
 	/// Why the world at `index` is built whole, read from the pre-pass alone, or `nil` where it is clean: what its own graph
@@ -153,6 +159,9 @@ struct MockWorldsSharing: Sendable {
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
 	let rows: MockWorldsRows
+	/// The configuration records of the rows, with no entry yet: the module's one set, which the driver fills serially
+	/// once every root is lowered (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
+	let configurations: MockWorldsConfigurationRecords
 	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
 	let rootTableDeclarations: [Int32]
 

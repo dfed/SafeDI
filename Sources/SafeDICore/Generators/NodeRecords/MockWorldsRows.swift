@@ -240,6 +240,7 @@ struct MockWorldsRows: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
+			hasConfigurationByDeclaration: nil,
 		)
 		do {
 			let made = try maker.record(
@@ -664,6 +665,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration)
 	}
 
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels)
+	}
+
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
@@ -799,7 +804,7 @@ extension MockWorldsRows {
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
 	/// holds, as text where its type compares by no `==`. A clean world's records are compared by it too
-	/// (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`).
+	/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`).
 	static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
 		switch (row, whole) {
 		case let (.built(rowBuilt), .built(wholeBuilt)):

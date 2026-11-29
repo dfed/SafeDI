@@ -37,7 +37,7 @@
 ///
 /// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is
 /// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's
-/// (`mockOverridesBindingPlace(of:record:in:slots:)`).
+/// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
 extension NodeRecords {
 	/// The refusals of stage 1 a mock root's node built in a `@Sendable` function of its own discharges: `sendable`.
 	static func mockSendableDischarges(of declaration: DeclarationID, in world: some NodeRecordSources) -> Set<NodeRecordRefusal> {
@@ -116,6 +116,14 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether the first parent of `declaration` in `world`'s own `parents(of:)` is a node other than the root that is
+	/// built in a `@Sendable` function of its own and captures the local its override is read into
+	/// (`NodeRecordSources.firstParentCapturesOverridesLocal(_:)`).
+	static func firstParentCapturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration else { return false }
+		return isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world)
+	}
+
 	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function
 	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
 	/// is built in a function the root's body declares once, before the local, so it is handed the local.
@@ -163,10 +171,10 @@ extension NodeRecords {
 	/// The place that binds `record`'s override before its `@Sendable` function, where `record` is the record of a mock
 	/// root's node built in one (`mockOverrideSlot(of:labeled:typed:in:hasFunction:handsOverridesToChildren:isSendable:)`),
 	/// and `nil` for any other record: the field of its parent's overrides under its label, built in place.
-	static func mockOverridesBindingPlace(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> BuiltPlaceRecord? {
+	static func mockOverridesBindingPlace(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordSources, slots: MockEnteredSlots?, hasConfigurationByDeclaration: [Bool]?) -> BuiltPlaceRecord? {
 		// A function that takes the places entered is handed its configuration with them, which a body that takes none binds
 		// to the local itself (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
-		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), slots.map({ $0.hasConfigurationByDeclaration[Int(declaration)] && !takesMockEnteredPlaces(declaration, in: $0) }) ?? true else { return nil }
+		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil

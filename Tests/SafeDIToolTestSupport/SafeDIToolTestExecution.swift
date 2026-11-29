@@ -80,6 +80,7 @@ func executeSafeDIToolTest(
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
 	swiftFileContentAfterScan: [String]? = nil,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
+	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> TestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -343,13 +344,15 @@ func executeSafeDIToolTest(
 			recordingRunDirectories.append(ExpectationRecording.RunDirectory(path: reportedProjectRootPath, placeholder: "$REPORTED_PROJECT_ROOT"))
 		}
 		let generateOutput: Generate.Output
+		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
+		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
 			// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
 			// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
 			// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
 			// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 			generateOutput = try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-				try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer)) {
+				try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer, comparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)) {
 					try await NodeRecordsChecks.checking {
 						try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
 							try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
@@ -410,7 +413,9 @@ func executeSafeDIToolTest(
 					}
 				}
 			}
+			await lastSettlingPassPlaces.recordMismatches()
 		} catch {
+			await lastSettlingPassPlaces.recordMismatches()
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
 		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
@@ -475,6 +480,9 @@ func executeSafeDIToolTest(
 			// apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16).
 			let membersReadApart = GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles)
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)
+			// A fill's shared body is a function only where two or more fills of its root call it (`FillBodyCallerChecks`).
+			let bodiesCalledFewerThanTwice = FillBodyCallerChecks.bodiesCalledFewerThanTwice(in: generatedFiles)
+			#expect(bodiesCalledFewerThanTwice.isEmpty, "\(bodiesCalledFewerThanTwice.joined(separator: "\n"))", sourceLocation: sourceLocation)
 		}
 
 		let moduleInfoFile = try moduleInfoOutput.map { try ModuleInfoFile(moduleInfoData: Data(contentsOf: $0)) }
