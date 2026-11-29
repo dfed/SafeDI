@@ -158,7 +158,24 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)` over its top graph), a frontier once for its
 		/// whole subtree. 0 where no fact names the root.
 		public let treeNamesDeclarationVisits: Int
+		/// What the root's world needs imported for the types it builds as today's fold over its world reads it
+		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
+		/// sorted; empty for a root that keeps its tree.
+		public let importsToday: [String]
+		/// The same read from facts, `nil` where no fact names the root: each own declaration of its world's top graph that
+		/// builds a type, and what each frontier's subtree needs imported, which the report folds once per declaration of the
+		/// shared graph (`importsBeneath(ofSharedGraph:)`).
+		public let importsFromFacts: [String]?
 	}
+
+	/// The line in `differences` where a root's imports from facts differ from today's, `nil` where they agree.
+	public static func importsDifference(today: [String], fromFacts: [String], ofMockedType mockedType: String) -> String? {
+		today == fromFacts ? nil : "\(mockedType) imports: today [\(today.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
+	}
+
+	/// How many declarations of the mock worlds' shared graph the report folds what each one's subtree needs imported for
+	/// (`importsBeneath(ofSharedGraph:)`): each once, however many roots reach it.
+	public let sharedDeclarationsImportsAreFoldedFor: Int
 
 	/// Each mock root of the module, in mocked type order.
 	public let roots: [Root]
@@ -269,21 +286,35 @@ extension MockRootNamesFromFactsReport {
 		for (instantiable, unbuilt) in unbuiltMockRoots {
 			unbuiltByType[instantiable.concreteInstantiable] = (instantiable, unbuilt)
 		}
+		// Only this report reads what each shared declaration's subtree needs imported, so it folds the shared graph for it
+		// here, once per module, and holds the fold until the report is made: no production run pays for it.
+		let importsBeneath = Self.importsBeneath(ofSharedGraph: sharing.shared.graph.graph)
 		roots = sharing.worlds.enumerated().map { index, world in
 			let mockedType = world.mockedType.asSource
+			// No root reaches this report that keeps its tree because its world holds an erased instantiator whose first generic
+			// argument is not the forwarded properties of the type it builds (`UnbuiltMockRoot.Refusal.erasedInstantiator`),
+			// though the table shares such a declaration as any other (`MockWorldsTable` excludes none for it): the tree its
+			// root keeps reports the mismatch as it is built (`ErasedInstantiatorForwardedPropertiesMismatchError`), which ends
+			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
+			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
 			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
-				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0)
+				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, importsToday: [], importsFromFacts: nil)
 			}
 			let today = MockRootNamesProjection(namesOf: unbuilt, names: names)
+			let importsToday = GenerationWork.$observer.withValue(nil) {
+				TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.map(\.line).sorted()
+			}
 			// Only a world the pre-pass decides clean has rows to read the facts from.
 			let builtWholeReason = sharing.reasonWorldIsBuiltWhole(ofWorld: index)
 			guard builtWholeReason == nil else {
-				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0)
+				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, importsToday: importsToday, importsFromFacts: nil)
 			}
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
 			let topGraph = sharing.shared.worlds[index].topGraph
 			var treeNamesDeclarationVisits = 0
 			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits)
+			let importsFromFacts = Self.imports(ofCleanWorld: index, in: sharing, importsBeneath: importsBeneath)
+			let namesDifferences = fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
 			return Root(
 				mockedType: mockedType,
 				keepsTreeReason: nil,
@@ -291,14 +322,68 @@ extension MockRootNamesFromFactsReport {
 				builtWholeReason: nil,
 				today: today,
 				fromFacts: fromFacts,
-				differences: fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"],
+				differences: namesDifferences + [Self.importsDifference(today: importsToday, fromFacts: importsFromFacts, ofMockedType: mockedType)].compactMap(\.self),
 				rowsReceivedProperties: rowsReceivedProperties,
 				rowReadsVisited: rowReadsVisited,
 				declarationsVisitedNamingFromFacts: topGraph.declarationCount,
 				treeNamesDeclarationVisits: treeNamesDeclarationVisits,
+				importsToday: importsToday,
+				importsFromFacts: importsFromFacts,
 			)
 		}
 		treeNamesBeneathDeclarationVisits = sharing.shared.treeNamesDeclarationVisits
+		sharedDeclarationsImportsAreFoldedFor = sharing.shared.graph.graph.nodes.count
+	}
+
+	/// What the root of the clean world at `index` needs imported for the types its world builds, each `<module> for <type>`,
+	/// sorted, read from its top graph and the shared graph's rows, with no world built whole: each own declaration of the
+	/// top graph that builds a type (`TypeFactsImports.fulfillers(of:buildingMock:)`), an alias or a hole none, and what
+	/// each frontier's subtree, itself included, needs imported, from `importsBeneath`, the fold of the shared graph
+	/// (`importsBeneath(ofSharedGraph:)`).
+	private static func imports(ofCleanWorld index: Int, in sharing: MockWorldsSharing, importsBeneath: (fulfillers: [FulfillerImports.Fulfiller], rows: BitRows)) -> [String] {
+		let sharedWorld = sharing.shared.worlds[index]
+		var sharedNodeByTopNode = [Int32: Int32]()
+		for frontier in sharedWorld.frontierNodes {
+			sharedNodeByTopNode[frontier.topNode] = frontier.sharedNode
+		}
+		var fulfillers = Set<FulfillerImports.Fulfiller>()
+		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() {
+			if let sharedNode = sharedNodeByTopNode[Int32(node)] {
+				fulfillers.formUnion(importsBeneath.rows.columns(inRow: Int(sharedNode)).map { importsBeneath.fulfillers[Int($0)] })
+			} else {
+				fulfillers.formUnion(ownImports(of: declaration))
+			}
+		}
+		return fulfillers.map(\.line).sorted()
+	}
+
+	/// What each node of `graph`, the mock worlds' shared graph, needs imported with its subtree for the types they build as a
+	/// mock builds them, in one fold over it, linear in its nodes and edges: each node's own fact (`TypeFactsImports.fulfillers(of:buildingMock:)`), none for an alias or a hole,
+	/// which builds no type, unioned up every edge, as the union over a world's declarations is
+	/// (`TypeFactsImports.init(root:buildingMock:)`). The fulfillers are interned in node order, each node's sorted by line.
+	private static func importsBeneath(ofSharedGraph graph: OrderedGraph<TypeFactsDeclaration>) -> (fulfillers: [FulfillerImports.Fulfiller], rows: BitRows) {
+		var fulfillers = TypeFactsInterner<FulfillerImports.Fulfiller>()
+		let ownByNode = graph.nodes.map { declaration in
+			ownImports(of: declaration).sorted { $0.line < $1.line }.map { fulfillers.id(of: $0) }
+		}
+		let columnCount = fulfillers.values.count
+		let rows = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { node, insert in ownByNode[node].forEach(insert) },
+			hidden: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { _, _ in },
+		).rows
+		return (fulfillers.values, rows)
+	}
+
+	/// What a mock world's `declaration` needs imported itself for the type it builds as a mock builds it
+	/// (`TypeFactsImports.fulfillers(of:buildingMock:)`): nothing for an alias or a hole, which builds no type.
+	private static func ownImports(of declaration: TypeFactsDeclaration) -> Set<FulfillerImports.Fulfiller> {
+		switch declaration.key.leaf {
+		case .none:
+			TypeFactsImports.fulfillers(of: declaration, buildingMock: true)
+		case .alias, .hole:
+			[]
+		}
 	}
 
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean
