@@ -98,6 +98,19 @@ extension SeamSignature.Places {
 		public struct SiteWalk: Sendable {
 			public let treeSitePaths: [[Property]]
 			public let factsSitePaths: [[Property]]
+			/// Beside each of `factsSitePaths`, its route in `factsPlaces`, `nil` where a level was not assembled.
+			public let factsRoutes: [Route?]
+			/// Beside each of `factsSitePaths`, whether the hole is held in a `Sendable` wrapper, which opens its function.
+			public let factsSitesOpenSendableFunction: [Bool]
+			/// Beside each of `factsSitePaths`, its own case in `factsPlaces`, `nil` where none was assembled.
+			public let factsCaseIndices: [Int?]
+			/// Whether the graph from facts holds a cycle parameter reached along several routes where a variant's function
+			/// takes different ones at different places (`SeamAssembledPlaces.holdsCycleParameterReachedAlongSeveralRoutes`):
+			/// its levels list cycle parameters per variant until the facts core's per-variant cycle fold lands, so the
+			/// fields along its routes are not yet the walk's.
+			public let factsHoldCycleParameterReachedAlongSeveralRoutes: Bool
+			/// The graph the seam's facts assemble, without the walk's presentation additions.
+			public let factsPlaces: SeamSignature.Places
 		}
 
 		public internal(set) var siteWalk: SiteWalk?

@@ -616,9 +616,15 @@ extension DependencyTreeGenerator {
 			},
 		)
 		if let assembledPlaces {
+			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces)
 			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
 				treeSitePaths: sites.map(\.sitePath),
-				factsSitePaths: SeamSiteWalk.ownSitePaths(world: assembledPlaces.drafts.world),
+				factsSitePaths: factsSites.map(\.path),
+				factsRoutes: factsSites.map(\.route),
+				factsSitesOpenSendableFunction: factsSites.map(\.opensSendableFunction),
+				factsCaseIndices: factsSites.map(\.caseIndex),
+				factsHoldCycleParameterReachedAlongSeveralRoutes: assembledPlaces.holdsCycleParameterReachedAlongSeveralRoutes,
+				factsPlaces: assembledPlaces.places,
 			)
 		}
 		observedPlaceLevels?.cursorReport = assembledPlaces.map { SeamHolesCursorReport(tree: generator, places: $0) }
