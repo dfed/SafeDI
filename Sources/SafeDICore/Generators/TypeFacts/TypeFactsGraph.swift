@@ -1065,6 +1065,12 @@ struct TypeFactsGraph: Sendable {
 	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
 	/// frontier.
 	let frontierBuildsMockChildWithOverride: [Bool?]
+	/// What a mock world's top graph answers of the parents of each of its declarations the world also reaches through a
+	/// parent of the mock worlds' shared graph (`MockWorldsSharedGraph.ParentsAcrossSharedGraph`), which its own
+	/// `parents(of:)` lacks: a frontier a shared declaration builds too, or a declaration the world keeps top that a shared
+	/// one builds. `nil` for every other declaration; empty for any other graph. Set once, when the shared graph makes the
+	/// world, from the parents it found the world reaches each shared declaration through.
+	var parentsAcrossSharedGraph = [MockWorldsSharedGraph.ParentsAcrossSharedGraph?]()
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	let variants: TypeFactsVariants
