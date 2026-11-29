@@ -39,21 +39,11 @@ extension NodeRecords {
 	/// scope that declares it, so each such refusal is of that scope, which its own node holds; `nil` for any other node.
 	static func renameClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .alias else { return nil }
-		// A rename of a builder that does not erase it can be a member of a loop of builders, which the tree rebinds where
-		// the loop holds only builders: a loop of builders, refused. One only if available is a member only where a sibling
-		// builds the builder it renames (`ScopeGenerator.isLoopBuilder(amongSiblings:)`); any other is bound from its
-		// fulfilling property, as a rename of a value is.
-		let isLoopBuilder = rename(of: declaration, in: world).map { rename in
-			guard !rename.erasedToConcreteExistential, ScopeGenerator.isBuilder(rename.property) else { return false }
-			guard rename.onlyIfAvailable else { return true }
-			return world.scope(of: declaration).propertiesToGenerate.contains { sibling in
-				guard case let .instantiated(siblingProperty, _, _, _) = sibling else { return false }
-				return siblingProperty.label == rename.fulfillingProperty.label
-					&& ScopeGenerator.isBuilder(siblingProperty)
-					&& ScopeGenerator.provides(siblingProperty, aFormReadBy: rename.fulfillingProperty)
-			}
-		} ?? false
-		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: isLoopBuilder ? [.builderLoop] : [])
+		// A rename of a builder that is a member of a loop of builders, which the tree rebinds as text, is refused where its
+		// loop is declared: the facts give a rename no members made again (`TypeFactsGraph`'s loops), so its declaring
+		// scope's edge to it is a loop edge to a member that makes nothing again (`loopRefusals(of:in:)`). A rename of a
+		// builder no loop holds is bound from its fulfilling property, as a rename of a value is.
+		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: [])
 	}
 
 	/// The rename `declaration` is, as its scope declares it, under its property (`TypeFactsGraph`).
