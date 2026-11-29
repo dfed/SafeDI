@@ -2282,6 +2282,29 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// The tool's outcome over the same fixture with every mock built by the tree, run only where mock roots are laid out
+	/// from node records (`NodeRecordsChecks.laysOutMockRoots`), or `nil`.
+	var treeOutcome: GraphFuzzerToolOutcome? = nil
+
+	/// The graph that compares the mocks laid out from node records (the feature) with the tree's mocks of the same
+	/// fixture (the known right), which are 2.4.4's, by each of the value graph's mock expressions, judging every
+	/// instance's creation order: `nil` unless both outcomes are accepted and their mock files differ, since equal files
+	/// build equal values in one order.
+	var mockOrderGraph: DifferentialValueGraph? {
+		guard case let .accepted(recordsFiles, _) = outcome, case let .accepted(treeFiles, _)? = treeOutcome else { return nil }
+		func mockFiles(_ files: [String: String]) -> [String: String] {
+			files.filter { $0.key.hasSuffix("+SafeDIMock.swift") }
+		}
+		guard mockFiles(recordsFiles) != mockFiles(treeFiles), let pairs = valueGraph?.probes else { return nil }
+		let fixture = plan.valueOracleFixture(storingEveryParameter: true)
+		return DifferentialValueGraph(
+			name: "seed \(plan.fixture.seed), mocks laid out from node records against the tree's",
+			feature: DifferentialValuePath(fixture: fixture, generatedFiles: recordsFiles),
+			knownRight: DifferentialValuePath(fixture: fixture, generatedFiles: treeFiles),
+			probes: pairs,
+			samples: plan.forwardedPropertiesSamples,
+		)
+	}
 
 	/// The graph the comparator compares: the value-oracle fixture drawn storing every parameter, with what the tool
 	/// generated for it, and the plan's pairs followed by the override oracle's, or `nil` when the tool did not accept the
