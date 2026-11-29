@@ -57,11 +57,8 @@ extension DependencyTreeGenerator {
 		}
 		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk) }
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false)
-		// The world is read by the records and the layout made here and by nothing after them.
-		ProcessLifetime.holdUntilProcessEnds(world)
 		switch NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
-			ProcessLifetime.holdUntilProcessEnds(nodeRecords)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
 			// A world that holds a cycle keeps its tree, or its plan by type, until node records write every production
 			// cycle root as today's tree does: its records are made and compared beside the tree where a test observes
