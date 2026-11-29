@@ -1715,6 +1715,9 @@ def e41(text,walk=None):
             raise SystemExit('entry 41: the @Sendable function of a family is called outside every @Sendable function')
         ALSO_USED.append('41')
     return text
+# one mock's family is read from that mock alone: two mocks in one file may each declare a function of one name in
+# another family, and pooling their declarations and calls refused pairs whose every mock keeps its families apart
+e41=per_mock(e41)
 
 REWRITES=[('41',e41),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
