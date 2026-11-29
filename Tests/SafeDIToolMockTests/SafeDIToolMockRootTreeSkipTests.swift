@@ -1072,6 +1072,142 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	/// Expects the run over `fixture` to keep `root`'s tree with `outcome`, every other root's report aside, and to generate
 	/// the same mocks as a run that leaves no tree unbuilt.
+	@Test
+	mutating func mock_keepsTreeBeforeNamingRoot_whenRefusalFoldRefusesDeclarationBeneathIt() async throws {
+		// The fold refuses `Leaf`, whose construction takes a `@Sendable` `@autoclosure` with a default, a value no record
+		// makes, so `Root` keeps its tree before anything is built for it. The check that its records refuse it would lay
+		// it out, so it is pinned off.
+		try await NodeRecordsChecks.$pinnedChecksRefusalFold.withValue(false) {
+			try await expectReport(of: "Root", outcome: "refusedByFold", in: Self.refusedLeafFixture)
+		}
+	}
+
+	@Test
+	mutating func mock_laysOutRootRecordsRefuse_whenTestObservesRefusalFold() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		try await NodeRecordsObservation.$refusalFoldObserver.withValue(TaskLocalFunction { root, recordsLayItOut in
+			continuation.yield("\(root) \(recordsLayItOut ? "laid out" : "refused")")
+		}) {
+			try await expectReport(of: "Root", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused, in: Self.refusedLeafFixture)
+		}
+		continuation.finish()
+		var folds = [String]()
+		for await fold in stream {
+			folds.append(fold)
+		}
+		#expect(folds == ["Root refused"])
+	}
+
+	@Test
+	mutating func mock_refusesOnlyRootsReachingRefusedDeclaration_whenWorldsShareDeclarationsAndCycles() async throws {
+		// `Other` reaches the `Leaf` `Root` folded first, `Root` reaches it through two parents and again through a cycle
+		// of instantiators, and `Plain` reaches none of it.
+		let fixture = Self.refusedLeafFixture.dropFirst() + [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(first: First, second: Second) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    @Instantiated let first: First
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(leaf: Leaf, nodeBuilder: Instantiator<Node>) {
+			        self.leaf = leaf
+			        self.nodeBuilder = nodeBuilder
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let nodeBuilder: Instantiator<Node>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Node: Instantiable {
+			    public init(firstBuilder: Instantiator<First>) {
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let firstBuilder: Instantiator<First>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Other: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Plain: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		try await NodeRecordsChecks.$pinnedChecksRefusalFold.withValue(false) {
+			let (output, reports) = try await layingOutMockRoots(of: Array(fixture))
+			#expect(reports.filter { $0.outcome == "refusedByFold" }.map(\.root).sorted() == ["Other", "Root"])
+			#expect(reports.filter { $0.root == "Plain" } == [MockRootTreeSkipReport(root: "Plain", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+			let (outputWithTrees, _) = try await layingOutMockRoots(of: Array(fixture), leavesTreesUnbuilt: false)
+			#expect(output.mockFiles == outputWithTrees.mockFiles)
+		}
+	}
+
+	/// A mock root whose one child the refusal fold refuses: `Leaf`'s construction takes a `@Sendable` `@autoclosure`
+	/// with a default, which no node record makes. `Root` is first, so a fixture can replace it.
+	private static let refusedLeafFixture = [
+		"""
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+		""",
+		"""
+		@Instantiable
+		public final class Leaf: Instantiable, Sendable {
+		    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+		        self.tag = tag()
+		    }
+
+		    let tag: String
+		}
+		""",
+	]
+
 	private mutating func expectTreeKept(of root: String, outcome: String, in fixture: [String]) async throws {
 		try await expectReport(of: root, outcome: outcome, in: fixture)
 	}

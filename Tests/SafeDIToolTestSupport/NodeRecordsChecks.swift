@@ -62,6 +62,10 @@ enum NodeRecordsChecks {
 	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
 	@TaskLocal static var pinnedSharesMockWorlds: Bool?
 
+	/// Whether the runs inside check that every mock root the refusal fold refuses is one its records refuse, which lays
+	/// such a root out: `false` pins the check off, for a test whose subject is the fold's skip of a root. `nil` checks.
+	@TaskLocal static var pinnedChecksRefusalFold: Bool?
+
 	static func checking<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let reportPath = ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REPORT"]
 		let testName = Test.current?.name ?? "unknown test"
@@ -123,8 +127,19 @@ enum NodeRecordsChecks {
 			}
 			enclosingCycleVariantsWalkObserver?(root, walkFindsMemberBuiltTwoWays, planHoldsCycleVariant)
 		}
+		let enclosingRefusalFoldObserver = NodeRecordsObservation.refusalFoldObserver
+		// Every root the refusal fold refuses must be one its records refuse. A test of the fold's skip itself pins the
+		// check off (`pinnedChecksRefusalFold`), so the root keeps its tree as in a run no test observes.
+		let refusalFoldObserver = (pinnedChecksRefusalFold ?? true) ? TaskLocalFunction<@Sendable (String, Bool) -> Void> { root, recordsLayItOut in
+			if recordsLayItOut {
+				Issue.record(Comment(rawValue: "The refusal fold refuses mock root \(root), which its node records lay out"))
+			}
+			enclosingRefusalFoldObserver?(root, recordsLayItOut)
+		} : enclosingRefusalFoldObserver
 		return try await NodeRecordsObservation.$cycleVariantsWalkObserver.withValue(cycleVariantsWalkObserver) {
-			try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+			try await NodeRecordsObservation.$refusalFoldObserver.withValue(refusalFoldObserver) {
+				try await checkingObservedNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+			}
 		}
 	}
 

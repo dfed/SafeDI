@@ -71,6 +71,11 @@ public enum NodeRecordsObservation {
 	/// tree that the plan would lay out. Only a test sets it.
 	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
 
+	/// Called for each mock root the module's refusal fold refuses (`TypeFactsRefusalFold`), with whether its records lay it
+	/// out, which the fold must never let them. Where it is set, a root the fold refuses is laid out as before, so its
+	/// records can be read; only a test sets it.
+	@TaskLocal public static var refusalFoldObserver: TaskLocalFunction<@Sendable (_ root: String, _ recordsLayItOut: Bool) -> Void>?
+
 	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
 	/// plan is observed: set by the generator around one root's plan.
 	@TaskLocal static var rootBodyObserver: TaskLocalFunction<@Sendable (_ rootBody: [GeneratedCode]) -> Void>?

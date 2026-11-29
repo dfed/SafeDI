@@ -95,9 +95,13 @@ struct UnbuiltMockRoot: Sendable {
 		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
 		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
+		/// A declaration beneath the root holds a kind node records refuse in a mock root's world, which the module's fold
+		/// decides before anything is built for the root (`TypeFactsRefusalFold`). Only where no test observes the fold: one
+		/// that does lays the root out, and checks that its records refuse it.
+		case refusedByFold
 	}
 
-	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:topGraphNaming:worldsBuiltWhole:)`).
+	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:refusalFold:topGraphNaming:worldsBuiltWhole:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
 		case keepsTree(Refusal)
@@ -108,11 +112,15 @@ struct UnbuiltMockRoot: Sendable {
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
 	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
-	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, topGraphNaming: inout MockWorldsTopGraphNaming?, worldsBuiltWhole: inout Int) -> Outcome {
+	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, refusalFold: inout TypeFactsRefusalFold, topGraphNaming: inout MockWorldsTopGraphNaming?, worldsBuiltWhole: inout Int) -> Outcome {
 		let instantiable = promoted.instantiable
 		guard instantiable.generateMock != .public else { return .keepsTree(.publicMock) }
 		let treeChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		guard treeChecks.needingTree.isEmpty else { return .keepsTree(.treeCheck) }
+		// A root the module's fold refuses keeps its tree before its top graph or its world names it, so it costs exactly
+		// its tree. Where a test observes the fold, the root is laid out as before, and the driver checks that its records
+		// refuse it (`NodeRecordsObservation.refusalFoldObserver`).
+		guard NodeRecordsObservation.refusalFoldObserver != nil || !refusalFold.refusesMockRoot(rootedAt: promoted.worldRoot) else { return .keepsTree(.refusedByFold) }
 		// A root whose world the pre-pass can decide clean before it is named is named from its top graph, with no world
 		// built whole.
 		if let outcome = topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) {
@@ -123,7 +131,7 @@ struct UnbuiltMockRoot: Sendable {
 
 	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root
 	/// keeps its tree but a public mock, a call of another module's public mock in the module, and a check of its tree
-	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:topGraphNaming:worldsBuiltWhole:)`, whose
+	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:refusalFold:topGraphNaming:worldsBuiltWhole:)`, whose
 	/// `foreignPublicMockTypes` it takes for the types the world builds inline). The mock worlds' pre-pass names a
 	/// root that keeps its tree with it (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:cycleEdges:sendableConfigurationTypeNames:)`),
 	/// since those reasons are the tree's own, not the world's names': the world names a public mock or a root that

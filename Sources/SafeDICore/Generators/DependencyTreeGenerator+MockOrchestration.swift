@@ -211,6 +211,11 @@ extension DependencyTreeGenerator {
 		var worldsBuiltWholeForNames = 0
 		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs.
 		var topGraphNaming = MockWorldsTopGraphNaming(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		// Whether node records refuse a root, decided once per declaration of the roots' worlds before anything is built for
+		// a root (`TypeFactsRefusalFold`), and, where a test observes node records, the roots it refuses, whose records the
+		// lowering below must refuse too.
+		var refusalFold = TypeFactsRefusalFold()
+		var mockedTypesRefusedByFold = Set<TypeDescription>()
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
@@ -231,6 +236,7 @@ extension DependencyTreeGenerator {
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
 						foreignPublicMockTypes: foreignPublicMockTypes,
+						refusalFold: &refusalFold,
 						topGraphNaming: &topGraphNaming,
 						worldsBuiltWhole: &worldsBuiltWholeForNames,
 					) {
@@ -240,6 +246,9 @@ extension DependencyTreeGenerator {
 						}
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
+						if NodeRecordsObservation.refusalFoldObserver != nil, refusalFold.refusesMockRoot(rootedAt: promoted.worldRoot) {
+							mockedTypesRefusedByFold.insert(instantiable.concreteInstantiable)
+						}
 						continue
 					case let .keepsTree(refusal):
 						MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal.rawValue))
@@ -523,6 +532,9 @@ extension DependencyTreeGenerator {
 		}
 		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
 		for ((instantiable, unbuilt, promoted), lowering) in zip(unbuiltMockRoots, unbuiltLowerings) {
+			if mockedTypesRefusedByFold.contains(instantiable.concreteInstantiable) {
+				NodeRecordsObservation.refusalFoldObserver?(instantiable.concreteInstantiable.asSource, lowering.result != nil)
+			}
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
