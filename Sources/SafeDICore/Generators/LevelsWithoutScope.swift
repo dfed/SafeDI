@@ -142,7 +142,7 @@ extension ScopeGenerator {
 		/// builder it fills is the called seam's level over the level of what the fill builds.
 		static func memberReturnType(of enumCase: SeamSignature.ScopeEnum.Case, inSendableEnum isSendable: Bool, built builtType: TypeDescription) -> TypeDescription {
 			switch enumCase.kind {
-			case let .place(_, sites):
+			case let .place(sites):
 				if let place = sites.first?.path.last, place.propertyType.isAnyInstantiator {
 					let forwarded = place.typeDescription.forwardedTypeOfWrapper?.strippingEscaping ?? .void(.tuple)
 					return DependencyTreeGenerator.erasedBuilderType(forwarding: forwarded, returning: builtType, isSendable: isSendable)
@@ -184,7 +184,7 @@ extension ScopeGenerator {
 			for enumCase in scopeEnum.cases {
 				let value: String
 				switch enumCase.kind {
-				case let .place(_, sites):
+				case let .place(sites):
 					if let place = sites.first?.path.last, place.propertyType.isAnyInstantiator {
 						value = builder(adaptedToForwarding: true)
 					} else {

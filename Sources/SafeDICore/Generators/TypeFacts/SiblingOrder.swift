@@ -72,7 +72,7 @@ struct TypeFactsReceives: Sendable {
 	let requiredIncludingFills: BitRows
 	/// The rows only a world with fills holds, `nil` in a world without: for each fill edge, by its position among the
 	/// graph's edges, what the fill binds from the site's scope struct
-	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:innerScopeReaders:handedMemoByLabel:)`), each
+	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:handedMemoByLabel:)`), each
 	/// property with its optional forms, all of it and the part that hides the fill's reads from the caller; and for each
 	/// node, what its subtree receives only if available from above it with the receives inside fills counted, along fill
 	/// edges as `requiredIncludingFills` folds them, which `receivedIncludingFills(inRow:)` reads.

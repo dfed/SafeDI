@@ -170,9 +170,6 @@ extension TypeKeyLayout {
 
 	/// The labels of `body`'s reads that some read inside it requires a value of, as a non-optional receive does.
 	func requiredReadsOfBody(_ body: Int) -> Set<String> {
-		if let skeleton = skeletonsByBody[body] {
-			return skeleton.requiredReads
-		}
 		var required = Set<String>()
 		func note(_ read: PlaceRead) {
 			if !read.property.typeDescription.isOptional {
@@ -211,9 +208,6 @@ extension TypeKeyLayout {
 	/// The labels `body`'s statements read from outside it: each read the body does not answer (`bodyAnswers`). A
 	/// label-keeping rename (`let x = x`) reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> [String] {
-		if let skeleton = skeletonsByBody[body] {
-			return skeleton.reads
-		}
 		var seen = Set<String>()
 		var list = [String]()
 		var variantCallSiteReads = [String]()

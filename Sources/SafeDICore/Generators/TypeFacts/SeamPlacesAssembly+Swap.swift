@@ -36,8 +36,6 @@ struct SeamAssembledPlaces {
 	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
 	/// Each passed-up case's index by its call's level, its family and the called case it refers to.
 	let passedUpCaseByKey: [SeamPlacesCaseAssembly.PassedUpKey: Int]
-	/// The cases whose levels were not assembled, which the graph leaves out.
-	let unassembled: [String]
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
@@ -239,7 +237,6 @@ extension SeamPlacesDrafts {
 			drafts: self,
 			ownCaseByKey: caseAssembly.ownCaseByKey,
 			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
-			unassembled: caseAssembly.unassembled,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			takesDifferentCycleParametersAtSomePlace: assembly.takesDifferentCycleParametersAtSomePlace,
 			inLineLevelByDraft: assembly.inLineLevelByDraft,

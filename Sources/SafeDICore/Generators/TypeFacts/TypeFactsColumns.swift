@@ -60,6 +60,11 @@ struct TypeFactsFill: Hashable, Sendable {
 	/// The run of `TypeFactsGraph.fillPathEntries` the fill is built beneath, root first.
 	let stackStart: Int32
 	let stackCount: Int32
+	/// The run of `TypeFactsGraph.fillFields` the fill binds: the fields of the place it fills, in their declared order.
+	let fieldStart: Int32
+	let fieldCount: Int32
+	/// Why the fill channel does not model the fill yet, or `nil` where it does.
+	let refusal: TypeFactsFillRefusal?
 	/// The run of `TypeFactsGraph.fillSitePathLabels` that a site's path inside the fill holds before the hole's
 	/// property (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
 	let sitePathStart: Int32
@@ -79,6 +84,13 @@ struct TypeFactsFill: Hashable, Sendable {
 	/// the `SendableLazilyInstantiated` its tree reads beside the value applied), by label. Empty for nearly every fill.
 	let handedMemoStart: Int32
 	let handedMemoCount: Int32
+}
+
+/// A field of the place a fill fills, which the fill binds for its tree (`TypeFactsFill.fieldStart`): by the world's IDs.
+struct TypeFactsFillField: Hashable, Sendable {
+	let label: Int32
+	let property: Int32
+	let declaringType: Int32
 }
 
 /// The memo a fill takes of one label some route hands it a memo of (`ScopeGenerator.FillDispatcher.HandedMemo`): the

@@ -28,24 +28,34 @@ extension NodeRecords {
 	/// wrapper kind of a wrapper answering a read of its value (`TypeFactsGraph.optionalParameterKey(of:)`): the instance is
 	/// then the receive's own unwrapped property, the value it reads.
 	static func lazilyInstantiatedInstanceProperties(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> Set<Property> {
+		// Most places receive nothing, and this is read for every variant, so a type that receives nothing reads no key.
+		let dependencies = world.scope(of: declaration).instantiable.dependencies
+		guard dependencies.contains(where: \.source.isReceived) else { return [] }
 		let reads = world.reads(of: declaration)
 		let keys = world.keys(of: variant)
-		var keyByChannelByLabel = [String: [ReadChannel: AnswerID]]()
-		for (read, key) in zip(reads.map(world.read), keys) where read.channel.asksAboutLabel {
-			keyByChannelByLabel[world.text(ofLabel: read.label), default: [:]][read.channel] = key
+		// A later read of one label and channel answers for both, so the last read's key stands.
+		var valueKeyByLabel = [String: AnswerID]()
+		var optionalValueKeyByLabel = [String: AnswerID]()
+		for (read, key) in zip(reads.lazy.map(world.read), keys) {
+			switch read.channel {
+			case .value:
+				valueKeyByLabel[world.text(ofLabel: read.label)] = key
+			case .optionalValue:
+				optionalValueKeyByLabel[world.text(ofLabel: read.label)] = key
+			case .optional, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+				break
+			}
 		}
-		guard !keyByChannelByLabel.isEmpty else { return [] }
 		var properties = Set<Property>()
-		for dependency in world.scope(of: declaration).instantiable.dependencies {
-			let keyByChannel = keyByChannelByLabel[dependency.property.label] ?? [:]
+		for dependency in dependencies {
 			switch dependency.source {
 			case .received(onlyIfAvailable: true):
 				// A receive of the wrapper itself is handed the wrapper, never its instance.
-				if let key = keyByChannel[.optionalValue], isLazyWrapperOfAValueRead(key), dependency.property.asUnwrappedProperty.propertyType.isConstant {
+				if let key = optionalValueKeyByLabel[dependency.property.label], isLazyWrapperOfAValueRead(key), dependency.property.asUnwrappedProperty.propertyType.isConstant {
 					properties.insert(dependency.property.asUnwrappedProperty)
 				}
 			case .received(onlyIfAvailable: false):
-				if let key = keyByChannel[.value], let declared = world.declaredProperty(ofKey: key), !declared.typeDescription.isOptional, let instance = declared.asLazilyInstantiatedInstanceProperty {
+				if let key = valueKeyByLabel[dependency.property.label], let declared = world.declaredProperty(ofKey: key), !declared.typeDescription.isOptional, let instance = declared.asLazilyInstantiatedInstanceProperty {
 					properties.insert(instance)
 				}
 			case .instantiated, .forwarded, .aliased:

@@ -63,7 +63,7 @@ extension NodeRecords {
 	///   - rootBody: The root's body, from its body's places by variant.
 	/// - Throws: `holeOnSeveralPaths` where the path to a hole is no site of the seam's signature; what `makePlace` and
 	///   `rootBody` throw.
-	static func placesOfHolesOnSeveralPaths(
+	static func placesOfHolesOnSeveralPaths<RootBody>(
 		isPlacedPerPath: [Bool],
 		entries: [[BodyEntry]],
 		kinds: [NodeRecordKind],
@@ -72,8 +72,8 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: GeneratedCode], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
-		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> [GeneratedCode],
-	) throws -> [GeneratedCode] {
+		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> RootBody,
+	) throws -> RootBody {
 		// Each own site's key by its path, its position in the order the tree reaches the sites, keyed once for the walk.
 		var siteIDBySitePath = [[Property]: SeamSiteID]()
 		for (ordinal, sitePath) in seamHoles.sitePathsInWalkOrder.enumerated() where siteIDBySitePath[sitePath] == nil {

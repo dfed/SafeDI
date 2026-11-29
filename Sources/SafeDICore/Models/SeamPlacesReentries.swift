@@ -67,56 +67,38 @@ extension SeamSignature.Places {
 
 		var outcomesByKey = [OutcomesKey: [String: [Outcome]]]()
 		var keysInProgress = Set<OutcomesKey>()
-		/// What a cycle nested inside closes on `scope` declares again, the first of each label, as `scope`'s own
-		/// declarations of the labels it does not bind itself, from what the calls beneath `scope` that close on its entry
-		/// take: inline, its builder function takes each wherever its tree receives it, and what it builds beneath receives
-		/// that parameter.
-		func nestedCycleDeclarations(of scope: Scope, entry: StackEntry, outcomes: [String: [Outcome]]) -> [String: DeclarationOnWayDown] {
-			var boundLabels = Set(declarationsByLabel(of: scope).keys)
-			boundLabels.insert(entry.property.label)
-			var declarations = [String: DeclarationOnWayDown]()
-			for (label, labelOutcomes) in outcomes where !boundLabels.contains(label) {
-				guard var declaration = labelOutcomes.first?.declaration else { continue }
-				declaration.typeOfScopeNestedCyclePassesIt = scope.builtType
-				declarations[label] = declaration
-			}
-			return declarations
-		}
-		/// What the calls beneath `scope` that close on its entry take, per label (`ClosedOutcomesFold`); where
+		/// What the calls beneath `scope` that close on its entry take, per label (`closedOutcomes`); where
 		/// `includingNestedCycles`, a scope between that a cycle nested inside closes on also stands for what that cycle
-		/// declares. A nested cycle's outcomes are folded on a stack of folds, each waiting at the scope that asks for them,
-		/// in the order the scope's fold reaches it, so a way down as deep as the graph uses no stack of calls.
+		/// declares.
 		func outcomes(beneath scope: Scope, includingNestedCycles: Bool) -> [String: [Outcome]] {
 			let key = OutcomesKey(scope: scope, includesNestedCycles: includingNestedCycles)
 			if let known = outcomesByKey[key] {
 				return known
 			}
-			// No way down passes a scope twice, but a nested cycle's way down asks for its own scope's, which is then none.
+			// No way down passes a scope twice, but a nested cycle's way down asks for its own scope's.
 			guard keysInProgress.insert(key).inserted, let entry = entry(of: scope) else { return [:] }
-			var folds = [(key: key, fold: ClosedOutcomesFold(of: self, beneath: scope, closingOn: entry, context: context))]
-			var found = [String: [Outcome]]()
-			while let (foldKey, fold) = folds.last {
-				guard let nextScope = fold.nextScope else {
-					found = fold.outcomes
-					keysInProgress.remove(foldKey)
-					outcomesByKey[foldKey] = found
-					folds.removeLast()
-					continue
-				}
-				var nestedDeclarations = [String: DeclarationOnWayDown]()
-				if foldKey.includesNestedCycles, nextScope != fold.root, let nestedEntry = self.entry(of: nextScope), context.closedOnEntries.contains(nestedEntry) {
-					let nestedKey = OutcomesKey(scope: nextScope, includesNestedCycles: true)
-					if let known = outcomesByKey[nestedKey] {
-						nestedDeclarations = nestedCycleDeclarations(of: nextScope, entry: nestedEntry, outcomes: known)
-					} else if keysInProgress.insert(nestedKey).inserted {
-						folds.append((nestedKey, ClosedOutcomesFold(of: self, beneath: nextScope, closingOn: nestedEntry, context: context)))
-						continue
-					}
-				}
-				folds[folds.count - 1].fold.foldNextScope(of: self, nestedDeclarations: nestedDeclarations)
+			let found = closedOutcomes(beneath: scope, closingOn: entry, context: context) { nestedScope in
+				guard includingNestedCycles else { return [:] }
+				return nestedCycleDeclarations(of: nestedScope)
 			}
-			// The last fold is `scope`'s own.
+			keysInProgress.remove(key)
+			outcomesByKey[key] = found
 			return found
+		}
+		/// What a cycle nested inside closes on `scope` declares again, the first of each label, as `scope`'s own
+		/// declarations of the labels it does not bind itself: inline, its builder function takes each wherever its tree
+		/// receives it, and what it builds beneath receives that parameter.
+		func nestedCycleDeclarations(of scope: Scope) -> [String: DeclarationOnWayDown] {
+			guard let entry = entry(of: scope), context.closedOnEntries.contains(entry) else { return [:] }
+			var boundLabels = Set(declarationsByLabel(of: scope).keys)
+			boundLabels.insert(entry.property.label)
+			var declarations = [String: DeclarationOnWayDown]()
+			for (label, labelOutcomes) in outcomes(beneath: scope, includingNestedCycles: true) where !boundLabels.contains(label) {
+				guard var declaration = labelOutcomes.first?.declaration else { continue }
+				declaration.typeOfScopeNestedCyclePassesIt = scope.builtType
+				declarations[label] = declaration
+			}
+			return declarations
 		}
 		let outcomesByLabel = outcomes(beneath: reenteredScope, includingNestedCycles: true)
 		var reentries = [CycleReentry]()
@@ -155,76 +137,51 @@ extension SeamSignature.Places {
 	/// For each label, every declaration a call beneath `root` that closes on `entry` can take as its nearest of the label
 	/// between the scope and the call, with the type that makes the call, in the order the scope's tree builds the calls:
 	/// the first is the first call's whose way down declares the label, as a walk of the tree finds it. The scope's own
-	/// declarations are left out; the declarations a fold is handed for a scope beneath are what it stands for besides its
-	/// own.
+	/// declarations are left out; `nestedDeclarations` gives, for a scope beneath, what it stands for besides its own.
 	///
 	/// One pass over the steps of the ways down, each a scope, in post-order: the graph holds no cycle of levels, so the
-	/// steps hold none, and a step two ways share is read once. The pass folds one scope at a time (`foldNextScope`), so
-	/// that what a scope stands for besides its own can be folded before it, on the same stack (`cycleReentries`).
-	private struct ClosedOutcomesFold {
-		let root: Scope
-		/// The steps beneath, each with what it does in order: a level's call closing on `entry`, or a step it leads to.
-		private var stepsByScope = [Scope: [ScopeStep]]()
-		private var scopesInPostOrder = [Scope]()
-		private var position = 0
-		/// Per step: the types making the calls beneath it, and per label declared at or beneath it, each call's outcome.
-		private var callersByScope = [Scope: [TypeDescription]]()
-		private var outcomesByScope = [Scope: [String: [Outcome]]]()
-
-		init(of places: SeamSignature.Places, beneath root: Scope, closingOn entry: StackEntry, context: CycleContext) {
-			self.root = root
-			var toVisit = [(scope: root, isExpanded: false)]
-			var visited: Set<Scope> = [root]
-			while let (scope, isExpanded) = toVisit.popLast() {
-				if isExpanded {
-					scopesInPostOrder.append(scope)
+	/// steps hold none, and a step two ways share is read once.
+	private func closedOutcomes(beneath root: Scope, closingOn entry: StackEntry, context: CycleContext, nestedDeclarations: (Scope) -> [String: DeclarationOnWayDown]) -> [String: [Outcome]] {
+		// The steps beneath, each with what it does in order: a level's call closing on `entry`, or a step it leads to.
+		var stepsByScope = [Scope: [ScopeStep]]()
+		var scopesInPostOrder = [Scope]()
+		var toVisit = [(scope: root, isExpanded: false)]
+		var visited: Set<Scope> = [root]
+		while let (scope, isExpanded) = toVisit.popLast() {
+			if isExpanded {
+				scopesInPostOrder.append(scope)
+				continue
+			}
+			toVisit.append((scope, true))
+			var steps = [ScopeStep]()
+			for scopeLevel in levelsOf(scope, children: context.children) {
+				if let closesOn = levels[scopeLevel].closesOn {
+					if closesOn == entry {
+						steps.append(.closingCall)
+					}
 					continue
 				}
-				toVisit.append((scope, true))
-				var steps = [ScopeStep]()
-				for scopeLevel in places.levelsOf(scope, children: context.children) {
-					if let closesOn = places.levels[scopeLevel].closesOn {
-						if closesOn == entry {
-							steps.append(.closingCall)
-						}
-						continue
-					}
-					guard let nextProperty = places.levels[scopeLevel].key.nextProperty else { continue }
-					for childScope in places.scopes(beneath: scopeLevel, children: context.children) {
-						let childEntry = StackEntry(property: nextProperty, concreteType: childScope.builtType)
-						guard childEntry != entry else { continue }
-						steps.append(.scope(childScope))
-						if visited.insert(childScope).inserted {
-							toVisit.append((childScope, false))
-						}
+				guard let nextProperty = levels[scopeLevel].key.nextProperty else { continue }
+				for childScope in scopes(beneath: scopeLevel, children: context.children) {
+					let childEntry = StackEntry(property: nextProperty, concreteType: childScope.builtType)
+					guard childEntry != entry else { continue }
+					steps.append(.scope(childScope))
+					if visited.insert(childScope).inserted {
+						toVisit.append((childScope, false))
 					}
 				}
-				stepsByScope[scope] = steps
+			}
+			stepsByScope[scope] = steps
+		}
+		// Per step: the types making the calls beneath it, and per label declared at or beneath it, each call's outcome.
+		var callersByScope = [Scope: [TypeDescription]]()
+		var outcomesByScope = [Scope: [String: [Outcome]]]()
+		func appending<Element: Hashable>(_ elements: [Element], to sequence: inout [Element], seen: inout Set<Element>) {
+			for element in elements where seen.insert(element).inserted {
+				sequence.append(element)
 			}
 		}
-
-		/// The scope the fold reaches next, or `nil` once it has folded them all.
-		var nextScope: Scope? {
-			position < scopesInPostOrder.count ? scopesInPostOrder[position] : nil
-		}
-
-		/// For each label, what the calls beneath the root take, once every scope is folded.
-		var outcomes: [String: [Outcome]] {
-			(outcomesByScope[root] ?? [:]).compactMapValues { outcomes -> [Outcome]? in
-				let closed = outcomes.filter { $0.declaration != nil }
-				return closed.isEmpty ? nil : closed
-			}
-		}
-
-		/// Folds `nextScope`, which stands for `nestedDeclarations` besides its own declarations.
-		mutating func foldNextScope(of places: SeamSignature.Places, nestedDeclarations: [String: DeclarationOnWayDown]) {
-			func appending<Element: Hashable>(_ elements: [Element], to sequence: inout [Element], seen: inout Set<Element>) {
-				for element in elements where seen.insert(element).inserted {
-					sequence.append(element)
-				}
-			}
-			let scope = scopesInPostOrder[position]
-			position += 1
+		for scope in scopesInPostOrder {
 			let steps = stepsByScope[scope] ?? []
 			var callers = [TypeDescription]()
 			var seenCallers = Set<TypeDescription>()
@@ -238,7 +195,7 @@ extension SeamSignature.Places {
 					labels.formUnion((outcomesByScope[childScope] ?? [:]).keys)
 				}
 			}
-			let ownDeclarations = scope == root ? [:] : places.declarationsByLabel(of: scope).merging(nestedDeclarations) { own, _ in own }
+			let ownDeclarations = scope == root ? [:] : declarationsByLabel(of: scope).merging(nestedDeclarations(scope)) { own, _ in own }
 			labels.formUnion(ownDeclarations.keys)
 			var outcomesByLabel = [String: [Outcome]]()
 			for label in labels {
@@ -265,6 +222,10 @@ extension SeamSignature.Places {
 			}
 			callersByScope[scope] = callers
 			outcomesByScope[scope] = outcomesByLabel
+		}
+		return (outcomesByScope[root] ?? [:]).compactMapValues { outcomes -> [Outcome]? in
+			let closed = outcomes.filter { $0.declaration != nil }
+			return closed.isEmpty ? nil : closed
 		}
 	}
 

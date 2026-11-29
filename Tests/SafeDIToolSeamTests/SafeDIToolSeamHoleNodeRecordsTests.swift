@@ -45,22 +45,10 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenEachHoleIsReachedAlongOnePath() async throws {
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let panelBuilder: Instantiator<Other>"])
-		// Under the sweep's switch (`SAFEDI_NODE_RECORDS_LAY_OUT`) the run lays roots out, and the seam's own root, which keeps
-		// its tree, is counted as `ownSeamRoot`; the places are what this test checks.
-		#expect(reports.map(\.refusal) == [NodeRecordsChecks.laysOutRoots ? "ownSeamRoot" : nil])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
 		// `panel`, `panelBuilder`, the hole beneath each, and the payload the tree binds before each, a place of its own.
 		#expect(reports.map(\.treePlaceCount) == [6])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsSeamsOwnRoot_whenRunLaysOutRootsAndTheEngineKeepsTheSeamsTree() async throws {
-		// A seam's own root keeps its tree's code, around which its initializers are written: no refusal of the engine's,
-		// so the census counts it apart from `notLaidOut`.
-		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let panelBuilder: Instantiator<Other>"], laysOutRoots: true)
-		#expect(reports.map(\.refusal) == ["ownSeamRoot"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 
 	@Test
@@ -69,7 +57,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		// `Panel`'s node is built beneath `first` and `second`, and its hole's site reads the level each route binds: a place
 		// of `Panel` and of its hole for each path, as the seam's tree builds them.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second"])
-		#expect(reports.map(\.refusal) == [NodeRecordsChecks.laysOutRoots ? "ownSeamRoot" : nil])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
 		// `first`, `second`, `panel` and its hole on each path, and the payload the tree binds before each of the four.
 		#expect(reports.map(\.treePlaceCount) == [10])
@@ -81,7 +69,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		// `first` and `second` each build `Middle`, whose `left` and `right` each build `Window`: four paths to `Window`'s
 		// hole, and `Window`'s `service`, off every route, is the one place every path shares.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: Outer", "@Instantiated let second: OtherOuter"])
-		#expect(reports.map(\.refusal) == [NodeRecordsChecks.laysOutRoots ? "ownSeamRoot" : nil])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.differences) == [[]])
 		// `first` and `second`, `middle` on each of their paths, `left` and `right` on each of those, and `window`, its
 		// `service` and its hole on each of the four paths: 20 places, and the payload the tree binds before each of the 12
@@ -99,10 +87,12 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenOnlyTheSecondPathToAHoleIsThroughALazyWrapper() async throws {
-		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`.
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughALazyWrapper() async throws {
+		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`, whose builder
+		// function binds what the hole's site on that path reads.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: LazySecond"])
-		#expect(reports.map(\.refusal) == ["holeInWrapper"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test
@@ -115,10 +105,56 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenItReachesAHoleThroughALazyWrapper() async throws {
-		// `panel`'s builder function binds what its hole's site reads apart.
+	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughALazyWrapper() async throws {
+		// `panel`'s builder function binds what its hole's site reads, the places of the route's nodes.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"])
-		#expect(reports.map(\.refusal) == ["holeInWrapper"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughASendableInstantiator() async throws {
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughASendableLazyWrapper() async throws {
+		// `holder`'s `@Sendable` builder function first calls the member of the builder struct that leads to `api`'s place,
+		// through the holder's `SendableInstantiator<Panel>` (a `SendableLazilyInstantiated` holds a `Sendable` type).
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let holder: SendableLazilyInstantiated<SendableHolder>"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsHeldInALazyWrapper() async throws {
+		// `LazyPanel` holds its hole as `LazilyInstantiated<any Api>`, whose function the hole's site declares.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let lazyPanel: LazyPanel"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenATypeReceivingOnlyIfAvailableDeclaresAHole() async throws {
+		// `Watcher` receives `panel` only if available, which `Office` instantiates before it, and declares the hole `api`.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let watcher: Watcher"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenATypeDeclaringARenameDeclaresAHole() async throws {
+		// `Renamer` receives `panel` as `renamedPanel`, and declares the hole `api`.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: Panel", "@Instantiated let renamer: Renamer"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	// MARK: Private
@@ -127,7 +163,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	/// The node records reports of `Office`, a seam whose module cannot fill `Api`, which declares `officeDeclarations`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func reportsOfOffice(officeDeclarations: [String], laysOutRoots: Bool = false) async throws -> [NodeRecordsReport] {
+	private mutating func reportsOfOffice(officeDeclarations: [String]) async throws -> [NodeRecordsReport] {
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(
 			feature: [
 				"public protocol Api {}",
@@ -147,6 +183,10 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "Looping", declarations: ["@Instantiated let api: any Api", "@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "Child", declarations: ["@Instantiated let grandBuilder: Instantiator<Grand>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
+				seamFixtureType(named: "LazyPanel", declarations: ["@Instantiated let api: LazilyInstantiated<any Api>"]),
+				seamFixtureType(named: "Watcher", declarations: ["@Received(onlyIfAvailable: true) let panel: Panel?", "@Instantiated let api: any Api"]),
+				seamFixtureType(named: "Renamer", declarations: ["@Received(fulfilledByDependencyNamed: \"panel\", ofType: Panel.self) let renamedPanel: Panel", "@Instantiated let api: any Api"]),
 				seamFixtureType(named: "Office", isSeam: true, declarations: officeDeclarations),
 			],
 			app: [
@@ -155,10 +195,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 			],
 		)
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()

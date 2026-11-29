@@ -2001,28 +2001,6 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_presentsPlaceGraphOfHost_whenFillBuildsSeamAgainInSendableFunction() async {
-		// As above: the places `Host`'s fills hold inside the `@Sendable` function are cases of the `@Sendable` family in the
-		// graph from `Host`'s facts, as its tree builds them, and `App` reads `Host`'s graph to report the error.
-		let fixture = Fixture(
-			isSendable: true,
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: SendableInstantiator<SubB>"],
-			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
-		)
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var seamsWithoutPlaceGraph = 0
-		for await work in stream where work.step == .presentingSeamHolesWithoutPlaceGraph {
-			seamsWithoutPlaceGraph += work.elementCount
-		}
-		#expect(seamsWithoutPlaceGraph == 0)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenSeamCalledInsideFillBuiltAgainPassesPlaceUp() async {
 		// The fill of `second` calls `Inner`, whose place `gizmo` `Host` passes up, inside that fill, and `App` fills.
 		let fixture = Fixture(
@@ -5653,7 +5631,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	/// depends on it; with `upperTypes`, `Upper` (package `Up`), which depends on both; and `App` (package `Other`), which
 	/// depends on every module before it. Each type of the graph conforms to `Sendable` when
 	/// `isSendable`. `X` is a final class when `xIsFinalClass`, so the value comparison tells two instances apart.
-	private struct Fixture {
+	struct Fixture {
 		init(
 			isSendable: Bool = false,
 			xIsFinalClass: Bool = false,

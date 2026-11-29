@@ -761,8 +761,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_judgesSeamsOwnTreeByWalk_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async {
 		// The seam's tree above: its place graph hands the judgement of the omitted `theme` to the walk, since the value is a
-		// parameter of `A`'s builder function, and no other fallback: once for each of the three times the test harness runs
-		// `generate` over `App`.
+		// parameter of `A`'s builder function, and no other fallback: once for each of the two of the three runs of `generate`
+		// over `App` that observe the place graph (`SeamPlaceLevels.observer`). The run that observes none builds no place graph
+		// of the seam's tree, whose walk judges it with no fallback, until the seam world reads the module's set.
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
@@ -784,7 +785,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		}
 		#expect(fallbacks == [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 3,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 2,
 			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
 		])
 	}

@@ -101,6 +101,16 @@ enum TypeFactsFunctionOpened: UInt8, Sendable {
 	case sendableInstantiatorBuilder
 	case sendableLazyWrapper
 	case otherSendableFunction
+
+	/// Whether the function is `@Sendable`.
+	var isSendable: Bool {
+		switch self {
+		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
+			true
+		case .none, .instantiatorBuilder:
+			false
+		}
+	}
 }
 
 /// One edge's facts, parallel to the graph's edge targets.
@@ -198,8 +208,8 @@ struct TypeFactsAnswer: Equatable, Sendable {
 struct TypeFactsOwedFacts: OptionSet, Sendable {
 	let rawValue: UInt8
 
-	/// The seam fill producer: whether a hole's property is still being built inside its own fill. Set on a fill and
-	/// on every declaration beneath one.
+	/// The fill channel (track C): whether a hole's property is still being built inside its own fill. Set on a fill the
+	/// channel refuses (`TypeFactsFillRefusal`) and on every declaration beneath one.
 	static let fillBeingBuilt = TypeFactsOwedFacts(rawValue: 1 << 0)
 	/// The mock root's required-receive records: what a read finds pinned or read above it. Set on every
 	/// declaration of a mock world.
@@ -223,18 +233,23 @@ protocol TypeFactsWorld {
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
 
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
-	/// The members of loops of builders the declaration's body makes again at its top, in the order it rebinds them: a
-	/// column of its own beside `edges(from:)`, which the reads closure and the variants read and the build order,
-	/// `isOnCycle` and `firstRoute` do not.
+	/// The members of loops of builders the variant's body makes again at its top, in the order it rebinds them: the set
+	/// of the parent's edge that made the variant, a column of its own beside `calls(of:)`, which the reads closure and
+	/// the variants read and the build order, `isOnCycle` and `firstRoute` do not. One node two parents build can make
+	/// a set again under one and none, or another, under the other: its variants key apart, since a rebinding's answer
+	/// keys as itself.
 	///
-	/// A writer reads the member's own arguments from here too: its argument for a label of `madeAgainLabels(from:)` is
-	/// always that label's rebinding, whatever source its read's answer names. The rebinding shadows the member's own
-	/// receives of the labels it makes again, so those reads leave its row, but for one: the read of the label it is built
-	/// as, which a loop of one makes again too and still reaches above, answered as its parent's declaration being built.
+	/// The parent's edge answers every read of a rebound label from beneath the member "made again" (`isMadeAgain`), its
+	/// own label's included where it makes itself again, so a writer's argument for such a read is the rebinding.
+	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
+	/// The property the variant rebinds each member of `madeAgain(of:)` as, in that order: the member's own, or a rename of
+	/// it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
+	func madeAgainProperties(of variant: VariantID) -> [Property]
+	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
-	/// The loop members whose parents' loops make different members again, which a stage that writes from nodes refuses.
+	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
 	/// Owed: the graph's bindings carry the world's IDs (`TypeFactsGraph.worldBindings(of:)`) until the snapshot looks a
@@ -280,11 +295,12 @@ protocol TypeFactsWorld {
 	func calls(of variant: VariantID) -> ArraySlice<VariantID>
 	/// Where each answer a call hands its callee comes from, in the callee's read order.
 	func sources(ofCall edgeIndex: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
-	/// The variant each member the variant's declaration makes again calls, in `madeAgain(from:)`'s order: a call from the
+	/// The variant each member the variant makes again calls, in `madeAgain(of:)`'s order: a call from the
 	/// top of the declaration's body, handed its answers there.
 	func madeAgainCalls(of variant: VariantID) -> ArraySlice<VariantID>
-	/// Where each answer a made-again call hands its callee comes from, in the callee's read order: `bound` by the caller
-	/// for a label it rebinds, else passed through from the caller's own answers.
+	/// Where each answer a made-again call hands its callee comes from, in the callee's read order: `bound` by what the
+	/// loop's parent binds at its edge to the member, the member's own rebindings first, else passed through from the
+	/// caller's own answers.
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
 	/// Called by exactly one call and off every cycle; not whether the body is a function (`BuiltPlaceRecord.hasFunction`).
 	func isCalledOnce(_ variant: VariantID) -> Bool
@@ -314,6 +330,15 @@ protocol TypeFactsWorld {
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
 	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+
+	// The fill channel: the fills each call passes, in edge order.
+	var fillCount: Int { get }
+	/// The fill at `index`: its edge, the seam it fills a place of, and why the channel does not model it yet, if it does not.
+	func fill(_ index: Int) -> TypeFactsFill
+	/// The fields the fill at `index` binds for its tree, in their declared order: the call's edge to the fill answers a read
+	/// of one, and every other read of the fill's tree but its place's own label, which the fill builds, goes on to the
+	/// call's caller.
+	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -394,11 +419,32 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		madeAgain?.targets(of: Int(declaration)) ?? []
+		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		madeAgain?.labels(of: Int(declaration)) ?? []
+		madeAgainSet(of: declaration).map { madeAgain?.labels(ofSet: $0) ?? [] } ?? []
+	}
+
+	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
+		madeAgain?.targets(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []
+	}
+
+	/// The label the variant rebinds each member of `madeAgain(of:)` as, in that order, which the report reads.
+	func madeAgainLabels(of variant: VariantID) -> ArraySlice<WorldLabelID> {
+		madeAgain?.labels(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []
+	}
+
+	/// The set every variant of `declaration` makes again, `nil` where it makes none or its variants differ.
+	private func madeAgainSet(of declaration: DeclarationID) -> Int32? {
+		guard !madeAgainSetByNode.isEmpty, madeAgainSetByNode[Int(declaration)] > 0 else {
+			return nil
+		}
+		return madeAgainSetByNode[Int(declaration)]
+	}
+
+	func madeAgainProperties(of variant: VariantID) -> [Property] {
+		(madeAgain?.reboundDeclarations(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []).compactMap { graph.nodes[Int($0)].property }
 	}
 
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
@@ -665,10 +711,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		let labelsDeclaredBetween = labelsDeclaredBetweenFunctionAndItsClosers(of: declaration)
 		var parameters = [WorldLabelID: Property]()
-		for (mate, label) in zip(mates, mateLabels) {
-			if let property = graph.nodes[Int(mate)].property, property.label != ownLabel, labelsDeclaredBetween.contains(property.label) {
-				parameters[label] = property
-			}
+		// Each mate as the property it is rebound as: a rename of a member is taken as the rename.
+		let reboundProperties = (madeAgainSet(of: declaration).map { madeAgain?.reboundDeclarations(ofSet: $0) ?? [] } ?? []).compactMap { graph.nodes[Int($0)].property }
+		for (label, property) in zip(mateLabels, reboundProperties) where property.label != ownLabel && labelsDeclaredBetween.contains(property.label) {
+			parameters[label] = property
 		}
 		return parameters
 	}
@@ -742,5 +788,37 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts {
 		owedFactsByNode[Int(declaration)]
+	}
+
+	var fillCount: Int {
+		fills.count
+	}
+
+	func fill(_ index: Int) -> TypeFactsFill {
+		fills[index]
+	}
+
+	/// The indices of the fills whose edges are among `edges`, one node's: the fills are in edge order, as the graph meets
+	/// each node's fill arguments, so they are found by halving.
+	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int> {
+		func firstFill(atOrAfter edge: Int) -> Int {
+			var low = 0
+			var high = fills.count
+			while low < high {
+				let middle = (low + high) / 2
+				if Int(fills[middle].edge) < edge {
+					low = middle + 1
+				} else {
+					high = middle
+				}
+			}
+			return low
+		}
+		return firstFill(atOrAfter: edges.lowerBound)..<firstFill(atOrAfter: edges.upperBound)
+	}
+
+	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
+		let fill = fills[index]
+		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
 	}
 }

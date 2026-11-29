@@ -28,6 +28,9 @@ struct VariantCall: Sendable {
 	/// The values the call hands the called body's function besides its labels' answers, one per passed argument its
 	/// record declares (`BuiltPlaceRecord.passedArguments`), in that order.
 	var passedArguments = [PassedArgument]()
+	/// The labels the called function takes as parameters a lazy cycle passes it, which the call evaluates at its place
+	/// (`VariantBodies.Call.parameterLabels`).
+	var parameterLabels = Set<String>()
 
 	/// The paths of the places beneath which one of `calls` is made: each proper prefix of a call's path, `[]` included.
 	static func pathsLeadingTo(_ calls: [VariantCall]) -> Set<[Int]> {
@@ -141,7 +144,7 @@ extension TypeKeyBody {
 	/// `statements`, the places of body `body`'s root, with each call place `plan` gives the body a closing record of the
 	/// body it calls, at every depth. Throws where a call's path names no place, a place is not one a call place can be, or a
 	/// call is of the root's own body, which no function builds.
-	static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
+	private static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
 		let calls = plan.calls(of: body)
 		var callsByPath = [[Int]: VariantCall]()
 		for call in calls {
