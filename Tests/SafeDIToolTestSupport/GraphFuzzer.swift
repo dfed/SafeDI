@@ -15431,6 +15431,10 @@ struct GraphFuzzerFailure: Equatable {
 		/// A base corpus graph's generated `mock()` – a root's, or a mocked type's beside its mirror – builds other values
 		/// than the production build of the same tree (`GraphFuzzerValueOraclePlan`).
 		case mockBuildsOtherValuesThanProduction = "a generated mock builds other values than the production build of the same tree"
+		/// A base corpus graph's mock laid out from node records builds other values than the tree's mock of the same
+		/// value-oracle fixture, or initializes its instances in another order (`GraphFuzzerValueOracleRun.mockOrderGraph`).
+		/// The tree's mocks are 2.4.4's, so a mock the records lay out keeps 2.4.4's creation order wherever it is on.
+		case recordsMockBuildsOtherwiseThanTreeMock = "a mock laid out from node records builds otherwise than the tree's mock"
 		/// The tool rejects the value-oracle fixture of a base corpus graph it accepts: a mirror the model got wrong, a mock
 		/// accepting a tree production rejects, or a root's mock rejected where the root is accepted.
 		case valueOracleFixtureRejected = "the tool rejects the value-oracle fixture of a graph it accepts"
@@ -17461,7 +17465,13 @@ enum GraphFuzzerOracle {
 				samples: storingFixture.holeDrawForwardedPropertiesSamples + storingFixture.forwardedLabelAcrossSeamCallSamples,
 			))
 		}
-		guard let comparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }
+		// A base corpus graph whose mocks laid out from node records differ from the tree's.
+		let mockOrderGraphs = toolRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
+			guard runs.valueOracleFixtureFailure == nil, let graph = runs.valueOracle?.mockOrderGraph else { return nil }
+			return (runs, graph)
+		}
+		guard let allComparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs + mockOrderGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }
+		let comparisons = Array(allComparisons.dropLast(mockOrderGraphs.count))
 		// A renamed graph's code that differs from the graph's only in the order of its label-sorted lists and blocks is that
 		// order only if it means the same: with its renaming undone, it must compile with the graph and build the values the
 		// graph's own code builds, against the same inline build. A seed's renamed graphs declare its types again, so each
@@ -17506,6 +17516,25 @@ enum GraphFuzzerOracle {
 				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
 					seed: runs.fixture.seed,
 					kind: .valueOracleFixtureDoesNotCompile,
+					details: "\(error)\n\(builds)",
+				))
+			}
+		}
+		for ((runs, _), comparison) in zip(mockOrderGraphs, allComparisons.suffix(mockOrderGraphs.count)) {
+			let builds = "What the tool generated with mocks laid out from node records:\n\(runs.valueOracle?.outcome?.description ?? "")\nWith every mock built by the tree:\n\(runs.valueOracle?.treeOutcome?.description ?? "")"
+			switch comparison.result {
+			case let .success(valueComparison):
+				guard !valueComparison.differences.isEmpty else { continue }
+				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
+					seed: runs.fixture.seed,
+					kind: .recordsMockBuildsOtherwiseThanTreeMock,
+					details: "\(valueComparison.differences.map(\.description).joined(separator: "\n"))\n\(valueComparison.report)\(builds)",
+					valueDifferences: valueComparison.differences.map(\.description),
+				))
+			case let .failure(error):
+				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
+					seed: runs.fixture.seed,
+					kind: .recordsMockBuildsOtherwiseThanTreeMock,
 					details: "\(error)\n\(builds)",
 				))
 			}
@@ -18222,10 +18251,16 @@ enum GraphFuzzerOracle {
 		var valueOracle: GraphFuzzerValueOracleRun?
 		if compileVerificationIsEnabled, GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty, fixture.modules == nil, case let .accepted(generatedFiles, _) = firstOutcome {
 			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles)
-			valueOracle = try await GraphFuzzerValueOracleRun(
-				plan: plan,
-				outcome: plan.modelFailures.isEmpty ? toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) : nil,
-			)
+			let outcome = try await plan.modelFailures.isEmpty ? toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) : nil
+			// Where mock roots are laid out from node records, the fixture is generated again with every mock built by the
+			// tree, whose mocks are 2.4.4's, which the records' mocks must match in values and creation order. That run's
+			// mock roots are none of the run observed, so it reports to no observer.
+			let treeOutcome = outcome != nil && NodeRecordsChecks.laysOutMockRoots
+				? try await NodeRecordsObservation.$observer.withValue(nil) {
+					try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
+				}
+				: nil
+			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: outcome, treeOutcome: treeOutcome)
 		}
 		// A graph with a hole drawn with a second place of it is run again without that place, which must leave every builder
 		// label and case name the tool generates as it is (`holeNameStabilityFailure`). Regenerated from the seed, so only a
