@@ -18,7 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The four-argument form of `TaskLocalFunction`, which the cycle tree's shadow observers take.
+/// The cycle observers that report four values hold a function of four arguments. This lives in its own file so that
+/// `TaskLocalFunction.swift` stays the main line's.
 extension TaskLocalFunction {
 	public init<First, Second, Third, Fourth, Result>(_ function: @escaping @Sendable (First, Second, Third, Fourth) -> Result) where Function == @Sendable (First, Second, Third, Fourth) -> Result {
 		self.function = function

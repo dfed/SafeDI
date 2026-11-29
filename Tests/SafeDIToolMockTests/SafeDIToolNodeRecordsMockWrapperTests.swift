@@ -132,9 +132,7 @@ struct SafeDIToolNodeRecordsMockWrapperTests: ~Copyable {
 		        let service_lazilyInstantiated = LazilyInstantiated<Service> { service }
 		        let banner = if let safeDIBuilder = safeDIOverrides.banner { safeDIBuilder(service_lazilyInstantiated) } else { Banner(service: service_lazilyInstantiated) }
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            #sourceLocation(file: "\(output.fixtures["Panel.swift"])", line: 9)
-		            let renamedService: LazilyInstantiated<Service> = service_lazilyInstantiated
-		            #sourceLocation()
+		            let renamedService: LazilyInstantiated<Service> = service_lazilyInstantiated // Declared as Panel.renamedService
 		            let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(service_lazilyInstantiated) } else { Badge(service: service_lazilyInstantiated) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(renamedService, badge) } else { Panel(renamedService: renamedService, badge: badge) }
 		        }
@@ -232,9 +230,7 @@ struct SafeDIToolNodeRecordsMockWrapperTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 16)
-		        let analytics_EventTracker: EventTracker = analytics
-		        #sourceLocation()
+		        let analytics_EventTracker: EventTracker = analytics // Declared as Screen.analytics
 		        func __safeDI_header() -> Header {
 		            let analytics: EventTracker = analytics_EventTracker
 		            return if let safeDIBuilder = safeDIOverrides.header { safeDIBuilder(analytics) } else { Header(analytics: analytics) }

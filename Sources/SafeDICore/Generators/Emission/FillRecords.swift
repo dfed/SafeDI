@@ -67,7 +67,10 @@ struct DispatcherRecord: Sendable {
 }
 
 /// The function of a fill: the place it fills, built in its body, and how the function takes and binds the case's values.
-/// The fill's place is a built place among the call's children whose record holds this signature.
+/// The fill's place is a built place among the call's children whose record holds this signature. A deliberate gap: the
+/// record spells a fill that binds its fields itself, never one that calls a shared body (`sharedFillBodyFunction`), whose
+/// fields are its body's arguments, so `FillSignatureObservation` observes only the first; the record learns the shared
+/// form before records lay out a fill that calls one.
 struct FillSignature: Sendable {
 	/// How the fill takes the values of its case (`lanes/node-records-fills/fill-body-record.md`).
 	enum Form: Sendable {
@@ -113,6 +116,30 @@ struct FillSignature: Sendable {
 	let labelsReadOrDeclared: Set<String>
 	/// Whether the fill returns the value its body binds (a constant), rather than the wrapper's builder.
 	let returnsBoundValue: Bool
+
+	/// The fields the fill takes by themselves, binding none (forms `wrapperBuilder` and `payloadFields`), but an inner
+	/// seam's function, which the fill's tree does not read as the field.
+	var fieldsTakenUnbound: [SeamSignature.Hole.Field] {
+		switch form {
+		case let .wrapperBuilder(parameters, innerScopeLabels):
+			parameters.filter { !innerScopeLabels.contains($0.property.label) }
+		case let .payloadFields(parameters):
+			parameters
+		case .caseValues, .caseArguments, .carrierUse:
+			[]
+		}
+	}
+
+	/// Whether the fill returns an instantiator's builder that calls the inner seams it takes with the value the
+	/// instantiator forwards, which its body binds before its tree.
+	var callsInnerScopesWithForwardedValue: Bool {
+		switch form {
+		case let .wrapperBuilder(_, innerScopeLabels):
+			!innerScopeLabels.isEmpty
+		case .payloadFields, .caseValues, .caseArguments, .carrierUse:
+			false
+		}
+	}
 
 	/// The fill's function's first line, named `functionName`, then each line binding a value of its case, indented by
 	/// `indent`: what precedes the fill's tree. The function takes its case's values under `scopeParameterName`
@@ -200,7 +227,7 @@ struct FilledCallFields: Sendable {
 		for dispatcher in dispatchers where parametersByKey[dispatcher.key] == nil {
 			parametersByKey[dispatcher.key] = dispatcher.parameters
 		}
-		return record.dispatcher.declaration(
+		return record.dispatcher.declarationAndCaptures(
 			isSendable: asRootFunction ? false : record.isSendable,
 			indent: indent,
 			inlinedFills: inlinedFills,
@@ -210,7 +237,7 @@ struct FilledCallFields: Sendable {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			fillsTakingPayloadFields: fillsTakingPayloadFields,
 			labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
-		)
+		).text
 	}
 }
 

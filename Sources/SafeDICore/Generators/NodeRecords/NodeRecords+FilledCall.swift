@@ -60,6 +60,7 @@ struct FilledCallRecords: Sendable {
 		case let .refused(refusal):
 			throw refusal
 		}
+		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: nil)
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
@@ -315,6 +316,9 @@ public struct FilledCallRecordsObservation: Sendable {
 			} catch {
 				continue
 			}
+			// A deliberate gap: no record spells a fill the root declares once for every call, which calls the body it shares
+			// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`), so such a call is left unobserved.
+			guard records.decisions.rootFunctionFillKeys.isEmpty else { continue }
 			functions.merge(records.spelledFunctions(typesDeclaredEscaping: typesDeclaredEscaping), uniquingKeysWith: { first, _ in first })
 			// The tree writes no record of a call in a world with a loop of builders it refuses, whose members' functions rebind
 			// what the call reads, nor of a call that is itself a member, which makes its rebindings again in its body

@@ -91,13 +91,18 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		// A child of the root's level the mock root names apart is bound, and overridden, under that name, and a type that
 		// receives a value named apart binds it again under its label before its own children (`mockNamesReadApart(in:)`).
-		let nameApart = world.edges(from: 0).contains(declaration) ? world.property(of: declaration).flatMap(world.mockRootNames.nameApart(of:)) : nil
+		let nameApart = world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap(world.mockRootNames.nameApart(of:)) : nil
 		let handWrittenMock: (function: Initializer, target: ConstructionTarget)? = if world.construction(of: declaration) == .handWrittenMock, let mockInitializer = instantiable.mockInitializer {
 			(mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 		} else {
 			nil
 		}
 		let fieldArguments = mockConfigurationFieldArguments(of: declaration, in: world)
+		// A node reached only beneath an edge the configurations leave out has no configuration: the walk builds it with
+		// no override, and passes only the defaults it reads from a configuration built afresh
+		// (`mockFieldArgumentsReadAfresh(of:among:in:)`); the others it leaves to the initializer's own.
+		let hasConfiguration = enteredSlots.map { $0.hasConfigurationByDeclaration[Int(declaration)] } ?? true
+		let fieldArgumentsPassed = hasConfiguration ? fieldArguments : mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 		// A node the mock builds for an optional property it promotes, a constant or an instantiator, is bound as the unwrapped
 		// type it makes, as every node the mock builds is bound non-optional; the optional receiver takes it through optional
 		// promotion.
@@ -116,7 +121,7 @@ extension NodeRecords {
 			construction: handWrittenMock,
 			typeFunctionReturns: boundProperty?.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			boundProperty: boundProperty,
-			argumentsOfOtherValues: fieldArguments,
+			argumentsOfOtherValues: fieldArgumentsPassed,
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
@@ -131,12 +136,12 @@ extension NodeRecords {
 		let slotType = mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
 		// A function that takes the places its world's cycles enter is handed its configuration with them, in one argument,
 		// by every call, a call that closes a cycle on it included (`NodeRecords+MockCycle.swift`).
-		let slot: (value: ValuePath, passedArguments: [PassedArgument]) = if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
+		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
 			(
 				mockEnteredConfiguration,
-				mockArgumentsHanded(to: declaration, labeled: record.property.label, by: world.parents(of: declaration).first?.parent ?? 0, in: world, slots: enteredSlots),
+				mockArgumentsHanded(to: declaration, labeled: record.property.label, by: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots),
 			)
-		} else {
+		} else if hasConfiguration {
 			mockOverrideSlot(
 				of: declaration,
 				labeled: record.property.label,
@@ -147,13 +152,23 @@ extension NodeRecords {
 				isSendable: record.isSendable,
 				slots: enteredSlots,
 			)
+		} else {
+			nil
 		}
-		record.passedArguments = slot.passedArguments
+		record.passedArguments = slot?.passedArguments ?? []
 		// A wrapper around a call that hands the places entered spells its closure on one line, so a function on a cycle
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
+		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
+		guard hasConfiguration, let slot else {
+			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
+			for (position, argument) in fieldArgumentsPassed {
+				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			return record
+		}
 		for (position, argument) in fieldArguments {
-			record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: slot.value)
+			record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: slot.value, storesFieldsAsClosures: storesFieldsAsClosures)
 		}
 		record.alternatives = [ConstructionAlternative(
 			closure: isConfigured ? .member(ReservedName.configurationBuilderPropertyName, of: slot.value) : slot.value,
@@ -163,6 +178,24 @@ extension NodeRecords {
 			resultWrapper: nil,
 		)]
 		return record
+	}
+
+	/// The default-valued arguments among `fieldArguments` that the construction of `declaration`, which has no
+	/// configuration, reads from a configuration of its type built afresh, as the walk reads them where no override
+	/// reaches a node (`MockLowering.Walk.constructionArguments`): where the node is built with `init`, each default its
+	/// type's hand-written mock declares too, under the same label and type, whose default the configuration holds. A node
+	/// built with its hand-written mock leaves every default to the mock's own.
+	static func mockFieldArgumentsReadAfresh(
+		of declaration: DeclarationID,
+		among fieldArguments: [(position: Int, argument: Initializer.Argument)],
+		in world: some NodeRecordSources,
+	) -> [(position: Int, argument: Initializer.Argument)] {
+		let instantiable = world.scope(of: declaration).instantiable
+		guard world.construction(of: declaration) != .handWrittenMock, let mockInitializer = instantiable.mockInitializer else { return [] }
+		let handWrittenDefaults = ScopeGenerator.DefaultParameter.defaultParameters(of: mockInitializer, dependencies: instantiable.dependencies)
+		return fieldArguments.filter { _, argument in
+			handWrittenDefaults.contains { $0.isDefault(forParameterLabeled: argument.label, ofType: argument.typeDescription.strippingEscaping) }
+		}
 	}
 
 	/// The type of the override of `record`'s node, of `instantiable`'s type: its configuration where `isConfigured`, and
@@ -204,13 +237,17 @@ extension NodeRecords {
 		isSendable: Bool,
 		slots: MockEnteredSlots?,
 	) -> (value: ValuePath, passedArguments: [PassedArgument]) {
-		let field = mockConfigurationField(of: declaration, named: label, in: world, slots: slots)
+		let field = mockConfigurationField(named: label)
 		guard hasFunction else { return (field, []) }
 		// A `@Sendable` function can neither capture the overrides nor be handed them: its value is read into a local before
-		// it (`mockOverridesBindingPlace(of:record:in:)`), which the function captures where the root's body declares both,
+		// it (`mockOverridesBindingPlace(of:record:in:slots:)`), which the function captures where the root's body declares both,
 		// and is handed elsewhere. A wrapper an actor is sent reads its value so too, since its closure is sent with it.
 		guard !isSendable, !isWrapperSentToActor(declaration, in: world) else { return mockSendableOverrideSlot(of: declaration, labeled: label, typed: type, in: world) }
-		if !handsOverridesToChildren, world.parents(of: declaration).allSatisfy({ $0.parent == 0 }) {
+		// A function a `@Sendable` function calls captures the local that function captures, as the walk's reads do
+		// (`readsOverridesCapturedBySendableFunction(_:in:slots:)`); the type-key layout declares it in the root's body.
+		if readsOverridesCapturedBySendableFunction(declaration, in: world, slots: slots) {
+			return (field, [])
+		} else if !handsOverridesToChildren, world.isBuiltByRootAlone(declaration) {
 			return (.member(label, of: .rootDeclaration(ReservedName.mockOverridesParameterName)), [])
 		} else {
 			// The overrides are not `Sendable`: no call inside a `@Sendable` function hands them on, but those of the `Sendable`
@@ -222,12 +259,12 @@ extension NodeRecords {
 		}
 	}
 
-	/// The override of `declaration`, the node built as the property labeled `label`, as the body that builds the node
-	/// reads it: the field under that label of the overrides the body's function was handed, which the root's body reads
-	/// of `mock()`'s own, and a `@Sendable` function's of the local it captures (`mockOverridesOfChildren(of:in:)`). A
-	/// node with more than one parent has no parent built in a `@Sendable` function (`mockSendableRefusals(of:in:)`), so
-	/// its first parent's is every parent's.
-	static func mockConfigurationField(of declaration: DeclarationID, named label: String, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> ValuePath {
-		.member(label, of: mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? 0, in: world, slots: slots))
+	/// The override of the node built as the property labeled `label`, as the body that builds the node reads it: the
+	/// field under that label of the overrides the body hands its children (`.handedToChildrenByPlacingBody`), which
+	/// each body that places the node's record resolves to its own (`mockOverridesOfChildren(of:in:slots:)`): the overrides
+	/// its function was handed, which the root's body reads of `mock()`'s own, or the local a `@Sendable` function
+	/// captures (`mockPlace(_:record:of:builtBy:in:slots:)`).
+	static func mockConfigurationField(named label: String) -> ValuePath {
+		.member(label, of: .handedToChildrenByPlacingBody)
 	}
 }

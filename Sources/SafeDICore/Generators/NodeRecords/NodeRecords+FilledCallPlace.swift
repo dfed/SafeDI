@@ -64,9 +64,12 @@ extension NodeRecords {
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
 		var statements = [GeneratedCode]()
 		var inlinedFills = [String: ScopeGenerator.FillDispatcher.InlinedFill]()
+		// A fill node the call reaches on more than one of its variants is among its children once per variant, and its
+		// fills are declared once, at the first.
+		var declaredFillKeys = Set<String>()
 		for child in childPlaces {
 			if let fills = fillsByDeclaration[child.declaration] {
-				for fill in fills {
+				for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
 					let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 					if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: records.functionLines(of: fill, place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
@@ -126,7 +129,7 @@ extension FilledCallRecords.Fill {
 	/// The declarations around the fill's body: what the fill binds of its case and takes as a function's parameters, and
 	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it.
 	var outerDeclarations: [Property] {
-		let taken = signature.bound.map(\.field.property) + signature.parameters.map(\.property)
+		let taken = signature.bound.map(\.field.property) + signature.fieldsTakenUnbound.map(\.property) + signature.parameters.map(\.property)
 		let takenLabels = Set(taken.map(\.label))
 		let captured = callerDeclarations.filter { !takenLabels.contains($0.label) }
 		let capturedLabels = Set(captured.map(\.label))
@@ -214,7 +217,7 @@ extension FilledCallRecords {
 				),
 				name: dispatcherNames[dispatcher.key] ?? "",
 				// The declaration after its indentation and the attributes it is spelled with (`RootFunctionRecord.spelled`).
-				textWithoutAttributes: String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count)),
+				declaration: .text(String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count))),
 				isSendable: dispatcher.isSendable,
 				calls: dispatcher.dispatcher.cases.compactMap { dispatcherCase in
 					dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }

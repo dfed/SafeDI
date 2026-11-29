@@ -135,9 +135,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        func __safeDI_child() -> Child {
-		            #sourceLocation(file: "\(output.fixtures["Child.swift"])", line: 7)
-		            let tracker: LazilyInstantiated<Analytics>? = analytics
-		            #sourceLocation()
+		            let tracker: LazilyInstantiated<Analytics>? = analytics // Declared as Child.tracker
 		            return Child(tracker: tracker)
 		        }
 		        let child: Child = __safeDI_child()
@@ -751,9 +749,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            X()
 				        }
 				        func __safeDI_readerBuilder(x: LazilyInstantiated<X>) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x.instance
-				            #sourceLocation()
+				            let renamed: X = x.instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_lazyParent() -> LazyParent {
@@ -769,9 +765,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            return Holder(reader: reader)
 				        }
 				        func __safeDI_reader(x: X) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x
-				            #sourceLocation()
+				            let renamed: X = x // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -797,9 +791,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            return Holder(reader: reader)
 				        }
 				        func __safeDI_reader(x: X) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x
-				            #sourceLocation()
+				            let renamed: X = x // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -812,9 +804,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				            X()
 				        }
 				        func __safeDI_readerBuilder(x: LazilyInstantiated<X>) -> Reader {
-				            #sourceLocation(file: "\(output.fixtures["Reader.swift"])", line: 6)
-				            let renamed: X = x.instance
-				            #sourceLocation()
+				            let renamed: X = x.instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_lazyParent() -> LazyParent {
@@ -1066,7 +1056,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
@@ -1155,13 +1145,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user: @autoclosure @escaping () -> User) {
 		        let user = LazilyInstantiated<User>(__safeDI_user)
-		        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-		        let account: User = user.instance
-		        #sourceLocation()
+		        let account: User = user.instance // Declared as Screen.account
 		        @inline(never) func __safeDI_header() -> Header {
-		            #sourceLocation(file: "\(output.fixtures["Header.swift"])", line: 7)
-		            let owner: User = user.instance
-		            #sourceLocation()
+		            let owner: User = user.instance // Declared as Header.owner
 		            return Header(owner: owner)
 		        }
 		        let header: Header = __safeDI_header()
@@ -1186,9 +1172,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        func __safeDI_profile() -> Profile {
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 7)
-		            let owner: User = user.instance
-		            #sourceLocation()
+		            let owner: User = user.instance // Declared as Profile.owner
 		            return Profile(owner: owner)
 		        }
 		        let profile: Profile = __safeDI_profile()
@@ -1499,9 +1483,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
-		        #sourceLocation(file: "\(output.fixtures["Screen.swift"])", line: 8)
-		        let token: any Auth = __safeDI_token_()
-		        #sourceLocation()
+		        let token: any Auth = __safeDI_token_() // Declared as Screen.token
 		        @inline(never) func __safeDI_detailBuilder() -> Detail {
 		            Detail(token: token)
 		        }
@@ -1640,10 +1622,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
-		// The root's text differs from the tree's only where it declares its functions, which entry 24 approves.
+		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
+		// approves anything.
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])
-		#expect(outcomes.map(\.approvedEntries) == [[24]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
 		#expect(reports.filter { $0.root != "Root" }.flatMap(\.differences) == [])
 	}
 
@@ -1716,35 +1699,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
-		// The root's text differs from the tree's only where it declares its functions, which entry 24 approves.
+		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
+		// approves anything.
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])
-		#expect(outcomes.map(\.approvedEntries) == [[24]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
 		#expect(reports.filter { $0.root != "Root" }.flatMap(\.differences) == [])
-	}
-
-	@Test(arguments: [
-		// Outside every function: the root's argument.
-		["self.init(outer: outer)", "self.init(outer: __safeDI_outer())"],
-		// Inside a function, as it builds its value.
-		["return Inner(screen: screen)", "return Inner(screen: __safeDI_screen())"],
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func outcome_failsRoot_whenAFilledCallsRootLaidOutByTheTypeKeyDiffersBesideWhereItDeclaresItsFunctions(replacement: [String]) async throws {
-		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesCallingAFilledSeamTwoPlacesBelowTheRoot, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
-			}
-		}
-		var report = try #require(reports.first { $0.root == "Root" })
-		let texts = try #require(report.comparedTexts)
-		#expect(texts.nodeRecords.components(separatedBy: replacement[0]).count == 2)
-		// A second difference, which no entry approves, beside entry 24's.
-		report.comparedTexts = NodeRecordsComparedTexts(tree: texts.tree, nodeRecords: texts.nodeRecords.replacingOccurrences(of: replacement[0], with: replacement[1]))
-		let outcome = NodeRecordsChecks.outcome(of: report)
-		#expect(outcome.differences == report.differences)
-		#expect(outcome.differences.contains("root: the code laid out from node records differs from the tree’s"))
-		#expect(outcome.approvedEntries == [])
 	}
 
 	@Test
@@ -1777,10 +1737,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test(arguments: ["", "@MainActor\n"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func outcome_approvesAFunctionMovedOutOfASendableFunction_whenTheTypeKeyMarksItSendable(rootAttribute: String) async throws {
-		// `Root` builds `Outer` through a `SendableInstantiator`: the tree nests `Inner`'s function, plain, inside `Outer`'s
-		// `@Sendable` one, where the type key declares it at the root, marked `@Sendable` as the function that calls it
-		// requires. Entry 24 approves the move with the mark, whose code compiles under a root of either isolation.
+	mutating func generate_laysOutTheTreesText_whenACallsFunctionIsMarkedSendableAtTheRoot(rootAttribute: String) async throws {
+		// `Root` builds `Outer` through a `SendableInstantiator`: the tree and the type key both declare `Inner`'s function at
+		// the root, marked `@Sendable` as the function that calls it requires, whose code compiles under a root of either
+		// isolation.
 		let modules = [Self.modulesCallingAFilledSeamTwoPlacesBelowTheRoot[0], ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 			"import Feature\n\n" + rootAttribute + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outerBuilder: SendableInstantiator<Outer>"]),
 			"import Feature\n\n" + seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
@@ -1802,10 +1762,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let rootReports = reports.filter { $0.root == "Root" }
 		let texts = try #require(rootReports.first?.comparedTexts)
 		#expect(texts.nodeRecords.components(separatedBy: "@Sendable nonisolated func __safeDI_inner()").count == 2)
-		#expect(texts.tree.components(separatedBy: "@Sendable nonisolated func __safeDI_inner()").count == 1)
+		#expect(texts.tree.components(separatedBy: "@Sendable nonisolated func __safeDI_inner()").count == 2)
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])
-		#expect(outcomes.map(\.approvedEntries) == [[24]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
 	}
 
 	// MARK: Private

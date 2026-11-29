@@ -137,22 +137,12 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        #sourceLocation(file: "\(output.fixtures["Root.swift"])", line: 10)
-		        let owner: User = user
-		        #sourceLocation()
+		        let owner: User = user // Declared as Root.owner
 		        func __safeDI_profile() -> Profile {
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 10)
-		            let account: User = user
-		            #sourceLocation()
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 11)
-		            let person: AnyPerson = AnyPerson(user)
-		            #sourceLocation()
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 12)
-		            let maybeUser: User? = user
-		            #sourceLocation()
-		            #sourceLocation(file: "\(output.fixtures["Profile.swift"])", line: 13)
-		            let maybePerson: AnyPerson? = (user as User?).map { AnyPerson($0) }
-		            #sourceLocation()
+		            let account: User = user // Declared as Profile.account
+		            let person: AnyPerson = AnyPerson(user) // Declared as Profile.person
+		            let maybeUser: User? = user // Declared as Profile.maybeUser
+		            let maybePerson: AnyPerson? = (user as User?).map { AnyPerson($0) } // Declared as Profile.maybePerson
 		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(account, person, maybeUser, maybePerson) } else { Profile(account: account, person: person, maybeUser: maybeUser, maybePerson: maybePerson) }
 		        }
 		        let profile: Profile = __safeDI_profile()
@@ -213,9 +203,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
-		        #sourceLocation(file: "\(output.fixtures["Root.swift"])", line: 8)
-		        let maybeService: Service? = service
-		        #sourceLocation()
+		        let maybeService: Service? = service // Declared as Root.maybeService
 		        let consumer = if let safeDIBuilder = safeDIOverrides.consumer { safeDIBuilder(service) } else { Consumer(service: service) }
 		        return Root(maybeService: maybeService, consumer: consumer)
 		    }
@@ -346,9 +334,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		    ) -> Root {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        func __safeDI_thing() -> AnyThing {
-		            #sourceLocation(file: "\(output.fixtures["Thing.swift"])", line: 7)
-		            let owner: User = user
-		            #sourceLocation()
+		            let owner: User = user // Declared as Thing.owner
 		            return if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder(owner) } else { AnyThing(Thing(owner: owner)) }
 		        }
 		        let thing: AnyThing = __safeDI_thing()
@@ -451,9 +437,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Secret() }
-		        #sourceLocation(file: "\(output.fixtures["Feature.swift"])", line: 7)
-		        let auth: AnyAuth? = (token as Secret?).map { AnyAuth($0) }
-		        #sourceLocation()
+		        let auth: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Feature.auth
 		        return Feature(auth: auth)
 		    }
 		}

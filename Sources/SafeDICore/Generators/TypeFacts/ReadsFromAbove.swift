@@ -213,8 +213,7 @@ private struct RowAccumulator {
 /// asked for. The least sets that satisfy that rule, so a node on a cycle reads what every node of its cycle reads and
 /// none between hides. A world with loops of builders adds its made-again calls (`MadeAgainEdges`) as edges of the
 /// closure: a node reads what each member it makes again reads, but for the labels it rebinds, and its components are
-/// those of both columns. An edge can hide reads of its own beside its source's (`hiddenAtEdge`): a call's edge to a fill
-/// hides what the fill binds as fields of the place it fills, which the call's other fills do not.
+/// those of both columns.
 ///
 /// Computed once, a component at a time, each after every component it reaches; a component on a cycle in passes over its
 /// nodes in position order until a pass adds nothing. It works on IDs and bit sets only: a read is the caller's dense ID,
@@ -226,30 +225,18 @@ struct ReadsFromAbove: Sendable {
 	///   - hidden: The reads each node hides from the nodes above it, of the same shape.
 	///   - followsEdge: Whether a node takes what the target of an edge, by its position among the graph's edges, reads:
 	///     every edge, unless a fold says otherwise.
+	///   - hiddenAtEdge: The reads each edge, a row per edge by its position, hides from its source beside what the source
+	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
-	///   - hiddenAtEdge: The reads each edge hides beside its source's, a row per edge by its position among the graph's
-	///     edges, or `nil` where no edge hides any of its own.
-	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, madeAgain: MadeAgainEdges? = nil, hiddenAtEdge: BitRows? = nil) {
+	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
 		var rows = BitRows(columnCount: own.columnCount)
 		rows.reserveRows(graph.nodes.count)
 		var accumulator = RowAccumulator(columnCount: own.columnCount)
 		var mask = RowAccumulator(columnCount: own.columnCount)
+		// The source's mask with an edge's own hidings, for an edge that hides reads its source does not.
+		var edgeMask = RowAccumulator(columnCount: own.columnCount)
 		let componentByNode = madeAgain?.componentByNode ?? graph.componentByNode
 		let componentCount = madeAgain?.componentCount ?? graph.componentCount
-		// The mask of an edge that hides reads of its own: its source's, with the edge's.
-		var edgeMask = RowAccumulator(columnCount: own.columnCount)
-		/// Adds `row` of `source`, without what the node `node` hides and what the edge at `edgeIndex` hides, to `accumulator`,
-		/// and returns whether that set any bit the accumulator lacked.
-		func accumulate(row: Int, of source: BitRows, excludingAt edgeIndex: Int, of node: Int) -> Bool {
-			guard let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 else {
-				return source.add(row: row, to: &accumulator, excluding: mask)
-			}
-			edgeMask.load(row: node, of: hidden)
-			edgeMask.load(row: edgeIndex, of: hiddenAtEdge)
-			let changed = source.add(row: row, to: &accumulator, excluding: edgeMask)
-			edgeMask.drain { _, _ in }
-			return changed
-		}
 		var nodesByComponent = [Int32](repeating: 0, count: graph.nodes.count)
 		var componentStarts = [Int32](repeating: 0, count: componentCount + 1)
 		for index in graph.nodes.indices {
@@ -279,7 +266,14 @@ struct ReadsFromAbove: Sendable {
 				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
 					let target = graph.edgeTargets[edgeIndex]
 					work += rows.wordCount(ofRow: Int(target))
-					_ = accumulate(row: Int(target), of: rows, excludingAt: edgeIndex, of: index)
+					if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
+						edgeMask.load(row: index, of: hidden)
+						edgeMask.load(row: edgeIndex, of: hiddenAtEdge)
+						_ = rows.add(row: Int(target), to: &accumulator, excluding: edgeMask)
+						edgeMask.drain { _, _ in }
+					} else {
+						_ = rows.add(row: Int(target), to: &accumulator, excluding: mask)
+					}
 				}
 				mask.drain { _, _ in }
 				if let madeAgain {
@@ -306,17 +300,18 @@ struct ReadsFromAbove: Sendable {
 					changed = false
 					pass.reserveRows(members.count)
 					pass.removeAllWords()
-					/// Adds the row of `target`, a member's from the pass before or a finished one's, without what `mask` holds.
-					func addMadeAgain(rowOf target: Int32) {
+					/// Adds the row of `target`, a member's from the pass before or a finished one's, without what `exclusion`
+					/// holds: the source's mask, or an edge's.
+					func add(rowOf target: Int32, excluding exclusion: RowAccumulator) {
 						let targetSlot = memberSlotByNode[Int(target)]
 						if targetSlot >= 0 {
 							work += previousPass.wordCount(ofRow: Int(targetSlot))
-							if previousPass.add(row: Int(targetSlot), to: &accumulator, excluding: mask) {
+							if previousPass.add(row: Int(targetSlot), to: &accumulator, excluding: exclusion) {
 								changed = true
 							}
 						} else {
 							work += rows.wordCount(ofRow: Int(target))
-							if rows.add(row: Int(target), to: &accumulator, excluding: mask) {
+							if rows.add(row: Int(target), to: &accumulator, excluding: exclusion) {
 								changed = true
 							}
 						}
@@ -325,25 +320,20 @@ struct ReadsFromAbove: Sendable {
 						mask.load(row: Int(index), of: hidden)
 						previousPass.add(row: slot, to: &accumulator)
 						for edgeIndex in graph.edgeIndices(from: Int(index)) where followsEdge(edgeIndex) {
-							let target = graph.edgeTargets[edgeIndex]
-							let targetSlot = memberSlotByNode[Int(target)]
-							if targetSlot >= 0 {
-								work += previousPass.wordCount(ofRow: Int(targetSlot))
-								if accumulate(row: Int(targetSlot), of: previousPass, excludingAt: edgeIndex, of: Int(index)) {
-									changed = true
-								}
+							if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
+								edgeMask.load(row: Int(index), of: hidden)
+								edgeMask.load(row: edgeIndex, of: hiddenAtEdge)
+								add(rowOf: graph.edgeTargets[edgeIndex], excluding: edgeMask)
+								edgeMask.drain { _, _ in }
 							} else {
-								work += rows.wordCount(ofRow: Int(target))
-								if accumulate(row: Int(target), of: rows, excludingAt: edgeIndex, of: Int(index)) {
-									changed = true
-								}
+								add(rowOf: graph.edgeTargets[edgeIndex], excluding: mask)
 							}
 						}
 						mask.drain { _, _ in }
 						if let madeAgain {
 							mask.load(row: Int(index), of: madeAgain.rebound)
 							for target in madeAgain.targets(of: Int(index)) {
-								addMadeAgain(rowOf: target)
+								add(rowOf: target, excluding: mask)
 							}
 							mask.drain { _, _ in }
 						}

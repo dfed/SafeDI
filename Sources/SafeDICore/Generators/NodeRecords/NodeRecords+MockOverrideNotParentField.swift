@@ -142,7 +142,12 @@ struct MockRootNames: Sendable {
 	}
 
 	/// The name the root gives each value of its level it names apart, by label and then type.
-	let namesApart: [String: [TypeDescription: String]]
+	var namesApart: [String: [TypeDescription: String]]
+
+	/// The types whose configurations take the `Sendable` form, which stores each field that is no function as a
+	/// `@Sendable` closure a construction calls (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`). A fact of
+	/// every mock root of the module together, which no root's world holds.
+	var sendableConfigurationTypeNames: Set<String> = []
 
 	/// The name of the parameter `mock()` takes as a plain value for `property`, a dependency a type of the tree instantiates
 	/// that the mock cannot build, and `nil` where it takes none so.
@@ -153,6 +158,11 @@ struct MockRootNames: Sendable {
 	/// Whether `mock()` names a parameter it takes for an uncovered dependency apart from the dependency's label.
 	var namesUncoveredParameterApart: Bool {
 		uncoveredParameterNames.contains { $0.key.label != $0.value }
+	}
+
+	/// The labels of the dependencies `mock()` takes as plain values under names apart from their labels.
+	var labelsOfUncoveredParametersNamedApart: Set<String> {
+		Set(uncoveredParameterNames.filter { $0.key.label != $0.value }.map(\.key.label))
 	}
 
 	private let uncoveredParameterNames: [Property: String]
@@ -195,19 +205,19 @@ extension NodeRecords {
 			guard let property = world.property(of: child) else { continue }
 			// The walk binds an optional form the root names apart without its type, so the binding is not optional; a
 			// record's binding declares the property's type.
-			guard declaration != 0 || mockRootNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
+			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
 			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
 			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
 			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
 			// A cycle that closes on the child calls the root's function, which reads the root's name.
-			guard declaration != 0 || mockRootNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
-				parent.parent == 0 || world.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge }
+			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
+				parent.parent == world.rootDeclaration || world.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge }
 			}) else { return .mockOverrideNotParentField }
 			guard !labels.insert(property.label).inserted else { continue }
 			// Both children of the label are named apart, or neither is.
-			guard declaration == 0, mockRootNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
+			guard declaration == world.rootDeclaration, mockRootNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
 		}
-		guard declaration != 0 else { return refusalOfOrderingRootChildren(in: world) }
+		guard declaration != world.rootDeclaration else { return refusalOfOrderingRootChildren(in: world) }
 		for dependency in world.scope(of: declaration).instantiable.dependencies {
 			switch dependency.source {
 			case .received:
@@ -232,8 +242,8 @@ extension NodeRecords {
 	/// `nil`.
 	private static func refusalOfOrderingRootChildren(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		let mockRootNames = world.mockRootNames
-		let children = Array(world.edges(from: 0))
-		let edgeFacts = world.edgeFacts(from: 0)
+		let children = Array(world.edges(from: world.rootDeclaration))
+		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
 		var requiredReceivesByChild = [Set<Property>?](repeating: nil, count: children.count)
 		for (laterIndex, later) in children.enumerated() {
 			guard let property = world.property(of: later), mockRootNames.nameApart(of: property) != nil, mockRootNames.pinsFromAbove(label: property.label) else { continue }

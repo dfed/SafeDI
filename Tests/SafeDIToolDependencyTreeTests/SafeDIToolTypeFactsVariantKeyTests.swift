@@ -88,10 +88,9 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		])
 
 		#expect(variantCount(ofNodeDeclaring: "Child as child: Child", in: report) == 1, "\(report.world)")
-		// The records read a variant's keys alone, so they cannot tell the call that passes the wrapper's instance from the
-		// call that passes `nil`, and refuse the world. Lane 2's emitted half of rule 3's second stage (due Nov 30), which
-		// keys `nil` with the wrapper parameter in the code too, is the real fix, and lifts this refusal.
-		#expect(refusals == ["onlyIfAvailableAnsweredApart"])
+		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
+		// through (rule 3), so the records accept the world.
+		#expect(refusals == [nil])
 	}
 
 	@Test
@@ -295,11 +294,11 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_answersBoundButNotProvided_whenNearestDeclarationOfLabelIsAnotherType() async throws {
+	mutating func generate_answersNone_whenNearestDeclarationOfLabelIsAnotherType() async throws {
 		// `Entry0` binds `mark: OtherMark` before it builds `ring0Builder`, whose `Ring0` receives `mark: Mark?` only if
-		// available: the answer at the edge is bound, but provides no form the subtree reads, so the call passes `nil`, as
-		// the generated `Ring0(ring1Builder: ring1Builder, mark: nil)` does. A farther `mark: Mark` above `Entry0` would be
-		// rejected as hidden in the chain, so nothing farther is handed.
+		// available: the declaration at the edge provides no form the subtree reads, so the call answers both reads none, as
+		// the generated `Ring0(ring1Builder: ring1Builder, mark: nil)` passes `nil`. A farther `mark: Mark` above `Entry0`
+		// would be rejected as hidden in the chain, so nothing farther is handed.
 		let report = try await rootReport(of: [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
 			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
@@ -309,9 +308,27 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
 		])
 
-		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) by `mark: OtherMark`.
-		#expect(report.world.contains("[\"bound beingBuilt\", \"bound declared not provided\", \"bound declared not provided\"]"), "\(report.world)")
-		#expect(report.world.components(separatedBy: "not provided").count == 3, "\(report.world)")
+		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) none.
+		#expect(report.world.contains("[\"bound beingBuilt\", \"none\", \"none\"]"), "\(report.world)")
+		#expect(report.world.components(separatedBy: "not provided").count == 1, "\(report.world)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersBoundAndProvided_whenNearestDeclarationOfLabelIsTheTypeTheCalleeReceives() async throws {
+		// As above, but `Entry0` binds `mark: Mark`, a form `Ring0`'s only-if-available `mark: Mark?` reads: the answer at
+		// the edge is bound and provides it, so the call passes `mark`.
+		let report = try await rootReport(of: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
+			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+			seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Instantiated let ring1Builder: Instantiator<Ring1>", "@Received(onlyIfAvailable: true) let mark: Mark?"]),
+			seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		])
+
+		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) by `mark: Mark`.
+		#expect(report.world.contains("[\"bound beingBuilt\", \"bound declared\", \"bound declared\"]"), "\(report.world)")
+		#expect(!report.world.contains("not provided"), "\(report.world)")
 	}
 
 	@Test
@@ -687,10 +704,9 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 1, "\(report.world)")
 		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
-		// The records read a variant's keys alone, so they cannot tell the call that passes the wrapper's instance from the
-		// call that passes `nil`, and refuse the world. Lane 2's emitted half of rule 3's second stage (due Nov 30), which
-		// keys `nil` with the wrapper parameter in the code too, is the real fix, and lifts this refusal.
-		#expect(refusals == ["onlyIfAvailableAnsweredApart"])
+		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
+		// through (rule 3), so the records accept the world.
+		#expect(refusals == [nil])
 	}
 
 	@Test
@@ -972,9 +988,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_leafBuilder(theme: Theme) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -992,9 +1006,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            Theme()
 				        }
 				        func __safeDI_leafBuilder_(theme: LazilyInstantiated<Theme>) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme.instance
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder_(theme: theme)
 				            }
@@ -1009,9 +1021,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        }
 				        let second: Second = __safeDI_second()
 				        func __safeDI_leafBuilder__() -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = nil
-				            #sourceLocation()
+				            let renamedTheme: Theme? = nil // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder__)
 				            return Leaf(renamedTheme: renamedTheme, leafBuilder: leafBuilder)
 				        }
@@ -1033,9 +1043,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_leafBuilder() -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = nil
-				            #sourceLocation()
+				            let renamedTheme: Theme? = nil // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
 				            return Leaf(renamedTheme: renamedTheme, leafBuilder: leafBuilder)
 				        }
@@ -1048,9 +1056,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            Theme()
 				        }
 				        func __safeDI_leafBuilder_(theme: LazilyInstantiated<Theme>) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme.instance
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder_(theme: theme)
 				            }
@@ -1065,9 +1071,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        }
 				        let second: Second = __safeDI_second()
 				        func __safeDI_leafBuilder__(theme: Theme) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder__(theme: theme)
 				            }
@@ -1114,9 +1118,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            Theme()
 				        }
 				        func __safeDI_leafBuilder(theme: SendableLazilyInstantiated<Theme>) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme.instance
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -1134,9 +1136,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            Theme()
 				        }
 				        func __safeDI_leafBuilder_(theme: LazilyInstantiated<Theme>) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme.instance
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder_(theme: theme)
 				            }
@@ -1166,9 +1166,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            Theme()
 				        }
 				        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme.instance
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -1186,9 +1184,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				            Theme()
 				        }
 				        func __safeDI_leafBuilder_(theme: SendableLazilyInstantiated<Theme>) -> Leaf {
-				            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 8)
-				            let renamedTheme: Theme? = theme.instance
-				            #sourceLocation()
+				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder_(theme: theme)
 				            }
@@ -1237,16 +1233,12 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_midBuilder(theme: Theme) -> Mid {
-		            #sourceLocation(file: "\(fixtures["Mid.swift"])", line: 8)
-		            let renamed: Theme = theme
-		            #sourceLocation()
+		            let renamed: Theme = theme // Declared as Mid.renamed
 		            let leaf: Leaf = __safeDI_leaf(renamed: renamed)
 		            return Mid(renamed: renamed, leaf: leaf)
 		        }
 		        func __safeDI_leaf(renamed: Theme) -> Leaf {
-		            #sourceLocation(file: "\(fixtures["Leaf.swift"])", line: 7)
-		            let renamedAgain: Theme = renamed
-		            #sourceLocation()
+		            let renamedAgain: Theme = renamed // Declared as Leaf.renamedAgain
 		            return Leaf(renamedAgain: renamedAgain)
 		        }
 		        func __safeDI_first() -> First {
@@ -1261,9 +1253,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		            Theme()
 		        }
 		        func __safeDI_midBuilder_(theme: LazilyInstantiated<Theme>) -> Mid {
-		            #sourceLocation(file: "\(fixtures["Mid.swift"])", line: 8)
-		            let renamed: Theme = theme.instance
-		            #sourceLocation()
+		            let renamed: Theme = theme.instance // Declared as Mid.renamed
 		            let leaf: Leaf = __safeDI_leaf(renamed: renamed)
 		            return Mid(renamed: renamed, leaf: leaf)
 		        }

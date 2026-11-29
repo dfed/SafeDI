@@ -45,7 +45,7 @@ extension NodeRecords {
 	/// function (`HoleSitePlaces.buildSiteCode`), and the payloads its route binds are places of the nodes on the route.
 	private static func reachesRootAlongOnePath(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		var node = declaration
-		while node != 0 {
+		while node != world.rootDeclaration {
 			let parents = world.parents(of: node)
 			guard parents.count == 1, let parent = parents.first else { return false }
 			node = parent.parent
@@ -137,7 +137,7 @@ extension NodeRecords {
 		var path = [Property]()
 		var scopesAbove = [DeclarationID]()
 		var node = declaration
-		while node != 0, let property = world.property(of: node), let parent = world.parents(of: node).first {
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
 			path.append(property)
 			node = parent.parent
 			scopesAbove.append(node)

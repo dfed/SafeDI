@@ -26,7 +26,7 @@ import Testing
 
 /// The mock root's pins as the per-type facts make them from the graph (`TypeFactsMockRootPins`): each variant of a mock's
 /// world passes `nil` to the receives only if available a required receive of their label pins, and every place of the
-/// tree passes `nil` to exactly its variant's (check 36).
+/// tree passes `nil` to exactly its variant's (check 40).
 struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 	// MARK: Initialization
 
@@ -488,10 +488,10 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		return passedNil
 	}
 
-	/// Check 36, as every tree runs it: each place passes `nil` to exactly what the pins along its path pin.
+	/// Check 40, as every tree runs it: each place passes `nil` to exactly what the pins along its path pin.
 	private func expectPlacesPassNilAsTheirPathsPin(in report: TypeFactsReport) {
 		let result = TypeFactsChecks.findings(of: report)
-		#expect(result.comparedByCheck[36, default: 0] > 0, "\(report.world)")
-		#expect(result.findingsByCheck[36] == nil, "\(result.findingsByCheck[36] ?? []): \(report.world)")
+		#expect(result.comparedByCheck[40, default: 0] > 0, "\(report.world)")
+		#expect(result.findingsByCheck[40] == nil, "\(result.findingsByCheck[40] ?? []): \(report.world)")
 	}
 }
