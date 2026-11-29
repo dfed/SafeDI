@@ -122,18 +122,16 @@ struct PersistentMap<Key: Hashable, Value>: ExpressibleByDictionaryLiteral {
 				} else {
 					(slot, added) = (Self.splitting(.entry(hash: entryHash, key: entryKey, value: entryValue), holding: [(entryKey, entryValue)], hash: entryHash, from: key, value, hash: hash, shift: shift + Self.bitsPerLevel), true)
 				}
-			case let .collision(collisionHash, entries):
-				if collisionHash == hash {
-					var entries = entries
-					if let entryIndex = entries.firstIndex(where: { $0.key == key }) {
-						entries[entryIndex].value = value
-						(slot, added) = (.collision(hash: hash, entries: entries), false)
-					} else {
-						entries.append((key, value))
-						(slot, added) = (.collision(hash: hash, entries: entries), true)
-					}
+			case let .collision(_, entries):
+				// A collision is made only once every digit of the hash is used (`splitting`), so each key that reaches its
+				// slot has read every digit of the collision's hash: its hash is the collision's.
+				var entries = entries
+				if let entryIndex = entries.firstIndex(where: { $0.key == key }) {
+					entries[entryIndex].value = value
+					(slot, added) = (.collision(hash: hash, entries: entries), false)
 				} else {
-					(slot, added) = (Self.splitting(.collision(hash: collisionHash, entries: entries), holding: entries, hash: collisionHash, from: key, value, hash: hash, shift: shift + Self.bitsPerLevel), true)
+					entries.append((key, value))
+					(slot, added) = (.collision(hash: hash, entries: entries), true)
 				}
 			case let .node(node):
 				let (child, childAdded) = node.setting(value, of: key, hash: hash, shift: shift + Self.bitsPerLevel)

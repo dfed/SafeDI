@@ -84,14 +84,14 @@ struct PersistentMapTests {
 	}
 
 	@Test
-	func subscript_keepsEveryKey_whenKeysOfOtherHashesReachTheSlotOfKeysSharingTheirWholeHash() {
+	func subscript_keepsEveryKey_whenKeysSharingTheirWholeHashLieAmongAThousandOtherHashes() {
 		var map = PersistentMap<CollidingKey, Int>()
 		let sharing = (0..<3).map { CollidingKey(id: $0, bucket: 0) }
 		for key in sharing {
 			map[key] = key.id
 		}
-		// A thousand other hashes: the chance that none shares the sharing keys' first digit, and so none splits their slot,
-		// is (31/32)^1000, below 10^-13.
+		// A thousand other hashes, many of which share the sharing keys' first digits, so the keys' collision is reached
+		// through nodes the other keys split.
 		let others = (1...1_000).map { CollidingKey(id: 1_000 + $0, bucket: $0) }
 		for key in others {
 			map[key] = key.id
