@@ -78,6 +78,16 @@ struct ConstructionScope: Sendable {
 		record.calledBuilders
 	}
 
+	/// See `ScopeRecord.caseFieldsByCaseKey`.
+	var caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields] {
+		record.caseFieldsByCaseKey
+	}
+
+	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
+	var labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>] {
+		record.labelsSomeInnerRouteLacksBySite
+	}
+
 	var fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>] {
 		record.fillReceivedProperties
 	}
@@ -164,6 +174,30 @@ struct ConstructionScope: Sendable {
 				.passUp(hole)
 			}
 		}
+	}
+
+	/// The scope of every declaration of the world this scope builds, each once: this scope, then each scope a scope met
+	/// instantiates or fills, depth first. They are the scopes the facts' walk reaches (`TypeFactsDeclaration.edges`), found
+	/// without making a declaration of each edge, for a question any one of them answers.
+	var scopesOfWorld: [ConstructionScope] {
+		var scopes = [self]
+		var met: Set<ObjectIdentifier> = [ObjectIdentifier(record)]
+		var next = 0
+		while next < scopes.count {
+			let scope = scopes[next]
+			next += 1
+			var childIDs = [ScopeID]()
+			for case let .instantiated(_, id, _, _) in scope.record.propertiesToGenerate {
+				childIDs.append(id)
+			}
+			for case let .fill(_, id, _) in scope.record.holeArguments {
+				childIDs.append(id)
+			}
+			for id in childIDs where met.insert(ObjectIdentifier(table[id])).inserted {
+				scopes.append(ConstructionScope(table: table, record: table[id]))
+			}
+		}
+		return scopes
 	}
 
 	/// Whether a call of this scope fills a hole (`HoleArgument.fill`), read from the record without making the fill's scope.
