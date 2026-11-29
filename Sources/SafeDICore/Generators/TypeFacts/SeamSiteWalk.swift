@@ -24,6 +24,26 @@
 // and `SeamBuilderFamilies.placesAndCalls(in:reenteredFillsByKey:)` walk the tree. One pass per seam, iterative, its
 // stack as deep as the deepest route: what a reader keeps of a route it copies at the event that hands it.
 
+/// The facts a seam's walks read: the world, and the seam's declaration in it, where the seam's tree starts. Every walk
+/// of a seam's own tree (`SeamSiteWalk`, the builders shaped from facts) takes its facts through this view, built once
+/// where the seam's pass builds its world, so that a world shared by the module's seams replaces the seam's own at that
+/// one site.
+struct SeamFactsView: Sendable {
+	let world: TypeFactsGraph
+	let seam: DeclarationID
+
+	/// The view of the world built from the seam's own tree, whose first root is the seam.
+	init(ofSeamWorld world: TypeFactsGraph) {
+		self.world = world
+		seam = world.declaration(of: world.rootVariant(0))
+	}
+
+	/// The variant the seam's tree starts at.
+	var rootVariant: VariantID {
+		world.rootVariant(0)
+	}
+}
+
 /// One step of a route: the edge from the scope the route has reached to the next, as the tree takes it.
 ///
 /// A fill takes two steps, as the tree's fill and what it builds are two generators of one facts edge: `.fill`, the
@@ -88,7 +108,8 @@ enum SeamSiteWalkEvent: Equatable, Sendable {
 /// The walk of one seam's tree from its facts: a cursor over `SeamSiteWalkEvent`s. `route` is the route to the scope
 /// the last event is at, root first.
 struct SeamSiteWalk {
-	init(world: TypeFactsGraph) {
+	init(view: SeamFactsView) {
+		let world = view.world
 		self.world = world
 		let (buildsInLine, _, _) = SeamPlacesDrafts.routeFold(of: world)
 		self.buildsInLine = buildsInLine
@@ -98,7 +119,7 @@ struct SeamSiteWalk {
 		}
 		self.fillByEdge = fillByEdge
 		leadsOn = Self.variantsLeadingOn(world: world, buildsInLine: buildsInLine)
-		let root = world.rootVariant(0)
+		let root = view.rootVariant
 		frames = [Frame(variant: root, edges: Self.edgesInBuildOrder(of: root, in: world), next: 0, filled: nil, stepCount: 0, above: RouteAbove())]
 	}
 
@@ -191,13 +212,14 @@ struct SeamSiteWalk {
 	/// The seam's own sites, in the order the walk reaches them, placed in `places`, each with its hole's contents: one
 	/// query over the graph per seam, one pass up each site's route.
 	/// - Parameters:
+	///   - view: The seam's facts, which `places` is assembled from.
 	///   - seamType: The seam whose tree the world is, which a call that presents one of its own places back names in what
 	///     the path to the call binds (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`).
 	///   - seamModule: The seam's module.
-	static func ownSites(of places: SeamAssembledPlaces, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
-		let world = places.drafts.world
+	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
+		let world = view.world
 		let query = SeamSignature.Places.Query(of: places.places)
-		var walk = SeamSiteWalk(world: world)
+		var walk = SeamSiteWalk(view: view)
 		/// A fill of a call on a site's route: the hole it fills, and the labels the scopes from its root down to the site's
 		/// owner declare.
 		struct FillContext {
