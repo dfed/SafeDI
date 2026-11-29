@@ -97,6 +97,9 @@ struct PrelaidRows: Sendable {
 	var domains: [PlanNode: TypeKeyLayout.Domain]
 	/// The pass's classes, by class, which a world reading a row as a leaf names beneath it.
 	var classes: [PrelaidClass]
+	/// The homes the module's mocked types declare, which a world calls in place of their rows' functions (`MockHomes`);
+	/// `nil` where no test turns them on (`MockBuilderHomesObservation.writesHomes`).
+	var homes: MockHomes?
 }
 
 extension TypeKeyBody {
@@ -218,6 +221,15 @@ extension TypeKeyBody {
 	/// row reaches without reading them, unless a row it reaches meets a class the world read itself, where it walks each
 	/// row's skeleton instead.
 	static func spelledWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> (text: String, readsRowsAsLeaves: Bool)? {
+		laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid).flatMap { laid in
+			NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, laid.readsRowsAsLeaves) }
+		}
+	}
+
+	/// The world `spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` spells, before
+	/// its row references are replaced: the text with a marker for each row's function (`NameSlots.rowReference(_:)`),
+	/// the references, and whether the world read its rows as leaves.
+	static func laidWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> (text: String, references: [RowReference], readsRowsAsLeaves: Bool)? {
 		func read(rowsReadAsLeaves: Set<Int32>) -> Result<(statements: [GeneratedCode], references: [RowReference]), TypeKeyRefusal> {
 			statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid, rowsReadAsLeaves: rowsReadAsLeaves)
 		}
@@ -228,7 +240,7 @@ extension TypeKeyBody {
 			true
 		}
 		guard case let .success(laid) = readsRowsAsLeaves ? readAsLeaves : read(rowsReadAsLeaves: []) else { return nil }
-		return NameSlots.replacingRowReferences(in: GeneratedCode.lines(leadingStatements + laid.statements).spelled(), references: laid.references, texts: prelaid.texts).map { ($0, readsRowsAsLeaves && !laid.references.isEmpty) }
+		return (GeneratedCode.lines(leadingStatements + laid.statements).spelled(), laid.references, readsRowsAsLeaves && !laid.references.isEmpty)
 	}
 
 	/// Each world read from `prelaid`, the module's pass of rows, compared with the world built whole: how many worlds

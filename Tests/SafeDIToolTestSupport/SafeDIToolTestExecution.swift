@@ -344,6 +344,7 @@ func executeSafeDIToolTest(
 			recordingRunDirectories.append(ExpectationRecording.RunDirectory(path: reportedProjectRootPath, placeholder: "$REPORTED_PROJECT_ROOT"))
 		}
 		let generateOutput: Generate.Output
+		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
@@ -387,7 +388,10 @@ func executeSafeDIToolTest(
 																										try await MockTreeNamesChecks.sweeping {
 																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
 																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																												try await tool.generate()
+																												// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
+																												try await MockHomeClaimsObservation.$observer.withValue(recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) }) {
+																													try await tool.generate()
+																												}
 																											}
 																										}
 																									}
@@ -489,10 +493,17 @@ func executeSafeDIToolTest(
 		if let moduleInfoFile {
 			StoredBlockDecodeChecks.expectStoredBlocksReadBackAsWritten(in: moduleInfoFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		}
+		homeClaimsContinuation.finish()
+		var homeClaimsByType = [String: MockHomeClaims]()
+		for await claimsByType in homeClaimsStream {
+			for (type, claims) in claimsByType {
+				homeClaimsByType[type.asSource] = claims
+			}
+		}
 		if let recordDirectory {
 			// Recorded before compiling, so a compile that fails still leaves the outputs it was given.
 			var outputs = (generatedFiles ?? [:]).sorted { $0.key < $1.key }.map {
-				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value)
+				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value, homeClaims: ExpectationRecording.homeClaims(of: $0.value, among: homeClaimsByType))
 			}
 			if buildDOTFileOutput, let dotTree = try String(data: Data(contentsOf: dotTreeOutput), encoding: .utf8) {
 				outputs.append(ExpectationRecording.Output(integration: nil, module: nil, outputName: ExpectationRecording.dotTreeOutputName, content: dotTree))

@@ -343,6 +343,8 @@ extension ScopeGenerator {
 		}
 		bindingLines += signature.lazilyInstantiatedBindingLines(indent: bodyIndent)
 		bindingLines += layout.bindings.receiverBindingLines
+		var homeClaims = layout.homeClaims
+		homeClaims?.prefix = MockHomeClaims.itemCount(of: bindingLines)
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
 		}
@@ -360,6 +362,8 @@ extension ScopeGenerator {
 			MockLowering.Result(
 				code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
 				configurations: layout.surface.configurations,
+				calledHomeRows: layout.calledHomeRows,
+				homeClaims: homeClaims,
 			),
 			layout.surface.cleanConfigurationWalk,
 		)
@@ -421,6 +425,9 @@ struct UnbuiltMockRootLowering: Sendable {
 	struct CleanConfigurations: Sendable {
 		let walk: MockConfigurationWalk?
 		let oraclesLowering: MockLowering.Result??
+		/// Where the oracle ran and the root calls homes, its code laid out without homes, which the oracle compares in its
+		/// place; `nil` inside where the root is refused without homes.
+		let codeWithoutHomes: String??
 	}
 
 	/// The root's code, or `nil` where its records refuse it and its tree is built. A root laid out from its clean world
@@ -455,7 +462,17 @@ extension DependencyTreeGenerator {
 			// A root whose clean records refuse it is laid out from its world built whole, which the oracle built already.
 			return UnbuiltMockRootLowering(result: oraclesLowering ?? lowerWorldBuiltWhole(), path: .worldBuiltWholeAfterCleanWorldRefused, oracleDifference: nil)
 		}
-		return UnbuiltMockRootLowering(result: clean.result, path: .cleanWorld, oracleDifference: nil, cleanConfigurations: .init(walk: clean.cleanConfigurationWalk, oraclesLowering: oraclesLowering))
+		// A lowering that calls homes differs from the world built whole by those calls, so the oracle compares the world
+		// built whole with the clean lowering that calls none.
+		let codeWithoutHomes: String?? = if oraclesLowering != nil, var prelaidWithoutHomes = prelaidRows, prelaidWithoutHomes.homes != nil {
+			{
+				prelaidWithoutHomes.homes = nil
+				return ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidWithoutHomes).map(\.result.code)
+			}()
+		} else {
+			nil
+		}
+		return UnbuiltMockRootLowering(result: clean.result, path: .cleanWorld, oracleDifference: nil, cleanConfigurations: .init(walk: clean.cleanConfigurationWalk, oraclesLowering: oraclesLowering, codeWithoutHomes: codeWithoutHomes))
 	}
 
 	/// The module's configuration step for the roots left unbuilt, once every one is lowered: `lowerings`, the lowering of
@@ -493,7 +510,9 @@ extension DependencyTreeGenerator {
 			}
 			guard let oraclesLowering = cleanConfigurations.oraclesLowering else { continue }
 			let mockedType = mockedTypes[index].asSource
-			let difference = Self.difference(ofCleanLowering: MockLowering.Result(code: result.code, configurations: configurationsExpandedWhole), from: oraclesLowering, of: mockedType)
+			// The code without homes, where the root calls any; `nil` where the root is refused without them.
+			let comparedCode: String? = cleanConfigurations.codeWithoutHomes ?? result.code
+			let difference = comparedCode.map { Self.difference(ofCleanLowering: MockLowering.Result(code: $0, configurations: configurationsExpandedWhole), from: oraclesLowering, of: mockedType) } ?? "\(mockedType): its clean world lays out with homes but not without them"
 			settled[index].oracleDifference = difference
 			if let difference {
 				var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 0, treePlaceCount: 0, treeForcers: [])

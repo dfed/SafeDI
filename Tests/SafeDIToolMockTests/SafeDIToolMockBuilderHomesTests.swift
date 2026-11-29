@@ -1,0 +1,2060 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// The module's pass of one builder per mocked type: which rows a mocked type's extension builds once (its home), with the
+/// parameters the home takes, and which rows every world keeps as a local function, and why.
+struct SafeDIToolMockBuilderHomesTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_takeCapturedReadsBeforeConfiguration_whenMockedTypeReceivesValueMockRootBuilds() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: Feature home(captured token: Token | own safeDIOverrides: Feature.SafeDIMockConfiguration)",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenMockedTypesInitializerIsNonisolated() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    nonisolated public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: local, nonisolated initializer",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_takeReadAsOwnParameter_whenFunctionAboveRowForwardsIt() async throws {
+		let rows = try await Self.homesReport { try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct AlphaRoot: Instantiable {
+				    public init(screenBuilder: Instantiator<Screen>) {
+				        self.screenBuilder = screenBuilder
+				    }
+
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public struct BetaRoot: Instantiable {
+				    public init(screenBuilder: Instantiator<Screen>) {
+				        self.screenBuilder = screenBuilder
+				    }
+
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Screen: Instantiable {
+				    public init(token: Token, feature: Feature) {
+				        self.token = token
+				        self.feature = feature
+				    }
+
+				    @Forwarded let token: Token
+				    @Instantiated let feature: Feature
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public struct Feature: Instantiable {
+				    public init(token: Token, leaf: Leaf) {
+				        self.token = token
+				        self.leaf = leaf
+				    }
+
+				    @Received let token: Token
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				public struct Token {}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		) }
+		#expect(rows == [
+			"0 feature: Feature: Feature home(captured  | own token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration)",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenRowsFunctionIsHandedNoConfiguration() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: Instantiator<Feature>", featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init() {}
+		}
+		""")
+		#expect(rows == [
+			"0 featureBuilder: Instantiator<Feature>: local, not handed its configuration",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenTypeHasNoGeneratedMock() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		@Instantiable
+		public struct Feature: Instantiable {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: local, no generated internal mock",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_takeCapturedReadsBeforeForwardedValue_whenInstantiatorBuildsMockedType() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: Instantiator<Feature>", featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(name: String, token: Token, leaf: Leaf) {
+		        self.name = name
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Forwarded let name: String
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 featureBuilder: Instantiator<Feature>: Feature home(captured token: Token | own name: String, safeDIOverrides: Feature.SafeDIMockConfiguration)",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenMockedTypeIsBuiltInSendableFamily() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: SendableInstantiator<Feature>", featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable, Sendable {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 featureBuilder: SendableInstantiator<Feature>: local, built in the Sendable family",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenAnotherModuleWritesMockedTypesMock() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Feature.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct Feature: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+
+			@Instantiable
+			public struct Leaf: Instantiable {
+			    public init() {}
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Roots.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct AlphaRoot: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public struct BetaRoot: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public struct Screen: Instantiable {
+			    public init(feature: Feature) {
+			        self.feature = feature
+			    }
+
+			    @Instantiated let feature: Feature
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let rows = try await Self.homesReport { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete) }
+		#expect(rows == [
+			"0 feature: Feature: local, mock written by another module",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsOneHomeFromEachRoot_whenTwoRootsBuildMockedTypeWithCapturedValue() async throws {
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(generateMock: true)
+							public struct AlphaRoot: Instantiable {
+							    public init(token: Token, screen: Screen) {
+							        self.token = token
+							        self.screen = screen
+							    }
+
+							    @Instantiated let token: Token
+							    @Instantiated let screen: Screen
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public struct BetaRoot: Instantiable {
+							    public init(token: Token, screen: Screen) {
+							        self.token = token
+							        self.screen = screen
+							    }
+
+							    @Instantiated let token: Token
+							    @Instantiated let screen: Screen
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Screen: Instantiable {
+							    public init(feature: Feature) {
+							        self.feature = feature
+							    }
+
+							    @Instantiated let feature: Feature
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public struct Feature: Instantiable {
+							    public init(token: Token, leaf: Leaf) {
+							        self.token = token
+							        self.leaf = leaf
+							    }
+
+							    @Received let token: Token
+							    @Instantiated let leaf: Leaf
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Leaf: Instantiable, Sendable {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Token: Instantiable, Sendable {
+							    public init() {}
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+		#expect(output.mockFiles["AlphaRoot+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension AlphaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaRoot {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = Feature.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.feature)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature) } else { Screen(feature: feature) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return AlphaRoot(token: token, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["AlphaRoot+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["BetaRoot+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension BetaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> BetaRoot {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = Feature.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.feature)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature) } else { Screen(feature: feature) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return BetaRoot(token: token, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["BetaRoot+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            token: (() -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                token: token
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        var token: (() -> Token)? { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                token: (() -> Token)?
+		            ) {
+		                self.leaf = leaf
+		                self.token = token
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let token: (() -> Token)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        return Feature(token: token, leaf: leaf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            _ safeDIBuilder: ((Token, Leaf) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Token, Leaf) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                safeDIBuilder: ((Token, Leaf) -> Feature)?
+		            ) {
+		                self.leaf = leaf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let safeDIBuilder: ((Token, Leaf) -> Feature)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsRowLocal_whenMockedTypesMockAttributesDifferFromCallers() async throws {
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(feature: Feature) {
+					        self.feature = feature
+					    }
+
+					    @Instantiated let feature: Feature
+					}
+					""",
+					"""
+					@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(token: Token, leaf: Leaf) {
+					        self.token = token
+					        self.leaf = leaf
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["AlphaRoot+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension AlphaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaRoot {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature) } else { Screen(feature: feature) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return AlphaRoot(token: token, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["AlphaRoot+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            token: (() -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                token: token
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        var token: (() -> Token)? { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                token: (() -> Token)?
+		            ) {
+		                self.leaf = leaf
+		                self.token = token
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let token: (() -> Token)?
+		        }
+		    }
+
+		    @MainActor static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        return Feature(token: token, leaf: leaf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            _ safeDIBuilder: ((Token, Leaf) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Token, Leaf) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                safeDIBuilder: ((Token, Leaf) -> Feature)?
+		            ) {
+		                self.leaf = leaf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let safeDIBuilder: ((Token, Leaf) -> Feature)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsRowLocal_whenRowIsBuiltInsideSendableFunction() async throws {
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(featureBuilder: SendableInstantiator<Feature>) {
+					        self.featureBuilder = featureBuilder
+					    }
+
+					    @Instantiated let featureBuilder: SendableInstantiator<Feature>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(token: Token, leaf: Leaf) {
+					        self.token = token
+					        self.leaf = leaf
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["AlphaRoot+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension AlphaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaRoot {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        @Sendable nonisolated func __safeDI_featureBuilder(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let __safeDI_featureBuilder__overrides = safeDIOverrides.featureBuilder
+		            let featureBuilder = SendableInstantiator<Feature> {
+		                __safeDI_featureBuilder(safeDIOverrides: __safeDI_featureBuilder__overrides)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(featureBuilder) } else { Screen(featureBuilder: featureBuilder) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return AlphaRoot(token: token, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["AlphaRoot+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            token: (() -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                token: token
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        var token: (() -> Token)? { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                token: (() -> Token)?
+		            ) {
+		                self.leaf = leaf
+		                self.token = token
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let token: (() -> Token)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        return Feature(token: token, leaf: leaf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            leaf: (@Sendable () -> Leaf)? = nil,
+		            _ safeDIBuilder: (@Sendable (Token, Leaf) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (@Sendable () -> Leaf)? { __safeDI_storage.leaf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Token, Leaf) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                leaf: (@Sendable () -> Leaf)?,
+		                safeDIBuilder: (@Sendable (Token, Leaf) -> Feature)?
+		            ) {
+		                self.leaf = leaf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (@Sendable () -> Leaf)?
+		            let safeDIBuilder: (@Sendable (Token, Leaf) -> Feature)?
+		        }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsChildsHomeFromHome_whenHomedTypeBuildsAnotherHomedType() async throws {
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(feature: Feature) {
+					        self.feature = feature
+					    }
+
+					    @Instantiated let feature: Feature
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(token: Token, panel: Panel) {
+					        self.token = token
+					        self.panel = panel
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Panel: Instantiable {
+					    public init(token: Token, leaf: Leaf) {
+					        self.token = token
+					        self.leaf = leaf
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["AlphaRoot+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension AlphaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaRoot {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = Feature.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.feature)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature) } else { Screen(feature: feature) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return AlphaRoot(token: token, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["AlphaRoot+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            panel: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                panel: panel
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                panel: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.panel = panel
+		            }
+
+		            let token: (() -> Token)?
+		            let panel: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        return Feature(token: token, panel: panel)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panel: Panel.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Token, Panel) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Token, Panel) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Token, Panel) -> Feature)?
+		            ) {
+		                self.panel = panel
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panel: Panel.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Token, Panel) -> Feature)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let panel: Panel = Panel.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.panel)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Feature(token: token, panel: panel) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["Panel+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Panel {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            token: (() -> Token)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                token: token
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        var token: (() -> Token)? { __safeDI_storage.token }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                token: (() -> Token)?
+		            ) {
+		                self.leaf = leaf
+		                self.token = token
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let token: (() -> Token)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Panel {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        return Panel(token: token, leaf: leaf)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            _ safeDIBuilder: ((Token, Leaf) -> Panel)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Token, Leaf) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                safeDIBuilder: ((Token, Leaf) -> Panel)?
+		            ) {
+		                self.leaf = leaf
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let safeDIBuilder: ((Token, Leaf) -> Panel)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Panel+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homeClaims_listWhatEachMockLeavesToHomes_whenHomeCallsChildsHome() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
+		let on = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(generateMock: true)
+						public struct AlphaRoot: Instantiable {
+						    public init(token: Token, screen: Screen) {
+						        self.token = token
+						        self.screen = screen
+						    }
+
+						    @Instantiated let token: Token
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct BetaRoot: Instantiable {
+						    public init(token: Token, screen: Screen) {
+						        self.token = token
+						        self.screen = screen
+						    }
+
+						    @Instantiated let token: Token
+						    @Instantiated let screen: Screen
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Screen: Instantiable {
+						    public init(feature: Feature) {
+						        self.feature = feature
+						    }
+
+						    @Instantiated let feature: Feature
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Feature: Instantiable {
+						    public init(token: Token, panel: Panel) {
+						        self.token = token
+						        self.panel = panel
+						    }
+
+						    @Received let token: Token
+						    @Instantiated let panel: Panel
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Panel: Instantiable {
+						    public init(token: Token, leaf: Leaf) {
+						        self.token = token
+						        self.leaf = leaf
+						    }
+
+						    @Received let token: Token
+						    @Instantiated let leaf: Leaf
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Leaf: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Token: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var claims = [String: MockHomeClaims]()
+		for await byType in stream {
+			for (type, claim) in byType {
+				claims[type.asSource] = claim
+			}
+		}
+		let alphaRoot = try #require(on.mockFiles["AlphaRoot+SafeDIMock.swift"])
+		let feature = try #require(on.mockFiles["Feature+SafeDIMock.swift"])
+		// The review puts `Feature`'s home and the home it calls back as `AlphaRoot.mock()`'s local functions, under the
+		// names `mock()` gives them without homes, before its screen's function.
+		#expect(ExpectationRecording.homeClaims(of: alphaRoot, among: claims) == [ExpectationRecording.RecordedHomeClaims(
+			order: [["S"], ["R", "__safeDI_feature"], ["R", "__safeDI_panel"], ["K", "__safeDI_screen"], ["S"]],
+			calls: ["__safeDI_feature"],
+			homes: [
+				"__safeDI_feature": MockHomeClaims.Home(type: "Feature", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {\n        let panel: Panel = Panel.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.panel)\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Feature(token: token, panel: panel) }\n    }", captures: ["token"], calls: ["__safeDI_panel"], renamed: ["__safeDI_feature": "__safeDI_feature", "__safeDI_panel": "__safeDI_panel"]),
+				"__safeDI_panel": MockHomeClaims.Home(type: "Panel", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {\n        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }\n    }", captures: ["token"], calls: [], renamed: ["__safeDI_panel": "__safeDI_panel"]),
+			],
+			prefix: 0,
+		)])
+		// `Feature.mock()` calls no home, and its output declares one.
+		#expect(ExpectationRecording.homeClaims(of: feature, among: claims) == [ExpectationRecording.RecordedHomeClaims(skip: true)])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compilesHomeThatSendsCapturedValueToActor_whenCapturedValueIsSendable() async throws {
+		// The cell of condition 6, kept as a compile test (lead, 11-29): a home that takes a captured value as a parameter
+		// and sends it to an actor's initializer. With `Worker` not `Sendable`, Swift 6.2.1 reports "sending 'worker'
+		// risks causing data races" in today's mock, in the mock that calls homes, and in production's tree alike, so
+		// homes change nothing there and keep no row local for it; with `Worker: Sendable`, every form compiles, which
+		// this test's compile check shows. To recheck on Swift 6.4.
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable
+							public final class Worker: Instantiable, Sendable {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Label: Instantiable {
+							    public init(worker: Worker) {
+							        self.worker = worker
+							    }
+
+							    @Received let worker: Worker
+							}
+							""",
+							"""
+							@Instantiable
+							public actor Store: Instantiable {
+							    public init(worker: Worker) {
+							        self.worker = worker
+							    }
+
+							    @Received let worker: Worker
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Screen: Instantiable {
+							    public init(store: Store) {
+							        self.store = store
+							    }
+
+							    @Instantiated let store: Store
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Feature: Instantiable {
+							    public init(screen: Screen) {
+							        self.screen = screen
+							    }
+
+							    @Instantiated let screen: Screen
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Banner: Instantiable {
+							    public init(label: Label) {
+							        self.label = label
+							    }
+
+							    @Instantiated let label: Label
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public final class Root: Instantiable {
+							    public init(worker: Worker, feature: Feature, banner: Banner) {
+							        self.worker = worker
+							        self.feature = feature
+							        self.banner = banner
+							    }
+
+							    @Instantiated let worker: Worker
+							    @Instantiated let feature: Feature
+							    @Instantiated let banner: Banner
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            worker: (() -> Worker)? = nil,
+		            feature: Feature.SafeDIMockConfiguration = .init(),
+		            banner: Banner.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                worker: worker,
+		                feature: feature,
+		                banner: banner
+		            )
+		        }
+
+		        var worker: (() -> Worker)? { __safeDI_storage.worker }
+		        var feature: Feature.SafeDIMockConfiguration { __safeDI_storage.feature }
+		        var banner: Banner.SafeDIMockConfiguration { __safeDI_storage.banner }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                worker: (() -> Worker)?,
+		                feature: Feature.SafeDIMockConfiguration,
+		                banner: Banner.SafeDIMockConfiguration
+		            ) {
+		                self.worker = worker
+		                self.feature = feature
+		                self.banner = banner
+		            }
+
+		            let worker: (() -> Worker)?
+		            let feature: Feature.SafeDIMockConfiguration
+		            let banner: Banner.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let worker = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { Worker() }
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let screen: Screen = Screen.__safeDI_mockBuilder(worker: worker, safeDIOverrides: safeDIOverrides.screen)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screen) } else { Feature(screen: screen) }
+		        }
+		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		        func __safeDI_banner(safeDIOverrides: Banner.SafeDIMockConfiguration) -> Banner {
+		            let label = if let safeDIBuilder = safeDIOverrides.label { safeDIBuilder(worker) } else { Label(worker: worker) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(label) } else { Banner(label: label) }
+		        }
+		        let banner: Banner = __safeDI_banner(safeDIOverrides: safeDIOverrides.banner)
+		        return Root(worker: worker, feature: feature, banner: banner)
+		    }
+		}
+		#endif
+		""")
+		// `Screen`'s home takes the captured `worker` and sends it to `Store`'s initializer.
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            worker: (() -> Worker)? = nil,
+		            store: ((sending Worker) -> Store)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                worker: worker,
+		                store: store
+		            )
+		        }
+
+		        var worker: (() -> Worker)? { __safeDI_storage.worker }
+		        var store: ((sending Worker) -> Store)? { __safeDI_storage.store }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                worker: (() -> Worker)?,
+		                store: ((sending Worker) -> Store)?
+		            ) {
+		                self.worker = worker
+		                self.store = store
+		            }
+
+		            let worker: (() -> Worker)?
+		            let store: ((sending Worker) -> Store)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let worker = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { Worker() }
+		        let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(worker) } else { Store(worker: worker) }
+		        return Screen(store: store)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            store: ((sending Worker) -> Store)? = nil,
+		            _ safeDIBuilder: ((Store) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                store: store,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var store: ((sending Worker) -> Store)? { __safeDI_storage.store }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Store) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                store: ((sending Worker) -> Store)?,
+		                safeDIBuilder: ((Store) -> Screen)?
+		            ) {
+		                self.store = store
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let store: ((sending Worker) -> Store)?
+		            let safeDIBuilder: ((Store) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    static func __safeDI_mockBuilder(worker: Worker, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		        let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(worker) } else { Store(worker: worker) }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(store) } else { Screen(store: store) }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The homes report of a module whose two mock roots, `AlphaRoot` and `BetaRoot`, each build a `token` and a `Screen`,
+	/// which builds a `feature` declared by `featureDeclaration`, which builds a `Leaf`, laid out from records with sharing
+	/// on. A world keeps what its mock root builds itself in its own graph (`MockWorldsTable`), so the rows start beneath
+	/// the screen.
+	private static func homes(filesToDelete: inout [URL], screenProperty: String = "feature: Feature", featureDeclaration: String) async throws -> [String] {
+		let screenLabel = screenProperty.prefix { $0 != ":" }
+		return try await homesReport {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(\(screenProperty)) {
+					        self.\(screenLabel) = \(screenLabel)
+					    }
+
+					    @Instantiated let \(screenProperty)
+					}
+					""",
+					featureDeclaration,
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// What `body` returns with mock roots laid out from records, sharing on and homes written.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresRowsHomeCannotCallAsItsLocalFunctions_whenHomedTypeBuildsUnmockedTypeInSendableFunction() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
+		let output = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					#SafeDIConfiguration(
+					    mockConditionalCompilation: nil
+					)
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(feature: Feature) {
+					        self.feature = feature
+					    }
+
+					    @Instantiated let feature: Feature
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(token: Token, panelBuilder: SendableInstantiator<Panel>) {
+					        self.token = token
+					        self.panelBuilder = panelBuilder
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let panelBuilder: SendableInstantiator<Panel>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable, Sendable {
+					    public init(token: Token, leaf: Leaf) {
+					        self.token = token
+					        self.leaf = leaf
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		}
+		continuation.finish()
+		var claims = [String: MockHomeClaims]()
+		for await byType in stream {
+			for (type, claim) in byType {
+				claims[type.asSource] = claim
+			}
+		}
+		// The home declares the `@Sendable` row it cannot call through a home as its own local function, which the review
+		// puts back beside the home's own.
+		#expect(ExpectationRecording.homeClaims(of: try #require(output.mockFiles["AlphaRoot+SafeDIMock.swift"]), among: claims) == [ExpectationRecording.RecordedHomeClaims(
+			order: [["S"], ["R", "__safeDI_feature"], ["R", "__safeDI_panelBuilder"], ["K", "__safeDI_screen"], ["S"]],
+			calls: ["__safeDI_feature"],
+			homes: [
+				"__safeDI_feature": MockHomeClaims.Home(type: "Feature", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {\n        @Sendable nonisolated func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {\n            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }\n            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }\n        }\n        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder\n        let panelBuilder = SendableInstantiator<Panel> {\n            __safeDI_panelBuilder(safeDIOverrides: __safeDI_panelBuilder__overrides)\n        }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panelBuilder) } else { Feature(token: token, panelBuilder: panelBuilder) }\n    }", captures: ["token"], calls: [], renamed: ["__safeDI_feature": "__safeDI_feature", "__safeDI_panelBuilder": "__safeDI_panelBuilder"]),
+			],
+			prefix: 0,
+		)])
+		#expect(output.mockFiles["AlphaRoot+SafeDIMock.swift"] == generatedFileHeader + """
+		extension AlphaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                screen: screen
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.screen = screen
+		            }
+
+		            let token: (() -> Token)?
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaRoot {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = Feature.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.feature)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature) } else { Screen(feature: feature) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return AlphaRoot(token: token, screen: screen)
+		    }
+		}
+		""")
+		// With no mock condition, `Feature`'s home extension is written without `#if`.
+		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                panelBuilder: panelBuilder
+		            )
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                panelBuilder: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            let token: (() -> Token)?
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
+		        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		            let leaf = if let safeDIBuilder = __safeDI_panelBuilder__overrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = __safeDI_panelBuilder__overrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }
+		        }
+		        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		        return Feature(token: token, panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            panelBuilder: Panel.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Token, SendableInstantiator<Panel>) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panelBuilder: Panel.SafeDIMockConfiguration { __safeDI_storage.panelBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Token, SendableInstantiator<Panel>) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panelBuilder: Panel.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Token, SendableInstantiator<Panel>) -> Feature)?
+		            ) {
+		                self.panelBuilder = panelBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panelBuilder: Panel.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Token, SendableInstantiator<Panel>) -> Feature)?
+		        }
+		    }
+		}
+
+		extension Feature {
+		    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        @Sendable nonisolated func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }
+		        }
+		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
+		        let panelBuilder = SendableInstantiator<Panel> {
+		            __safeDI_panelBuilder(safeDIOverrides: __safeDI_panelBuilder__overrides)
+		        }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panelBuilder) } else { Feature(token: token, panelBuilder: panelBuilder) }
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesEachRowBeneathHomeOncePerRoot_whenRootsEachCallOneHomeOverChainOfRows() async throws {
+		// Listed debt (`GenerationWork.Step.claimingNamesBeneathHomes`): each mock root that calls `Feature`'s home still
+		// names every row it leaves to the home: `Feature`'s and each link's that builds the next, `linkCount` rows. So the
+		// work is the roots times the rows, and grows with each.
+		var counts = [Int]()
+		for (rootCount, linkCount) in [(2, 2), (4, 2), (2, 4), (4, 4)] {
+			try await counts.append(namesClaimedBeneathHomes(rootCount: rootCount, linkCount: linkCount))
+		}
+		#expect(counts == [4, 8, 8, 16])
+	}
+
+	/// The names the module's mock roots claim beneath the homes they call (`GenerationWork.Step.claimingNamesBeneathHomes`),
+	/// for `rootCount` mock roots that each build a `Screen`, which builds a homed `Feature` over a chain of `linkCount`
+	/// types that each build the next, the last receiving the root's `token`.
+	private mutating func namesClaimedBeneathHomes(rootCount: Int, linkCount: Int) async throws -> Int {
+		var fixture = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root\(index): Instantiable {
+			    public init(token: Token, screen: Screen) {
+			        self.token = token
+			        self.screen = screen
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let screen: Screen
+			}
+			"""
+		}
+		fixture.append("""
+		@Instantiable
+		public struct Screen: Instantiable {
+		    public init(feature: Feature) {
+		        self.feature = feature
+		    }
+
+		    @Instantiated let feature: Feature
+		}
+		""")
+		fixture.append("""
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(token: Token, link0: Link0) {
+		        self.token = token
+		        self.link0 = link0
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let link0: Link0
+		}
+		""")
+		for link in 0..<linkCount {
+			let dependency = link + 1 < linkCount ? "link\(link + 1): Link\(link + 1)" : "token: Token"
+			let label = String(dependency.prefix { $0 != ":" })
+			let attribute = link + 1 < linkCount ? "@Instantiated" : "@Received"
+			fixture.append("""
+			@Instantiable
+			public struct Link\(link): Instantiable {
+			    public init(\(dependency)) {
+			        self.\(label) = \(label)
+			    }
+
+			    \(attribute) let \(dependency)
+			}
+			""")
+		}
+		fixture.append("""
+		@Instantiable
+		public struct Token: Instantiable, Sendable {
+		    public init() {}
+		}
+		""")
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+			}
+		}
+		continuation.finish()
+		var count = 0
+		for await counted in stream where counted.step == .claimingNamesBeneathHomes {
+			count += counted.elementCount
+		}
+		return count
+	}
+
+	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await body()
+				}
+			}
+		}
+	}
+
+	/// The rows of the one homes report the module's mock generation hands the observer while `body` runs, with mock roots
+	/// laid out from records and sharing on.
+	private static func homesReport(_ body: () async throws -> some Any) async throws -> [String] {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockBuilderHomesReport.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await body()
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockBuilderHomesReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.count == 1, "The module’s mock generation handed the homes observer \(reports.count) reports")
+		return try #require(reports.first).rows
+	}
+}
