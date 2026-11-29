@@ -97,9 +97,10 @@ extension TypeFactsGraph {
 			let variantParameters = variantCycleParameters(of: solved)
 			for variant in (0..<variantCount).map(VariantID.init) {
 				let declaration = declaration(of: variant)
-				let parameters = variantParameters.parameters(of: variant)
-				guard !parameters.isEmpty else { continue }
-				factsLines.insert(variantLine(name: name(declaration), parameters: parameters.map { ($0.parameter.property, $0.receiver.type, $0.receiver.declarationLocation) }))
+				// The tree builds a variant's function once for each set of receivers its places give it.
+				for parameters in variantParameters.parametersAtEachPlace(of: variant) where !parameters.isEmpty {
+					factsLines.insert(variantLine(name: name(declaration), parameters: parameters.map { ($0.parameter.property, $0.receiver.type, $0.receiver.declarationLocation) }))
+				}
 			}
 		}
 		var treeLines = Set<String>()
