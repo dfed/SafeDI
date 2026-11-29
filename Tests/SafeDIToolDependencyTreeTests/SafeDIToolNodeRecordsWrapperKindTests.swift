@@ -703,6 +703,38 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesWorldForCapture_whenTypeInsideSendableBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async {
+		// `Inner`, built in `T4`'s tree by a `Sendable` builder, receives `t4Builder` only if available. `t4Builder`'s builder
+		// function makes `t4Builder` again (`TypeFactsWorld.madeAgain(from:)`), so the receive is given, not passed `nil`,
+		// and captures a wrapper that is not `Sendable`: node records refuse the world for the capture, whatever its layout.
+		let treeForcers = await Self.treeForcers(ofRootNamed: "Root") {
+			await assertThrowsError(
+				diagnostics: { fixtures in
+					"""
+					\(fixtures["Inner.swift"]):7:5: error: @Received property `t4Builder: Instantiator<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> T4 -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `T4` in a `@Sendable` function, which cannot capture `t4Builder: Instantiator<T4>` on `Root`, because `Instantiator<T4>` is not `Sendable`. Declare `t4Builder` on `Root`, and this property, as `SendableInstantiator<T4>` to fix. `SendableInstantiator<T4>` builds `T4` in a `@Sendable` function, so what the tree of `T4` receives from outside that function must be `Sendable` too.
+					\(fixtures["Root.swift"]):7:5: note: `t4Builder: Instantiator<T4>` is declared here
+					"""
+				},
+			) {
+				try await executeSafeDIToolTest(swiftFileContent: Self.loopMemberReceivedInsideItsTree(builderKind: "SendableInstantiator"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(Set(treeForcers) == [[.nodeRecordKind("sendableFunctionCapturesWrapper")]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesLayoutOfWorld_whenTypeInsidePlainBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async throws {
+		// The same loop with `Inner` built in a plain `Instantiator`, which captures nothing: node records accept the world
+		// and their engine cannot lay its rebinding out (`notLaidOut`), so the root keeps its tree.
+		let treeForcers = try await Self.treeForcers(ofRootNamed: "Root") {
+			_ = try await executeSafeDIToolTest(swiftFileContent: Self.loopMemberReceivedInsideItsTree(builderKind: "Instantiator"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(Set(treeForcers) == [[.nodeRecordKind("notLaidOut")]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsTheTreesFirstError_whenTwoPlacesErrorBesideARootLaidOutFromNodeRecords() async {
 		// `Alpha`'s world is accepted, so the run lays it out from its records and builds no tree for it; each of the other
 		// roots holds a place whose capture the tree reports. The run reports the errors a run that builds every tree
@@ -783,6 +815,62 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// `Root` builds `T4` in an `Instantiator`, which builds `Inner` in a builder of `builderKind`; `Inner` receives
+	/// `t4Builder` only if available.
+	private static func loopMemberReceivedInsideItsTree(builderKind: String) -> [String] {
+		[
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t4Builder: Instantiator<T4>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let t4Builder: Instantiator<T4>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T4: Instantiable {
+			    public init(innerBuilder: \(builderKind)<Inner>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let innerBuilder: \(builderKind)<Inner>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(t4Builder: Instantiator<T4>?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(onlyIfAvailable: true) let t4Builder: Instantiator<T4>?
+			}
+			""",
+		]
+	}
+
+	/// What forces the tree of the root named `root` in each run `body` makes (`NodeRecordsObservation.treeForcersObserver`),
+	/// decided before any check of the trees, so a run that throws hands it too.
+	private static func treeForcers(ofRootNamed root: String, _ body: () async throws -> Void) async rethrows -> [[TreeForcer]] {
+		let (stream, continuation) = AsyncStream.makeStream(of: [TreeForcer].self)
+		try await NodeRecordsObservation.$treeForcersObserver.withValue(TaskLocalFunction { observedRoot, treeForcers in
+			if observedRoot == root {
+				continuation.yield(treeForcers)
+			}
+		}) {
+			try await body()
+		}
+		continuation.finish()
+		var treeForcers = [[TreeForcer]]()
+		for await forcers in stream {
+			treeForcers.append(forcers)
+		}
+		return treeForcers
+	}
 
 	/// What `body` returns with every root node records accept laid out from them, and the report of each root of the run.
 	private static func layingOutRoots<Output>(

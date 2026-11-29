@@ -186,8 +186,12 @@ struct DeclarationsAnsweringReads: Sendable {
 							readsNonSendableWrapper = (receiveTypes[Int(callee)][read.label] ?? []).contains { Self.readsNonSendableWrapper(receiving: Property(label: label, typeDescription: $0), among: declarations) }
 						}
 					} else if answeringDeclaration >= 0 {
+						// A member of a loop of builders answers a read of a label it makes again at the top of its builder function
+						// with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(from:)`).
 						readsNonSendableWrapper = world.scope(of: answeringDeclaration).sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
+						} || world.madeAgain(from: answeringDeclaration).contains { member in
+							world.property(of: member).map { $0.label == label && Self.isNonSendableWrapper($0) } ?? false
 						}
 					} else {
 						readsNonSendableWrapper = rootNonSendableWrapperLabels.contains(label)

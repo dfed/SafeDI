@@ -486,9 +486,11 @@ extension TypeFactsGraph {
 		return zip(readTexts, outcomes.forms(of: Int32(variant))).map(OutcomeCell.init(read:form:)).sorted { $0.read < $1.read }
 	}
 
-	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:)`).
+	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:arrivals:in:)`):
+	/// none in a world that holds no cycle.
 	func parameterFacts(of variant: Int) -> String {
-		"\(parameters(of: VariantID(variant), arrivals: TypeFactsReadArrivals(world: self)).map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
+		let variantParameters = cycleFacts.map { parameters(of: VariantID(variant), arrivals: TypeFactsReadArrivals(world: self), in: $0) } ?? []
+		return "\(variantParameters.map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
 	}
 }
 
@@ -524,7 +526,7 @@ extension TypeFactsGraph {
 		parts.append("received \(spelled(receives.received, property)) required \(spelled(receives.required, property))")
 		parts.append("unwrapped \(spelled(receives.onlyIfAvailableUnwrapped, property)) through aliases \(spelled(receives.requiredAliasFulfilling, property))")
 		parts.append("types \(spelled(typesBeneath) { typeTable[Int($0)].asSource }) escaping \(spelled(typesDeclaredEscaping) { typeTable[Int($0)].asSource })")
-		parts.append("parameters \(parameterOrder(of: DeclarationID(node)).map { labelTexts[Int($0)] })")
+		parts.append("parameters \((cycleFacts.map { parameterOrder(of: DeclarationID(node), in: $0) } ?? []).map { labelTexts[Int($0)] })")
 		return parts.joined(separator: "; ")
 	}
 
