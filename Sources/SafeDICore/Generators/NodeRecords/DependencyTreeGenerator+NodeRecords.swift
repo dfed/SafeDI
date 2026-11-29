@@ -146,11 +146,14 @@ extension DependencyTreeGenerator {
 			})
 			let (treeCode, placeComparisons) = planned
 			// A root laid out from the per-type plan of its cycles holds call places where the tree builds or closes on a place,
-			// so its records are compared with the tree by the code alone, byte for byte.
-			let comparisons = nodeRecords.cycleVariants.isEmpty ? placeComparisons : [(
-				differences: laidOutCode.map { $0.spelled() == treeCode.spelled() } == false ? ["root: the code laid out from node records differs from the tree’s"] : [],
-				treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +),
-			)]
+			// so its records are compared with the tree by the code alone, byte for byte. Any other laid-out root is compared
+			// by its code too, after its places: the layout declares each function where its own placement puts it, which no
+			// place's record carries.
+			let textDifferences = laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []
+			var comparisons = nodeRecords.cycleVariants.isEmpty ? placeComparisons : [(differences: [String](), treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +))]
+			if !comparisons.isEmpty {
+				comparisons[comparisons.count - 1].differences += textDifferences
+			}
 			// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 			// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
 			// texts are equal. A seam's own tree is never laid out here, so the difference fails there.
@@ -214,26 +217,34 @@ extension DependencyTreeGenerator {
 			await (tree.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable), tree.unpassableCycleLabelsInTree.isEmpty)
 		})
 		let texts = NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: layout.code.spelled())
-		// The texts' difference comes first, and what no text shows after it, which a test that accepts an approved
-		// difference of the texts still reports (`NodeRecordsReport.differencesNoTextShows`).
+		// The texts' differences come first (`textDifferences(tree:nodeRecords:)`), and what no text shows after them, which
+		// a test that accepts an approved difference of the texts still reports (`NodeRecordsReport.differencesNoTextShows`).
 		let factsTheRecordsMiss: [(holds: Bool, difference: String)] = [
-			(texts.tree == texts.nodeRecords, "root: the code laid out from node records differs from the tree’s"),
 			(captures.isEmpty, "root: the tree’s @Sendable builder functions capture a wrapper, which node records cannot see"),
 			(unpassableLabels, "root: the tree holds a label no cycle parameter can pass, which node records cannot see"),
 		]
+		let differencesNoTextShows = factsTheRecordsMiss.filter { !$0.holds }.map(\.difference)
 		var report = NodeRecordsReport(
 			root: instantiable.concreteInstantiable.asSource,
 			refusal: nil,
 			everyRefusal: [],
 			isLaidOutFromNodeRecords: true,
-			differences: comparisons.flatMap(\.differences) + factsTheRecordsMiss.filter { !$0.holds }.map(\.difference),
+			differences: comparisons.flatMap(\.differences) + textDifferences(tree: texts.tree, nodeRecords: texts.nodeRecords) + differencesNoTextShows,
 			recordCount: layout.recordCount,
 			treePlaceCount: comparisons.map(\.treePlaceCount).reduce(0, +),
 			treeForcers: [],
 		)
 		report.comparedTexts = texts
-		report.differencesNoTextShows = factsTheRecordsMiss.dropFirst().filter { !$0.holds }.map(\.difference)
+		report.differencesNoTextShows = differencesNoTextShows
 		return report
+	}
+
+	/// The ways the code laid out from node records, `nodeRecords`, differs from the tree's, `tree`, as texts: each function
+	/// the two declare in different bodies (`NodeRecordsObservation.enclosingFunctionDifferences(tree:nodeRecords:)`), then
+	/// that the texts differ at all; none where they are equal.
+	private static func textDifferences(tree: String, nodeRecords: String) -> [String] {
+		guard tree != nodeRecords else { return [] }
+		return NodeRecordsObservation.enclosingFunctionDifferences(tree: tree, nodeRecords: nodeRecords) + ["root: the code laid out from node records differs from the tree’s"]
 	}
 
 	/// A tree's planned code, and each comparison of its root body with node records' (`treeCode(of:besideRecordsBody:)`).
