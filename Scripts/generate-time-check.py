@@ -88,12 +88,24 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
+  RT20-roots-over-tree one module with no mock, seam or cycle: 1,000 types in a tree of three children each, every
+                       type instantiating its children by value, and twenty roots, each instantiating the tree's
+                       first type, so every root builds all of it. 2.4.4 kept each root's tree, records and layout
+                       until the process ended, beside every root after it: 1.69 times 2.4.3's peak memory here
+                       (159 MB against 94 MB on a four-core Linux machine).
+  RT100-roots-over-tree
+                       the same with a hundred roots: 2.4.4 took 2.16 times 2.4.3's peak (562 MB against 260 MB).
   APP100x800x3         a module shaped as an app is: a root holding 60 values above a tree of 100 features, three
                        to a feature, each holding three values, and 800 leaf screens with a child each, every one
                        opened by three features drawn from a fixed seed.
   APP300x3000x3        the same at 300 features, two to a feature, and 3,000 leaf screens.
-The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), the others at the
-limits above.
+  MR20x1000-many-roots one module with no seam or mock and twenty roots, as an app with extensions writes its graph:
+                       1,000 screens in a binary tree of `Instantiator`s, each receiving `Service`, and twenty roots
+                       that each instantiate `Service` and hold an `Instantiator` of the first screen. Every other
+                       shape has one root, so a release that held each root's work until the module was done grew
+                       this shape's peak memory 1.8 times and no shape saw it.
+The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
+at 1.15 times its peak memory, the others at the limits above.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -1182,6 +1194,19 @@ def shape_app(features, leaves, reach, fan, values, root_values, seed=1):
     return [("App", [], source)]
 
 
+def shape_roots_over_tree(roots, types=1000, fan=3):
+    """One module with no mock, seam or cycle: `types` types in a tree of `fan` children each, every type instantiating
+    its children by value, and `roots` roots, each instantiating the tree's first type, so every root builds all of
+    it."""
+    source = "import SafeDI\n\n"
+    for node in range(types):
+        children = [child for child in range(fan * node + 1, fan * node + fan + 1) if child < types]
+        source += declaration("@Instantiable", f"Node{node}", [("@Instantiated", f"node{child}", f"Node{child}") for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "node0", "Node0")])
+    return [("App", [], source)]
+
+
 def shape_ring(screens):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
@@ -1208,6 +1233,18 @@ def shape_ring_receiving_labels(screens, labels=400):
     return [("App", [], source)]
 
 
+def shape_many_roots(roots, types):
+    """One module with no seam or mock: `types` screens in a binary tree of `Instantiator`s, screen i opening screens
+    2i + 1 and 2i + 2, each receiving `service`, and `roots` roots that each instantiate `service` and hold an
+    `Instantiator` of screen 0, so each root's tree holds every screen."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
+    for screen in range(types):
+        children = [child for child in (2 * screen + 1, 2 * screen + 2) if child < types]
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service")] + [builder(child) for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
 SHAPES = {
     "E16-seam": lambda: shape_e(16, seam=True),
     "E24-seam": lambda: shape_e(24, seam=True),
@@ -1229,14 +1266,19 @@ SHAPES = {
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
     "ORD400-ordinary": lambda: shape_ordinary(400),
+    "RT20-roots-over-tree": lambda: shape_roots_over_tree(20),
+    "RT100-roots-over-tree": lambda: shape_roots_over_tree(100),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
+    "MR20x1000-many-roots": lambda: shape_many_roots(20, 1000),
 }
 
 # The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
 # An ordinary module and an app-shaped one are what most adopters generate, so a change that makes either slower or
 # larger by more than noise fails.
 SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
+# A module's memory must not grow with its roots: each root's work is released once its code is written.
+SHAPE_LIMITS["MR20x1000-many-roots"] = {"memory": 1.15}
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
 # (`--module-info-views-refer-to-modules`) instead of copying their declarations.
