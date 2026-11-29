@@ -506,6 +506,10 @@ struct NodeRecords: Sendable {
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
+		// Whether a function takes a label a receive only if available reads as a lazily instantiated wrapper, or reads a
+		// wrapper's instance through it: each call of today's tree passes the wrapper or the value it sees, which the
+		// records' one set of instance properties per call does not follow yet, so such a world keeps its tree.
+		var takesWrapperReadOnlyIfAvailable = false
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -523,11 +527,18 @@ struct NodeRecords: Sendable {
 			// Where a production function takes the wrapper that answers a read of its value, today's tree takes the value, and
 			// so do the records while they are compared with the tree's: the generator's form, as check 35 projects it in
 			// `TypeFactsChecks`. Once the tree goes, the records take the fact's wrapper unchanged.
-			let parameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter { parameter in
+			let factsParameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter { parameter in
 				let label = parameter.property.label
 				return labelsDeclaredBetween[Int(variant)].contains(label)
 					|| variantsBetween[Int(variant)].contains { $0 != variant && cycleParameters(of: $0).contains { $0.property.label == label } }
-			}.map { parameter in
+			}
+			for parameter in factsParameters where followedLabels.contains(parameter.property.label) {
+				takesWrapperReadOnlyIfAvailable = takesWrapperReadOnlyIfAvailable
+					|| parameter.readsInstanceOfWrapper
+					|| parameter.generatorProperty != nil
+					|| parameter.property.asUnwrappedProperty.propertyType.isLazilyInstantiated
+			}
+			let parameters = factsParameters.map { parameter in
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
 			cycleParametersByVariant[Int(variant)] = parameters
@@ -538,12 +549,13 @@ struct NodeRecords: Sendable {
 		// in a form it reads, or that a nearer declaration answers, which today's tree takes and is passed `nil` for: such a
 		// world keeps its tree.
 		if !isBuiltTwoWays, !followedLabels.isEmpty {
-			for variant in 0..<Int32(world.variantCount) where !labelsDeclaredBetween[Int(variant)].isDisjoint(with: followedLabelsReceived[Int(variant)]) {
+			for variant in 0..<Int32(world.variantCount) where !labelsDeclaredBetween[Int(variant)].isEmpty {
 				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
 				guard labelsDeclaredBetween[Int(variant)].intersection(followedLabelsReceived[Int(variant)]).isSubset(of: labelsTaken) else {
 					throw NodeRecordRefusal.cycleVariantsPartitionApart
 				}
 			}
+			guard !takesWrapperReadOnlyIfAvailable else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		}
 		// What a receive by value reads as a wrapper's instance (`lazilyInstantiatedInstanceProperties`), at each place's
 		// own construction and at the call of its function. The declarations above answer it (`DeclarationsAnsweringReads`),
