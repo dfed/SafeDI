@@ -31,9 +31,12 @@ struct GraphFuzzerOverrideCandidate: Equatable {
 	let builtTypeName: String
 	/// The type of the dependency's property, without `any` or the types it is nested in.
 	let propertyTypeName: String
-	/// Whether the property is an `Instantiator` or `SendableInstantiator` of a type that forwards nothing, which only
-	/// the every-depth override oracle sets: `propertyTypeName` is then the type the instantiator builds.
+	/// Whether the property is an `Instantiator` or `SendableInstantiator`, which only the every-depth override oracle
+	/// sets: `propertyTypeName` is then the type the instantiator builds.
 	var isBuiltByInstantiator = false
+	/// The argument the oracle calls such an instantiator with: none for a type that forwards nothing, else the sample of
+	/// the type's `ForwardedProperties` the value graph registers.
+	var instantiateArgument = ""
 }
 
 /// The form of the `SafeDIOverrides` field the override oracle passes its sentinel through.
@@ -423,7 +426,7 @@ extension GraphFuzzerValueOraclePlan {
 			if candidate.isBuiltByInstantiator {
 				guard let instantiatorAccess = featureAccess else { continue }
 				let name = "instantiated\(walk.calls.count)"
-				walk.calls.append((name: name, path: pathText, knownExpression: "\(knownAccess).instantiate()", featureExpression: "\(instantiatorAccess).instantiate()"))
+				walk.calls.append((name: name, path: pathText, knownExpression: "\(knownAccess).instantiate(\(candidate.instantiateArgument))", featureExpression: "\(instantiatorAccess).instantiate(\(candidate.instantiateArgument))"))
 				knownAccess = name
 				featureAccess = name
 			}

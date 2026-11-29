@@ -1498,6 +1498,49 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		])
 	}
 
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportNoFailure_whenGeneratedMockReadsEveryFieldBeneathInstantiatorThatForwardsValue() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.configuredDetailBehindForwardingInstantiatorFixture)
+
+		let probes = try #require(runs.valueOracle).everyDepthOverrideProbes
+		#expect(probes.map(\.instantiatedPaths) == [["screenBuilder", "screenBuilder.detail", "screenBuilder.detail.part"]])
+		#expect(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures.isEmpty)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenFieldBeneathInstantiatorThatForwardsValueIsDropped() async throws {
+		// Both expressions call the instantiator with a sample of the value the screen forwards.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.configuredDetailBehindForwardingInstantiatorFixture,
+			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
+			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
+			with: "let part = S1_Part()",
+		)
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 2 > .1:
+			  feature:     .1: nil
+			  known right: .1: <11> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1 > detail > part)
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1:
+			  feature:     .1: nil
+			  known right: .1: <9> S1_Part
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every leaf field, each configuration left its builder)` at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .2 > 0 > .1 > detail > part:
+			  feature:     part: <11> S1_Part
+			  known right: part: <9> S1_Part (seen, first at (S1_Root, Array<(String, Optional<Any>)>, Array<(String, Optional<Any>)>) > .1 > 0 > .1)
+			""",
+		])
+	}
+
 	// MARK: Values
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
@@ -1795,6 +1838,14 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screenBuilder: Instantiator<S1_Screen>"]),
 		type("S1_Screen", properties: ["@Instantiated let detail: S1_Detail", "@Instantiated let panelBuilder: Instantiator<S1_Panel>"]),
 		type("S1_Panel", properties: ["@Instantiated let detail: S1_Detail"]),
+		type("S1_Detail", properties: ["@Instantiated let part: S1_Part"]),
+		type("S1_Part", properties: []),
+	])
+
+	/// A root that builds a screen through an instantiator that forwards a value; the screen builds a configured detail.
+	private static let configuredDetailBehindForwardingInstantiatorFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screenBuilder: Instantiator<S1_Screen>"]),
+		type("S1_Screen", properties: ["@Forwarded let name: String", "@Instantiated let detail: S1_Detail"]),
 		type("S1_Detail", properties: ["@Instantiated let part: S1_Part"]),
 		type("S1_Part", properties: []),
 	])
