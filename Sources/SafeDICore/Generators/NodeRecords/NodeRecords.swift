@@ -260,8 +260,9 @@ struct NodeRecords: Sendable {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
+		var filledCalls = FilledCallRecordsMemo()
 		for declaration in 0..<Int32(declarationCount) {
-			try kinds.append(Self.kind(of: declaration, in: world))
+			try kinds.append(Self.kind(of: declaration, in: world, filledCalls: &filledCalls))
 			try Self.checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
 			try Self.checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
 		}
@@ -366,7 +367,7 @@ struct NodeRecords: Sendable {
 					// A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), in a world with one variant
 					// per node, whose escaping types it reads by declaration; a world with a cycle keeps a filled call's tree.
 					try .alias(Self.fillsAPlace(declaration, in: world)
-						? Self.filledSeamCallRecord(of: declaration, variant: variant, in: world, isInSeamTree: seamTree != nil || holdsCycle || !hasOneVariantPerDeclaration, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] })
+						? Self.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.records(of: declaration, in: world), isInSeamTree: seamTree != nil || holdsCycle || !hasOneVariantPerDeclaration, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] })
 						: Self.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .receivesOnlyIfAvailable:
 					try .built(Self.receivesOnlyIfAvailableRecord(
@@ -794,8 +795,9 @@ struct NodeRecords: Sendable {
 	/// that each stage counts the worlds it frees.
 	static func refusals(in world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
 		var refusals = Set<NodeRecordRefusal>()
+		var filledCalls = FilledCallRecordsMemo()
 		for declaration in 0..<Int32(world.declarationCount) {
-			refusals.formUnion(kindAndRefusals(of: declaration, in: world).refusals)
+			refusals.formUnion(kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals)
 			if owesFacts(declaration, in: world) {
 				refusals.insert(.readAnsweredTwoWays)
 			}
@@ -868,9 +870,9 @@ struct NodeRecords: Sendable {
 		}
 	}
 
-	/// The kind of record `declaration` is made as, or the first refusal it holds (`kindAndRefusals(of:in:)`).
-	private static func kind(of declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) -> NodeRecordKind {
-		let (kind, refusals) = kindAndRefusals(of: declaration, in: world)
+	/// The kind of record `declaration` is made as, or the first refusal it holds (`kindAndRefusals(of:in:filledCalls:)`).
+	private static func kind(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) throws(NodeRecordRefusal) -> NodeRecordKind {
+		let (kind, refusals) = kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls)
 		if let refusal = refusals.first {
 			throw refusal
 		}
@@ -880,8 +882,9 @@ struct NodeRecords: Sendable {
 	/// The kind `declaration` is made as, and every refusal it holds: those of the claim a kind makes of it, and
 	/// every check of `builtByInitializer` the claim does not discharge (`refusalsOfBuiltByInitializer(_:in:)`). A node of two kinds,
 	/// one claimed, is still refused for the other.
-	static func kindAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> (kind: NodeRecordKind, refusals: [NodeRecordRefusal]) {
-		let claim = claim(of: declaration, in: world)
+	/// - Parameter filledCalls: The records of the world's filled calls made so far, which a filled call's claim reads.
+	static func kindAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> (kind: NodeRecordKind, refusals: [NodeRecordRefusal]) {
+		let claim = claim(of: declaration, in: world, filledCalls: &filledCalls)
 		var discharged = claim?.discharges ?? []
 		// A production node on a cycle that a lane's kind claims is that kind's record, and the walk closes the cycle on it
 		// as on a node of kind `cycle` (`NodeRecords+Cycle.swift`).
@@ -899,7 +902,7 @@ struct NodeRecords: Sendable {
 	/// rename, which reads no override, and last the production record decorated with the node's override
 	/// (`mockConstructionClaim(of:in:)`); production's terms that only mark the node join the term that makes its record,
 	/// in a union whose order cannot matter (`joiningProductionMarks(_:to:of:in:)`).
-	private static func claim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	private static func claim(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A test's claim comes first, so that it can claim a node another kind would.
 		guard !world.isMockWorld else {
 			// One term makes the record, and production's marks join it (`joiningProductionMarks(_:to:of:in:)`).
@@ -912,7 +915,7 @@ struct NodeRecords: Sendable {
 		// A hole is claimed apart from the chains below, which the compiler cannot type-check as one.
 		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world) else {
 			let seamClaim = inlineSeamClaim(of: declaration, in: world)
-				?? filledSeamCallClaim(of: declaration, in: world)
+				?? filledSeamCallClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				?? seamCallClaim(of: declaration, in: world)
 			let answerReadingClaim = seamClaim
 				?? fillClaim(of: declaration, in: world)

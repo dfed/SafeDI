@@ -159,10 +159,13 @@ struct FillFacts: Sendable {
 	/// leave the call's fills to the tree.
 	static func of(call: DeclarationID, in world: TypeFactsGraph) -> OfCall {
 		let scope = world.scope(of: call)
+		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
+		// reading it for each of a call's fills grew with the square of the call's places.
+		let holeArguments = scope.holeArguments
 		var log = ConstructionLog(recording: false)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
-			holeArguments: scope.holeArguments,
+			holeArguments: holeArguments,
 			callPath: [],
 			enclosingFills: [:],
 			enclosingFillNames: .init([]),
@@ -187,7 +190,7 @@ struct FillFacts: Sendable {
 			// Neither subscript can trap: the world makes a fill of each `.fill` among this call's `holeArguments`, recording its
 			// index there as `holeIndex` (`TypeFactsGraph`), and `fillIndices(ofEdgesIn:)` returns only fills whose edge is
 			// among `edges`.
-			switch scope.holeArguments[Int(worldFill.holeIndex)] {
+			switch holeArguments[Int(worldFill.holeIndex)] {
 			case let .fill(hole, _, _):
 				guard fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return .refused(.fill) }
 			case .passUp:
@@ -453,7 +456,7 @@ extension NodeRecords {
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
 	/// does but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
 	/// or `fill` where no reason holds, until the call's record is assembled.
-	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
@@ -469,18 +472,18 @@ extension NodeRecords {
 		return NodeRecordClaim(
 			kind: .seamCall,
 			discharges: Set<NodeRecordRefusal>([.construction, .fill]).union(wrapperDischarges),
-			refusals: (forwardsValues ? [.construction] : []) + fillRefusals(ofCall: declaration, in: world, routeCount: routeCount),
+			refusals: (forwardsValues ? [.construction] : []) + fillRefusals(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls),
 		)
 	}
 
 	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:routeCount:)`
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
-	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordSources, routeCount: Int) -> [NodeRecordRefusal] {
+	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordSources, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			switch world.filledCallRecords(of: declaration) {
+			switch filledCalls.records(of: declaration, in: world) {
 			case let .success(records):
 				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
 				// spells yet.

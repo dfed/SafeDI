@@ -64,8 +64,7 @@ struct FillInnerScopes: Sendable {
 		let scope = world.scope(of: call)
 		// A call inside a fill, which may re-enter an enclosing call's dispatchers, and a call of a public mock, whose caller
 		// declares level functions, are a later step's.
-		let callers = Self.callers(in: world)
-		guard scope.publicMockCall == nil, !Self.isInsideFill(call, callers: callers, in: world) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.isInsideFill(call, in: world) else { throw .fill }
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		let calledBuilders = scope.seamCall?.calledBuilders
@@ -75,7 +74,7 @@ struct FillInnerScopes: Sendable {
 			}
 			return FillInnerScopes(fills: fills, enums: [], callingSeam: nil)
 		}
-		guard let callPath = Self.onlyPath(to: call, callers: callers, in: world) else { throw .fill }
+		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
 		let seamHoles = SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType)
 		for case let .fill(hole, _, _) in scope.holeArguments where seenCaseKeys.insert(ScopeGenerator.fillCaseKey(of: hole)).inserted {
 			let calledRootKey = calledBuilders?.keyOfFirstBuilderReaching(hole)
@@ -99,44 +98,30 @@ struct FillInnerScopes: Sendable {
 		return FillInnerScopes(fills: fills, enums: enums, callingSeam: (callPath, seamHoles))
 	}
 
-	/// The nodes that build each node of `world`, by node.
-	private static func callers(in world: some NodeRecordSources) -> [DeclarationID: [DeclarationID]] {
-		var callers = [DeclarationID: [DeclarationID]]()
-		var visited: Set<DeclarationID> = [0]
-		var stack: [DeclarationID] = [0]
-		while let caller = stack.popLast() {
-			for callee in world.edges(from: caller) {
-				callers[callee, default: []].append(caller)
-				if visited.insert(callee).inserted {
-					stack.append(callee)
-				}
-			}
-		}
-		return callers
-	}
-
-	/// Whether some node above `declaration` along some path from the root is a fill.
-	private static func isInsideFill(_ declaration: DeclarationID, callers: [DeclarationID: [DeclarationID]], in world: some NodeRecordSources) -> Bool {
+	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
+	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
+	private static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		var visited = Set<DeclarationID>()
-		var stack = callers[declaration] ?? []
+		var stack = world.parents(of: declaration).map(\.parent)
 		while let ancestor = stack.popLast() {
 			guard visited.insert(ancestor).inserted else { continue }
 			if world.construction(of: ancestor) == .fill {
 				return true
 			}
-			stack.append(contentsOf: callers[ancestor] ?? [])
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return false
 	}
 
 	/// The properties on the one path from `world`'s root to `declaration`, or `nil` where several paths reach it.
-	private static func onlyPath(to declaration: DeclarationID, callers: [DeclarationID: [DeclarationID]], in world: some NodeRecordSources) -> [Property]? {
+	private static func onlyPath(to declaration: DeclarationID, in world: some NodeRecordSources) -> [Property]? {
 		var path = [Property]()
 		var current = declaration
 		while current != 0 {
-			guard let parents = callers[current], parents.count == 1, let property = world.property(of: current) else { return nil }
+			let parents = world.parents(of: current)
+			guard parents.count == 1, let parent = parents.first, let property = world.property(of: current) else { return nil }
 			path.append(property)
-			current = parents[0]
+			current = parent.parent
 		}
 		return path.reversed()
 	}

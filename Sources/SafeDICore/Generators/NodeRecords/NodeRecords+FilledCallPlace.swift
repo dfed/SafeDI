@@ -35,7 +35,7 @@ extension NodeRecords {
 	/// body is its place laid out by the engine with what the fill binds and takes declared around it.
 	/// - Parameters:
 	///   - isInSeamTree: Whether the world is a seam's own tree, whose fills a seam's own tree would reach otherwise: the claim
-	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:)`), as a root's call.
+	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
@@ -45,13 +45,14 @@ extension NodeRecords {
 		of declaration: DeclarationID,
 		variant: VariantID,
 		in world: some NodeRecordSources,
+		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
 		isInSeamTree: Bool,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws -> AliasPlaceRecord {
-		guard !isInSeamTree, case let .success(records) = world.filledCallRecords(of: declaration) else { throw NodeRecordRefusal.fill }
+		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		let indent = ScopeGenerator.standardIndent

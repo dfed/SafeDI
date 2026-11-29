@@ -198,6 +198,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let calls = world.calls(of: variant)
 			let edges = world.edges(from: declaration)
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
+			// The records of a filled call, made once for the call rather than once for each fill it builds.
+			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = world.filledCallRecords(of: declaration) {
+				records
+			} else {
+				nil
+			}
 			for (edgeIndex, callee) in calls.enumerated() {
 				var calleeContext = contextInside
 				// The node's children are the nearest declarations of their labels, each built before, during or after the
@@ -257,8 +263,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 				// A fill's body is a function of its own, which declares what the fill binds, takes and captures around it
 				// (`FilledCallRecords.Fill.outerDeclarations`).
-				if NodeRecordsObservation.recordsFilledCalls, world.construction(of: world.declaration(of: callee)) == .fill, case let .success(records) = world.filledCallRecords(of: declaration),
-				   let fill = records.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) })
+				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) })
 				{
 					for property in fill.outerDeclarations where labels.contains(property.label) {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]

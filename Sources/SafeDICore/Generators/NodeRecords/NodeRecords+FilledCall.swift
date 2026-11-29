@@ -306,9 +306,10 @@ public struct FilledCallRecordsObservation: Sendable {
 			return escaping
 		}
 		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
+		var filledCalls = FilledCallRecordsMemo()
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
 			// A call refused for nothing but that its record is not assembled yet.
-			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world).refusals) == [.fill],
+			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
 			      let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration })
 			else { continue }
 			let records: FilledCallRecords
@@ -328,4 +329,22 @@ public struct FilledCallRecordsObservation: Sendable {
 		}
 		observer(FilledCallRecordsObservation(root: root, functions: functions, closureArguments: closureArguments))
 	}
+}
+
+/// The records of each filled call of one world (`NodeRecordSources.filledCallRecords(of:)`), each made once: a call's claim
+/// (`NodeRecords.filledSeamCallClaim(of:in:filledCalls:)`) and its place (`NodeRecords.filledSeamCallRecord`) both read
+/// them, and made for each, every filled call's records were made twice.
+struct FilledCallRecordsMemo {
+	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
+	mutating func records(of call: DeclarationID, in world: some NodeRecordSources) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		if let records = recordsByCall[call] {
+			return records
+		} else {
+			let records = world.filledCallRecords(of: call)
+			recordsByCall[call] = records
+			return records
+		}
+	}
+
+	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 }
