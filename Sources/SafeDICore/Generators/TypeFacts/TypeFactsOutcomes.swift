@@ -326,7 +326,7 @@ struct TypeFactsOutcomes: Sendable {
 		}
 
 		/// No cell yet, logging each cell whose outcome changes (`takeChangedCells()`): the fold over rounds of seeds.
-		init(loggingChanges: Void) {
+		init(loggingChanges _: Void) {
 			readsBeforeFunction = []
 			outcomes = []
 			rules = []
