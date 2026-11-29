@@ -115,7 +115,8 @@ extension DependencyTreeGenerator {
 	}
 
 	/// A call that hands up an inner seam's enum, as one edge of the seam's tree: the type that makes the call, its property,
-	/// the inner enum, and this seam's enum that holds it. Every path to one edge hands up the same builder.
+	/// the inner enum, and this seam's enum that holds it. Two paths to one edge can carry different copies of the inner
+	/// seam's signature (`calledBuilders`), one from an earlier pass, so their builders' tiers can differ.
 	struct InnerSeamAccessEdge: Hashable {
 		let callingType: TypeDescription?
 		let callProperty: Property?
@@ -299,10 +300,12 @@ extension DependencyTreeGenerator {
 				holeTypesInReachOrder.append(holeType)
 			}
 		}
-		// The access of each inner seam whose enum an enum of this seam holds, once per call edge: the type that makes the call,
-		// its property, and the inner enum, whose builder's access is a fact of the called seam, never of the path to the call.
+		// The access of each inner seam whose enum an enum of this seam holds, per call edge: the type that makes the call, its
+		// property, and the inner enum. A later path to an edge is kept only where it is narrower than every earlier path to the
+		// edge, since its copy of the inner seam's signature can be another pass's: the first path at the narrowest access of
+		// all paths is then kept, which is the one the same accesses once per path give, with its cause.
 		var innerAccessByEnum = [SeamSignature.ScopeEnum.Key: [InnerSeamAccess]]()
-		var innerAccessEdges = Set<InnerSeamAccessEdge>()
+		var narrowestAccessByEdge = [InnerSeamAccessEdge: AccessLevel]()
 		// While the tests observe the seam's places, the same accesses once per path to each call, which they compare.
 		let comparesBuildersFromCases = SeamPlaceLevels.observer != nil
 		var innerAccessByEnumPerPath = [SeamSignature.ScopeEnum.Key: [InnerSeamAccess]]()
@@ -361,11 +364,13 @@ extension DependencyTreeGenerator {
 					}
 					// The enum is as visible as the inner seam whose enum it holds, and the builder that takes that enum.
 					let edge = InnerSeamAccessEdge(callingType: steps.last?.type, callProperty: steps.last?.property, innerKey: innerKey, key: key)
-					let isNewEdge = innerAccessEdges.insert(edge).inserted
-					guard isNewEdge || comparesBuildersFromCases else { continue }
+					// The inner seam's type is the edge's, so a later path to the edge is narrower only through its builder's tier.
+					let mayNarrowEdge = narrowestAccessByEdge[edge].map { builder.tierAccess < $0 } ?? true
+					guard mayNarrowEdge || comparesBuildersFromCases else { continue }
 					let innerSeamAccess = proof.access(ofParameterTyped: innerKey.seamType, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, instantiables[innerKey.seamType]?.moduleName]))
 					let access = InnerSeamAccess(level: min(innerSeamAccess.level, builder.tierAccess), cause: builder.accessCause ?? innerSeamAccess.cause, seam: innerKey.seamType)
-					if isNewEdge {
+					if mayNarrowEdge, narrowestAccessByEdge[edge].map({ access.level < $0 }) ?? true {
+						narrowestAccessByEdge[edge] = access.level
 						innerAccessByEnum[key, default: []].append(access)
 					}
 					if comparesBuildersFromCases {
