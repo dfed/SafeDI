@@ -290,6 +290,8 @@ extension MockLowering.Walk {
 		// lazy wrapper's instance reads the `Sendable` wrapper the mock binds of its label before the other.
 		let callIsInsideSendableFunction = isInsideSendableFunction || generator.buildsInSendableFunction
 		let lazyWrapperTypeNames = MockLowering.lazyWrapperTypeNames(insideSendableFunction: callIsInsideSendableFunction)
+		// The record of a call reads the second condition alone (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`): a
+		// call built in a `@Sendable` function of its own keeps the walk (`NodeRecordRefusal.sendable`).
 		let overridesAreSendable = callIsInsideSendableFunction || parentConcreteType.map(sendableConfigurationTypeNames.contains) ?? false
 		let node = MockLowering.PublicMockCallNode(
 			property: property,
