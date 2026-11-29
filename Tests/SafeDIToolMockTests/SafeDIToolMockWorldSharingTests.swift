@@ -1713,6 +1713,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Dashboard", "Sidebar"])
 		let dashboard = try #require(report.worlds.first)
 		#expect(dashboard.builtWholeReason == .rootOnCycle)
+		// `Dashboard`'s root is left with no tree and its world built whole, so it folds its imports over its world: the one
+		// world folded for imports.
+		#expect(report.worldsWalkedForImports == 1)
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")
@@ -1778,6 +1781,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Screen", "Sidebar"])
 		let screen = try #require(report.worlds.first)
 		#expect(screen.builtWholeReason == .rootReachesHole)
+		// The public mock keeps its tree, which its imports are read from, and `Sidebar` is clean: no world is folded for
+		// imports.
+		#expect(report.worldsWalkedForImports == 0)
 		#expect(screen.sharedRecordCount == 0)
 		#expect(screen.ownRecordCount == screen.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
@@ -2404,6 +2410,245 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worldsReadingRowsAsLeavesCount == 0)
 		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfTypeTwoDeclarationsBeneathFrontier_whenCleanRootReadsItsImportsFromSharedGraph() async throws {
+		var output: MultiModuleTestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolMockRootNamesFromFactsTests.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			output = made
+			return made
+		}
+		// Each screen's world is clean, `section` its frontier: only `worker`, two declarations beneath it, needs `Core`
+		// imported, and each root reads it from the shared graph's own imports beneath its frontier, folding no world.
+		#expect(report.worlds.map(\.printed) == ["AlphaScreen: clean, own 1, shared 1, built whole 4", "BetaScreen: clean, own 1, shared 1, built whole 4"])
+		#expect(report.worldsWalkedForImports == 0)
+		#expect(output?.modules["Feature"]?.generatedFiles == [
+			"Feature.swift": generatedFileHeader + """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension AlphaScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panel: Panel.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: Panel.SafeDIMockConfiguration
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: Panel.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> AlphaScreen {
+			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			        }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
+			        }
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        return AlphaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension BetaScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panel: Panel.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: Panel.SafeDIMockConfiguration
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: Panel.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> BetaScreen {
+			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			        }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
+			        }
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        return BetaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Holder {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            worker: (() -> any Working)? = nil,
+			            _ safeDIBuilder: ((any Working) -> Holder)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                worker: worker,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var worker: (() -> any Working)? { __safeDI_storage.worker }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((any Working) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                worker: (() -> any Working)?,
+			                safeDIBuilder: ((any Working) -> Holder)?
+			            ) {
+			                self.worker = worker
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let worker: (() -> any Working)?
+			            let safeDIBuilder: ((any Working) -> Holder)?
+			        }
+			    }
+			}
+
+			extension Section {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            holder: Holder.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Holder) -> Section)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                holder: holder,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Holder) -> Section)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                holder: Holder.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Holder) -> Section)?
+			            ) {
+			                self.holder = holder
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let holder: Holder.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Holder) -> Section)?
+			        }
+			    }
+			}
+
+			extension Panel {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            section: Section.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Section) -> Panel)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                section: section,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var section: Section.SafeDIMockConfiguration { __safeDI_storage.section }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Section) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                section: Section.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Section) -> Panel)?
+			            ) {
+			                self.section = section
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let section: Section.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Section) -> Panel)?
+			        }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsNoCleanWorldForImports_whenMockRootsShareChainWhoseLevelsNeedImports(rootCount: Int) async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolMockRootNamesFromFactsTests.screensWhoseChainBuildsWorkersOfAnotherModule(depth: 3, rootCount: rootCount), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// Every world is clean, and each root's imports visit only the shared declarations beneath its frontiers, `worker1`,
+		// `level2` and the three beneath `level2`, so the visits grow with the roots, five each, and no world is folded.
+		#expect(report.cleanWorldsLoweredCount == rootCount)
+		#expect(report.worldsWalkedForImports == 0)
+		#expect(report.sharedDeclarationsVisitedForImports == 5 * rootCount)
 	}
 
 	// MARK: Private

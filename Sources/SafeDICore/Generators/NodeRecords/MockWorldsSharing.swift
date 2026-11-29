@@ -131,6 +131,37 @@ struct MockWorldsSharing: Sendable {
 		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations)
 	}
 
+	/// What the root of `mockedType` needs imported for the types its world builds where the pre-pass decides its world clean,
+	/// else `nil`, read with no world built whole: each own declaration of its top graph that builds a type
+	/// (`MockWorldsOwnImports.fulfillers(of:)`), and the own imports of every shared declaration beneath each of its frontiers,
+	/// which the shared graph holds once per declaration (`MockWorldsSharedGraph.ownImports`). A declaration's fact is its
+	/// own whichever root reaches it, so this is the union over its world's declarations (`TypeFactsImports.init(root:buildingMock:)`).
+	/// It visits the world's own declarations and the shared ones beneath its frontiers, each once, and counts the shared
+	/// ones in `sharedDeclarationsVisited`.
+	func imports(ofCleanMockedType mockedType: TypeDescription, sharedDeclarationsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
+		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
+		let sharedWorld = shared.worlds[index]
+		var isFrontier = [Bool](repeating: false, count: sharedWorld.topGraph.graph.nodes.count)
+		for frontier in sharedWorld.frontierNodes {
+			isFrontier[Int(frontier.topNode)] = true
+		}
+		var fulfillers = Set<FulfillerImports.Fulfiller>()
+		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() where !isFrontier[node] {
+			fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
+		}
+		let graph = shared.graph.graph
+		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		var pending = sharedWorld.frontierNodes.map(\.sharedNode)
+		while let node = pending.popLast() {
+			guard !isVisited[Int(node)] else { continue }
+			isVisited[Int(node)] = true
+			sharedDeclarationsVisited += 1
+			fulfillers.formUnion(shared.ownImports.fulfillers(ofNode: node))
+			pending.append(contentsOf: graph.edges(from: Int(node)))
+		}
+		return fulfillers
+	}
+
 	/// Why the world at `index` is built whole, read from the pre-pass alone, or `nil` where it is clean: what its own graph
 	/// holds first, a hole and then a cycle through its root, since either keeps the table from sharing anything of the
 	/// world whatever names it has (`MockWorldsTable`), a hole before a root that keeps its tree by ruling; then a root that
