@@ -180,12 +180,12 @@ public struct GenerationWork: Sendable {
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
 		case foldingPlanCaptures
-		/// Each column the bindings and rebound members of a world's declarations hide in the fold of the receives only if
-		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): one per binding per folded
-		/// receive of the binding's label, so none where no receive only if available shares the binding's label. Hiding every
-		/// property the module declares under the label, it grew with the bindings times the types that share the label.
-		/// Still the bindings times the folded receives of one label where several types' receives share it, a known
-		/// superlinear case, which a fold whose columns are ranges by label removes in a later commit.
+		/// Each word the bindings and rebound members of a world's declarations hide in the fold of the receives only if
+		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): the fold holds each label's
+		/// folded receives in one range of columns, and a binding hides its label's range, one word per 64 of the label's
+		/// receives, so none where no receive only if available shares the binding's label. Hiding every property the module
+		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
+		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
 	}
 
