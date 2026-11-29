@@ -31,7 +31,8 @@ extension NodeRecords {
 			hasNodes: !bodyEntries[Int(world.rootVariant)].isEmpty,
 			buildsPropertyNode: bodyEntries[Int(world.rootVariant)].contains { entry in
 				switch entry {
-				case let .place(variant): mockBuiltRecord(of: variant) != nil
+				// A call written where its place is builds its property too (`InPlaceCall`), whose record is no built one.
+				case let .place(variant): mockBuiltRecord(of: variant) != nil || isCallSpelledInPlace(variant)
 				case .closer: true
 				}
 			},
@@ -46,6 +47,14 @@ extension NodeRecords {
 		switch records[Int(variant)] {
 		case let .built(record): record
 		case .alias, .closer, nil: nil
+		}
+	}
+
+	/// Whether the place of `variant` is a call written where its place is (`InPlaceCall`).
+	func isCallSpelledInPlace(_ variant: VariantID) -> Bool {
+		switch records[Int(variant)] {
+		case let .alias(alias): alias.call != nil
+		case .built, .closer, nil: false
 		}
 	}
 

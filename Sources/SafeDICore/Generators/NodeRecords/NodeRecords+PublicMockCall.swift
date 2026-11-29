@@ -102,14 +102,15 @@ extension NodeRecords {
 
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
 	/// make it yet, once a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and `nil`
-	/// where they do: a constant call the root alone builds, not erased, whose fills each build, at a place that is not
+	/// where they do: a constant call, or one an `Instantiator` holds, whose function declares the fills and takes what the
+	/// call is forwarded, that the root alone builds, not erased, whose fills each build, at a place that is not
 	/// erased, a type of no hand-written mock that instantiates nothing, are handed nothing of the caller's scope, read from
 	/// above them only what they bind, take, or find declared by a type around the call (a value only `mock()` takes, which
 	/// no type declares, is left to the walk), and return the value they bind. Every other call is left to the walk, as is a
 	/// call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
-		      world.kind(of: declaration) == .constant,
+		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      world.isBuiltByRootAlone(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
