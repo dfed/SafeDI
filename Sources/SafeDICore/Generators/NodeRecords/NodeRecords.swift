@@ -234,21 +234,16 @@ extension TypeFactsGraph: NodeRecordSources {
 	/// `MockWorldsSharedGraph`) answers a variant that is none of its own: it equals no variant, and nothing reads its
 	/// edges, since no body of such a graph is the root's.
 	var rootVariant: VariantID {
-		hasRoot ? rootVariant(0) : TypeFactsGraph.noRoot
+		hasRoot ? rootVariant(0) : -1
 	}
 
 	/// The root's declaration; a declaration that is none of its own for a graph with no root, as `rootVariant` is.
 	var rootDeclaration: DeclarationID {
-		hasRoot ? declaration(of: rootVariant(0)) : TypeFactsGraph.noRoot
+		hasRoot ? declaration(of: rootVariant(0)) : -1
 	}
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		hasRoot && parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
-	}
-
-	/// What a graph with no root answers for its root: no declaration and no variant has it.
-	static var noRoot: Int32 {
-		-1
 	}
 }
 
