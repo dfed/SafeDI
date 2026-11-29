@@ -234,6 +234,9 @@ protocol TypeFactsWorld {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
+	/// The property the declaration rebinds each member of `madeAgain(from:)` as, in that order: the member's own, or a
+	/// rename of it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
+	func madeAgainProperties(from declaration: DeclarationID) -> [Property]
 	/// The loop members whose parents' loops make different members again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
@@ -398,6 +401,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
 		madeAgain?.labels(of: Int(declaration)) ?? []
+	}
+
+	func madeAgainProperties(from declaration: DeclarationID) -> [Property] {
+		(madeAgain?.reboundDeclarations(of: Int(declaration)) ?? []).compactMap { graph.nodes[Int($0)].property }
 	}
 
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
@@ -658,10 +665,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		let labelsDeclaredBetween = labelsDeclaredBetweenFunctionAndItsClosers(of: declaration)
 		var parameters = [WorldLabelID: Property]()
-		for (mate, label) in zip(mates, mateLabels) {
-			if let property = graph.nodes[Int(mate)].property, property.label != ownLabel, labelsDeclaredBetween.contains(property.label) {
-				parameters[label] = property
-			}
+		// Each mate as the property it is rebound as: a rename of a member is taken as the rename.
+		for (label, property) in zip(mateLabels, madeAgainProperties(from: declaration)) where property.label != ownLabel && labelsDeclaredBetween.contains(property.label) {
+			parameters[label] = property
 		}
 		return parameters
 	}

@@ -481,7 +481,8 @@ struct TypeFactsGraph: Sendable {
 				loops[edge] = positions[childEdges[order.loopByChild[child]]]
 			}
 			// Each member a child rebinds is a call of that member's node, sorted by property as the rebindings are. A rename
-			// has no body and is no node a call reaches: a loop with one is refused where it is written.
+			// has no body and is no node a call reaches: a rebound rename is a call of the member it renames, the sibling
+			// built as its fulfilling property, under the rename's label and property (`ScopeGenerator.LoopRebinding`).
 			for (child, edge) in childEdges.enumerated() {
 				let member = Int(graph.edgeTargets[edge])
 				var targets = [(property: Property, target: LoopTarget)]()
@@ -489,8 +490,18 @@ struct TypeFactsGraph: Sendable {
 					for rebound in order.reboundByChild[child] {
 						let reboundEdge = childEdges[rebound]
 						let target = Int(graph.edgeTargets[reboundEdge])
-						guard nodes[target].key.leaf == .none, let property = nodes[target].property, let propertyID = nodes[target].propertyID else { continue }
-						targets.append((property, LoopTarget(node: Int32(target), label: ids.labelID(of: propertyID), parentEdge: Int32(reboundEdge))))
+						guard let property = nodes[target].property, let propertyID = nodes[target].propertyID else { continue }
+						switch nodes[target].key.leaf {
+						case .none:
+							let label = ids.labelID(of: propertyID)
+							targets.append((property, LoopTarget(node: Int32(target), label: label, memberLabel: label, parentEdge: Int32(reboundEdge), reboundDeclaration: Int32(target))))
+						case .alias,
+						     .hole:
+							// A hole is no builder, so only a rename's fulfilling member is found.
+							if let fulfillingPropertyID = nodes[target].aliasFulfillingPropertyID, let memberEdge = childEdges.first(where: { nodes[Int(graph.edgeTargets[$0])].key.leaf == .none && nodes[Int(graph.edgeTargets[$0])].propertyID == fulfillingPropertyID }) {
+								targets.append((property, LoopTarget(node: graph.edgeTargets[memberEdge], label: ids.labelID(of: propertyID), memberLabel: ids.labelID(of: fulfillingPropertyID), parentEdge: Int32(memberEdge), reboundDeclaration: Int32(target))))
+							}
+						}
 					}
 				}
 				// In the order the member's body first receives each, as `ScopeGenerator.reboundProperties` rebinds them.
@@ -500,7 +511,8 @@ struct TypeFactsGraph: Sendable {
 				}.map(\.target)
 				hasLoop = hasLoop || !sortedTargets.isEmpty
 				if let earlier = madeAgainUnderParent[member] {
-					if earlier.map(\.node) != sortedTargets.map(\.node) {
+					// A member rebound as itself and as a rename is two targets, told apart by label.
+					if earlier.map(\.identity) != sortedTargets.map(\.identity) {
 						isSharedApart[member] = true
 					}
 				} else {
@@ -744,9 +756,15 @@ struct TypeFactsGraph: Sendable {
 		if hasLoop {
 			// A member binds each label it rebinds at the top of its body, before every other statement, so it hides them
 			// from the nodes above it, and its made-again calls are edges of the closure.
+			// Another member's rename binds that member under the rename's label and calls its function, whose reads of its
+			// own label the rebinding answers too, as a member rebound as itself does. A member's rename of itself calls its
+			// own function, whose read of its own label reaches above, as at its parent's edge.
 			func reboundReads(of index: Int, _ insert: (Int32) -> Void) {
 				for target in madeAgainByNode[index] {
 					readsByLabel[Int(target.label)].forEach(insert)
+					for read in readsByLabel[Int(target.memberLabel)] where target.memberLabel != target.label && target.node != Int32(index) {
+						insert(read)
+					}
 				}
 			}
 			readsHidden = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
@@ -754,10 +772,18 @@ struct TypeFactsGraph: Sendable {
 				reboundReads(of: index, insert)
 			}
 			// The rebinding shadows the label for the member's own type too: its receive of a member it makes again reads the
-			// rebinding, never what is above. Only the read of the label it is built as, `value` of its own label, still
-			// reaches above, where its parent's declaration is being built.
+			// rebinding, never what is above, and so does its receive of a rename of itself. Only the read of the label it is
+			// built as, `value` of its own label, still reaches above, where its parent's declaration is being built.
 			readsOwn = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
-				let shadowed = Set(madeAgainByNode[index].lazy.filter { $0.node != Int32(index) }.flatMap { readsByLabel[Int($0.label)] })
+				var shadowedLabels = [Int32]()
+				for target in madeAgainByNode[index] {
+					if target.node != Int32(index) {
+						shadowedLabels.append(contentsOf: [target.label, target.memberLabel])
+					} else if target.label != target.memberLabel {
+						shadowedLabels.append(target.label)
+					}
+				}
+				let shadowed = Set(shadowedLabels.flatMap { readsByLabel[Int($0)] })
 				for read in own.columns(inRow: index) where !shadowed.contains(read) {
 					insert(read)
 				}
@@ -767,6 +793,7 @@ struct TypeFactsGraph: Sendable {
 				targetsByNode: madeAgainByNode.map { $0.map(\.node) },
 				labelsByNode: madeAgainByNode.map { $0.map(\.label) },
 				parentEdgesByNode: madeAgainByNode.map { $0.map(\.parentEdge) },
+				reboundDeclarationsByNode: madeAgainByNode.map { $0.map(\.reboundDeclaration) },
 				rebound: BitRows(rowCount: nodes.count, columnCount: readInterner.values.count, columnsOfRow: reboundReads),
 			)
 		} else {
@@ -981,11 +1008,20 @@ struct TypeFactsGraph: Sendable {
 		return positions
 	}
 
-	/// A member of a loop of builders a node makes again: its node, its label, and the parent's edge that builds it.
+	/// A member of a loop of builders a node makes again: its node, the label it is rebound as, the member's own label,
+	/// the parent's edge that builds it, and the declaration whose property it is rebound as: the member's own node, or the
+	/// rename's leaf of it, whose label and property it is rebound under, a call of the member's node.
 	private struct LoopTarget {
 		let node: Int32
 		let label: Int32
+		let memberLabel: Int32
 		let parentEdge: Int32
+		let reboundDeclaration: Int32
+
+		/// What tells two targets of one node apart: the member rebound as itself, or as each rename of it.
+		var identity: [Int32] {
+			[node, label, reboundDeclaration]
+		}
 	}
 
 	/// Each answer ID's text, which only a report reads.
@@ -1164,9 +1200,16 @@ struct TypeFactsGraph: Sendable {
 				let parentScope = graph.nodes[Int(madeAgain.parentByMember[index])].scope
 				let parentForms = zip(parentScope.sortedDeclaredPropertyForms, parentScope.typeFactsIDs.declaredPropertyForms)
 				for target in targets {
-					guard let property = graph.nodes[Int(target.node)].propertyID.flatMap(ids.existingID(of:)) else { continue }
+					// The property the member is rebound as: its own, or a rename's, which the parent declares too.
+					guard let property = graph.nodes[Int(target.reboundDeclaration)].propertyID.flatMap(ids.existingID(of:)) else { continue }
 					if let (declared, (_, forms)) = parentForms.first(where: { ids.existingID(of: $0.1.property) == property }) {
 						reboundByLabelByNode[index][target.label] = (property, forms, declared.property.propertyType)
+					}
+					// Another member's rename calls that member's function, so the member's own label is answered as made
+					// again, by the property the parent builds the member as (`reboundReads`).
+					guard target.memberLabel != target.label, target.node != Int32(index), reboundByLabelByNode[index][target.memberLabel] == nil, let memberProperty = graph.nodes[Int(target.node)].propertyID.flatMap(ids.existingID(of:)) else { continue }
+					if let (declared, (_, forms)) = parentForms.first(where: { ids.existingID(of: $0.1.property) == memberProperty }) {
+						reboundByLabelByNode[index][target.memberLabel] = (memberProperty, forms, declared.property.propertyType)
 					}
 				}
 			}

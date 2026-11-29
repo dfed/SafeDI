@@ -135,10 +135,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// A member of a loop of builders begins its builder function by binding each member it makes again
 			// (`NodeRecords.loopRebindings(of:in:)`), so its construction and everything inside it read those bindings.
 			var context = callContext
-			for member in world.madeAgain(from: declaration) {
-				if let property = world.property(of: member), labels.contains(property.label) {
-					context[property.label] = [Binding(property: property, state: .available)]
-				}
+			for property in world.madeAgainProperties(from: declaration) where labels.contains(property.label) {
+				context[property.label] = [Binding(property: property, state: .available)]
 			}
 			// Inside the node's builder function, its forwarded properties are the nearest declarations of their labels.
 			var contextInside = context

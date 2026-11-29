@@ -181,8 +181,8 @@ struct DeclarationsAnsweringReads: Sendable {
 					let readsNonSendableWrapper = if let scope {
 						scope.sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
-						} || world.madeAgain(from: answeringDeclaration).contains { member in
-							world.property(of: member).map { $0.label == label && Self.isNonSendableWrapper($0) } ?? false
+						} || world.madeAgainProperties(from: answeringDeclaration).contains { rebound in
+							rebound.label == label && Self.isNonSendableWrapper(rebound)
 						}
 					} else {
 						rootNonSendableWrapperLabels.contains(label)

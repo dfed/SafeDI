@@ -39,10 +39,9 @@ extension NodeRecords {
 	/// scope that declares it, so each such refusal is of that scope, which its own node holds; `nil` for any other node.
 	static func renameClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .alias else { return nil }
-		// A rename of a builder that is a member of a loop of builders, which the tree rebinds as text, is refused where its
-		// loop is declared: the facts give a rename no members made again (`TypeFactsGraph`'s loops), so its declaring
-		// scope's edge to it is a loop edge to a member that makes nothing again (`loopRefusals(of:in:)`). A rename of a
-		// builder no loop holds is bound from its fulfilling property, as a rename of a value is.
+		// A rename is bound from its fulfilling property, as a rename of a value is, also where a loop of builders holds it:
+		// each member whose tree receives it rebinds it at its top as a wrapper made again of the member it renames
+		// (`loopRebindings(of:in:)`).
 		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: [])
 	}
 
