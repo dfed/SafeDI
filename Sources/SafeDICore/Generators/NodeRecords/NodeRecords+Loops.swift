@@ -54,7 +54,7 @@ extension NodeRecords {
 	/// Whether the loop of builders `member` belongs to, in a mock root's world, is of a shape these records make: every
 	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member is on
 	/// a cycle, every level that builds one member of the loop builds every member and reads the overrides it hands it
-	/// alike, its members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
+	/// alike, each loop's members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
 	/// struct, `MockLoopLevels.sendableStructByLevel`), none builds a property nothing fulfills, whose override a member's
 	/// function would take beside its own, and none is a call of another module's public mock, whose function takes no
 	/// level's configuration.
@@ -95,9 +95,11 @@ extension NodeRecords {
 				guard component.isSubset(of: edges) else { return false }
 			}
 		}
-		// A loop of `@Sendable` members and members that are not would hand one struct to functions of both kinds.
-		let sendableMembers = members.count { world.property(of: $0)?.propertyType.isSendable == true }
-		guard sendableMembers == 0 || sendableMembers == members.count else { return false }
+		// A loop of `@Sendable` members and members that are not would hand one struct to functions of both kinds. A level
+		// that builds a loop of each kind hands each its own argument (`MockLoopLevels.sendableStructByLevel`).
+		let component = componentByMember[member] ?? Set(mockLoopComponent(of: member, in: world))
+		let sendableMembers = component.count { world.property(of: $0)?.propertyType.isSendable == true }
+		guard sendableMembers == 0 || sendableMembers == component.count else { return false }
 		return members.allSatisfy { member in
 			world.scope(of: member).publicMockCall == nil
 				&& !buildsUnavailableDependency(beneath: member, in: world)
@@ -218,6 +220,7 @@ extension NodeRecords {
 			world.property(of: DeclarationID(declaration)).map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) }
 		}))
 		var sendableHomes = [DeclarationID: String]()
+		var plainHomes = Set<DeclarationID>()
 		for member in members where levels.takingLevel.contains(member) {
 			if levels.homeLevelByMember[member] == nil {
 				let component = mockLoopComponent(of: member, in: world)
@@ -227,27 +230,36 @@ extension NodeRecords {
 					levels.componentByMember[componentMember] = component
 				}
 			}
-			guard let level = levels.homeLevelByMember[member], levels.parameterNameByLevel[level] == nil else { continue }
-			let typeIdentifier = world.scope(of: level).instantiable.concreteInstantiable.asIdentifier
-			let parameterName = names.claim(ReservedName.loopLevelConfigurationParameterName(ofTypeIdentifier: typeIdentifier))
-			levels.parameterNameByLevel[level] = parameterName
-			// The members at one level are all `@Sendable` or none is (`mockLoopRefusesNothing(ofMember:in:)`).
+			guard let level = levels.homeLevelByMember[member] else { continue }
+			let parameterName: String
+			if let claimed = levels.parameterNameByLevel[level] {
+				parameterName = claimed
+			} else {
+				let typeIdentifier = world.scope(of: level).instantiable.concreteInstantiable.asIdentifier
+				parameterName = names.claim(ReservedName.loopLevelConfigurationParameterName(ofTypeIdentifier: typeIdentifier))
+				levels.parameterNameByLevel[level] = parameterName
+			}
+			// The members of one loop are all `@Sendable` or none is (`mockLoopRefusesNothing(ofMember:in:)`), but a level
+			// can build a loop of each kind.
 			if world.property(of: member)?.propertyType.isSendable == true {
 				sendableHomes[level] = parameterName
+			} else {
+				plainHomes.insert(level)
 			}
 		}
-		// Each home level of `@Sendable` members, once every loop's home is known, in declaration order.
+		// Each home level of `@Sendable` members, once every loop's home is known, in declaration order. A level that also
+		// hands its configuration to plain members hands the struct under a name claimed apart from it.
 		for (level, parameterName) in sendableHomes.sorted(by: { $0.key < $1.key }) {
 			let typeIdentifier = world.scope(of: level).instantiable.concreteInstantiable.asIdentifier
 			var fields = [SendableLoopStruct.Field]()
-			for member in world.edges(from: level) where levels.homeLevelByMember[member] == level {
+			for member in world.edges(from: level) where levels.homeLevelByMember[member] == level && world.property(of: member)?.propertyType.isSendable == true {
 				if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 					fields.append(SendableLoopStruct.Field(member: member, label: property.label, type: type))
 				}
 			}
 			levels.sendableStructByLevel[level] = SendableLoopStruct(
 				typeName: names.claim(ReservedName.sendableLoopOverridesTypeName(ofTypeIdentifier: typeIdentifier)),
-				parameterName: parameterName,
+				parameterName: plainHomes.contains(level) ? names.claim(ReservedName.loopLevelConfigurationParameterName(ofTypeIdentifier: typeIdentifier)) : parameterName,
 				fields: fields,
 			)
 		}
@@ -265,8 +277,8 @@ extension NodeRecords {
 		      let parameterName = levels.parameterNameByLevel[home]
 		else { return nil }
 		// `@Sendable` members are handed the struct their level binds (`mockLoopSendableStructBindings(atLevel:in:levels:)`).
-		if let sendableStruct = levels.sendableStructByLevel[home] {
-			return PassedArgument(parameterName: parameterName, type: sendableStruct.type, value: .read(sendableStructLocal(named: parameterName, typed: sendableStruct.type)), staysOutsideSendableFunctions: false)
+		if let sendableStruct = levels.sendableStructByLevel[home], world.property(of: member)?.propertyType.isSendable == true {
+			return PassedArgument(parameterName: sendableStruct.parameterName, type: sendableStruct.type, value: .read(sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)), staysOutsideSendableFunctions: false)
 		}
 		let type = mockLoopLevelType(of: home, in: world)
 		let parents = world.parents(of: member)
@@ -305,7 +317,7 @@ extension NodeRecords {
 	static func mockLoopSendableStructBindings(atLevel level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [BuiltPlaceRecord] {
 		var homes = Set<DeclarationID>()
 		var structs = [SendableLoopStruct]()
-		for member in world.edges(from: level) {
+		for member in world.edges(from: level) where world.property(of: member)?.propertyType.isSendable == true {
 			if let home = levels.homeLevelByMember[member], let sendableStruct = levels.sendableStructByLevel[home], homes.insert(home).inserted {
 				structs.append(sendableStruct)
 			}
