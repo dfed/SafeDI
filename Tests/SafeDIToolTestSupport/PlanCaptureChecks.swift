@@ -22,21 +22,25 @@ import SafeDICore
 import Testing
 
 enum PlanCaptureChecks {
-	/// Runs `operation` while recording an issue for each root laid out from its per-type plan whose tree per path holds a
-	/// capture of a wrapper that is not `Sendable` in a `@Sendable` function, which no walk then reports, and hands each
-	/// root to `enclosingObserver` too.
+	/// Runs `operation` while recording an issue for each root laid out from its per-type plan whose `@Sendable` captures
+	/// the fold over its plan finds (`PlanCaptureFold`) are not, one per receive, wrapper and capturing function, those the
+	/// walk of its tree per path finds, and hands each root to `enclosingObserver` too.
 	static func comparing<Result>(
-		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ todaysWalkFindsCapture: Bool) -> Void>?,
+		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ todaysCaptures: [String], _ foldedCaptures: [String]) -> Void>?,
 		_ operation: () async throws -> Result,
 	) async throws -> Result {
-		try await PlanCaptureObservation.$observer.withValue(TaskLocalFunction { root, todaysWalkFindsCapture in
-			if todaysWalkFindsCapture {
+		try await PlanCaptureObservation.$observer.withValue(TaskLocalFunction { root, todaysCaptures, foldedCaptures in
+			if todaysCaptures != foldedCaptures {
 				Issue.record(Comment(rawValue: """
-				Today's tree of \(root) captures a wrapper that is not `Sendable` in a `@Sendable` function, but its code is \
-				laid out from its per-type plan, which no walk reads.
+				The fold over the per-type plan of \(root) finds other captures of a wrapper that is not `Sendable` in a \
+				`@Sendable` function than the walk of its tree per path.
+				Today's walk:
+				\(todaysCaptures.joined(separator: "\n"))
+				The fold:
+				\(foldedCaptures.joined(separator: "\n"))
 				"""))
 			}
-			enclosingObserver?(root, todaysWalkFindsCapture)
+			enclosingObserver?(root, todaysCaptures, foldedCaptures)
 		}) {
 			try await operation()
 		}
