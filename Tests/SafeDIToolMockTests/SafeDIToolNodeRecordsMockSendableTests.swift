@@ -604,31 +604,31 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// The sibling `middleBuilder__overrides`'s function is `__safeDI_middleBuilder__overrides`, the name of the local
 		// `middleBuilder`'s overrides are read into, so the root's body names the local `__safeDI_middleBuilder__overrides_`.
 		let fixture = """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(middleBuilder: SendableInstantiator<Middle>, middleBuilder__overrides: Leaf) {
-			        self.middleBuilder = middleBuilder
-			        self.middleBuilder__overrides = middleBuilder__overrides
-			    }
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(middleBuilder: SendableInstantiator<Middle>, middleBuilder__overrides: Leaf) {
+		        self.middleBuilder = middleBuilder
+		        self.middleBuilder__overrides = middleBuilder__overrides
+		    }
 
-			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
-			    @Instantiated let middleBuilder__overrides: Leaf
-			}
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		    @Instantiated let middleBuilder__overrides: Leaf
+		}
 
-			@Instantiable
-			public struct Middle: Instantiable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
+		@Instantiable
+		public struct Middle: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
 
-			    @Instantiated let leaf: Leaf
-			}
+		    @Instantiated let leaf: Leaf
+		}
 
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init() {}
-			}
-			"""
+		@Instantiable
+		public struct Leaf: Instantiable {
+		    public init() {}
+		}
+		"""
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
