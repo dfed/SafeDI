@@ -514,9 +514,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_actionGadget_GadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<nonisolated(nonsending) () async -> Void, any Gadget>.Builder {
-			            return __safeDI_fillBody_2B4719521591DD1A(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_2B4719521591DD1A(analytics: Analytics) -> ErasedInstantiator<nonisolated(nonsending) () async -> Void, any Gadget>.Builder {
 			            func __safeDI_part(run: nonisolated(nonsending) @escaping () async -> Void) -> ActionGadget {
 			                ActionGadget(run: run, analytics: analytics)
 			            }
@@ -700,18 +697,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_pairGadget_GadgetBuilder_Host_erased(analytics: Analytics) -> ErasedInstantiator<(count: Int, name: String), any Gadget>.Builder {
-			            return __safeDI_fillBody_F2A172BAB83DC6CB(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_F2A172BAB83DC6CB(analytics: Analytics) -> ErasedInstantiator<(count: Int, name: String), any Gadget>.Builder {
 			            func __safeDI_erased(count: Int, name: String) -> PairGadget {
 			                PairGadget(count: count, name: name, analytics: analytics)
 			            }
 			            return { forwarded in __safeDI_erased(count: forwarded.count, name: forwarded.name) }
 			        }
 			        func __safeDI_pairPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<PairPanel>.Builder {
-			            return __safeDI_fillBody_D0ADDD197C3103A2(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_D0ADDD197C3103A2(analytics: Analytics) -> Instantiator<PairPanel>.Builder {
 			            func __safeDI_held(count: Int, name: String) -> DefaultPairPanel {
 			                DefaultPairPanel(count: count, name: name, analytics: analytics)
 			            }
@@ -871,9 +862,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_emptyPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
-			            return __safeDI_fillBody_1FAB92EF0A237880(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_1FAB92EF0A237880(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
 			            func __safeDI_held() -> DefaultEmptyPanel {
 			                DefaultEmptyPanel(analytics: analytics)
 			            }
@@ -916,9 +904,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_panelBuilder_Host_forwarded(analytics: Analytics) -> Instantiator<Panel>.Builder {
-			            return __safeDI_fillBody_994C06F79EC0112D(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_994C06F79EC0112D(analytics: Analytics) -> Instantiator<Panel>.Builder {
 			            func __safeDI_forwarded(name: String) -> DefaultPanel {
 			                DefaultPanel(name: name, analytics: analytics)
 			            }
@@ -1313,9 +1298,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_panelBuilder_Inner_part() -> Instantiator<Panel>.Builder {
-			            return __safeDI_fillBody_5576EF71E670497F()
-			        }
-			        func __safeDI_fillBody_5576EF71E670497F() -> Instantiator<Panel>.Builder {
 			            func __safeDI_part(name: String) -> DefaultPanel {
 			                DefaultPanel(name: name)
 			            }
@@ -2011,9 +1993,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_actionPanelBuilder_Host_part(analytics: Analytics) -> Instantiator<ActionPanel>.Builder {
-			            return __safeDI_fillBody_DB847B9546740658(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_DB847B9546740658(analytics: Analytics) -> Instantiator<ActionPanel>.Builder {
 			            func __safeDI_part(forwardedAction: @escaping () -> Void) -> DefaultActionPanel {
 			                DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
 			            }
@@ -2155,9 +2134,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_actionPanelBuilder_Host_part(analytics: Analytics) -> Instantiator<ActionPanel>.Builder {
-			            return __safeDI_fillBody_F26CFAD11C0AD1A6(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_F26CFAD11C0AD1A6(analytics: Analytics) -> Instantiator<ActionPanel>.Builder {
 			            func __safeDI_part(forwardedAction: @escaping OnTap) -> DefaultActionPanel {
 			                DefaultActionPanel(forwardedAction: forwardedAction, analytics: analytics)
 			            }
@@ -2299,9 +2275,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_tapGadget_AnyGadgetBuilder_Host_part(analytics: Analytics) -> ErasedInstantiator<OnTap, AnyGadget>.Builder {
-			            return __safeDI_fillBody_86F373E2147139ED(analytics: analytics)
-			        }
-			        func __safeDI_fillBody_86F373E2147139ED(analytics: Analytics) -> ErasedInstantiator<OnTap, AnyGadget>.Builder {
 			            func __safeDI_part(onTap: @escaping OnTap) -> TapGadget {
 			                TapGadget(onTap: onTap, analytics: analytics)
 			            }

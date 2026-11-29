@@ -338,9 +338,6 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_defaultWidget_WidgetBuilder_Home_widgetBuilder() -> ErasedInstantiator<(), any Widget>.Builder {
-			            return __safeDI_fillBody_15C1B4CA72A2CC76()
-			        }
-			        func __safeDI_fillBody_15C1B4CA72A2CC76() -> ErasedInstantiator<(), any Widget>.Builder {
 			            func __safeDI_widgetBuilder() -> DefaultWidget {
 			                DefaultWidget()
 			            }
