@@ -585,16 +585,18 @@ struct TypeFactsGraph: Sendable {
 					for rebound in order.reboundByChild[child] {
 						let reboundEdge = childEdges[rebound]
 						let target = Int(graph.edgeTargets[reboundEdge])
-						guard let property = nodes[target].property, let propertyID = nodes[target].propertyID else { continue }
+						// A leaf holds no property ID (`TypeFactsDeclaration.propertyID`), so a rename is labeled by its property.
+						guard let property = nodes[target].property else { continue }
 						switch nodes[target].key.leaf {
 						case .none:
+							guard let propertyID = nodes[target].propertyID else { continue }
 							let label = ids.labelID(of: propertyID)
 							targets.append((property, LoopTarget(node: Int32(target), label: label, memberLabel: label, parentEdge: Int32(reboundEdge), reboundDeclaration: Int32(target))))
 						case .alias,
 						     .hole:
 							// A hole is no builder, so only a rename's fulfilling member is found.
 							if let fulfillingProperty = nodes[target].aliasFulfillingProperty, let memberEdge = childEdges.first(where: { nodes[Int(graph.edgeTargets[$0])].key.leaf == .none && nodes[Int(graph.edgeTargets[$0])].property == fulfillingProperty }) {
-								targets.append((property, LoopTarget(node: graph.edgeTargets[memberEdge], label: ids.labelID(of: propertyID), memberLabel: ids.labelID(of: fulfillingProperty), parentEdge: Int32(memberEdge), reboundDeclaration: Int32(target))))
+								targets.append((property, LoopTarget(node: graph.edgeTargets[memberEdge], label: ids.labelID(of: property), memberLabel: ids.labelID(of: fulfillingProperty), parentEdge: Int32(memberEdge), reboundDeclaration: Int32(target))))
 							}
 						}
 					}
