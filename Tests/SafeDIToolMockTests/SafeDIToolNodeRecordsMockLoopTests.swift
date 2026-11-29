@@ -1569,9 +1569,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["builderLoop"]])
 	}
 
-	/// A member erased to another type stays refused: its rebinding would hand the erased wrapper its concrete type's function unerased.
+	/// A member erased to another type is rebound through its erased wrapper, as the walk rebinds it.
 	@Test
-	mutating func mock_refusesLoop_whenMemberIsErasedToAnotherType() async throws {
+	mutating func mock_laysOutLoop_whenMemberIsErasedToAnotherType() async throws {
 		let fixture = [
 			"""
 			public final class AnyNode {
@@ -1596,10 +1596,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["builderLoop"]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Node+SafeDIMock.swift"] == walkOutput.mockFiles["Node+SafeDIMock.swift"])
 	}
 
 	// MARK: Private

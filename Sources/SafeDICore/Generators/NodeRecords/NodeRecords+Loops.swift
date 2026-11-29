@@ -51,8 +51,9 @@ extension NodeRecords {
 			&& (world.property(of: member)?.propertyType.isSendable == true || !isConfiguredMockNode(member, in: world))
 	}
 
-	/// Whether the loop of builders `member` belongs to, in a mock root's world, is of a shape these records make: every
-	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member is on
+	/// Whether the loop of builders `member` belongs to, in a mock root's world, is of a shape these records make: no member
+	/// at its level is promoted for an optional receive, and every member at its level is handed nothing
+	/// (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member is on
 	/// a cycle, every level that builds one member of the loop builds every member and reads the overrides it hands it
 	/// alike, its members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
 	/// struct, `MockLoopLevels.sendableStructByLevel`), none builds a property nothing fulfills, whose override a member's
@@ -60,11 +61,9 @@ extension NodeRecords {
 	/// level's configuration.
 	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
 		let members = mockLoopMembers(atLevelOf: member, in: world)
-		// A member erased to another type is made again of its concrete type's function, whose rebinding these records
-		// do not erase yet; and a member promoted for an optional receive is bound non-optional, which its rebinding would
-		// annotate optional.
+		// A member promoted for an optional receive is bound non-optional, which its rebinding would annotate optional.
 		guard !members.contains(where: { member in
-			world.isErased(member) || world.property(of: member).map { $0.asUnwrappedProperty != $0 } == true
+			world.property(of: member).map { $0.asUnwrappedProperty != $0 } == true
 		}) else { return false }
 		guard !members.allSatisfy({ mockLoopMemberTakesNothing($0, in: world) }) else { return true }
 		// A level on a cycle of the mock is entered again with another configuration, which its members' level argument
