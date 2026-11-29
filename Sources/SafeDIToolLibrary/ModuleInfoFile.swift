@@ -49,7 +49,9 @@ public struct ModuleInfoFile: Codable, Sendable {
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		seamSignatures: ModuleSeamSignatures,
 		publicMockPlans: ModulePublicMockPlans = .empty,
+		activeCompilationConditions: [String]? = nil,
 		view: ModuleInfoView,
+		locationCountsByFilePath: [String: Int] = [:],
 	) {
 		self.moduleName = moduleName
 		self.ownEntryChecksum = ownEntryChecksum
@@ -65,7 +67,9 @@ public struct ModuleInfoFile: Codable, Sendable {
 		self.plainTypeDeclarations = plainTypeDeclarations
 		self.seamSignatures = seamSignatures
 		self.publicMockPlans = publicMockPlans
+		self.activeCompilationConditions = activeCompilationConditions
 		self.view = view
+		self.locationCountsByFilePath = locationCountsByFilePath
 	}
 
 	init(
@@ -107,12 +111,15 @@ public struct ModuleInfoFile: Codable, Sendable {
 	///   the module holds: written by a run whose view refers to modules, so that every file a reference can name has it.
 	/// - Parameter publicMockPlans: The plan the run computed of each public mock the module declares, and whether the
 	///   run compiles the mocks it generates, which the plans depend on.
+	/// - Parameter evaluator: The conditions the run walked the module's files under, which a run that locates a diagnostic
+	///   in one of them walks it under again (`activeCompilationConditions`).
 	public init(
 		module: ModuleInfo,
 		moduleName: String,
 		seamSignatures: [StoredSeamSignature],
 		publicMockPlans: [StoredPublicMockPlan] = [],
 		compilesGeneratedMocks: Bool = false,
+		walkedUnder evaluator: ConditionalCompilationEvaluator? = nil,
 		view: ModuleInfoView,
 		storesOwnEntryChecksum: Bool = false,
 	) {
@@ -130,6 +137,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			plainTypeDeclarations: module.plainTypeDeclarations,
 			seamSignatures: ModuleSeamSignatures(seamSignatures),
 			publicMockPlans: ModulePublicMockPlans(publicMockPlans, compilesGeneratedMocks: compilesGeneratedMocks),
+			activeCompilationConditions: evaluator.map { $0.activeCompilationConditions.sorted() },
 			view: view,
 		)
 		if storesOwnEntryChecksum {
@@ -169,8 +177,38 @@ public struct ModuleInfoFile: Codable, Sendable {
 	/// The plan of each public mock the module declares, sorted by mocked type, as the module's run computed it: a module
 	/// whose mocks call one reads it here rather than computing it again. Empty for a module that declares no public mock.
 	let publicMockPlans: ModulePublicMockPlans
+	/// The compilation conditions the module's run walked its files under, sorted, or `nil` where the file was not
+	/// written by a run of `generate`. A run that locates a diagnostic in one of the module's files walks it again under
+	/// these and the module's mock condition (`evaluatorOwnFilesWereWalkedWith`), so it finds the locations of the clauses
+	/// the module's run read, whatever conditions its own module sets (`DiagnosticLocator`).
+	let activeCompilationConditions: [String]?
 	/// What the module's dependents need of the modules it depends on, directly or not.
 	let view: ModuleInfoView
+	/// For each file of the module's own declarations, the number of distinct locations the module recorded there, as a
+	/// read of the file finds it: the highest rank it read in that file (`Dependency.DeclarationLocation.order`). The file
+	/// stores no line or column, so a run that reads a declaration's file again to locate it can check that the file still
+	/// holds as many. Empty for a file not read from a module info file. Not written: it follows from the locations.
+	var locationCountsByFilePath = [String: Int]()
+
+	/// Every field `dump` prints: the fields the file is written as.
+	private enum CodingKeys: String, CodingKey {
+		case moduleName
+		case ownEntryChecksum
+		case packageName
+		case dependencyModuleNames
+		case imports
+		case mockImports
+		case instantiables
+		case configurations
+		case filesWithUnexpectedNodes
+		case conditionalCompilationDecisions
+		case instantiableTypeNamesInAnyClause
+		case plainTypeDeclarations
+		case seamSignatures
+		case publicMockPlans
+		case activeCompilationConditions
+		case view
+	}
 
 	/// The module's own declarations.
 	public var module: ModuleInfo {
@@ -195,9 +233,18 @@ public struct ModuleInfoFile: Codable, Sendable {
 			moduleName: moduleName,
 			packageName: packageName,
 			dependencyModuleNames: dependencyModuleNames,
-			// The condition the module's own run guards its mocks with: its configuration's, `DEBUG` without one.
-			mockConditionalCompilation: configurations.first.map(\.mockConditionalCompilation) ?? "DEBUG",
+			mockConditionalCompilation: mockConditionalCompilation,
 		)
+	}
+
+	/// The conditions the module's run walked its files under, where the file records them (`activeCompilationConditions`).
+	var evaluatorOwnFilesWereWalkedWith: ConditionalCompilationEvaluator? {
+		activeCompilationConditions.map { ConditionalCompilationEvaluator(activeCompilationConditions: Set($0), mockConditionalCompilation: mockConditionalCompilation) }
+	}
+
+	/// The condition the module's own run guards its mocks with: its configuration's, `DEBUG` without one.
+	private var mockConditionalCompilation: String? {
+		configurations.first.map(\.mockConditionalCompilation) ?? "DEBUG"
 	}
 
 	/// The module's declarations as its dependents' views hold them.
@@ -230,11 +277,13 @@ public struct ModuleInfoFile: Codable, Sendable {
 			instantiableTypeNamesInAnyClause: instantiableTypeNamesInAnyClause,
 			plainTypeDeclarations: plainTypeDeclarations,
 			seamSignatures: .empty,
+			activeCompilationConditions: activeCompilationConditions,
 			view: ModuleInfoView(
 				moduleGraph: view.moduleGraph,
 				declarations: view.declarations.map { ViewedModule(moduleName: $0.moduleName, imports: $0.imports, mockImports: $0.mockImports, instantiables: $0.instantiables, plainTypeDeclarations: $0.plainTypeDeclarations, seamSignatures: .empty, publicMockPlans: .empty) },
 				references: view.references,
 			),
+			locationCountsByFilePath: locationCountsByFilePath,
 		)
 	}
 
@@ -360,21 +409,25 @@ extension ModuleInfoFile {
 		}
 	}
 
-	/// This module as a module info file.
+	/// This module as a module info file: the one way a run writes one, in every integration. Each location of the
+	/// module's own declarations is written as its file and its rank among the distinct locations the module records in
+	/// that file (`Dependency.DeclarationLocation.order`), which orders the locations as their lines and columns do, and
+	/// each range without its lines and columns, so a line moved in a module leaves every byte of its file, and so of every
+	/// file above it, unchanged. A diagnostic about another module's declaration then prints its file without a line.
+	///
+	/// The seam signatures and public mock plans a run computes carry the positions of the declarations they name, which
+	/// the file writes as absent (``BinaryWriter/writingPositionsAsAbsent(_:)``). Copying every signature without them
+	/// instead allocated several times the file's size at the run's end, on pages the run had not used yet, which raised its
+	/// peak resident memory by a third on a module of two hundred seams although its peak heap held.
 	public var moduleInfoData: Data {
 		get throws(BinaryFileWriteError) {
-			try BinaryFile.data(.moduleInfo, holding: self)
-		}
-	}
-
-	/// This module as a module info file, as `moduleInfoData` writes it with every position in its seam signatures and
-	/// public mock plans absent: the signatures and plans a run computes carry the positions of the declarations they name, which the file writes as absent
-	/// (``BinaryWriter/writingPositionsAsAbsent(_:)``). Copying every signature without them instead allocated several
-	/// times the file's size at the run's end, on pages the run had not used yet, which raised its peak resident memory
-	/// by a third on a module of two hundred seams although its peak heap held.
-	public var moduleInfoDataWritingSeamSignaturesWithoutPositions: Data {
-		get throws(BinaryFileWriteError) {
-			try BinaryFile.data(.moduleInfo) { writer in
+			// Every location the file writes is one of the module's own declarations: a view holds none, and the signatures
+			// and plans are written without them.
+			let locationRanks = LocationRanks(ranking: BinaryWriter.collectingLocations { writer in
+				writeFieldsBeforeSeamSignatures(to: &writer)
+			})
+			return try BinaryFile.data(.moduleInfo) { writer in
+				writer.locationRanks = locationRanks
 				write(to: &writer) { writer in
 					writer.writingPositionsAsAbsent { writer in
 						writer.write(seamSignatures)
@@ -382,6 +435,21 @@ extension ModuleInfoFile {
 					}
 				}
 			}
+		}
+	}
+
+	/// The module info file `data` holds.
+	/// - Parameter readingView: Whether to read the file's view, which `false` leaves empty: a file's view grows with the
+	///   modules beneath the file's module.
+	/// - Throws: When `data` is not a module info file.
+	static func reading(moduleInfoData data: Data, readingView: Bool) throws(BinaryFileReadError) -> ModuleInfoFile {
+		try BinaryFile.value(.moduleInfo, from: data) { (reader: inout BinaryReader) throws(BinaryDecodingError) in
+			guard readingView else {
+				return try ModuleInfoFile(readingAllButViewFrom: &reader)
+			}
+			let file = try ModuleInfoFile(readingFrom: &reader)
+			try reader.finish()
+			return file
 		}
 	}
 }
@@ -578,6 +646,23 @@ extension ModuleInfoFile {
 		public let held: [UInt8]
 		/// The encoding of the values `held` decodes to.
 		public let ofDecodedValues: [UInt8]
+	}
+
+	/// The signatures this file holds of its module's seams, decoded as a run of a module above decodes them. The tests
+	/// ask this of every file a run writes, to compare each seam's place graph with the graph the run computed; the tool
+	/// never does.
+	public var seamSignaturesReadBack: [StoredSeamSignature] {
+		get throws {
+			try seamSignatures.decoded
+		}
+	}
+
+	/// The plans this file holds of its module's public mocks, decoded as a run of a module whose mocks call one decodes
+	/// them. The tests ask this of every file a run writes, as they ask `seamSignaturesReadBack`; the tool never does.
+	public var publicMockPlansReadBack: [StoredPublicMockPlan] {
+		get throws {
+			try publicMockPlans.decoded
+		}
 	}
 
 	/// Each stored block of this file's own module, decoded and encoded again: the two encodings of a block are the same

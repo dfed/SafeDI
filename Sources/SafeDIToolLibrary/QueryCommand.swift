@@ -77,6 +77,16 @@ public struct QueryNeeds: AsyncParsableCommand {
 	/// Throws errors as-is so tests can inspect them; `run()` formats them.
 	public func query() async throws -> QueryReport {
 		let parsedModules = try await readIncludedModules()
+		do {
+			return try await query(parsedModules)
+		} catch {
+			// A diagnostic about a declaration read from a module info file prints its line, as `generate` prints it.
+			var locator = Self.diagnosticLocator(of: parsedModules, activeCompilationConditions: activeCompilationConditions)
+			throw locator.locating(error)
+		}
+	}
+
+	private func query(_ parsedModules: [ParsedQueryModule]) async throws -> QueryReport {
 		let attributionsByFilePath = try Self.attributionsByFilePath(of: parsedModules)
 
 		let typeDescriptionToFulfillingInstantiableMap = try resolveSafeDIFulfilledTypes(
@@ -92,12 +102,6 @@ public struct QueryNeeds: AsyncParsableCommand {
 				importStatements: [],
 				mockImportStatements: [],
 				typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
-				// No code is generated, so no alias declaration is referenced.
-				aliasDeclarationReferences: AliasDeclarationReferences(
-					declarationFilePaths: [],
-					compilerFilePaths: nil,
-					commentFilePath: { $0 },
-				),
 				// The query describes no one build whose mock condition would decide whether the mock is compiled, so it
 				// checks the hand-written mocks the mock calls as a build that compiles the mock does.
 				compilesGeneratedMocks: true,
@@ -284,6 +288,25 @@ public struct QueryNeeds: AsyncParsableCommand {
 
 	/// How the report attributes each file the modules hold, keyed by the file's path as read.
 	/// - Throws: When a file belongs to two modules, or a file holds a declaration SafeDI cannot read.
+	/// What gives the lines and columns a module info file leaves out back to the locations read from it, as `generate`
+	/// gives them back to its diagnostics: each file is read again where its path, as the file records it, opens.
+	static func diagnosticLocator(of parsedModules: [ParsedQueryModule], activeCompilationConditions: [String]) -> DiagnosticLocator {
+		var moduleInfoFiles = [ModuleInfoFile]()
+		for parsedModule in parsedModules {
+			switch parsedModule.includedModule.source {
+			case .directory:
+				break
+			case let .moduleInfo(_, file):
+				moduleInfoFiles.append(file)
+			}
+		}
+		return DiagnosticLocator(inputs: DiagnosticLocator.Inputs(
+			moduleInfoFiles: moduleInfoFiles,
+			evaluator: ConditionalCompilationEvaluator(activeCompilationConditions: Set(activeCompilationConditions)),
+			inputFilePaths: [],
+		))
+	}
+
 	static func attributionsByFilePath(of parsedModules: [ParsedQueryModule]) throws -> [String: FileAttribution] {
 		// Every declaration the query reports was read from one of these files, under this spelling.
 		var attributionsByFilePath = [String: FileAttribution]()
@@ -515,16 +538,10 @@ struct ParsedQueryModule {
 		}
 		// A file that cannot be opened reports the file system's error as `generate` does.
 		let data = try Data(contentsOf: path.asFileURL)
-		// The query prints lines, so it reads the positions file beside a module info file that stores them in one. Where
-		// that file is missing or does not pair, the report leaves out the lines and columns it would have read there, as
-		// it does for any declaration whose line it does not know, rather than print a stale one or fail.
+		// A module info file stores no line or column: an error locates its diagnostics, and `query graph` its lines, by
+		// reading each declaration's file again (`QueryNeeds.diagnosticLocator(of:activeCompilationConditions:)`).
 		do {
-			return try ModuleInfoFile.reading(
-				moduleInfoData: data,
-				readingView: false,
-				positionsData: try? Data(contentsOf: ModuleInfoFile.positionsFilePath(ofModuleInfoAt: path).asFileURL),
-				reattachesPositions: true,
-			).file
+			return try ModuleInfoFile.reading(moduleInfoData: data, readingView: false)
 		} catch {
 			throw QueryError.moduleInfoNotReadable(path: path, reason: "\(error) \(BinaryFile.unreadableFileExplanation)")
 		}
@@ -736,8 +753,8 @@ public struct QueryErrorReport: Encodable, Sendable {
 		init(_ diagnostic: SourceDiagnostic) {
 			severity = diagnostic.severity.rawValue
 			filePath = diagnostic.location?.filePath
-			line = diagnostic.location?.lineAndColumn?.line
-			column = diagnostic.location?.lineAndColumn?.column
+			line = diagnostic.location?.position?.line
+			column = diagnostic.location?.position?.column
 			message = diagnostic.message
 		}
 

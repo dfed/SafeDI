@@ -144,17 +144,13 @@ struct DeclarationsAnsweringReads: Sendable {
 				// which opens a `@Sendable` function at every call or at none. A read only if available is the exception: rule 1
 				// keys it alike whether a call answers it or not, so the variant takes it as one optional parameter
 				// (`OnlyIfAvailableAnswers`), resolved as a call that answers it does, and read again, with everything it calls,
-				// whichever call comes first.
+				// whichever call comes first. Its first caller stays its caller, so a capture judged through a filled answer
+				// may refuse where the later path passes `nil` (`isPassedNil`).
 				var calleeAnswers = calleeAnsweringDeclarations
 				if let resolved = answeringDeclarations[Int(callee)] {
 					var merged = resolved
-					for (index, readID) in calleeReads.enumerated() where merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
-						switch world.read(readID).channel {
-						case .optional, .optionalValue:
-							merged[index] = calleeAnsweringDeclarations[index]
-						case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
-							break
-						}
+					for (index, readID) in calleeReads.enumerated() where Self.isOnlyIfAvailable(world.read(readID).channel) && merged[index] < 0 && calleeAnsweringDeclarations[index] >= 0 {
+						merged[index] = calleeAnsweringDeclarations[index]
 					}
 					guard merged != resolved else { continue }
 					calleeAnswers = merged
@@ -227,6 +223,12 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// declaration still being built around the call, the node of the label that `answeringDeclaration` builds on the path
 	/// to `callee`, which captures nothing (`NearestDeclarations.resolvingBinding(of:)`). A required read of the label reads
 	/// `value` beside it, which is judged on its own.
+	///
+	/// The walk above `caller` follows each variant's first caller. Where a later call's answer filled a read only if
+	/// available that the first caller's chain left unanswered, no declaration of the label is on that chain (every hop
+	/// passes a read of the label through, or binds it), so the walk finds none and the read counts as a capture: a
+	/// refusal where the later path passes `nil`, never a capture missed. A deliberate over-refusal, kept until each answer
+	/// carries whether it is read across a `@Sendable` function (above).
 	private static func isPassedNil(
 		_ channel: ReadChannel,
 		of label: String,
@@ -254,6 +256,17 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a `LazilyInstantiated`.
 	private static func isNonSendableWrapper(_ property: Property) -> Bool {
 		!property.propertyType.isConstant && !property.propertyType.isSendable
+	}
+
+	/// Whether a read of `channel` is a receive only if available, which a later call into a resolved variant answers
+	/// where the first left it unanswered.
+	private static func isOnlyIfAvailable(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .optional, .optionalValue:
+			true
+		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
+		}
 	}
 
 	/// Whether a read of `channel` is handed the nearest declaration of its label, in the form that declaration has: a
