@@ -151,7 +151,7 @@ struct ContextStack: Sendable {
 		let count = outer.map { $0.count + 1 } ?? 1
 		// An entry and its instance are pushed together, so a scope that repeats the instance closes on the declaration
 		// outside it, which closes cycles too.
-		let closedOn: ClosedOnIndex.ClosedOn = if entry.isInstanceOfEntryOutside, let outer {
+		let closedOn = if entry.isInstanceOfEntryOutside, let outer {
 			ClosedOnIndex.ClosedOn(entry: outer.entry, index: outer.count - 1, foundEntryCount: count)
 		} else {
 			ClosedOnIndex.ClosedOn(entry: entry, index: count - 1, foundEntryCount: count)
@@ -233,8 +233,8 @@ struct ClosedOnIndex: Sendable {
 	static func key(validatedPropertyClass: PropertyClassID, concreteTypeClass: TypeClassID) -> UInt64 {
 		// SplitMix64's finalizer, a bijection on 64 bits, spreads the two dense class IDs over the levels.
 		var hash = UInt64(UInt32(bitPattern: validatedPropertyClass.raw)) << 32 | UInt64(UInt32(bitPattern: concreteTypeClass.raw))
-		hash = (hash ^ (hash >> 30)) &* 0xBF58_476D_1CE4_E5B9
-		hash = (hash ^ (hash >> 27)) &* 0x94D0_49BB_1331_11EB
+		hash = (hash ^ (hash >> 30)) &* 0xBF58476D1CE4E5B9
+		hash = (hash ^ (hash >> 27)) &* 0x94D049BB133111EB
 		return hash ^ (hash >> 31)
 	}
 
