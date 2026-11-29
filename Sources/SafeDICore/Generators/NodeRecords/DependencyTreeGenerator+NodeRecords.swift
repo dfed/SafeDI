@@ -36,8 +36,8 @@ extension DependencyTreeGenerator {
 		// world, to name what they refuse.
 		guard readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil else { return (nil, readersOfEveryTree, nil) }
 		// A world that holds a cycle keeps its tree (below) unless a cycle member may be built two ways, whose per-type plan
-		// the records lay out, and wherever a declaration reads a value only if available, which the plan answers alike at
-		// every call, or a label may be passed around a cycle in forms no one parameter can take, so a run no test observes builds neither the world's facts nor its records for any other cycle root: it would pay for
+		// the records lay out, and wherever a label may be passed around a cycle in forms no one parameter can take, so a run
+		// no test observes builds neither the world's facts nor its records for any other cycle root: it would pay for
 		// both and then for the tree. The walk that decides it is the world's own, handed to the world and the imports, so a
 		// root without a cycle pays nothing for it. Both refusals write the tree's bytes, so a walk that finds a member may
 		// be built two ways where the plan finds none costs only time; a test fails where the plan finds one the walk
@@ -53,7 +53,7 @@ extension DependencyTreeGenerator {
 		case .everyMemberBuiltOneWay:
 			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, false, true)
 		case .memberMayBeBuiltTwoWays:
-			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, walk.readsValueOnlyIfAvailable || mayHaveUnpassableCycleLabel())
+			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, mayHaveUnpassableCycleLabel())
 		}
 		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk) }
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false)

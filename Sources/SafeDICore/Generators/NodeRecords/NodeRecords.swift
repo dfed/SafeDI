@@ -558,11 +558,8 @@ struct NodeRecords: Sendable {
 		if isBuiltTwoWays {
 			// A loop of builders makes its members again inside its members' functions, which the plan's calls do not.
 			guard (0..<Int32(declarationCount)).allSatisfy({ world.madeAgain(from: $0).isEmpty }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-			// A read only if available is answered at each call by what is built above that call, where the plan's one
-			// function per variant answers every call alike: present above one call and still being built above another,
-			// it would hand one answer to both. A run no test observes skips such a world before building it
-			// (`TypeFactsWalk.readsValueOnlyIfAvailable`).
-			guard (0..<Int32(declarationCount)).allSatisfy({ !TypeFactsWalk.readsValueOnlyIfAvailable(world.scope(of: $0)) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			// A read only if available is answered at each call by what is built above that call: the function of a variant
+			// takes it as an optional parameter, which each call passes its own nearest declaration of (`twoWaysParameters(of:)`).
 			for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) {
 				cycleVariantIndex[Int(variant)] = cycleVariants.count
 				cycleVariants.append(variant)
@@ -615,6 +612,22 @@ struct NodeRecords: Sendable {
 				}
 			}
 			cycleParametersByVariant[Int(variant)] = parameters
+			return parameters
+		}
+		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
+		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
+		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
+		// each passing its own (`callPlaceRecord`), rather than answering every call alike. A difference a parameter can
+		// carry is never a variant.
+		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
+		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			if let parameters = twoWaysParametersByVariant[Int(variant)] {
+				return parameters
+			}
+			let parameters = world.parameters(of: variant, arrivals: arrivals()).map { parameter in
+				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
+			}
+			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
 		// What a receive by value reads as a wrapper's instance (`lazilyInstantiatedInstanceProperties`), at each place's
@@ -726,7 +739,14 @@ struct NodeRecords: Sendable {
 			var loopBindings = [GeneratedCode]()
 			for entry in entries[Int(variant)] {
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
-					children.append(.indented(.place(PlacePlan(code: .empty, record: try Self.callPlaceRecord(callingVariant: index, of: world.declaration(of: cycleVariants[index]), in: world))), by: indentation))
+					let callee = cycleVariants[index]
+					let record = try Self.callPlaceRecord(
+						callingVariant: index,
+						of: world.declaration(of: callee),
+						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)),
+						in: world,
+					)
+					children.append(.indented(.place(PlacePlan(code: .empty, record: record)), by: indentation))
 					continue
 				}
 				switch entry {
@@ -770,9 +790,27 @@ struct NodeRecords: Sendable {
 			}
 			return (children, escaping, fromSendableFunction, closedOn)
 		}
+		// Where a member of a cycle is built two ways, today's tree closes the cycle on the first place of a member's type on
+		// the path, which can be a place the plan holds outside the cycle, built as the call that enters it: the tree's
+		// function for it takes the parameters the member's does, so the plan's place of that type does too, and the two
+		// are one function (`twoWaysParameters(of:)`).
+		var cycleVariantsByConcreteType = [TypeDescription: [VariantID]]()
+		for variant in cycleVariants {
+			cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable, default: []].append(variant)
+		}
+		func entryParameters(of variant: VariantID) throws -> [TypeFactsParameter] {
+			guard isBuiltTwoWays, cycleVariantIndex[Int(variant)] == nil, variant != world.rootVariant,
+			      let members = cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable]
+			else { return [] }
+			let parameters = twoWaysParameters(of: members[0])
+			// Members of one type that take other parameters leave the place no one function to be.
+			guard members.dropFirst().allSatisfy({ twoWaysParameters(of: $0).map(\.property) == parameters.map(\.property) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			return parameters
+		}
 		for variant in postOrder {
 			let declaration = world.declaration(of: variant)
 			let body = try body(of: variant)
+			let entryParameters = try entryParameters(of: variant)
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
 			// refers to it from a `@Sendable` function; such a function holds every reference its tree makes to the
 			// functions enclosing it, which must then be `@Sendable` too.
@@ -791,8 +829,10 @@ struct NodeRecords: Sendable {
 				functionName: functionNames?.functionName(of: variant),
 				isMadeSendable: isMadeSendable,
 				// Only a function a cycle closes on takes parameters; every other captures what it reads.
-				cycleParameters: !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
-				callCycleArguments: !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)]) : [],
+				cycleParameters: isBuiltTwoWays ? entryParameters.map(\.property) : body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
+				callCycleArguments: isBuiltTwoWays
+					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
+					: body.closedOn.contains(variant) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)]) : [],
 				instanceProperties: instancePropertiesInFunction[Int(variant)],
 			)
 			records[Int(variant)] = record
@@ -823,7 +863,7 @@ struct NodeRecords: Sendable {
 		}
 		self.cycleVariants = try cycleVariants.map { variant in
 			guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-			return CycleVariantRecord(record: built, isInSendableFamily: false, labels: [], answers: [])
+			return CycleVariantRecord(record: built, isInSendableFamily: false, parameters: twoWaysParameters(of: variant).map(\.property))
 		}
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
@@ -861,22 +901,23 @@ struct NodeRecords: Sendable {
 		}
 	}
 
-	/// The record of a call of the function of the per-type plan's variant at `index`, which builds `declaration`, and
-	/// whose body reads nothing from above as a parameter.
-	private static func callPlaceRecord(callingVariant index: Int, of declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) -> PlaceRecord {
+	/// The record of a call of the function of the per-type plan's variant at `index`, which builds `declaration`, passing
+	/// its parameters `cycleArguments`: each the label's nearest declaration where the call is made, which the layout
+	/// resolves there, `nil` where none is available yet, so each call hands its own answer.
+	private static func callPlaceRecord(callingVariant index: Int, of declaration: DeclarationID, cycleArguments: [PlaceRead], in world: some NodeRecordSources) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
 		guard let property = world.property(of: declaration) else { throw .noInitializer }
 		let instantiable = world.scope(of: declaration).instantiable
-		return .closer(ClosingPlaceRecord(
-			callingVariant: index,
+		var closer = ClosingPlaceRecord(
 			property: property,
 			isErased: world.isErased(declaration),
 			isExtension: instantiable.declarationType.isExtension,
+			closedOnFunctionName: ScopeGenerator.functionName(toBuildPropertyNamed: property.label),
 			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
-			labels: [],
-			answers: [],
-			arguments: [],
-		))
+			cycleArguments: cycleArguments,
+		)
+		closer.targetVariant = index
+		return .closer(closer)
 	}
 
 	/// The declarations of the `Sendable` structs a mock root's loops of `@Sendable` members are handed their level's
