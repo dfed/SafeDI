@@ -995,6 +995,7 @@ struct TypeFactsGraph: Sendable {
 		if receiveByColumn.isEmpty {
 			onlyIfAvailableReceivesByLabel = [[Int32: [Int32]]](repeating: [:], count: graph.nodes.count)
 		} else {
+			var hiddenColumns = 0
 			let onlyIfAvailableReceives = ReadsFromAbove(
 				graph: graph,
 				own: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
@@ -1002,17 +1003,24 @@ struct TypeFactsGraph: Sendable {
 				},
 				hidden: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
 					for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
-						columnsByLabel[Int32(binding.label)]?.forEach(insert)
+						for column in columnsByLabel[Int32(binding.label)] ?? [] {
+							insert(column)
+							hiddenColumns += 1
+						}
 					}
 				},
 				// A member binds each label it rebinds at the top of its body, which hides the receives beneath it from the
 				// declarations above the parent's edge whose set it makes again.
 				hiddenAtEdge: madeAgain == nil ? nil : BitRows(rowCount: graph.edgeCount, columnCount: receiveByColumn.count) { edge, insert in
 					for target in madeAgainByEdge[edge] {
-						columnsByLabel[Int32(target.label)]?.forEach(insert)
+						for column in columnsByLabel[Int32(target.label)] ?? [] {
+							insert(column)
+							hiddenColumns += 1
+						}
 					}
 				},
 			)
+			GenerationWork.record(hiddenColumns, by: .hidingOnlyIfAvailableReceives)
 			onlyIfAvailableReceivesByLabel = graph.nodes.indices.map { index in
 				var receivesByLabel = [Int32: [Int32]]()
 				onlyIfAvailableReceives.rows.forEachColumn(inRow: index) { column, _ in
