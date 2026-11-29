@@ -90,7 +90,12 @@ struct MockWorldsRows: Sendable {
 		/// variant.
 		let isInSendableFamily: Bool
 		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:)`), one entry per label, in the order
-		/// of the declaration's reads: none where the row has no record.
+		/// of the declaration's reads: none where the row has no record. That order is the shared variant's, its reads' IDs
+		/// in the shared graph, which `TypeFactsGraph.init` interns where the shared graph's walk first meets each read
+		/// (`ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`, over the shared subtree alone), so it is the
+		/// same for every world that takes the row and is not any world's own order: a world built whole interns its root's
+		/// children first, each reading its own label, so it can order the same reads otherwise, and
+		/// `differences(fromWorldsBuiltWhole:)` compares the reads sorted.
 		let reads: [RowRead]
 	}
 
@@ -748,12 +753,15 @@ extension MockWorldsRows {
 				pending.append((call.sharedVariant, wholeVariant))
 			}
 			// Each frontier row's reads from above, label, passed or captured, and type, beside what the world built whole's
-			// variant at that place reads, answered as its records answer it.
+			// variant at that place reads, answered as its records answer it. Both are sorted by their spelling: the row's
+			// order is the shared graph's (`Row.reads`), which a row shared by worlds whose own orders differ cannot match
+			// in each, and the order is no difference of meaning
+			// (`generate_findsNoDifferenceInReads_whenTwoRootsBuildReadLabelsInOppositeOrders`).
 			let wholeArrivals = TypeFactsReadArrivals(world: whole)
 			for (sharedVariant, wholeVariant) in pending {
 				guard let rowID = rowOfVariant[Int(sharedVariant)], case .success = rows[Int(rowID)].content else { continue }
-				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:))
-				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:))
+				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
+				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
 					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
 				}
