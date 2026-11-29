@@ -61,7 +61,7 @@ extension NodeRecords {
 		} else {
 			[]
 		}
-		if call.passedParameters.contains(where: { $0.builder != nil && !filledLabels.contains($0.name) && (!call.takesOverrides || world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil) }) {
+		if call.passedParameters.contains(where: { $0.builder != nil && !filledLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
 		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
@@ -291,13 +291,17 @@ extension NodeRecords {
 			let closureType = overrideType
 			let slot = mockOverrideSlot(of: declaration, labeled: property.label, typed: closureType, in: world, hasFunction: hasFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			argumentValues = builderStructValues
-			alternatives = [ConstructionAlternative(
+			// The closure takes a builder the call passes up as `mock()` takes it, where the called mock takes a struct made
+			// of it (`ScopeGenerator.publicMockOverrideBuilders`).
+			var alternative = ConstructionAlternative(
 				closure: slot.value,
 				bindingName: ReservedName.configurationBuilderPropertyName,
 				requiresAbsent: [],
 				use: .calledWithConstructionArguments,
 				resultWrapper: nil,
-			)]
+			)
+			alternative.positionsCalledWithArgumentAsRead = Set(builderStructValues.keys)
+			alternatives = [alternative]
 			passedArguments = slot.passedArguments
 		}
 		var record = BuiltPlaceRecord(

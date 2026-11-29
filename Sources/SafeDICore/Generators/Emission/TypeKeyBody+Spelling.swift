@@ -251,7 +251,11 @@ extension TypeKeyLayout {
 			value = value.erased(to: functionReturnType, where: representative.isErased)
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
-			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, inClass: owner, before: statements(ofClass: owner).count) else { return nil }
+			let end = statements(ofClass: owner).count
+			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
+				self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
+			}
+			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)
 		}
 		var builderBody = BuilderBody(statements: body)
@@ -344,7 +348,13 @@ extension TypeKeyLayout {
 				),
 			)
 			let call = Expression.construction(record.target, arguments: arguments).erased(to: record.property.typeDescription.unwrapped, where: record.isErased).spelled
-			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, inClass: owner, before: index) else { return nil }
+			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
+				self.spelledArgumentValues(record.arguments, replacedAt: record.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: index, sourceAtMember: { member, position in
+					guard case let .inline(memberRecord) = self.bodies[member].statements[index] else { return nil }
+					return memberRecord.arguments[position].source
+				})
+			}
+			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: index) else { return nil }
 			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):

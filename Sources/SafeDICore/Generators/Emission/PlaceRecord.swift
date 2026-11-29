@@ -452,6 +452,11 @@ struct ConstructionAlternative: Sendable {
 	let use: Use
 	/// The type the closure's result is wrapped in, as the call's result is erased; `nil` where it returns the value.
 	let resultWrapper: TypeDescription?
+	/// The positions of the construction's arguments the closure is called with as the place reads them, where it is
+	/// called with the construction's arguments, though the record replaces their values for the construction
+	/// (`BuiltPlaceRecord.argumentValues`): a value the construction wraps before passing it on, which the closure takes
+	/// as it is.
+	var positionsCalledWithArgumentAsRead = Set<Int>()
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.

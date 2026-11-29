@@ -362,7 +362,10 @@ extension TypeKeyLayout {
 
 	/// The construction of `record`, made before `index` of `owner`'s body: its construction value or its call, `call`,
 	/// after each alternative in order.
-	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], inClass owner: Int, before index: Int) -> String? {
+	///   - argumentValuesAsRead: The values of the construction's arguments with none of those at the given positions
+	///     replaced, for a closure called with them as the place reads them
+	///     (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
+	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -379,9 +382,10 @@ extension TypeKeyLayout {
 				conditions.append("\(value) == nil")
 			}
 			let callee = alternative.bindingName ?? closure
+			guard let calledWith = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
 			let result = switch alternative.use {
 			case .calledWithConstructionArguments:
-				"\(callee)(\(argumentValues.joined(separator: ", ")))"
+				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
 			case let .wrapped(wrapperType):

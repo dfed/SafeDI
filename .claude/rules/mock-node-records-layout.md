@@ -33,4 +33,4 @@ Where a test lays mock roots out from node records, `generateMockCode` builds no
 
 ## A call of another module's public mock
 
-A root whose tree is built, as one that holds a call is, binds the override of a property instantiated only if available that nothing fulfills before its laid-out nodes, as a root that builds no tree does (`SafeDIToolNodeRecordsPublicMockCallTests`).
+A call's record (`NodeRecords.publicMockCallClaim(of:in:)`) reads each builder the call passes up under the name `mock()` binds it by. Where the called mock takes no `SafeDIOverrides`, the call's override is a closure that builds the called type (`public-mocks.md`), which the record calls with each such builder as `mock()` takes it, while the construction is passed a struct made of it (`ConstructionAlternative.positionsCalledWithArgumentAsRead`). A root whose tree is built, as one that holds a call is, binds the override of a property instantiated only if available that nothing fulfills before its laid-out nodes, as a root that builds no tree does (`SafeDIToolNodeRecordsPublicMockCallTests`).
