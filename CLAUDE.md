@@ -35,7 +35,7 @@ SafeDI is a compile-time dependency injection framework for Swift. Macros (`@Ins
 | `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`ScopeGenerator`, `DependencyTreeGenerator`) |
 | `SafeDIMacros` | The macro implementations, compiled with the SafeDICore files they use; see `Sources/SafeDIMacros/CLAUDE.md` |
 | `SafeDIToolLibrary` | The CLI's `scan`, `generate`, `query` and `dump` subcommands |
-| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command (`SafeDIToolCommandLine.rootCommand`). The commands live in a library because test targets must depend on a library; the name `SafeDITool` is what the plugin asks for and releases ship |
+| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command. The commands live in a library because test targets must depend on a library |
 | Plugins (`SafeDIGenerator`) | SPM build tool plugin that wires the tool into the build |
 
 ### Code generation flow
@@ -120,9 +120,9 @@ Each line is stated in full in `Documentation/Design/testing-rules.md`; how to d
 
 ## Where the rest lives
 
-The deep rules load on their own when you Read, Write or Edit a matching file (they are `.claude/rules/*.md` with `paths:`). Grep and Glob load nothing, so before changing an area from a file outside it, read its file. The sections this file used to hold are named in the first column.
+The deep rules load on their own when you Read, Write or Edit a matching file (`.claude/rules/*.md` with `paths:`). Grep and Glob load nothing, so before changing an area from a file outside it, read its file.
 
-If your session started outside the worktree you are editing, scoped rules and nested CLAUDE.md files do not load, so Read the files listed here for your area before editing.
+If your session started outside the worktree you are editing, nothing loads on its own: Read the files listed here for your area first.
 
 | Before touching | Read |
 |---|---|
@@ -160,4 +160,4 @@ If your session started outside the worktree you are editing, scoped rules and n
 | the macro target's sources (what it compiles of SafeDICore) | `Sources/SafeDIMacros/CLAUDE.md` |
 | the Tuist plugin | `TuistPlugins/CLAUDE.md` |
 
-Each rules file stays under 32,000 characters (Claude truncates an on-demand file at 40,000), each directory `CLAUDE.md` under 1,500 characters, and this file under 2,900 words; `Scripts/check-claude-instruction-files.sh` fails CI otherwise. Add a rule to the file that owns its topic, never here, unless every change needs it.
+Each rules file stays under 32,000 characters, each directory `CLAUDE.md` under 1,500 characters, and this file under 2,900 words; `Scripts/check-claude-instruction-files.sh` fails CI otherwise. Add a rule to the file that owns its topic, never here, unless every change needs it.
