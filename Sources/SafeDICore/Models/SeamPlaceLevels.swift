@@ -47,6 +47,10 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The place graph's test read, kept while a place case of the scope enums lists its sites beside its cases: each own
 	/// place case beside the sites its cases hold (`SeamPlaceCaseSitesComparison`). Left out of `==`.
 	public var placeCaseSiteComparisons = [SeamPlaceCaseSitesComparison]()
+	/// The place graph's test read, deleted when every reader of a seam's holes is answered by cursor: what each reader
+	/// answered in the tree this computation read, grouped by the place graph's cursor (`SeamHolesCursorReport`); `nil` for
+	/// a public mock's places and for a seam with no place graph. Left out of `==`.
+	public var cursorReport: SeamHolesCursorReport?
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
