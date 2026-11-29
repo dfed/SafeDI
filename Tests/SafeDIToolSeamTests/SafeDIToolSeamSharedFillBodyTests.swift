@@ -119,9 +119,8 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_apiBuilder_F0_api(_ scope_service: Service, _ scope_extra: Extra) -> any Api {
-		            return __safeDI_fillBody_D695BC8183932011(service: scope_service, extra: scope_extra)
-		        }
-		        func __safeDI_fillBody_D695BC8183932011(service: Service, extra: Extra) -> any Api {
+		            let service = scope_service
+		            let extra = scope_extra
 		            func __safeDI_api() -> LiveApi {
 		                let c = C(service: service)
 		                return LiveApi(service: service, c: c, extra: extra)
@@ -381,15 +380,13 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		        func __safeDI_f0() -> F0 {
 		            _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            func __safeDI_apiBuilder_F0_api(_ scope_service: Service) -> any Api {
-		                func __safeDI_fillBody_4090EA3CC5C36131(service: Service) -> any Api {
-		                    func __safeDI_api() -> LiveApi {
-		                        let c = C(service: service)
-		                        return LiveApi(service: service, c: c)
-		                    }
-		                    let api: any Api = __safeDI_api()
-		                    return api
+		                let service = scope_service
+		                func __safeDI_api() -> LiveApi {
+		                    let c = C(service: service)
+		                    return LiveApi(service: service, c: c)
 		                }
-		                return __safeDI_fillBody_4090EA3CC5C36131(service: scope_service)
+		                let api: any Api = __safeDI_api()
+		                return api
 		            }
 		            func __safeDI_apiBuilder_F0() -> F0.__safeDI_ApiCarrier<any Api> {
 		                .init(api: { scope_service in __safeDI_apiBuilder_F0_api(scope_service) })
@@ -400,15 +397,13 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_f1Builder() -> F1 {
 		            _ = F1.__safeDI_F1_3FF9291B1DFF77D6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            func __safeDI_apiBuilder_F1_api(_ scope_service: Service) -> any Api {
-		                func __safeDI_fillBody_4090EA3CC5C36131(service: Service) -> any Api {
-		                    func __safeDI_api() -> LiveApi {
-		                        let c = C(service: service)
-		                        return LiveApi(service: service, c: c)
-		                    }
-		                    let api: any Api = __safeDI_api()
-		                    return api
+		                let service = scope_service
+		                func __safeDI_api() -> LiveApi {
+		                    let c = C(service: service)
+		                    return LiveApi(service: service, c: c)
 		                }
-		                return __safeDI_fillBody_4090EA3CC5C36131(service: scope_service)
+		                let api: any Api = __safeDI_api()
+		                return api
 		            }
 		            func __safeDI_apiBuilder_F1() -> F1.__safeDI_ApiCarrier<any Api> {
 		                .init(api: { scope_service in __safeDI_apiBuilder_F1_api(scope_service) })
