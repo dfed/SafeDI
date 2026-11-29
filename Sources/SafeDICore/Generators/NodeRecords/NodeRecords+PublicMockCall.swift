@@ -64,10 +64,6 @@ extension NodeRecords {
 		if call.passedParameters.contains(where: { $0.builder != nil && !filledLabels.contains($0.name) && (!call.takesOverrides || world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil) }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
-		// A parameter under a label the root names apart is handed the name, which no record of a call binds again yet.
-		if callTakesLabelNamedApart(declaration, in: world) {
-			refusals.append(.mockOverrideNotParentField)
-		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
@@ -227,7 +223,9 @@ extension NodeRecords {
 			// by label alone (`MockLowering.Walk.publicMockCallNode`): a type match would miss an argument spelled
 			// `@escaping`, which the leaf's property is not.
 			if let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) {
-				let source = dependency.source == .received(onlyIfAvailable: true)
+				// A receive the call's function binds again under its label (a label the mock root names apart) reads that
+				// binding, as the walk passes it; any other receive only if available reads what the callers hand the variant.
+				let source = dependency.source == .received(onlyIfAvailable: true) && !receivesBoundAgain.contains(where: { $0.property == dependency.property })
 					? try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, in: world)
 					: ArgumentSource.binding(label: calledArgument.innerLabel)
 				arguments.append(PlaceRead(argumentLabel: calledArgument.label, label: dependency.property.label, property: dependency.property, source: source))
