@@ -1477,10 +1477,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_passesNilAtCloser_whenCycleMemberReceivesOnlyIfAvailableWhatCloserIsBuilding() async throws {
+	mutating func generate_keepsTreeThatPassesNilAtCloser_whenCycleMemberReceivesOnlyIfAvailableWhatCloserIsBuilding() async throws {
 		// `A`, on the cycle `Theme` closes on `aBuilder`, receives `theme` only if available. `Root` declares none, so its
 		// call passes `nil`; `Theme`’s call that closes the cycle is inside the `theme` `Mid` is still building, so it
-		// passes `nil` too.
+		// passes `nil` too. The tree's place takes `theme` as a cycle parameter that every call passes `nil`, which the
+		// facts answer as no parameter, so the world keeps its tree.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1533,7 +1534,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
 	}
 
 	// MARK: Private

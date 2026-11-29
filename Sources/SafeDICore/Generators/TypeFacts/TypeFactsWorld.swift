@@ -101,6 +101,16 @@ enum TypeFactsFunctionOpened: UInt8, Sendable {
 	case sendableInstantiatorBuilder
 	case sendableLazyWrapper
 	case otherSendableFunction
+
+	/// Whether the function is `@Sendable`.
+	var isSendable: Bool {
+		switch self {
+		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
+			true
+		case .none, .instantiatorBuilder:
+			false
+		}
+	}
 }
 
 /// One edge's facts, parallel to the graph's edge targets.
@@ -196,11 +206,9 @@ struct TypeFactsAnswer: Equatable, Sendable {
 struct TypeFactsOwedFacts: OptionSet, Sendable {
 	let rawValue: UInt8
 
-	/// The seam fill producer: whether a hole's property is still being built inside its own fill. Set on a fill and
-	/// on every declaration beneath one.
+	/// The fill channel (track C): whether a hole's property is still being built inside its own fill. Set on a fill the
+	/// channel refuses (`TypeFactsFillRefusal`) and on every declaration beneath one.
 	static let fillBeingBuilt = TypeFactsOwedFacts(rawValue: 1 << 0)
-	/// The mock root's pins: whether a mock read is pinned. Set on every declaration of a mock world.
-	static let mockRootPin = TypeFactsOwedFacts(rawValue: 1 << 1)
 	/// The mock root's required-receive records: what a read finds pinned or read above it. Set on every
 	/// declaration of a mock world.
 	static let mockRootRecord = TypeFactsOwedFacts(rawValue: 1 << 2)
@@ -256,7 +264,8 @@ protocol TypeFactsWorld {
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 
-	/// The roots the world is built from: one tonight. A world of several roots (every production root and seam, or every
+	/// The roots the world is built from: one for a world's graph, one per seed for the mock worlds' shared graph
+	/// (`MockWorldsSharedGraph`). A world of several roots (every production root and seam, or every
 	/// mock root, of one validation call) seeds a variant per root from that root's answers and shares the rest where
 	/// they agree; nothing per root lives on a variant.
 	var rootCount: Int { get }
@@ -313,6 +322,15 @@ protocol TypeFactsWorld {
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
 	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+
+	// The fill channel: the fills each call passes, in edge order.
+	var fillCount: Int { get }
+	/// The fill at `index`: its edge, the seam it fills a place of, and why the channel does not model it yet, if it does not.
+	func fill(_ index: Int) -> TypeFactsFill
+	/// The fields the fill at `index` binds for its tree, in their declared order: the call's edge to the fill answers a read
+	/// of one, and every other read of the fill's tree but its place's own label, which the fill builds, goes on to the
+	/// call's caller.
+	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -429,11 +447,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	var rootCount: Int {
-		1
+		variants.seedVariants.count
 	}
 
-	func rootVariant(_: Int) -> VariantID {
-		0
+	func rootVariant(_ root: Int) -> VariantID {
+		variants.seedVariants[root]
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
@@ -462,6 +480,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool {
 		variantBuildsInSendableFunction[Int(variant)]
+	}
+
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool {
+		variantIsMadeSendableByClosingCall[Int(variant)]
 	}
 
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
@@ -530,6 +552,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// A declaration being built is the one its own label's reads beneath it name, around the cycle it closes.
 		guard !answerIsBeingBuilt[Int(answer)] else { return true }
 		let declared = answerProperties[Int(answer)]
+		// A mock read's answer is what the mock root pins, no declaration.
+		guard declared >= 0 else { return false }
 		let label = readTable[Int(read)].label
 		return receives.received.columns(inRow: Int(declaration)).contains { received in
 			propertyFacts.labels[Int(received)] == label && propertyFacts.provides(declared, aFormReadBy: received)
@@ -735,5 +759,37 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts {
 		owedFactsByNode[Int(declaration)]
+	}
+
+	var fillCount: Int {
+		fills.count
+	}
+
+	func fill(_ index: Int) -> TypeFactsFill {
+		fills[index]
+	}
+
+	/// The indices of the fills whose edges are among `edges`, one node's: the fills are in edge order, as the graph meets
+	/// each node's fill arguments, so they are found by halving.
+	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int> {
+		func firstFill(atOrAfter edge: Int) -> Int {
+			var low = 0
+			var high = fills.count
+			while low < high {
+				let middle = (low + high) / 2
+				if Int(fills[middle].edge) < edge {
+					low = middle + 1
+				} else {
+					high = middle
+				}
+			}
+			return low
+		}
+		return firstFill(atOrAfter: edges.lowerBound)..<firstFill(atOrAfter: edges.upperBound)
+	}
+
+	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
+		let fill = fills[index]
+		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
 	}
 }

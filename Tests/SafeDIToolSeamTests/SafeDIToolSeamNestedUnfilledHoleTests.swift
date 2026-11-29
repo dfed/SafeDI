@@ -465,9 +465,6 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_aBuilder_S0_aBuilder() -> Instantiator<A>.Builder {
-		            return __safeDI_fillBody_536D4C5B5FAD9386()
-		        }
-		        func __safeDI_fillBody_536D4C5B5FAD9386() -> Instantiator<A>.Builder {
 		            func __safeDI_aBuilder() -> S1 {
 		                _ = S1.__safeDI_S1_97B8FCB68910DF92.self // If this line does not compile, compile the code SafeDI generates for module M1 into M1: under Bazel, add M1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		                return S1(__safeDI_bBuilder: __safeDI_bBuilder_S1())
@@ -475,9 +472,6 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		            return { _ in __safeDI_aBuilder() }
 		        }
 		        func __safeDI_bBuilder_S1_bBuilder() -> Instantiator<B>.Builder {
-		            return __safeDI_fillBody_8D03AD7BE10383FB()
-		        }
-		        func __safeDI_fillBody_8D03AD7BE10383FB() -> Instantiator<B>.Builder {
 		            func __safeDI_bBuilder() -> S0 {
 		                _ = S0.__safeDI_S0_FDC3835787986604.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		                return S0(__safeDI_aBuilder: __safeDI_aBuilder_S0())
@@ -625,7 +619,7 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [P1.self])\n")
 
 	/// `App`'s type whose internal mock calls `S0`'s public mock.
-	private static let screen = seamFixtureType(named: "Screen", declarations: ["@Instantiated let s: S0"])
+	static let screen = seamFixtureType(named: "Screen", declarations: ["@Instantiated let s: S0"])
 		.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
 
 	/// The source of a public final class `name` decorated with `@Instantiable(arguments)`, conforming to
@@ -642,7 +636,7 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 	/// `q: any Q`, which nothing fulfills; with `publicMocks`, each type of the chain is no seam but generates a public
 	/// mock and has an internal initializer, so another module's mock calls it. `App` lists every module and declares
 	/// `app`.
-	private static func modules(depth: Int, innerDeclaration: String? = nil, app: [String], host: Bool = false, withT: Bool = false, publicMocks: Bool = false) -> [ModuleFixture] {
+	static func modules(depth: Int, innerDeclaration: String? = nil, app: [String], host: Bool = false, withT: Bool = false, publicMocks: Bool = false) -> [ModuleFixture] {
 		var base = (0..<depth).map { "public protocol P\($0): AnyObject {}" }
 		if withT {
 			base += ["public protocol Q: AnyObject {}", seamFixtureType(named: "T", isSeam: true, declarations: ["@Instantiated let q: any Q"])]

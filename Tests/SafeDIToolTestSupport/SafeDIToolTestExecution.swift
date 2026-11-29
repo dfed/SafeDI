@@ -376,11 +376,24 @@ func executeSafeDIToolTest(
 																				try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
 																					try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
 																						try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
-																							// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
-																							try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
-																								// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-																								try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																									try await tool.generate()
+																							// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
+																							try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+																								// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
+																								try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
+																									// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+																									try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+																										// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
+																										// (`TypeFactsSendableConfigurationsChecks`).
+																										try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
+																											// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
+																											try await MockTreeNamesChecks.sweeping {
+																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																													try await tool.generate()
+																												}
+																											}
+																										}
+																									}
 																								}
 																							}
 																						}
@@ -470,6 +483,9 @@ func executeSafeDIToolTest(
 			// apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16).
 			let membersReadApart = GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles)
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)
+			// A fill's shared body is a function only where two or more fills of its root call it (`FillBodyCallerChecks`).
+			let bodiesCalledFewerThanTwice = FillBodyCallerChecks.bodiesCalledFewerThanTwice(in: generatedFiles)
+			#expect(bodiesCalledFewerThanTwice.isEmpty, "\(bodiesCalledFewerThanTwice.joined(separator: "\n"))", sourceLocation: sourceLocation)
 		}
 
 		let moduleInfoFile = try moduleInfoOutput.map { try ModuleInfoFile(moduleInfoData: Data(contentsOf: $0)) }

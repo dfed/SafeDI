@@ -338,20 +338,17 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            let __safeDI_gadgetSendableBuilder_top_secondBuilder = __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values())
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
 		            @inline(never) func __safeDI_firstBuilder_SubA_first() -> any First {
-		                @inline(never) func __safeDI_fillBody_E6065FEF86DF39AB() -> any First {
-		                    @inline(never) func __safeDI_first() -> DefaultFirst {
-		                        @inline(never) @Sendable nonisolated func __safeDI_subBBuilder() -> SubB {
-		                            let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.subBBuilder_secondBuilder_Values())
-		                            _ = SubB.__safeDI_SubB_3200C917631BE20F.self\(seamCallComment(seam: "SubB", module: "Feature"))
-		                            return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB(up: __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder))
-		                        }
-		                        let subBBuilder = SendableInstantiator<SubB>(__safeDI_subBBuilder)
-		                        return DefaultFirst(subBBuilder: subBBuilder)
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    @inline(never) @Sendable nonisolated func __safeDI_subBBuilder() -> SubB {
+		                        let __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.subBBuilder_secondBuilder_Values())
+		                        _ = SubB.__safeDI_SubB_3200C917631BE20F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB(up: __safeDI_gadgetSendableBuilder_subBBuilder_secondBuilder))
 		                    }
-		                    let first: any First = __safeDI_first()
-		                    return first
+		                    let subBBuilder = SendableInstantiator<SubB>(__safeDI_subBBuilder)
+		                    return DefaultFirst(subBBuilder: subBBuilder)
 		                }
-		                return __safeDI_fillBody_E6065FEF86DF39AB()
+		                let first: any First = __safeDI_first()
+		                return first
 		            }
 		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> any Second {
 		                @inline(never) func __safeDI_second() -> DefaultSecond {
@@ -1622,9 +1619,6 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_defaultGadget_GadgetBuilder_Host_DefaultSecond_Scope_gadgetBuilder() -> ErasedInstantiator<Int, any Gadget>.Builder {
-		            return __safeDI_fillBody_276D5A0E02338750()
-		        }
-		        func __safeDI_fillBody_276D5A0E02338750() -> ErasedInstantiator<Int, any Gadget>.Builder {
 		            func __safeDI_gadgetBuilder(id: Int) -> DefaultGadget {
 		                DefaultGadget(id: id)
 		            }
@@ -1846,19 +1840,16 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        @inline(never) func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
 		            @inline(never) func __safeDI_firstBuilder_SubA_first() -> any First {
-		                @inline(never) func __safeDI_fillBody_BA52FFAEF1077E38() -> any First {
-		                    @inline(never) func __safeDI_first() -> DefaultFirst {
-		                        @inline(never) func __safeDI_subB() -> SubB {
-		                            _ = SubB.__safeDI_SubB_3200C917631BE20F.self\(seamCallComment(seam: "SubB", module: "Feature"))
-		                            return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB())
-		                        }
-		                        let subB: SubB = __safeDI_subB()
-		                        return DefaultFirst(subB: subB)
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    @inline(never) func __safeDI_subB() -> SubB {
+		                        _ = SubB.__safeDI_SubB_3200C917631BE20F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_SubB())
 		                    }
-		                    let first: any First = __safeDI_first()
-		                    return first
+		                    let subB: SubB = __safeDI_subB()
+		                    return DefaultFirst(subB: subB)
 		                }
-		                return __safeDI_fillBody_BA52FFAEF1077E38()
+		                let first: any First = __safeDI_first()
+		                return first
 		            }
 		            @inline(never) func __safeDI_firstBuilder_Top() -> Top.__safeDI_FirstCarrier<any First> {
 		                .init(subA: __safeDI_firstBuilder_SubA())
@@ -3110,9 +3101,6 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
 		        @inline(never) func __safeDI_firstBuilder_SubA_first() -> any First {
-		            return __safeDI_fillBody_E925A13D9ADE9B07()
-		        }
-		        @inline(never) func __safeDI_fillBody_E925A13D9ADE9B07() -> any First {
 		            @inline(never) func __safeDI_first() -> DefaultFirst {
 		                let x = X()
 		                @inline(never) func __safeDI_subB() -> SubB {
@@ -4881,23 +4869,20 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            let __safeDI_gadgetSendableBuilder_top_secondBuilder = __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values())
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
 		            @inline(never) func __safeDI_firstBuilder_SubA_first() -> any First {
-		                @inline(never) func __safeDI_fillBody_11982ACDBA6E08D5() -> any First {
-		                    @inline(never) func __safeDI_first() -> DefaultFirst {
-		                        @inline(never) @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
-		                            let __safeDI_gadgetSendableBuilder_relayBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.relayBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.relayBuilder_secondBuilder_Values())
-		                            _ = Relay.__safeDI_Relay_8EFA7EEA9C19A38B.self\(seamCallComment(seam: "Relay", module: "Feature"))
-		                            @inline(never) func __safeDI_secondBuilder_Relay(up: Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay.__safeDI_SecondCarrier<any Second> {
-		                                .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
-		                            }
-		                            return Relay(__safeDI_secondBuilder: __safeDI_secondBuilder_Relay(up: __safeDI_gadgetSendableBuilder_relayBuilder_secondBuilder))
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    @inline(never) @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		                        let __safeDI_gadgetSendableBuilder_relayBuilder_secondBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.relayBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.relayBuilder_secondBuilder_Values())
+		                        _ = Relay.__safeDI_Relay_8EFA7EEA9C19A38B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        @inline(never) func __safeDI_secondBuilder_Relay(up: Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay.__safeDI_SecondCarrier<any Second> {
+		                            .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
 		                        }
-		                        let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
-		                        return DefaultFirst(relayBuilder: relayBuilder)
+		                        return Relay(__safeDI_secondBuilder: __safeDI_secondBuilder_Relay(up: __safeDI_gadgetSendableBuilder_relayBuilder_secondBuilder))
 		                    }
-		                    let first: any First = __safeDI_first()
-		                    return first
+		                    let relayBuilder = SendableInstantiator<Relay>(__safeDI_relayBuilder)
+		                    return DefaultFirst(relayBuilder: relayBuilder)
 		                }
-		                return __safeDI_fillBody_11982ACDBA6E08D5()
+		                let first: any First = __safeDI_first()
+		                return first
 		            }
 		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> any Second {
 		                @inline(never) func __safeDI_second() -> DefaultSecond {
@@ -5472,28 +5457,25 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            let __safeDI_gadgetSendableBuilder_top_secondBuilder = __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values())
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
 		            @inline(never) func __safeDI_firstBuilder_SubA_first() -> any First {
-		                @inline(never) func __safeDI_fillBody_503AD9A322CE6489() -> any First {
-		                    @inline(never) func __safeDI_first() -> DefaultFirst {
-		                        @inline(never) @Sendable nonisolated func __safeDI_hubBuilder() -> Hub {
-		                            let __safeDI_gadgetSendableBuilder_hubBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.hubBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.hubBuilder_Values())
-		                            let __safeDI_gadgetSendableBuilder_relay_secondBuilder = __safeDI_gadgetSendableBuilder_hubBuilder.relay_secondBuilder(SafeDIScope_Gadget.Hub_Scope.relay_secondBuilder_Values())
-		                            @inline(never) func __safeDI_relay() -> Relay {
-		                                _ = Relay.__safeDI_Relay_8EFA7EEA9C19A38B.self\(seamCallComment(seam: "Relay", module: "Feature"))
-		                                @inline(never) func __safeDI_secondBuilder_Relay(up: Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay.__safeDI_SecondCarrier<any Second> {
-		                                    .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
-		                                }
-		                                return Relay(__safeDI_secondBuilder: __safeDI_secondBuilder_Relay(up: __safeDI_gadgetSendableBuilder_relay_secondBuilder))
+		                @inline(never) func __safeDI_first() -> DefaultFirst {
+		                    @inline(never) @Sendable nonisolated func __safeDI_hubBuilder() -> Hub {
+		                        let __safeDI_gadgetSendableBuilder_hubBuilder = __safeDI_gadgetSendableBuilder_top_firstBuilder_Sendable.hubBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.hubBuilder_Values())
+		                        let __safeDI_gadgetSendableBuilder_relay_secondBuilder = __safeDI_gadgetSendableBuilder_hubBuilder.relay_secondBuilder(SafeDIScope_Gadget.Hub_Scope.relay_secondBuilder_Values())
+		                        @inline(never) func __safeDI_relay() -> Relay {
+		                            _ = Relay.__safeDI_Relay_8EFA7EEA9C19A38B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            @inline(never) func __safeDI_secondBuilder_Relay(up: Relay.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Relay.__safeDI_SecondCarrier<any Second> {
+		                                .init(subB: __safeDI_secondBuilder_SubB(up: up.subB))
 		                            }
-		                            let relay: Relay = __safeDI_relay()
-		                            return Hub(relay: relay)
+		                            return Relay(__safeDI_secondBuilder: __safeDI_secondBuilder_Relay(up: __safeDI_gadgetSendableBuilder_relay_secondBuilder))
 		                        }
-		                        let hubBuilder = SendableInstantiator<Hub>(__safeDI_hubBuilder)
-		                        return DefaultFirst(hubBuilder: hubBuilder)
+		                        let relay: Relay = __safeDI_relay()
+		                        return Hub(relay: relay)
 		                    }
-		                    let first: any First = __safeDI_first()
-		                    return first
+		                    let hubBuilder = SendableInstantiator<Hub>(__safeDI_hubBuilder)
+		                    return DefaultFirst(hubBuilder: hubBuilder)
 		                }
-		                return __safeDI_fillBody_503AD9A322CE6489()
+		                let first: any First = __safeDI_first()
+		                return first
 		            }
 		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_SubB_second(__safeDI_top_secondBuilder: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> any Second {
 		                @inline(never) func __safeDI_second() -> DefaultSecond {
@@ -5649,7 +5631,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	/// depends on it; with `upperTypes`, `Upper` (package `Up`), which depends on both; and `App` (package `Other`), which
 	/// depends on every module before it. Each type of the graph conforms to `Sendable` when
 	/// `isSendable`. `X` is a final class when `xIsFinalClass`, so the value comparison tells two instances apart.
-	private struct Fixture {
+	struct Fixture {
 		init(
 			isSendable: Bool = false,
 			xIsFinalClass: Bool = false,

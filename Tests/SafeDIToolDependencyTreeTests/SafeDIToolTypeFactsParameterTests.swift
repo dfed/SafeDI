@@ -42,7 +42,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsDeclared_whenEveryCallAnswersRequiredReceiveWithAValue() async throws {
 		// `Toolbar`, inside `A`, receives `theme`, which `Root` declares and `B` declares again before it closes the cycle
 		// on `A`: the function is `__safeDI_aBuilder(theme: Theme)`.
@@ -58,7 +58,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParametersOptionalInBodysOrder_whenReceivesAreOnlyIfAvailable() async throws {
 		// `Ring0` receives `zeta` only if available before its `leaf` receives `alpha` so, and the cycle `Ring1` closes
 		// reads its own label, which is no parameter: the function is `__safeDI_ring0Builder(zeta: Zeta?, alpha: Alpha?)`.
@@ -76,7 +76,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_takesNoParameter_whenEveryCallPassesNilForReceiveOnlyIfAvailable() async throws {
 		// `Root` and `T0` each build their `logger` after their `t3Builder`, and `T4` and `T5` declare none, so no call of
 		// `T3`'s function has a logger to pass: the label is no parameter, and the body is passed `nil` for it.
@@ -89,7 +89,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		["@Instantiated let logger: Logger", "@Instantiated let t5: T5"],
 		["@Instantiated let t5: T5", "@Instantiated let logger: Logger"],
 	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_keepsParameter_whenOneCallBindsLabelEveryOtherCallPassesNilFor(t4Declares: [String]) async throws {
 		// As above, but `T4` declares a `logger` of its own, in either order with the `T5` that closes the cycle, whose
 		// call passes that logger. Every other call still passes `nil`, which the optional parameter carries.
@@ -99,7 +99,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesNoParameter_whenReadIsNotOneOfTheVariantsDeclaration() async throws {
 		let report = try await rootReport(of: Self.loggerFixture(t4Declares: []))
 		let graph = report.graph
@@ -114,7 +114,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesNoParameter_whenReadAsksWhatAMockRootPins() async throws {
 		// A mock root's world reads what the root pins for a label, which is no value a function is handed.
 		let fixture = Self.loggerFixture(t4Declares: []).map { $0.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)") }
@@ -131,7 +131,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsOptionalWrapper_whenOneCallPassesLazilyInstantiatedWrapperAndAnotherNil() async throws {
 		// `Second` declares the theme lazily and `Third` declares none, so `Leaf`'s one function is passed the wrapper
 		// and `nil`: `__safeDI_leafBuilder(theme: LazilyInstantiated<Theme>?)`.
@@ -141,7 +141,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsWrapper_whenNoCallOfTheWrappersVariantPassesNil() async throws {
 		// `First` declares the theme by value and `Second` lazily, so `Leaf` has a function for each, and no call of the
 		// wrapper's passes `nil`: `__safeDI_leafBuilder(theme: Theme?)` and
@@ -152,7 +152,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsSendableWrapper_whenSendableLazilyInstantiatedWrapperAnswersTheReceive() async throws {
 		// `Second` declares the theme lazily, `First` as a `SendableLazilyInstantiated` and `Third` declares none: the
 		// lazy wrapper's function takes the `nil`, and the Sendable wrapper's is
@@ -163,7 +163,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesOneParameterAsOptionalWrapper_whenOneBodyReadsLabelByValueAndThroughItsWrapper() async throws {
 		// `Leaf` receives the theme's value and its `Sub` the wrapper, both only if available; `Second` declares the theme
 		// lazily and `Third` declares none. A function takes one parameter per label, the wrapper, whose instance the
@@ -174,7 +174,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsWrapper_whenConstantInsideCycleReceivesValueLazilyInstantiatedWrappersAnswer() async throws {
 		// `Toolbar`, inside `A`, receives the theme by value, which `Root` and `B` each declare lazily: each call passes its
 		// wrapper, so the function is `__safeDI_aBuilder(theme: LazilyInstantiated<Theme>)`, as the tree writes it. The
@@ -193,7 +193,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsWrapper_whenFunctionsOwnTypeReceivesValueLazilyInstantiatedWrappersAnswer() async throws {
 		// `T3` itself receives the session by value, which `Root` and `T0` each declare lazily: the tree writes
 		// `__safeDI_t3Builder(session: LazilyInstantiated<Session>)`, and the body reads the wrapper’s instance.
@@ -209,7 +209,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesParameterAsWrapper_whenBuilderInsideCycleReceivesValueLazilyInstantiatedWrappersAnswer() async throws {
 		// `D`, built by a builder inside `A`, receives `x` by value, which `Root` and `Mid` each declare lazily: the tree
 		// writes `__safeDI_aBuilder(x: LazilyInstantiated<X>)` and `__safeDI_dBuilder(x: LazilyInstantiated<X>)`.
@@ -227,7 +227,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_keysReaderApart_whenOnePlaceBindsLabelAsValueAndAnotherAsLazilyInstantiatedWrapper() async throws {
 		// `Reader` receives `theme` by value beneath `Plain`, which declares the value, and beneath `Lazy`, which declares
 		// its wrapper: a read is keyed by the declaration that answers it, wrapper included, so `Reader` is two variants.
@@ -245,7 +245,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesMadeAgainMateAsParameter_whenPlaceBetweenFunctionAndItsCloserDeclaresTheMate() async throws {
 		// `DetailA`, inside `A`, receives `bBuilder`, a mate of `A`'s loop of builders, and `StepA` declares `bBuilder`
 		// between `A` and the `aBuilder` that closes the cycle on it: the tree writes `__safeDI_aBuilder(bBuilder:)`.
@@ -265,7 +265,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_typesNoParameter_whenLoopOfOneMakesItselfAgain() async throws {
 		// `Detail`, inside `Screen`, receives `screenBuilder`, the builder of `Screen` itself, which `Step` closes the
 		// cycle with: a member's own label is rebound, never a parameter, so the tree writes `__safeDI_screenBuilder()`.
@@ -308,7 +308,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	/// `Root`'s declaration order, declares the `theme` it names, if any, then builds `leafBuilder`. A `subTheme` gives
 	/// `Leaf` a `Sub` that receives `theme` only if available in that form.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_namesNearestDeclarationEachClosingCallPasses_whenCallsBeneathOtherDeclarationsCloseOneCycle() async throws {
 		// `T` receives `mark` and opens `C` and `D`, each of which opens `T` again. Beneath `C`, both `C` and `E` declare
 		// `mark`, so the call in `E` passes `E`'s, the nearest, although the parameter notes `C`'s, which comes first in
@@ -336,7 +336,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_takesEachLabelItsPlacesTakeOnce_whenFunctionIsBuiltAtSeveralPlacesOfOneCycle() async throws {
 		// `T`'s function is built at the root and again inside `C`, `D` and `E`: each variant takes the labels any of its
 		// places takes, each once, in the order the walk meets them.
@@ -360,7 +360,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsParametersOfFunction_whenLazyCycleRunsThroughTwoHundredTypes() async throws {
 		// The fold walks a place's body and the declarations between it and its closers with explicit stacks, so a cycle far
 		// deeper than a concurrency thread's stack holds recursion for is folded (`SafeDIToolDeepTreeTests`' header).
@@ -369,7 +369,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsParametersOfFunction_whenLazyCycleRunsThroughTwoHundredTypes() async throws {
 		// The mock's fold of the fixture above, which a mock root's tree compares with the tree's parameters.
 		let report = try await rootReport(of: Self.deepCycleFixture(depth: 200, rootGeneratesMock: true), forMockGeneration: true, skipCompileVerification: true)
@@ -422,11 +422,15 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		return Set(variants.map { report.variantParameters[$0] })
 	}
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func rootReport(of types: [String], forMockGeneration: Bool = false, skipCompileVerification: Bool = false) async throws -> TypeFactsReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		_ = try await ConstructionMemoOracle.$observer.withValue(TaskLocalFunction { _, _, report in continuation.yield(report) }) {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
+			// A walk that recursed per type of a deep cycle would overflow the half-megabyte stack of a thread on Apple
+			// platforms, so the run is on one on every platform.
+			try await withHalfMegabyteStack {
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
+			}
 		}
 		continuation.finish()
 		var reports = [TypeFactsReport]()

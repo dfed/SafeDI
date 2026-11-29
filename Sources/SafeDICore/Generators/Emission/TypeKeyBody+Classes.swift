@@ -108,6 +108,18 @@ extension TypeKeyLayout {
 			forwardedProperties: record.forwardedProperties.map(\.asSource),
 			reads: reads[body],
 		))]
+		// A function that begins with a statement of its kind's writes other text than one that does not.
+		if let leadingStatement = record.leadingStatement {
+			key.append(parts.id(of: .leadingStatement(leadingStatement)))
+		}
+		// A function that returns the property's type spells it, and erases in its body.
+		if record.returnsPropertyType {
+			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))
+		}
+		// A function that writes `return` before a lone value is another function's text.
+		if record.functionAlwaysWritesReturn {
+			key.append(parts.id(of: .text("writesReturn")))
+		}
 		for argument in record.arguments {
 			key.append(parts.id(of: .argument(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property.asSource)))
 		}
@@ -148,9 +160,9 @@ extension TypeKeyLayout {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: record.isErased, isExtension: record.isExtension)
-		case let .closer(record, _):
-			return .call(property: record.property.asSource, isErased: record.isErased, isExtension: record.isExtension)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension)
+		case let .closer(record, target):
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension)
 		case let .inline(record):
 			let arguments = record.arguments.map { "\($0.argumentLabel):\($0.label):\($0.property.asSource)" }.joined(separator: ",")
 			return .text("inline|\(record.property.asSource)|\(record.concreteType.asSource)|\(record.target.callee)|\(record.isErased)|\(record.isExtension)|\(record.lineEnd)|\(arguments)|\(record.constructionShape(shapes: &parts).joined(separator: ";"))")
@@ -167,6 +179,8 @@ extension TypeKeyLayout {
 	func inPlaceCallShape(_ call: InPlaceCall) -> String {
 		let record = call.record
 		var shape = [
+			// The property's form, which decides the wrapper the call is bound in (`bindingOfInPlaceCall(of:)`).
+			"\(record.property.propertyType)",
 			record.property.asSource,
 			record.concreteType.asSource,
 			record.target.callee,
@@ -176,7 +190,9 @@ extension TypeKeyLayout {
 			record.functionName,
 			record.lineEnd,
 			record.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ","),
-			record.leadingStatement?.spelled ?? "",
+			record.leadingStatement.map { "\($0)" } ?? "",
+			// The values the call is forwarded, which its function takes as parameters.
+			record.forwardedProperties.map(\.asSource).joined(separator: ","),
 		]
 		for (position, argument) in record.arguments.enumerated() {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")

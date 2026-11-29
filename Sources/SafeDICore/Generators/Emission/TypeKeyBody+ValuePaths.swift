@@ -95,7 +95,8 @@ extension ValuePath {
 		switch self {
 		case .rootDeclaration,
 		     .passedArgument,
-		     .emptyInitialization:
+		     .emptyInitialization,
+		     .handedToChildrenByPlacingBody:
 			[]
 		case let .read(read):
 			[read]
@@ -104,6 +105,8 @@ extension ValuePath {
 			base.value.reads
 		case let .call(_, value, arguments, _):
 			value.reads + arguments
+		case let .implicitMemberCall(_, arguments):
+			arguments
 		case let .spliced(segments):
 			segments.flatMap(\.reads)
 		}
@@ -116,7 +119,9 @@ extension ValuePath {
 		case .rootDeclaration,
 		     .read,
 		     .passedArgument,
-		     .emptyInitialization:
+		     .emptyInitialization,
+		     .implicitMemberCall,
+		     .handedToChildrenByPlacingBody:
 			[]
 		case let .memberRead(_, base),
 		     let .optionalMemberRead(_, base):
@@ -142,7 +147,9 @@ extension ValuePath {
 		switch self {
 		case .rootDeclaration,
 		     .read,
-		     .emptyInitialization:
+		     .emptyInitialization,
+		     .implicitMemberCall,
+		     .handedToChildrenByPlacingBody:
 			[]
 		case let .passedArgument(name):
 			[name]
@@ -205,8 +212,10 @@ extension PassedArgument {
 		     .memberRead,
 		     .optionalMemberRead,
 		     .call,
+		     .implicitMemberCall,
 		     .emptyInitialization,
-		     .spliced:
+		     .spliced,
+		     .handedToChildrenByPlacingBody:
 			part(parts: &parts)
 		}
 	}
@@ -314,6 +323,11 @@ extension TypeKeyLayout {
 			return spelledValue(of: read, inClass: owner, before: index)
 		case let .emptyInitialization(type):
 			return "\(type.asSource)()"
+		case .handedToChildrenByPlacingBody:
+			// The body that places a record resolves it before any of the record is spelled
+			// (`resolvingHandedToChildrenByPlacingBody(to:)`): a path that still holds it spells nothing, and its root keeps the
+			// path key's body. Once no root keeps that body, this is a plain error instead.
+			return nil
 		case let .memberRead(name, base):
 			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0).\(name)" }
 		case let .optionalMemberRead(name, base):
@@ -331,6 +345,13 @@ extension TypeKeyLayout {
 			} else {
 				return "\(receiver).\(name)(\(joined))"
 			}
+		case let .implicitMemberCall(name, arguments):
+			var spelledArguments = [String]()
+			for argument in arguments {
+				guard let value = spelledValue(of: argument, inClass: owner, before: index) else { return nil }
+				spelledArguments.append("\(argument.argumentLabel.spelledAsArgumentLabel): \(value)")
+			}
+			return ".\(name)(\(spelledArguments.joined(separator: ", ")))"
 		case let .spliced(segments):
 			var spelled = ""
 			for segment in segments {
@@ -413,6 +434,8 @@ struct StructuralKeyParts {
 			reads: [String],
 		)
 		case argument(argumentLabel: String, label: String, property: String)
+		/// The statement a place's function begins with (`BuiltPlaceRecord.leadingStatement`).
+		case leadingStatement(CallGuard)
 		/// A part spelled as text: what a construction does besides calling its target, or an inline or alias statement.
 		case text(String)
 		case parameter(name: String, type: String)
@@ -448,8 +471,10 @@ struct StructuralKeyParts {
 		case passedArgument(String)
 		case member(name: String, base: Int, throughOptional: Bool)
 		case call(name: String, value: Int, arguments: [String], argumentsWrapper: String?)
+		case implicitMemberCall(name: String, arguments: [String])
 		case emptyInitialization(String)
 		case spliced([Segment])
+		case handedToChildrenByPlacingBody
 	}
 
 	/// A segment of a spliced path: its text, its value's id, or the function's name, each a case of its own so no two
@@ -494,8 +519,14 @@ struct StructuralKeyParts {
 					argumentsWrapper: argumentsWrapper?.asSource,
 				)
 				break reading
+			case let .implicitMemberCall(name, arguments):
+				node = .implicitMemberCall(name: name, arguments: arguments.map(\.shape))
+				break reading
 			case let .emptyInitialization(type):
 				node = .emptyInitialization(type.asSource)
+				break reading
+			case .handedToChildrenByPlacingBody:
+				node = .handedToChildrenByPlacingBody
 				break reading
 			case let .spliced(segments):
 				var spliced = [Segment]()

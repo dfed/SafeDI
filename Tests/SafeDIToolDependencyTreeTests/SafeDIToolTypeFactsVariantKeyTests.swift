@@ -79,7 +79,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 	mutating func generate_keysNilWithTheWrapper_whenReceiveOnlyIfAvailableIsAnsweredLazilyUnderOneParentAndNilUnderTheOther() async throws {
 		// No answer in the declared form reaches `x`, so `nil` keys with the lazy wrapper (rule A's second stage): one optional
 		// wrapper parameter carries both.
-		let report = try await rootReport(of: [
+		let (report, refusals) = try await rootReportAndNodeRecordRefusals(of: [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
 			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let x: LazilyInstantiated<X>", "@Instantiated let child: Child"]),
 			seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let child: Child"]),
@@ -88,6 +88,9 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		])
 
 		#expect(variantCount(ofNodeDeclaring: "Child as child: Child", in: report) == 1, "\(report.world)")
+		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
+		// through (rule 3), so the records accept the world.
+		#expect(refusals == [nil])
 	}
 
 	@Test
@@ -291,11 +294,11 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_answersBoundButNotProvided_whenNearestDeclarationOfLabelIsAnotherType() async throws {
+	mutating func generate_answersNone_whenNearestDeclarationOfLabelIsAnotherType() async throws {
 		// `Entry0` binds `mark: OtherMark` before it builds `ring0Builder`, whose `Ring0` receives `mark: Mark?` only if
-		// available: the answer at the edge is bound, but provides no form the subtree reads, so the call passes `nil`, as
-		// the generated `Ring0(ring1Builder: ring1Builder, mark: nil)` does. A farther `mark: Mark` above `Entry0` would be
-		// rejected as hidden in the chain, so nothing farther is handed.
+		// available: the declaration at the edge provides no form the subtree reads, so the call answers both reads none, as
+		// the generated `Ring0(ring1Builder: ring1Builder, mark: nil)` passes `nil`. A farther `mark: Mark` above `Entry0`
+		// would be rejected as hidden in the chain, so nothing farther is handed.
 		let report = try await rootReport(of: [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
 			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
@@ -305,9 +308,9 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
 		])
 
-		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) by `mark: OtherMark`.
-		#expect(report.world.contains("[\"bound beingBuilt\", \"bound declared not provided\", \"bound declared not provided\"]"), "\(report.world)")
-		#expect(report.world.components(separatedBy: "not provided").count == 3, "\(report.world)")
+		// The call of `Ring0` answers its two reads of `mark` (only if available, and optional) none.
+		#expect(report.world.contains("[\"bound beingBuilt\", \"none\", \"none\"]"), "\(report.world)")
+		#expect(report.world.components(separatedBy: "not provided").count == 1, "\(report.world)")
 	}
 
 	@Test
@@ -692,7 +695,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		// `nil` is keyed at `Third`'s call of `MidB`, and the wrapper at `Second`'s of `MidA`: the two meet only at `Leaf`,
 		// beneath both. What reaches the read is folded up the calls that bind nothing for it, so `MidB`'s `nil` still keys
 		// with the wrapper and `Leaf` has one variant, as 2.4.x writes one function.
-		let report = try await rootReport(of: [
+		let (report, refusals) = try await rootReportAndNodeRecordRefusals(of: [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let second: Second", "@Instantiated let third: Third"]),
 			seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let theme: LazilyInstantiated<Theme>", "@Instantiated let midA: MidA"]),
 			seamFixtureType(named: "Third", isFinalClass: true, declarations: ["@Instantiated let midB: MidB"]),
@@ -704,6 +707,9 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 1, "\(report.world)")
 		#expect(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []].isEmpty, "\(TypeFactsChecks.findings(of: report).findingsByCheck[10, default: []])")
+		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
+		// through (rule 3), so the records accept the world.
+		#expect(refusals == [nil])
 	}
 
 	@Test
@@ -1459,6 +1465,23 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			largest = report
 		}
 		return largest
+	}
+
+	/// The root's facts report, and the refusals of the node records of the roots laid out from them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private func rootReportAndNodeRecordRefusals(of types: [String], root: String = "Root") async throws -> (TypeFactsReport, [String?]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let report = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await rootReport(of: types, root: root)
+			}
+		}
+		continuation.finish()
+		var refusals = [String?]()
+		for await nodeRecordsReport in stream where nodeRecordsReport.root == root {
+			refusals.append(nodeRecordsReport.refusal)
+		}
+		return (report, refusals)
 	}
 
 	/// `Leaf` receives `theme` only if available, as `leafTheme`, and builds itself again through `leafBuilder`, so 2.4.x

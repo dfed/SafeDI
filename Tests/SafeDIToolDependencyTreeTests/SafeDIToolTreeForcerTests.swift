@@ -25,7 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// What makes `generate` build a root's place tree (`TreeForcer`): a root node records lay out, which nothing else reads
-/// the tree of, builds none, and `--tree-forcers-output` lists, for each root and seam, what made the run build its tree.
+/// the tree of, builds none, a root of a module with seams that is none of its own seams included, and
+/// `--tree-forcers-output` lists, for each root and seam, what made the run build its tree.
 struct SafeDIToolTreeForcerTests: ~Copyable {
 	// MARK: Initialization
 
@@ -70,8 +71,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsEveryTree_whenModuleHoldsSeam() async throws {
-		let (forcers, _) = try await treeForcers(
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenItsNodeRecordsAcceptItsWorld() async throws {
+		let (forcers, heldTaskCounts) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
 				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
@@ -79,9 +80,53 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
-		// Node records make the records of the root's world, which calls the seam, and of the seam's own world.
+		// Node records lay out the root's world, which calls the seam and passes it no fill, and the seam's own world, so
+		// neither builds a tree.
 		#expect(forcers == """
-		Root\tseam world
+		Root\tnone
+		Screen\tnone
+		roots that built a tree: 0 of 2
+
+		""")
+		#expect(heldTaskCounts == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTreeForSeamsOwnRoot_whenItsWorldCallsAnotherSeam() async throws {
+		let (forcers, _) = try await treeForcers(
+			of: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+				seamFixtureType(named: "Service", declarations: []),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		// A call of a seam is checked on the tree of the seam that makes it (`validateNoSeamTierOmitsProvidedValue`).
+		#expect(forcers == """
+		Root\tnone
+		Panel\tnone
+		Screen\tseam world
+		roots that built a tree: 1 of 3
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamsOwnRootsTree_whenRunDrawsDOTGraph() async throws {
+		let (forcers, _) = try await treeForcers(
+			of: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+				seamFixtureType(named: "Service", declarations: []),
+			],
+			buildDOTFileOutput: true,
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tDOT graph
 		Screen\tseam world
 		roots that built a tree: 2 of 2
 
@@ -90,9 +135,28 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsNoTree_whenRootBuildsNothing() async throws {
-		// A root with no dependencies has no generated initializer: its node records lay it out as nothing, as its tree
-		// would write it, so nothing forces its tree.
+	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndNodeRecordsRefuseRootsWorld() async throws {
+		// `Root`'s tree builds `Step` again through an `Instantiator` that `Detail` receives, a loop node records refuse.
+		let (forcers, _) = try await treeForcers(
+			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tkind cycle
+		Screen\tnone
+		roots that built a tree: 1 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenRootHasNoDependencies() async throws {
+		// A root with no dependencies has no generated initializer, which the engine lays out from its records as the tree
+		// writes it.
 		let (forcers, _) = try await treeForcers(of: [
 			"""
 			@Instantiable(isRoot: true)
@@ -104,6 +168,29 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsAppRootsTree_whenRootsSeamCallDefersParameterSendable() async throws {
+		// `Screen`'s `Panel`, built in a `SendableInstantiator`'s `@Sendable` function, receives `token`, so the seam defers
+		// its pass-through `token` `@Sendable`, and the capture check reads `Root`'s call of it from `Root`'s tree. `Screen`'s
+		// own root's keys are seeded from its parameters, so node records lay it out with no tree.
+		let (forcers, _) = try await treeForcers(
+			of: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+				seamFixtureType(named: "Panel", declarations: ["@Received let token: Token"], conformances: ", Sendable"),
+				seamFixtureType(named: "Token", declarations: [], conformances: ", Sendable"),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tseam call defers a parameter @Sendable
+		Screen\tnone
+		roots that built a tree: 1 of 2
 
 		""")
 	}
@@ -184,25 +271,142 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTree_whenRenameOfSharedTypeIsFulfilledByWrapperOnFirstPathAndValueOnSecond() async throws {
+	mutating func generate_laysOutRoot_whenRenameOfSharedTypeIsFulfilledByWrapperOnFirstPathAndValueOnSecond() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.renameFulfilledByWrapperAndValue(lazyParentFirst: true))
-		// `Reader`'s rename is called beneath both parents, which answer its `x` as a wrapper's instance and as a value. The
-		// two forms key apart, so `Reader` has two variants, which a production world refuses.
+		// The rename beneath both parents keys its read of `x` by the form that answers it, so it has a variant beneath each,
+		// and each variant's record binds it as its own key says: `x.instance` beneath `LazyParent`, `x` beneath `Holder`.
+		// Every test compares the records' code with the tree's (`NodeRecordsChecks`).
 		#expect(forcers == """
-		Root\tkind nodeHasSeveralVariants
-		roots that built a tree: 1 of 1
+		Root\tnone
+		roots that built a tree: 0 of 1
 
 		""")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTree_whenRenameOfSharedTypeIsFulfilledByValueOnFirstPathAndWrapperOnSecond() async throws {
+	mutating func generate_buildsAppRootsTree_whenRootsSeamCallOmitsParameter() async throws {
+		// `Library`'s `Panel`, whose `public` tier omits the `token` its `Badge` receives only if available, since `Token`
+		// is internal: `App`'s call of that tier is one `validateNoSeamTierOmitsProvidedValue` judges from `Root`'s tree.
+		let forcersByRoot = try await treeForcersReported(byModules: [
+			ModuleFixture(
+				name: "Library",
+				packageName: "App",
+				swiftFileContent: [
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let badge: Badge"]),
+					"""
+					@Instantiable
+					public struct Badge: Instantiable {
+					    init(token: Token?) {
+					        self.token = token
+					    }
+
+					    @Received(onlyIfAvailable: true) let token: Token?
+					}
+					""",
+					"""
+					@Instantiable
+					struct Token: Instantiable {
+					    init() {}
+					}
+					""",
+				],
+				dependencies: [],
+			),
+			ModuleFixture(name: "Feature", packageName: "Other", swiftFileContent: [
+				"import Library\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel"]),
+			], dependencies: ["Library"]),
+		])
+		#expect(forcersByRoot["Root"] == ["seam call omits a parameter"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenRenameOfSharedTypeIsFulfilledByValueOnFirstPathAndWrapperOnSecond() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.renameFulfilledByWrapperAndValue(lazyParentFirst: false))
-		// The same world with the root's properties swapped: the refusal does not follow which parent is declared first.
+		// The same world with the root's properties swapped: which record each variant gets does not follow which parent is
+		// declared first.
 		#expect(forcers == """
-		Root\tkind nodeHasSeveralVariants
-		roots that built a tree: 1 of 1
+		Root\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesNoNodeRecordsOfAppRoot_whenRootsSeamCallPassesFill() async throws {
+		// `Library`'s seam `Panel` instantiates `Service`, which only `Feature` implements, so `Feature`'s call of `Panel`
+		// fills that hole. The walk of `Root`'s world finds the fill before node records are made, so the forcer is the
+		// walk's, not the kind node records would refuse the world with (`kind fill`).
+		let forcersByRoot = try await treeForcersReported(byModules: [
+			ModuleFixture(
+				name: "Library",
+				packageName: "App",
+				swiftFileContent: [
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let service: any Service"]),
+					"""
+					public protocol Service {}
+					""",
+				],
+				dependencies: [],
+			),
+			ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+				"import Library\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel"]),
+				"""
+				import Library
+
+				@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+				public struct DefaultService: Instantiable, Service {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Library"]),
+		])
+		#expect(forcersByRoot["Root"] == ["seam call passes a fill"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenRenameKeepingItsLabelReadsInstanceOfLazilyInstantiatedPropertyAbove() async throws {
+		// `Settings` renames `analytics` under its own label, so its scope binds the label the rename reads: the rename's
+		// key names the wrapper above, which its record reads the instance of, as the tree does.
+		let (forcers, _) = try await treeForcers(of: Self.keepLabelRenames(nestedRename: false))
+		#expect(forcers == """
+		Root\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenRenameKeepingItsLabelReadsRenameKeepingItsLabelAbove() async throws {
+		// `Detail`, beneath `Settings`, renames `analytics` under its own label too: its key names `Settings`' rename, the
+		// nearest declaration, never the wrapper above `Settings`, so its record matches the tree's code
+		// (`NodeRecordsChecks`), and the engine lays the root out, the rename read before its binding as one from outside.
+		let (forcers, _) = try await treeForcers(of: Self.keepLabelRenames(nestedRename: true))
+		#expect(forcers == """
+		Root\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test(arguments: [
+		(analyticsType: "Analytics", analyticsFirst: true),
+		(analyticsType: "Analytics", analyticsFirst: false),
+		(analyticsType: "LazilyInstantiated<Analytics>", analyticsFirst: true),
+		(analyticsType: "LazilyInstantiated<Analytics>", analyticsFirst: false),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenRenameKeepingItsLabelOnlyIfAvailableReadsDeclarationAbove(analyticsType: String, analyticsFirst: Bool) async throws {
+		// `Settings` renames `analytics` only if available under its own label: its optional reads of the label reach past
+		// its scope's own binding to the value or the wrapper above, whichever the root declares first, as the tree reads it.
+		let (forcers, _) = try await treeForcers(of: Self.keepLabelRenames(nestedRename: false, analyticsType: analyticsType, analyticsFirst: analyticsFirst, onlyIfAvailable: true))
+		#expect(forcers == """
+		Root\tnone
+		roots that built a tree: 0 of 1
 
 		""")
 	}
@@ -221,6 +425,82 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		seamFixtureType(named: "Tag", declarations: []),
 		seamFixtureType(named: "Service", declarations: []),
 	]
+
+	/// `Root`, which builds `Screen`, a seam of its own module, beside `rootDeclarations`, and `Screen`'s `Service`.
+	private static func rootCallingOwnSeam(rootDeclarations: [String]) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"] + rootDeclarations),
+			seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+			seamFixtureType(named: "Service", declarations: []),
+		]
+	}
+
+	/// A root that instantiates `analytics` as a `LazilyInstantiated<Analytics>` and builds `Settings`, which renames it under
+	/// its own label as an `EventTracker`; with `nestedRename`, `Settings` builds `Detail`, which renames `Settings`' rename
+	/// under the same label as an `AnyTracker`. `analyticsType` is the type the root instantiates `analytics` as,
+	/// `analyticsFirst` orders the root's two properties, and `onlyIfAvailable` makes `Settings`' rename one only if available.
+	private static func keepLabelRenames(nestedRename: Bool, analyticsType: String = "LazilyInstantiated<Analytics>", analyticsFirst: Bool = true, onlyIfAvailable: Bool = false) -> [String] {
+		let rootProperties = ["@Instantiated let analytics: \(analyticsType)", "@Instantiated let settingsBuilder: Instantiator<Settings>"]
+		var files = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(analytics: \(analyticsType), settingsBuilder: Instantiator<Settings>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    \((analyticsFirst ? rootProperties : rootProperties.reversed()).joined(separator: "\n    "))
+			}
+			""",
+			"""
+			public protocol EventTracker {}
+
+			@Instantiable
+			public final class Analytics: EventTracker, Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		if nestedRename {
+			files.append("""
+			@Instantiable
+			public final class Settings: Instantiable {
+			    public init(analytics: EventTracker, detail: Detail) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "analytics", ofType: Analytics.self) let analytics: EventTracker
+			    @Instantiated let detail: Detail
+			}
+			""")
+			files.append("""
+			public struct AnyTracker: EventTracker {
+			    public init(_ tracker: EventTracker) {}
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(analytics: AnyTracker) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "analytics", ofType: EventTracker.self, erasedToConcreteExistential: true) let analytics: AnyTracker
+			}
+			""")
+		} else {
+			files.append("""
+			@Instantiable
+			public final class Settings: Instantiable {
+			    public init(analytics: EventTracker\(onlyIfAvailable ? "?" : "")) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "analytics", ofType: Analytics.self\(onlyIfAvailable ? ", onlyIfAvailable: true" : "")) let analytics: EventTracker\(onlyIfAvailable ? "?" : "")
+			}
+			""")
+		}
+		return files
+	}
 
 	/// A root whose two parents each build a `Reader` whose rename is fulfilled by `x`: `LazyParent` declares `x` as a
 	/// `LazilyInstantiated<X>` and builds `Reader` through an `Instantiator`, and `ValueParent` declares `x` as an `X`
@@ -260,5 +540,21 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			heldTaskCounts.append(count)
 		}
 		return (try String(contentsOf: output, encoding: .utf8), heldTaskCounts)
+	}
+
+	/// What made the run of each of `modules` build each root's tree, by root, as the node records report each root a run
+	/// generates (`NodeRecordsReport.treeForcers`): empty for a root laid out from its node records alone.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func treeForcersReported(byModules modules: [ModuleFixture]) async throws -> [String: [String]] {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var forcersByRoot = [String: [String]]()
+		for await report in stream where !report.isMockRoot {
+			forcersByRoot[report.root] = report.treeForcers.map(\.description)
+		}
+		return forcersByRoot
 	}
 }
