@@ -72,6 +72,7 @@ public struct SeamHolesCursorReport: Sendable, Equatable {
 				record("site.internalName", String(reflecting: site?.internalName))
 				record("site.fields", String(reflecting: site?.fields))
 				record("site.uncarriedDeclarations", String(reflecting: site?.uncarriedDeclarations.map(\.property)))
+				record("site.enumPlace", String(reflecting: site?.enumPlace.map { [$0.enumTypeName, $0.caseName, String(reflecting: $0.memberValuesTypeName), String(reflecting: $0.values)] }))
 				record("routeMembers.last", String(reflecting: generator.siteRouteMembers.last))
 				record("carrierSite", String(reflecting: generator.siteCarrierUse))
 			case .root, .property:
