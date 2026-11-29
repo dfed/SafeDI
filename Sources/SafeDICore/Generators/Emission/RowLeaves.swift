@@ -104,9 +104,10 @@ extension TypeKeyLayout {
 		// A row the world reads as a leaf and also meets beneath another leaf is one class of the world built whole, numbered
 		// where it is met first: a leaf that reaches another leaf, or a class the world read itself, is walked instead, with
 		// the rows between, and every other leaf still reads.
-		var passClassesOfLeaves = Set<Int>()
+		// A leaf is told by its row: the pass may lay one row out in two classes.
+		var rowsOfLeaves = Set<Int32>()
 		for owner in membersByClass.indices {
-			if let passClass = leafSkeleton(ofClass: owner)?.passClass, !passClassesOfLeaves.insert(passClass).inserted, let row = classes[passClass].row {
+			if let row = leafSkeleton(ofClass: owner).flatMap({ classes[$0.passClass].row }), !rowsOfLeaves.insert(row).inserted {
 				rowsToWalk.insert(row)
 			}
 		}
@@ -131,7 +132,7 @@ extension TypeKeyLayout {
 				guard descendantByPassClass[passClass] == nil else { continue }
 				let prelaidClass = classes[passClass]
 				parentByPassClass[passClass] = parent
-				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, !passClassesOfLeaves.contains(passClass) else {
+				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, prelaidClass.row.map(rowsOfLeaves.contains) != true else {
 					// A leaf met beneath another is walked too: two leaves of one row would each declare its function.
 					var walked: Int? = passClass
 					while let next = walked {
