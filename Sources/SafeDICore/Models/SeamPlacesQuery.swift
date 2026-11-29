@@ -441,12 +441,16 @@ extension SeamSignature.Places {
 					let opens = places.levels[key.level].opensSendableFunction.isPresent
 					let crossesHere = opens && !key.crossed
 					let level = key.level
-					return transitions(from: key.level, state: key.state).map { parent, state in
+					let passesCycleParameter = passedCycleParameter(at: key) != nil
+					var parameterItself = key
+					parameterItself.readsCycleParameterItself = true
+					return (passesCycleParameter ? [(parameterItself, { $0 })] : []) + transitions(from: key.level, state: key.state).map { parent, state in
 						(AnswerKey(level: parent, label: key.label, state: state, crossed: key.crossed || opens), { [unowned self] element in
 							var element = element
 							if crossesHere {
 								element.answer = element.answer.crossingFunction(at: level)
 							}
+							guard !passesCycleParameter || Self.isJudgedWherePassed(element.answer) else { return nil }
 							if tracksReentry, case .none = element.reentry {
 								element.reentry = reentry(ofLabel: key.label, atLevel: level, beneath: parent, placeIsInFurtherSendableFunction: key.crossed)
 							}
@@ -524,8 +528,10 @@ extension SeamSignature.Places {
 					let past = [(Node(level: node.level, state: node.state, phase: .past), false)]
 					switch node.phase {
 					case let .beforeDeclaration(function, reentry):
-						if let decided = decidedAnswer(at: node.level, label: label, state: node.state, function: function) {
-							let answer = function == SeamSignature.Places.Answer.siteFunction ? element.answer.crossingFunction(at: SeamSignature.Places.Answer.siteFunction) : element.answer
+						let answer = function == SeamSignature.Places.Answer.siteFunction ? element.answer.crossingFunction(at: SeamSignature.Places.Answer.siteFunction) : element.answer
+						// A route that reads what a call passes a cycle parameter goes on past the parameter to the call's route.
+						let readsPastCycleParameter = function == nil && Self.isJudgedWherePassed(answer) && passedCycleParameter(at: AnswerKey(level: node.level, label: label, state: node.state, crossed: false)) != nil
+						if !readsPastCycleParameter, let decided = decidedAnswer(at: node.level, label: label, state: node.state, function: function) {
 							guard decided == answer, reentry == element.reentry else { return [] }
 							guard function == nil, case let .field(level, index) = decided, let hiding = places.declaration(level: level, declaration: index).fillFieldHiding else {
 								return element.hidden == nil ? past : []
@@ -1512,6 +1518,9 @@ extension SeamSignature.Places {
 			let state: RouteState
 			/// Whether a `@Sendable` function lies between the level and the place.
 			let crossed: Bool
+			/// Whether the key stands for the level's cycle parameter of the label itself, apart from what each call of the
+			/// function passes it (`passedCycleParameter(at:)`).
+			var readsCycleParameterItself = false
 		}
 
 		private struct LevelStateKey: Hashable {
@@ -1655,12 +1664,35 @@ extension SeamSignature.Places {
 			return validity
 		}
 
+		/// The index of the declaration of `key`'s label at its level where it is a parameter of the builder function a lazy
+		/// cycle closes on, which the place reads as a field, and each call of the function passes it what the call's route
+		/// binds of the label; `nil` where the label's declaration there is anything else, or the place is past a `@Sendable`
+		/// function, which binds no parameter of a function outside it.
+		///
+		/// The laps of a place are one case, which reads what differs between them through the parameter: its field is the
+		/// parameter, and what each route passes it is judged where that route's call is, once per route
+		/// (`answerChildren(of:)`).
+		private func passedCycleParameter(at key: AnswerKey) -> Int? {
+			guard !key.crossed, !key.readsCycleParameterItself, let index = lastDeclarationIndexByLabel[key.level][key.label], isValid(key.level, key.state) else { return nil }
+			let declaration = places.declaration(level: key.level, declaration: index)
+			return declaration.isCycleParameter && declaration.isBoundBeforeNextProperty && !declaration.isSeamParameter && !places.levels[key.level].parents.isEmpty ? index : nil
+		}
+
+		/// What a route that passes a cycle parameter its value adds to the place's answers: only a value bound outside the
+		/// `@Sendable` function the call is made in, which that function cannot hand the parameter. A field, the caller's own or
+		/// an uncarried declaration on the route is the parameter's value, which the place reads through the parameter.
+		private static func isJudgedWherePassed(_ answer: SeamSignature.Places.Answer) -> Bool {
+			answer.isBoundOutsideSendableFunction
+		}
+
 		private func directAnswers(of key: AnswerKey) -> [SeamSignature.Places.Answer]? {
 			if let index = lastDeclarationIndexByLabel[key.level][key.label] {
 				guard isValid(key.level, key.state) else { return [] }
 				let declaration = places.declaration(level: key.level, declaration: index)
 				guard declaration.isBoundBeforeNextProperty else { return [.uncarried(level: key.level, declaration: index)] }
-				guard key.crossed else { return [.field(level: key.level, declaration: index)] }
+				guard key.crossed else {
+					return passedCycleParameter(at: key) == nil ? [.field(level: key.level, declaration: index)] : nil
+				}
 				// A parameter of the seam is the caller's own, which a fill reads from its own scope.
 				return declaration.isSeamParameter ? [.callersOwn] : [.boundOutsideSendableFunction(level: key.level, declaration: index, functionLevel: SeamSignature.Places.Answer.pendingFunction)]
 			}
@@ -1673,12 +1705,18 @@ extension SeamSignature.Places {
 		private func answerChildren(of key: AnswerKey) -> [(AnswerKey, (SeamSignature.Places.Answer) -> SeamSignature.Places.Answer?)] {
 			let opens = places.levels[key.level].opensSendableFunction.isPresent
 			let crossesHere = opens && !key.crossed
-			return transitions(from: key.level, state: key.state).map { parent, state in
+			let passesCycleParameter = passedCycleParameter(at: key) != nil
+			let parents = transitions(from: key.level, state: key.state).map { parent, state in
 				let level = key.level
-				return (AnswerKey(level: parent, label: key.label, state: state, crossed: key.crossed || opens), { answer in
-					crossesHere ? answer.crossingFunction(at: level) : answer
+				return (AnswerKey(level: parent, label: key.label, state: state, crossed: key.crossed || opens), { (answer: SeamSignature.Places.Answer) -> SeamSignature.Places.Answer? in
+					let answer = crossesHere ? answer.crossingFunction(at: level) : answer
+					return !passesCycleParameter || Self.isJudgedWherePassed(answer) ? answer : nil
 				})
 			}
+			guard passesCycleParameter else { return parents }
+			var parameterItself = key
+			parameterItself.readsCycleParameterItself = true
+			return [(parameterItself, { $0 })] + parents
 		}
 
 		/// Which levels some route reaches in plain code, and which some route reaches inside a `@Sendable` function: a fixed

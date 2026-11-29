@@ -654,7 +654,7 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		// The fills each call passes, with their fill paths and whether each builds in a `@Sendable` function.
-		let fillBuildsInSendableFunction = TypeFactsFillSendability.buildsInSendableFunction(
+		let (fillBuildsInSendableFunction, isMadeSendableByCycle) = TypeFactsFillSendability.buildsInSendableFunction(
 			in: graph,
 			edgeIsFill: edgeIsFill,
 			opensSendableFunction: nodes.map { node in
@@ -792,6 +792,7 @@ struct TypeFactsGraph: Sendable {
 		self.nodeProperties = nodeProperties
 		self.builtTypes = builtTypes
 		self.edgeFacts = edgeFacts
+		self.isMadeSendableByCycle = isMadeSendableByCycle
 		cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
 		self.bindings = bindings
 		self.bindingOffsets = bindingOffsets
@@ -1421,6 +1422,9 @@ struct TypeFactsGraph: Sendable {
 	let builtTypes: [Int32]
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
 	let edgeFacts: [TypeFactsEdge]
+	/// Per node, whether its builder function is `@Sendable` because a cycle closes on it from inside a `@Sendable` function
+	/// (`TypeFactsFillSendability.buildsInSendableFunction(in:edgeIsFill:opensSendableFunction:calls:keyCount:)`).
+	let isMadeSendableByCycle: [Bool]
 	/// What only a world that holds a cycle has (`TypeFactsCycleFacts`): `nil` where no declaration is on a cycle and
 	/// none has a twin, so no caller can ask such a world a cycle's facts.
 	let cycleFacts: TypeFactsCycleFacts?

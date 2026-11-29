@@ -2341,22 +2341,11 @@ extension DependencyTreeGenerator {
 			nil
 		}
 		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, proof: proof, instantiables: instantiables)
-		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, and each own site keeps the
-		// case its walk's case matched. Where the walk keeps a place in a case per lap of a loop of builders or of a ring and
-		// the facts in one, the walk's cases of that place are carried with their levels until the cycle fold splits it
-		// (`SeamAssembledPlaces.replacing(_:ownCaseOfUnmatchedStoredCase:)`), found by the facts' case of their sites' owner
-		// declaration, hole edge and family.
-		if NodeRecordsObservation.assemblesPlacesFromFacts, !holesAndPlaces.places.cases.isEmpty, let assembledPlaces {
-			let stored = holesAndPlaces.places
-			var ownCaseOfStoredCase = [Int: Int]()
-			for (site, storedIndex) in holesAndPlaces.caseIndexBySite where stored.cases[storedIndex].passedUp == nil {
-				if let index = assembledPlaces.ownCaseIndex(ofSiteReachedBy: site.path.map { .property($0) }, isBuiltInSendableFunction: stored.cases[storedIndex].isBuiltInSendableFunction) {
-					ownCaseOfStoredCase[storedIndex] = min(ownCaseOfStoredCase[storedIndex] ?? index, index)
-				}
-			}
-			let (places, assembledIndexOfStoredCase) = assembledPlaces.replacing(stored, ownCaseOfUnmatchedStoredCase: ownCaseOfStoredCase)
+		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
+		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
+		if let (places, caseIndexBySite) = holesAndPlaces.assembledBesideWalk {
 			holesAndPlaces.places = places
-			holesAndPlaces.caseIndexBySite = holesAndPlaces.caseIndexBySite.compactMapValues { assembledIndexOfStoredCase[$0] }
+			holesAndPlaces.caseIndexBySite = caseIndexBySite
 		}
 		let shapedBuilders = Self.shapedBuilders(
 			of: seam,
