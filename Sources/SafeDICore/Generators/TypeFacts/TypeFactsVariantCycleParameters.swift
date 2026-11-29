@@ -64,9 +64,30 @@ struct TypeFactsVariantCycleParameters {
 		closingCallsByVariant[variant] ?? []
 	}
 
+	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
+	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
+	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them; empty for a
+	/// `nil` entry and at a place whose function takes none. One pass along the route.
+	func parameterLabelsAtEachPlace(along route: [DeclarationID?]) -> [[String]] {
+		var membersAboveByGroup = [Int32: [DeclarationID]]()
+		return route.map { declaration in
+			guard let declaration else { return [] }
+			let group = cycleGroups[Int(declaration)]
+			let membersAbove = group < 0 ? [] : membersAboveByGroup[group, default: []]
+			if group >= 0 {
+				membersAboveByGroup[group, default: []].append(declaration)
+			}
+			return parameterLabelsByPlace[TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)] ?? []
+		}
+	}
+
 	let parametersByVariant: [VariantID: [Parameter]]
 	let parametersAtEachPlaceByVariant: [VariantID: [[Parameter]]]
 	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
+	/// The labels each place's function takes, for the places a variant is met at whose function takes a parameter.
+	let parameterLabelsByPlace: [TypeFactsCycleFunctionParameters.Place: [String]]
+	/// Each declaration's group (`TypeFactsCycleFunctionParameters.cycleGroups`).
+	let cycleGroups: [Int32]
 }
 
 extension TypeFactsGraph {
@@ -138,6 +159,7 @@ extension TypeFactsGraph {
 		var parametersByVariant = [VariantID: [TypeFactsVariantCycleParameters.Parameter]]()
 		var parametersAtEachPlaceByVariant = [VariantID: [[TypeFactsVariantCycleParameters.Parameter]]]()
 		var closingCallsByVariant = [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]()
+		var parameterLabelsByPlace = [CyclePlace: [String]]()
 		if !parametersByPlace.isEmpty {
 			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
 			// the order the walk meets them; each place of a variant is visited once.
@@ -161,6 +183,7 @@ extension TypeFactsGraph {
 							placeParameters.append(TypeFactsVariantCycleParameters.Parameter(parameter: parameter, receiver: receiver))
 						}
 					}
+					parameterLabelsByPlace[place] = placeParameters.map(\.parameter.property.label)
 					var parametersAtEachPlace = parametersAtEachPlaceByVariant[variant, default: []]
 					if !parametersAtEachPlace.contains(where: { $0.map(\.identity) == placeParameters.map(\.identity) }) {
 						parametersAtEachPlace.append(placeParameters)
@@ -180,6 +203,6 @@ extension TypeFactsGraph {
 				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
-		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant, closingCallsByVariant: closingCallsByVariant)
+		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant, closingCallsByVariant: closingCallsByVariant, parameterLabelsByPlace: parameterLabelsByPlace, cycleGroups: solved.cycleGroups)
 	}
 }

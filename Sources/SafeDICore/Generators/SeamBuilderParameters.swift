@@ -39,7 +39,8 @@ extension DependencyTreeGenerator {
 	/// scope that makes it, bound before its children, and `parameters` are the mock's root level
 	/// (`PublicMockRootLevel`), whose `namesApartAtRoot` no level declares and whose `receiversByParameter` are the declarations
 	/// that receive each parameter's own form (`PublicMockRootLevel.receiversByField`). `assembledPlaces` is a seam's place
-	/// graph from its facts (`SeamAssembledPlaces`), which the fields are to be read by case from.
+	/// graph from its facts (`SeamAssembledPlaces`), which the fields are to be read by case from, and `factsView` the facts
+	/// it is assembled from (`SeamFactsView`), which the site walk reads.
 	static func holes(
 		of seam: Instantiable,
 		generator: ScopeGenerator,
@@ -47,6 +48,7 @@ extension DependencyTreeGenerator {
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
 		parameters: [SeamSignature.Parameter],
 		assembledPlaces: SeamAssembledPlaces? = nil,
+		factsView: SeamFactsView? = nil,
 		receiversByParameter: [Property: [SeamSignature.Receiver]] = [:],
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
@@ -615,10 +617,30 @@ extension DependencyTreeGenerator {
 				)
 			},
 		)
-		if let assembledPlaces {
+		// The facts site walk runs beside the tree's only where the levels are observed, until it replaces the tree's walk.
+		if draftsPlaceLevels, let assembledPlaces, let factsView {
+			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
 			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
 				treeSitePaths: sites.map(\.sitePath),
-				factsSitePaths: SeamSiteWalk.ownSitePaths(world: assembledPlaces.drafts.world),
+				factsSitePaths: factsSites.map(\.path),
+				factsRoutes: factsSites.map(\.route),
+				factsSitesOpenSendableFunction: factsSites.map(\.opensSendableFunction),
+				factsCaseIndices: factsSites.map(\.caseIndex),
+				factsCycleParameterLabelsAtPosition: factsSites.map(\.cycleParameterLabelsAtPosition),
+				factsHoleContents: factsSites.map { site in
+					site.contents.map { contents in
+						SeamSignature.Places.Observation.SiteWalk.HoleContents(
+							declaredPathToOwner: contents.declaredPathToOwner,
+							typesToOwner: contents.typesToOwner,
+							stack: contents.stack,
+							fields: contents.fields,
+							uncarriedDeclarations: contents.uncarriedDeclarations,
+							declarationsHiddenByFields: contents.declarationsHiddenByFields,
+							calledCopyDeclarations: contents.calledCopyDeclarations,
+						)
+					}
+				},
+				factsPlaces: assembledPlaces.places,
 			)
 		}
 		observedPlaceLevels?.cursorReport = assembledPlaces.map { SeamHolesCursorReport(tree: generator, places: $0) }

@@ -44,6 +44,13 @@ struct SeamAssembledPlaces {
 	/// Whether some variant's function takes different cycle parameters at different places
 	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
 	let takesDifferentCycleParametersAtSomePlace: Bool
+	/// The level each drafted level is built in line as, and each fill call's entry level (`SeamPlacesLevelAssembly`),
+	/// which place a route of the facts walk (`SeamSiteWalk`) in the graph.
+	let inLineLevelByDraft: [SeamPlacesLevelID: Int]
+	let entryLevelByCall: [SeamPlacesLevelID: Int]
+	/// The cycle parameters each variant's function takes, where some variant's function takes one
+	/// (`SeamPlacesLevelAssembly.cycleParametersTakenAtSomePlace`).
+	let cycleParametersTakenAtSomePlace: TypeFactsVariantCycleParameters?
 
 	/// Whether the graph holds a level a cycle parameter is reached at along several routes
 	/// (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`) where some variant's function takes different
@@ -51,6 +58,53 @@ struct SeamAssembledPlaces {
 	/// Where every variant takes one list of parameters wherever it is placed, its level's one list is that list.
 	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
 		takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes
+	}
+
+	/// The route in the graph of the hole a `.place` event of `walk` hands, with the route the walk holds at that event:
+	/// each scope's level before its next edge, root first, a fill's call's level followed by the fill's entry level, the
+	/// hole's owner level last; `nil` where a level was not assembled.
+	func route(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> SeamSignature.Places.Route? {
+		guard let levels = levels(of: walk.route), let owner = inLineLevelByDraft[hole.level] else { return nil }
+		return SeamSignature.Places.Route(levels: levels + [owner])
+	}
+
+	/// The levels of the scopes `route` steps from, root first: each scope's level before the step's edge, a fill's call's
+	/// level followed by the fill's entry level; `nil` where a level was not assembled.
+	func levels(of route: [SeamSiteWalkStep]) -> [Int]? {
+		var levels = [Int]()
+		for step in route {
+			switch step.kind {
+			case .property:
+				guard let level = inLineLevelByDraft[step.level] else { return nil }
+				levels.append(level)
+			case .fill:
+				guard let level = inLineLevelByDraft[step.level], let entry = entryLevelByCall[step.level] else { return nil }
+				levels += [level, entry]
+			case .filled:
+				break
+			}
+		}
+		return levels
+	}
+
+	/// For each level of the route `route(of:to:)` gives the same hole, the labels its variant's function takes as cycle
+	/// parameters at the place the route builds it, in the order it takes them, for `SeamSignature.Places.RouteAnswers` to
+	/// read only those of its level's cycle parameters; empty for a fill's entry level. `nil` where no variant's function
+	/// takes a cycle parameter.
+	func cycleParameterLabelsAtPosition(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> [[String]]? {
+		guard let cycleParametersTakenAtSomePlace else { return nil }
+		var declarations = [DeclarationID?]()
+		for step in walk.route {
+			switch step.kind {
+			case .property:
+				declarations.append(drafts.world.declaration(of: step.level.variant))
+			case .fill:
+				declarations += [drafts.world.declaration(of: step.level.variant), nil]
+			case .filled:
+				break
+			}
+		}
+		return cycleParametersTakenAtSomePlace.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)])
 	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
@@ -189,6 +243,9 @@ extension SeamPlacesDrafts {
 			unassembled: caseAssembly.unassembled,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			takesDifferentCycleParametersAtSomePlace: assembly.takesDifferentCycleParametersAtSomePlace,
+			inLineLevelByDraft: assembly.inLineLevelByDraft,
+			entryLevelByCall: assembly.entryLevelByCall,
+			cycleParametersTakenAtSomePlace: assembly.cycleParametersTakenAtSomePlace,
 		)
 	}
 }

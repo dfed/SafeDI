@@ -31,8 +31,13 @@ struct SeamPlacesCursor: Hashable, Sendable {
 /// A seam's facts graph with each declaration's edges indexed by step, which steps a cursor down the seam's tree in
 /// constant time per child: built once per pass of the seam, before the pass builds its tree.
 struct SeamPlacesCursorWorld: Sendable {
+	/// The seam's facts, which its place graph is drafted from.
+	let view: SeamFactsView
 	/// The world the seam's place graph is drafted from.
-	let world: TypeFactsGraph
+	var world: TypeFactsGraph {
+		view.world
+	}
+
 	/// Each step's edge index among its declaration's edges, or `-1` where two of them take the step: two edges of one
 	/// property, or two fills of one call named by one key.
 	private let edgeByStep: [StepKey: Int32]
@@ -45,8 +50,9 @@ struct SeamPlacesCursorWorld: Sendable {
 		let step: SeamPlacesRouteStep
 	}
 
-	init(world: TypeFactsGraph) {
-		self.world = world
+	init(view: SeamFactsView) {
+		self.view = view
+		let world = view.world
 		let fillKeyByEdge = Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first })
 		let fillBuildsInSendableFunctionByEdge = Dictionary(world.fills.map { ($0.edge, $0.buildsInSendableFunction) }, uniquingKeysWith: { first, _ in first })
 		var edgeByStep = [StepKey: Int32]()
