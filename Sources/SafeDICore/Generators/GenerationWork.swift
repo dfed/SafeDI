@@ -100,6 +100,10 @@ public struct GenerationWork: Sendable {
 		/// them; walked along every path, layers of screens that each build every screen of the next layer were read
 		/// once per path.
 		case collectingDeclarationsOfACycle
+		/// Collecting the same from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
+		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
+		/// or the paths through them.
+		case collectingCycleReentriesFromFacts
 		/// Finding, for a child a scope on a site's path builds after the property that leads to the site, the first carrier
 		/// among its siblings that it requires (`DependencyTreeGenerator.fields(of:)`): the properties the child
 		/// requires, where they are fewer than the scope's carriers and each is looked up, or else the carriers compared

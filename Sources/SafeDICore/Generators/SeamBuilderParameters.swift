@@ -637,6 +637,7 @@ extension DependencyTreeGenerator {
 							uncarriedDeclarations: contents.uncarriedDeclarations,
 							declarationsHiddenByFields: contents.declarationsHiddenByFields,
 							calledCopyDeclarations: contents.calledCopyDeclarations,
+							cycleReentryDeclarations: contents.cycleReentryDeclarations,
 						)
 					}
 				},

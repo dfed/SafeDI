@@ -48,9 +48,8 @@ struct SeamAssembledPlaces {
 	/// which place a route of the facts walk (`SeamSiteWalk`) in the graph.
 	let inLineLevelByDraft: [SeamPlacesLevelID: Int]
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
-	/// The cycle parameters each variant's function takes, where some variant's function takes one
-	/// (`SeamPlacesLevelAssembly.cycleParametersTakenAtSomePlace`).
-	let cycleParametersTakenAtSomePlace: TypeFactsVariantCycleParameters?
+	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesLevelAssembly.variantCycleParameters`).
+	let variantCycleParameters: TypeFactsVariantCycleParameters?
 
 	/// Whether the graph holds a level a cycle parameter is reached at along several routes
 	/// (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`) where some variant's function takes different
@@ -92,7 +91,7 @@ struct SeamAssembledPlaces {
 	/// read only those of its level's cycle parameters; empty for a fill's entry level. `nil` where no variant's function
 	/// takes a cycle parameter.
 	func cycleParameterLabelsAtPosition(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> [[String]]? {
-		guard let cycleParametersTakenAtSomePlace else { return nil }
+		guard let variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
 		var declarations = [DeclarationID?]()
 		for step in walk.route {
 			switch step.kind {
@@ -104,7 +103,7 @@ struct SeamAssembledPlaces {
 				break
 			}
 		}
-		return cycleParametersTakenAtSomePlace.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)])
+		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)])
 	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
@@ -245,7 +244,7 @@ extension SeamPlacesDrafts {
 			takesDifferentCycleParametersAtSomePlace: assembly.takesDifferentCycleParametersAtSomePlace,
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
-			cycleParametersTakenAtSomePlace: assembly.cycleParametersTakenAtSomePlace,
+			variantCycleParameters: assembly.variantCycleParameters,
 		)
 	}
 }

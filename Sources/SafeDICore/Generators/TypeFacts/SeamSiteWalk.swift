@@ -194,7 +194,7 @@ struct SeamSiteWalk {
 
 	/// What a hole of the seam's own tree holds, read off the graph its facts assemble along the site's route: what of
 	/// `SeamSignature.Hole` a site decides, but the presentation additions of the calls that present it (the called
-	/// copies, the declarations replaced on paths to calls) and the cycle re-entries, which come with the fold.
+	/// copies, the declarations replaced on paths to calls).
 	struct HoleContents {
 		let declaredPathToOwner: [SeamSignature.Hole.DeclaredProperty]
 		let typesToOwner: [SeamSignature.Hole.PathType]
@@ -207,6 +207,9 @@ struct SeamSiteWalk {
 		/// own (`SeamBuilderParameters.unreadableInsideFills`): of a label no scope from the fill's root down reads, nor the
 		/// filled hole carries.
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+		/// What the cycles of the seam's tree hand the site's owner when they build it again
+		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`).
+		let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
 	}
 
 	/// The seam's own sites, in the order the walk reaches them, placed in `places`, each with its hole's contents: one
@@ -241,6 +244,7 @@ struct SeamSiteWalk {
 			let fillContexts: [FillContext]
 		}
 		var presentingCalls = [PresentingCall]()
+		var reentryMemo = SeamCycleReentryMemo()
 		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
 			var contexts = [FillContext]()
 			var declaredBeneath = Set<String>()
@@ -306,6 +310,7 @@ struct SeamSiteWalk {
 							uncarriedDeclarations: answers.uncarried.compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) },
 							declarationsHiddenByFields: answers.hiddenByFields,
 							calledCopyDeclarations: [],
+							cycleReentryDeclarations: places.cycleReentries(of: walk, to: hole, answers: answers, memo: &reentryMemo),
 						)
 					}
 				}
@@ -365,6 +370,7 @@ struct SeamSiteWalk {
 					uncarriedDeclarations: contents.uncarriedDeclarations,
 					declarationsHiddenByFields: contents.declarationsHiddenByFields,
 					calledCopyDeclarations: calledCopies,
+					cycleReentryDeclarations: contents.cycleReentryDeclarations,
 				),
 			)
 		}
