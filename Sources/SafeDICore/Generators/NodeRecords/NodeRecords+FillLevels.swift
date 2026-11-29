@@ -72,7 +72,7 @@ struct FillInnerScopes: Sendable {
 	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		guard !isInsideFill(call, in: world) else { throw .fill }
 		guard let mockRootHoles else {
-			return Self.levelsTakingNoStruct(of: world.scope(of: call))
+			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
 		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
 		return Self.levels(of: world.scope(of: call), callPath: callPath, seamHoles: mockRootHoles)
