@@ -132,6 +132,10 @@ extension DependencyTreeGenerator {
 		let recordsTreeRootRefusals = MockRootNamesFromFactsObservation.observer != nil
 		var treeRootRefusals = [TypeDescription: UnbuiltMockRoot.Refusal]()
 		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
+		// The world root of each mock root that keeps its tree, in order, only where a test compares the omissions of
+		// public mock tiers its world folds with those its tree's walk finds (`TypeFactsPublicMockTierOmissionsObservation`).
+		let omissionsComparer = TypeFactsPublicMockTierOmissionsObservation.comparesWalk
+		var omissionWorldRoots = [ConstructionScope]()
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
 		// What each mock root's world answers of its tree's checks, where a test compares them with the tree.
@@ -255,6 +259,9 @@ extension DependencyTreeGenerator {
 				if keepsTreeWorldRoots {
 					treeWorldRootsByType[instantiable.concreteInstantiable] = mockRootTree.worldRoot
 				}
+				if omissionsComparer != nil {
+					omissionWorldRoots.append(mockRootTree.worldRoot)
+				}
 				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, foreignPublicMockTypes: foreignPublicMockTypes) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
@@ -292,6 +299,18 @@ extension DependencyTreeGenerator {
 			}
 			if !callsUnderOtherMockCondition.isEmpty {
 				mockRootErrors.append(.publicMockUnderOtherMockCondition(callsUnderOtherMockCondition))
+			}
+			if let omissionsComparer {
+				let folded = omissionWorldRoots.flatMap { TypeFactsPublicMockTierOmissions.omissions(of: TypeFactsGraph(root: $0, forMockGeneration: true)) }
+				func listed(_ omissions: [ScopeGenerator.PublicMockTierOmission]) -> [String] {
+					omissions
+						.map(\.sourceDiagnostics)
+						.uniqued()
+						.sorted { SourceDiagnostic.precedesInSourceOrder($0[0], $1[0]) }
+						.flatMap(\.self)
+						.map { "\($0)" }
+				}
+				omissionsComparer.function(TypeFactsPublicMockTierOmissionsComparison(folded: listed(folded), walked: listed(omissions)))
 			}
 			if !omissions.isEmpty {
 				mockRootErrors.append(.publicMockTierOmitsProvidedValue(omissions))

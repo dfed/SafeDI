@@ -823,7 +823,7 @@ enum TypeFactsChecks {
 	}
 
 	/// The last check's number; 38 is unused, so its count stays 0.
-	static let lastCheck = 40
+	static let lastCheck = 41
 
 	/// Checks 11 to 31: each column of the graph against what the generator decided at each place.
 	///
@@ -863,6 +863,8 @@ enum TypeFactsChecks {
 	///     memo's property, and its deferral, the `SendableLazilyInstantiated` its tree reads beside the value applied
 	///     (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`),
 	///     the fill's edge found by its key as in 37.
+	/// 41. Each fill a place passes binds from its site's scope struct exactly the fields, in field order, of the facts'
+	///     column (`TypeFactsGraph.fillBoundFields(ofFillAt:)`), the fill's edge found by its key as in 37.
 	///
 	/// 33, outside the columns: a production world keys by family only the bodies
 	/// of a seam's tree with a hole beneath, fills included, which read their cases from the `@Sendable` carrier inside a
@@ -967,6 +969,11 @@ enum TypeFactsChecks {
 					count(39)
 					if places[fillChild].fillHandedMemos != edge.fillHandedMemos {
 						add(39, "place \(index) \(place.declaration) hands fill \(places[fillChild].declaration) the memos \(places[fillChild].fillHandedMemos.map { "\($0)" } ?? "unrecorded") where the facts say \(edge.fillHandedMemos)")
+					}
+					// Check 41.
+					count(41)
+					if places[fillChild].fillBoundFields != edge.fillBoundFields {
+						add(41, "place \(index) \(place.declaration) has fill \(places[fillChild].declaration) bind the fields \(places[fillChild].fillBoundFields.map { "\($0)" } ?? "unrecorded") where the facts say \(edge.fillBoundFields)")
 					}
 				}
 			}

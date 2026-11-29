@@ -345,6 +345,8 @@ struct TypeFactsGraph: Sendable {
 		let fillStructRows: (bound: BitRows, hiddenFromCaller: BitRows)?
 		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
 		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
+		// The properties of the fields each fill binds from the struct, in field order (`TypeFactsGraph.fillBoundFields`).
+		var boundFieldPropertiesByEdge = [Int32: [Property]]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 			fillStructRows = nil
@@ -356,6 +358,7 @@ struct TypeFactsGraph: Sendable {
 					Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
 				}
 				fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
+				boundFieldPropertiesByEdge.merge(bindingsByEdge.mapValues { $0.boundFields.map(\.property) }) { properties, _ in properties }
 				handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
 			}
 			// A property no node reads or declares has no ID, and hides nothing.
@@ -754,7 +757,12 @@ struct TypeFactsGraph: Sendable {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
+		var fillBoundFieldOffsets = [Int32]()
+		var fillBoundFields = [Int32]()
+		fillBoundFieldOffsets.reserveCapacity(fillHoles.count + 1)
 		for (edge, hole) in fillHoles {
+			fillBoundFieldOffsets.append(Int32(fillBoundFields.count))
+			fillBoundFields.append(contentsOf: (boundFieldPropertiesByEdge[edge] ?? []).map { properties.id(of: $0) })
 			let source = Self.source(ofEdge: Int(edge), in: graph)
 			let stackStart = Int32(fillPathEntries.count)
 			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
@@ -780,6 +788,8 @@ struct TypeFactsGraph: Sendable {
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))
 		}
+
+		fillBoundFieldOffsets.append(Int32(fillBoundFields.count))
 
 		// The bindings and fills intern properties no node holds, whose facts an answer's provided forms read, and so does
 		// a seed's answer, the declaration of a top graph's that answers a read.
@@ -898,6 +908,8 @@ struct TypeFactsGraph: Sendable {
 		self.fills = fills
 		self.fillPathEntries = fillPathEntries
 		self.fillHandedMemos = fillHandedMemos
+		self.fillBoundFieldOffsets = fillBoundFieldOffsets
+		self.fillBoundFields = fillBoundFields
 		self.propertyFacts = propertyFacts
 		owedFactsByNode = Self.owedFacts(of: graph, forMockGeneration: forMockGeneration)
 		propertyTable = properties.values
@@ -1672,7 +1684,17 @@ struct TypeFactsGraph: Sendable {
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	let fillHandedMemos: [TypeFactsHandedMemo]
+	/// Each fill's run of `fillBoundFields`, by its index in `fills`; the last offset is the count.
+	let fillBoundFieldOffsets: [Int32]
+	/// The property IDs of the fields each fill binds from its site's scope struct, in field order, as
+	/// `ScopeGenerator.fillBoundFields` lists them. The IDs are this world's, so no other world's compare with them.
+	let fillBoundFields: [Int32]
 	let propertyFacts: TypeFactsPropertyFacts
+
+	/// The property IDs of the fields the fill at `fillIndex` of `fills` binds from its site's scope struct, in field order.
+	func fillBoundFields(ofFillAt fillIndex: Int) -> ArraySlice<Int32> {
+		fillBoundFields[Int(fillBoundFieldOffsets[fillIndex]) ..< Int(fillBoundFieldOffsets[fillIndex + 1])]
+	}
 
 	/// Each read ID's read.
 	let readTable: [Read]
@@ -1855,7 +1877,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + parentOffsets.count + 3 * parents.count
-		count += 12 * fills.count + 2 * fillPathEntries.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
+		count += 12 * fills.count + 2 * fillPathEntries.count + 3 * fillHandedMemos.count + fillBoundFieldOffsets.count + fillBoundFields.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0) + typesBeneath.wordCount + typesDeclaredEscaping.wordCount + holesBeneath.wordCount)
 		count += madeAgain?.columnElementCount ?? 0

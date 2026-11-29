@@ -380,14 +380,17 @@ func executeSafeDIToolTest(
 																							try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
 																								// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
 																								try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
-																									// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-																									// (`TypeFactsSendableConfigurationsChecks`).
-																									try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
-																										// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
-																										try await MockTreeNamesChecks.sweeping {
-																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																												try await tool.generate()
+																									// Every mock root’s omissions of public mock tiers from its world’s fold must be the walk’s (`TypeFactsPublicMockTierOmissionsChecks`).
+																									try await TypeFactsPublicMockTierOmissionsChecks.comparing(handingOn: TypeFactsPublicMockTierOmissionsObservation.comparesWalk) {
+																										// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
+																										// (`TypeFactsSendableConfigurationsChecks`).
+																										try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
+																											// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
+																											try await MockTreeNamesChecks.sweeping {
+																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																													try await tool.generate()
+																												}
 																											}
 																										}
 																									}

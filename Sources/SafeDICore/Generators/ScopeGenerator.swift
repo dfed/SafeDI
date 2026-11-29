@@ -1982,6 +1982,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// on another, which the fill reads of the caller's scope on that other route
 		/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`).
 		let hiddenFromCaller: Set<Property>
+		/// The fields the fill binds from the struct, in field order.
+		let boundFields: [SeamSignature.Hole.Field]
 	}
 
 	/// What a fill of `hole` binds from the site's scope struct (`FillStructBindings`). A public mock takes no deferred
@@ -2003,6 +2005,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return FillStructBindings(
 			bound: fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt),
 			hiddenFromCaller: fieldForms(of: fields, boundLabels: boundLabels.subtracting(labelsSomeInnerRouteLacks)).union(beingBuilt),
+			boundFields: fields.filter { boundLabels.contains($0.property.label) },
 		)
 	}
 

@@ -43,6 +43,9 @@ struct TypeFactsPlaces {
 		/// For a fill, the memo its call's generator hands it of each label some route hands it a memo of
 		/// (`TypeFactsReport.handedMemoDescription(of:deferral:)`), by label; `nil` for any other place.
 		var fillHandedMemos: [String]?
+		/// For a fill, the fields it binds from its site's scope struct (`ScopeGenerator.fillBoundFields`), in field order;
+		/// `nil` for any other place.
+		var fillBoundFields: [String]?
 	}
 
 	private(set) var places = [Place]()
@@ -77,6 +80,7 @@ struct TypeFactsPlaces {
 		for (fillPlace, fill) in zip(fillPlaces, fills) where fillPlaces.count == fills.count {
 			places[fillPlace].fillBuildsInSendableFunction = call.buildsInSendableFunction(ofFill: fill)
 			places[fillPlace].fillKey = fill.fillKey
+			places[fillPlace].fillBoundFields = fill.fillBoundFields.map(\.property.spelledWithoutAny)
 			places[fillPlace].fillHandedMemos = fill.fillFields.filter { fill.fillLabelsHandedAsMemo.contains($0.property.label) }.sorted { $0.property.label < $1.property.label }.map { TypeFactsReport.handedMemoDescription(of: $0.property, deferral: $0.deferral) }
 		}
 	}
@@ -217,8 +221,10 @@ public struct TypeFactsReport: Sendable {
 			graph.typeTable[Int(id)].asSource
 		}
 		var fillByEdge = [Int32: TypeFactsFill]()
-		for fill in graph.fills {
+		var fillIndexByEdge = [Int32: Int]()
+		for (fillIndex, fill) in graph.fills.enumerated() {
 			fillByEdge[fill.edge] = fill
+			fillIndexByEdge[fill.edge] = fillIndex
 		}
 		nodes = graph.graph.nodes.indices.map { index in
 			let edgeFacts = graph.edgeFacts(from: index)
@@ -249,6 +255,9 @@ public struct TypeFactsReport: Sendable {
 							graph.fillHandedMemos[Int(fill.handedMemoStart)..<Int(fill.handedMemoStart + fill.handedMemoCount)].map { memo in
 								Self.handedMemoDescription(of: graph.propertyTable[Int(memo.property)], deferral: memo.deferral)
 							}
+						} ?? [],
+						fillBoundFields: fillIndexByEdge[Int32(edgeIndex)].map { fillIndex in
+							graph.fillBoundFields(ofFillAt: fillIndex).map { graph.propertyTable[Int($0)].spelledWithoutAny }
 						} ?? [],
 					)
 				},
@@ -325,6 +334,7 @@ public struct TypeFactsReport: Sendable {
 				fillBuildsInSendableFunction: place.fillBuildsInSendableFunction,
 				fillKey: place.fillKey,
 				fillHandedMemos: place.fillHandedMemos,
+				fillBoundFields: place.fillBoundFields,
 			)
 		}
 	}
@@ -350,6 +360,9 @@ public struct TypeFactsReport: Sendable {
 		/// For a fill edge, the memo the fill takes of each label some route hands it a memo of (`TypeFactsFill.handedMemoStart`),
 		/// by label, as `handedMemoDescription(of:deferral:)` spells it; empty for any other edge.
 		public let fillHandedMemos: [String]
+		/// For a fill edge, the fields the fill binds from its site's scope struct, in field order
+		/// (`TypeFactsGraph.fillBoundFields(ofFillAt:)`); empty for any other edge.
+		public let fillBoundFields: [String]
 	}
 
 	/// A memo a fill takes (`ScopeGenerator.FillDispatcher.HandedMemo`) as the report spells it: its property, then its
@@ -491,6 +504,8 @@ public struct TypeFactsReport: Sendable {
 		/// For a fill, the memo its call's generator hands it of each label some route hands it a memo of, by label; `nil` for
 		/// any other place.
 		public let fillHandedMemos: [String]?
+		/// For a fill, the fields it binds from its site's scope struct, in field order; `nil` for any other place.
+		public let fillBoundFields: [String]?
 	}
 
 	/// The tree's DOT graph as its places draw it and as the graph's declarations unfold it (`TypeFactsDOT`), which must be
