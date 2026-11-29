@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
-loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, and 41 with each family's
+function and with one family), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -376,6 +377,18 @@ CASES = [
      last('let service = LiveApi()', 'let service = OtherApi()'), 'walk'),
     ('36', 'the value is read through a static method, not a plain construction, in both texts',
      value_not_constructed, 'both'),
+    # entry 41 (lead, 11-29 15:44Z): one function per family for a child of a @Sendable node with another parent
+    ('41-two', 'a family’s function is called with another parent’s configuration',
+     once('__safeDI_leafBuilder(safeDIOverrides: __safeDI_secondBuilder__overrides.leafBuilder)',
+          '__safeDI_leafBuilder(safeDIOverrides: __safeDI_firstBuilder__overrides.leafBuilder)')),
+    ('41', 'the plain family’s function is dropped',
+     once('        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {\n            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }\n        }\n', '')),
+    ('41', 'the @Sendable family’s function is dropped',
+     once('        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIOverrides: (() -> Leaf)?) -> Leaf {\n            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }\n        }\n', '')),
+    ('41', 'the @Sendable family’s function is called outside every @Sendable function',
+     once('__safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)', '__safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)')),
+    ('41', 'the plain family’s function is called inside the @Sendable function',
+     once('__safeDI_leafBuilder_(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)', '__safeDI_leafBuilder(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)')),
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),

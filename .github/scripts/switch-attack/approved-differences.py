@@ -26,6 +26,9 @@ holds no override; a function reading the nearest place of its type takes the co
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
 30 (a function handed nothing, declared in mock()'s body and nested where the walk declares it): one that calls a
 public mock is moved only together with that mock's guard line, which stands just before it.
+41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
+configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
+@Sendable function is called outside every @Sendable function or its plain twin inside one.
 """
 import collections
 import re
@@ -1667,7 +1670,53 @@ def e36(text,walk):
             lines[k]=theirs[k]
     return '\n'.join(lines)
 e36=per_mock(e36)
-REWRITES=[('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+HANDED_LOCAL_FIELD=re.compile(r'^__safeDI_\w+__overrides(?:\.\w+)+$')
+def enclosing_marks(lines,i):
+    """the declaration lines of the functions line i is nested in, innermost first"""
+    marks=[];indent=len(lines[i])-len(lines[i].lstrip())
+    for j in range(i-1,-1,-1):
+        line=lines[j]
+        if not line.strip(): continue
+        own=len(line)-len(line.lstrip())
+        if own<indent:
+            indent=own
+            if FUNC.match(line) or MOCK.match(line): marks.append(line)
+    return marks
+def e41(text,walk=None):
+    """entry 41 (lead, 11-29 15:44Z): a child of a @Sendable node with another parent is built by one function per
+    family, each handed the child's configuration: the @Sendable nonisolated one, called inside a @Sendable function,
+    and the plain one, named without the trailing underscore, called elsewhere. The walk nests a copy of the function
+    in each parent's, reading that parent's overrides. Entries 1+2, 24 and 11 write the copies out; this entry changes
+    no text. It names the pair where a @Sendable family function at mock()'s level is handed a field of a @Sendable
+    function's local, and refuses the pair when such a function is called outside a @Sendable function, or its plain
+    twin inside one."""
+    lines=text.split('\n')
+    families={}
+    for i,line in enumerate(lines):
+        m=FUNC.match(line)
+        if m and len(m.group(1))==8 and re.search(r'(^|, )safeDIOverrides: ',m.group(4)): families[m.group(3)]=m.group(2)
+    calls=collections.defaultdict(list)
+    for i,line in enumerate(lines):
+        declared=FUNC.match(line)
+        for name in families:
+            if declared and declared.group(3)==name: continue
+            r=find_call_arg(line,name)
+            if r and r[2] is not None: calls[name].append((i,r[2]))
+    def inside_sendable_function(i):
+        return any(FUNC.match(x).group(2) in NONISOLATED_MARKS for x in enclosing_marks(lines,i) if FUNC.match(x))
+    for name,mark in families.items():
+        if mark=='func ':
+            # a function handed its configuration that is not @Sendable is the plain family's, called elsewhere
+            if any(inside_sendable_function(i) for i,_ in calls[name]):
+                raise SystemExit('entry 41: a function handed its configuration that is not @Sendable is called inside a @Sendable function')
+            continue
+        if mark!='@Sendable nonisolated func ' or not any(HANDED_LOCAL_FIELD.match(expr) for _,expr in calls[name]): continue
+        if not all(inside_sendable_function(i) for i,_ in calls[name]):
+            raise SystemExit('entry 41: the @Sendable function of a family is called outside every @Sendable function')
+        ALSO_USED.append('41')
+    return text
+
+REWRITES=[('41',e41),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
@@ -1754,6 +1803,9 @@ AWAITING_CELLS = {
     # two variants of one node; the test is on claude/mock-cycle-twin-parameters f4a868ce0, and the mock writer
     # reports its recorded text holds both functions of one name and one return type (04:39Z)
     '21 two variants': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenOneNodeIsBuiltByBuildersBeneathItsLabelHeldLazilyAndByValue'],
+    # one function per family for a child of a @Sendable node with another parent (lead, 11-29 15:44Z): the cell
+    # compares the values of both families' children, with an override at each depth beneath each parent
+    '41': ['SafeDIToolNodeRecordsMockSendableTests/mock_handsEachFamilysFunctionItsParentsConfiguration_whenChildOfSendableNodeHasAnotherParent'],
 }
 IGNORE_HOLDS = False
 
