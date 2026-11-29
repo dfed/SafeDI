@@ -133,11 +133,13 @@ struct MockWorldsRows: Sendable {
 			wrapperNamesReadByRenames: [:],
 			receivesPassedNil: [Set<Property>](repeating: [], count: graph.variantCount),
 		)
+		GenerationWork.record(3 * graph.variantCount, by: .writingMockWorldsRowColumns)
 		let arrivals = TypeFactsReadArrivals(world: graph)
 		var rowOfVariantByWorld = [[Int32?]]()
 		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
 			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
+			GenerationWork.record(rowOfVariant.count, by: .writingMockWorldsRowColumns)
 			defer { rowOfVariantByWorld.append(rowOfVariant) }
 			guard let names, world.builtWholeReason == nil else { continue }
 			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
@@ -204,7 +206,7 @@ struct MockWorldsRows: Sendable {
 			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
 		}
 		self.rows = ordered
-		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
+		rowOfVariantByWorld = rowOfVariantByWorld.map { GenerationWork.taking($0, by: .writingMockWorldsRowColumns).map { $0.map { renumbered[Int($0)] } } }
 		self.rowOfVariantByWorld = rowOfVariantByWorld
 		self.walkStepCountByWorld = walkStepCountByWorld
 		self.shared = shared
