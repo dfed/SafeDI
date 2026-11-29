@@ -7508,6 +7508,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// (`constructionArgumentList(of:unavailableProperties:propertiesGeneratedLater:holeBuilders:)`), which makes the same call first, throws.
 	nonisolated private func constructionReads(of instantiable: Instantiable, unavailableProperties: Set<Property>) throws(Initializer.GenerationError) -> [PlaceRead]? {
 		guard builderCallArguments.isEmpty else { return nil }
+		// A type with no initializer, which the macro rejects, is called with the comment that says so, and reads nothing
+		// (`ConstructionTarget.incorrectlyConfigured`).
+		guard publicMockCall != nil || constructsWithHandWrittenMock || isUnavailableDependency || instantiable.initializer != nil else { return [] }
 		return try initializerArgumentReads(of: instantiable, unavailableProperties: unavailableProperties)
 	}
 
@@ -9702,6 +9705,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			.mock(instantiable.concreteInstantiable, name: publicMockCall.functionName)
 		} else if constructsWithHandWrittenMock {
 			.mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName)
+		} else if instantiable.initializer == nil {
+			.incorrectlyConfigured(instantiable.declarationType.isExtension ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable))
 		} else if instantiable.declarationType.isExtension {
 			.instantiate(instantiable.concreteInstantiable)
 		} else {
