@@ -18,23 +18,24 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 extension NodeRecords {
-	/// The refusals of `declaration` as a member of a loop of builders, whatever kind claims it: a member two parents'
-	/// loops make different members of again, which would need a function per parent where a record is a function of the
-	/// node; a member whose loop step 0 finds that makes nothing again, which the stand-in for its loops does not see; a
-	/// mock world's member of a shape whose configurations these records do not hand yet
-	/// (`mockLoopRefusesNothing(ofMember:in:)`); and a
-	/// `@Sendable` member that captures a member's wrapper that is not `Sendable`, which the tree reports.
+	/// The refusals of `declaration` as a member of a loop of builders, whatever kind claims it: a member whose loop step 0
+	/// finds that makes nothing again, which the stand-in for its loops does not see; a mock world's member of a shape
+	/// whose configurations these records do not hand yet (`mockLoopRefusesNothing(ofMember:in:)`); a mock world's member
+	/// two parents' loops make different members of again, whose loop levels are the node's; and a `@Sendable` member that
+	/// captures a member's wrapper that is not `Sendable`, which the tree reports, in any of its variants. Off a mock, a
+	/// member two parents' loops make different members of again has a variant per parent, each with a record of its own,
+	/// which rebinds that variant's set (`loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [NodeRecordRefusal] {
-		guard !world.loopMembersSharedApart.contains(declaration) else { return [.builderLoopSharedApart] }
+		guard !world.isMockWorld || !world.loopMembersSharedApart.contains(declaration) else { return [.builderLoopSharedApart] }
+		// A rename in a loop has no function, so it makes nothing again: the members that rebind it make its member again.
 		let isUnseenMember = zip(world.edges(from: declaration), world.edgeFacts(from: declaration)).contains { child, edge in
-			edge.loop >= 0 && world.madeAgain(from: child).isEmpty && !world.loopMembersSharedApart.contains(child)
+			edge.loop >= 0 && world.kind(of: child) != .alias && world.madeAgain(from: child).isEmpty && !world.loopMembersSharedApart.contains(child)
 		}
-		let madeAgain = world.madeAgain(from: declaration)
 		let isMockMember = isMockLoopMember(declaration, in: world) && !mockLoopRefusesNothing(ofMember: declaration, in: world)
 		// A rebinding names the member's function, so it captures that member's wrapper: a `@Sendable` member that makes a
 		// member again that is not `Sendable` captures it, the error the tree reports (`nonSendableWrapperCaptures`).
-		let capturesWrapper = world.property(of: declaration)?.propertyType.isSendable == true && madeAgain.contains { member in
-			world.property(of: member)?.propertyType.isSendable == false
+		let capturesWrapper = world.property(of: declaration)?.propertyType.isSendable == true && (0..<Int32(world.variantCount)).contains { variant in
+			world.declaration(of: variant) == declaration && world.madeAgainProperties(of: variant).contains { !$0.propertyType.isSendable }
 		}
 		return (isUnseenMember || isMockMember ? [.builderLoop] : []) + (capturesWrapper ? [.sendableFunctionCapturesWrapper] : [])
 	}
@@ -396,16 +397,19 @@ extension NodeRecords {
 		}
 	}
 
-	/// The places `declaration`'s builder function begins with, before every child: a wrapper made again of each member of
-	/// its loop it rebinds, in the order it rebinds them, each a call of that member's builder function
-	/// (`ClosingPlaceRecord.rebindsLoopMember`). The rebinding names only the member's declaration, its label and type, so
-	/// every variant of `declaration` rebinds alike (oracle B, check 32 of the per-type facts' checks).
-	/// - Parameter ownFunctionArguments: What a call of `declaration`'s own function hands it, which a member that makes only
+	/// The places `variant`'s builder function begins with, before every child: a wrapper made again of each member of its
+	/// loop it rebinds, in the order it rebinds them, each a call of that member's builder function
+	/// (`ClosingPlaceRecord.rebindsLoopMember`), declaring the rename it rebinds where it rebinds one of the member
+	/// (`ClosingPlaceRecord.rebindsRenameAs`). The members are the variant's (`madeAgain(of:)`): a node two parents build
+	/// can make one set again under one and another, or none, under the other, and each parent's body calls its own
+	/// variant (oracle B, check 32 of the per-type facts' checks).
+	/// - Parameter ownFunctionArguments: What a call of the variant's own function hands it, which a member that makes only
 	///   itself again hands its rebinding of itself, under the names its function takes them by.
-	static func loopRebindings(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, mockLoopLevels: MockLoopLevels = MockLoopLevels(), ownFunctionArguments: [PassedArgument] = [], enteredSlots: MockEnteredSlots? = nil) -> [GeneratedCode] {
+	static func loopRebindings(of variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, mockLoopLevels: MockLoopLevels = MockLoopLevels(), ownFunctionArguments: [PassedArgument] = [], enteredSlots: MockEnteredSlots? = nil) -> [GeneratedCode] {
+		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
 		let level = mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
-		return world.madeAgain(from: declaration).compactMap { member in
+		return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).compactMap { member, rebound in
 			guard let property = world.property(of: member) else { return nil }
 			let instantiable = world.scope(of: member).instantiable
 			var closer = ClosingPlaceRecord(
@@ -416,6 +420,7 @@ extension NodeRecords {
 				forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
 				cycleArguments: [],
 				rebindsLoopMember: true,
+				rebindsRenameAs: rebound.label == property.label ? nil : rebound,
 			)
 			if let level {
 				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, in: world, levels: mockLoopLevels)

@@ -170,10 +170,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 			// A member of a loop of builders begins its builder function by binding each member it makes again
 			// (`NodeRecords.loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), so its construction and everything inside it read those bindings.
 			var context = callContext
-			for member in world.madeAgain(from: declaration) {
-				if let property = world.property(of: member), labels.contains(property.label) {
-					context[property.label] = [Binding(property: property, state: .available)]
-				}
+			for property in world.madeAgainProperties(of: variant) where labels.contains(property.label) {
+				context[property.label] = [Binding(property: property, state: .available)]
 			}
 			// Inside the node's builder function, its forwarded properties are the nearest declarations of their labels.
 			// A mock root binds its children on one level with what `mock()` takes and binds before them, each form of a label
@@ -438,7 +436,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
 	/// A declaration still being built, or built after the branch, is passed nothing: where the tree passes a builder of
-	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(from:)`).
+	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(of:)`).
 	private static func binding(reading property: Property, in context: [String: [Binding]]) -> Property? {
 		(context[property.label] ?? []).first { binding in
 			binding.state == .available && ScopeGenerator.provides(binding.property, aFormReadBy: property)

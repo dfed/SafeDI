@@ -40,7 +40,7 @@ extension PlaceRecord {
 		case let .built(record):
 			record.property
 		case let .closer(record):
-			record.property
+			record.boundProperty
 		case let .alias(record):
 			record.property
 		}
@@ -216,6 +216,15 @@ struct ClosingPlaceRecord: Sendable {
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
 	var rebindsLoopMember = false
+	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
+	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
+	/// `nil` for every other place.
+	var rebindsRenameAs: Property?
+
+	/// The property the place declares: the rename it rebinds, or else `property`.
+	var boundProperty: Property {
+		rebindsRenameAs ?? property
+	}
 }
 
 extension ClosingPlaceRecord {
@@ -310,8 +319,6 @@ indirect enum ValuePath: Hashable, Sendable {
 	case passedArgument(String)
 	/// The member `name` of a value (`member(_:of:)`).
 	case memberRead(String, of: ValuePathBase)
-	/// The member `name` of an optional value, read through the optional (`optionalMember(_:of:)`).
-	case optionalMemberRead(String, of: ValuePathBase)
 	/// A call of the member `name` of a value, spelled `<value>.<name>(<argumentsWrapper>(<label>: <source>, …))`, or
 	/// `<value>.<name>(<label>: <source>, …)` where `argumentsWrapper` is `nil`: each argument a read the engine checks.
 	case call(String, of: ValuePath, arguments: [PlaceRead], argumentsWrapper: TypeDescription?)
@@ -325,11 +332,6 @@ indirect enum ValuePath: Hashable, Sendable {
 	/// otherwise model: each value a read the engine checks, each text as written, and each function one a statement
 	/// before the value's in the same body declares (`ValueSegment.declaredFunction`).
 	case spliced([ValueSegment])
-	/// The overrides the body that builds a record's node hands its children, before the body is known: a record reads
-	/// its own configuration as a member of it, so that its text is the same under every body that places it. The body
-	/// that places the record resolves it (`resolvingHandedToChildrenByPlacingBody(to:)`) before any of it is spelled, and
-	/// no path the writer is handed holds it.
-	case handedToChildrenByPlacingBody
 }
 
 extension ValuePath {
@@ -338,10 +340,13 @@ extension ValuePath {
 		.memberRead(name, of: ValuePathBase(base))
 	}
 
-	/// The member `name` of the optional `base`, read through the optional.
-	static func optionalMember(_ name: String, of base: ValuePath) -> ValuePath {
-		.optionalMemberRead(name, of: ValuePathBase(base))
-	}
+	/// The overrides the body that builds a record's node hands its children, before the body is known: a record reads
+	/// its own configuration as a member of it, so that its text is the same under every body that places it. The body
+	/// that places the record resolves it (`resolvingHandedToChildrenByPlacingBody(to:)`) before any of it is spelled, and
+	/// no path the writer is handed holds it. It is a root declaration under a name no body declares
+	/// (`ReservedName.handedToChildrenByPlacingBody`), so every read of a path treats it as one, and a path that still
+	/// held it would spell a name the generated code does not declare, which its compile checks reject.
+	static let handedToChildrenByPlacingBody = ValuePath.rootDeclaration(ReservedName.handedToChildrenByPlacingBody)
 
 	/// A call of the member `name` of `value` that hands it `handed`, spelled
 	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …)`: the slot's number first where `slot` is set, and `true`

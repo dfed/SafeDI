@@ -104,8 +104,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The node is a hole of a seam's tree held in, or reached through, a wrapper but an `Instantiator`: an erased, lazy or
 	/// `@Sendable` one, whose builder function binds what the hole's place reads apart, which hole records do not write yet.
 	case holeInWrapper
-	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`), or the world's
-	/// edges close a cycle that `NodeBuildOrder` meets.
+	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
 	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
@@ -146,7 +145,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
-	/// A member of a loop of builders under two parents whose loops make different members of it again.
+	/// A member of a mock world's loop of builders under two parents whose loops make different members of it again: its
+	/// loop levels are the node's (`NodeRecords+Loops.swift`). Off a mock, each parent's variant has a record of its own.
 	case builderLoopSharedApart
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
 	/// payloads, which node records do not write.
@@ -159,6 +159,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// builders again: the type key engine declares the cycle's functions together where the cycle is first entered,
 	/// where the tree nests each in the body that builds it.
 	case cycleHoldsLoopRebinding
+	/// The fold of the world's closing calls dropped a closing of a variant met again on another path
+	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`): there the tree builds again a node the variant's first walk closed
+	/// on, whose own closings one variant cannot say, so its `@Sendable` mark from closing calls could be short.
+	case closingOfVariantMetAgainDropped
 	/// Making the records, or laying the root out from them, threw something other than a refusal
 	/// (`NodeRecords.refusingWhatRecordsThrow(_:)`). The world keeps its tree, which reports whatever it reports.
 	case recordsThrew
@@ -253,6 +257,9 @@ protocol NodeRecordParentFacts {
 	/// of its own and captures the local its override is read into (`NodeRecords.capturesOverridesLocal(_:in:)`), as
 	/// `NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)` asks.
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool
+	/// Whether the fold of the world's closing calls dropped a closing of a variant met again
+	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`).
+	var dropsClosingOfVariantMetAgain: Bool { get }
 	/// Whether `declaration` builds a child with an override of its own (`NodeRecords.buildsMockChildWithOverride(_:in:)`).
 	/// A frontier of a mock world's top graph is a leaf there, so it answers as the mock worlds' shared graph does
 	/// (`TypeFactsGraph.FrontierRows.buildsMockChildWithOverride`); every other world answers from `edges(from:)`.
@@ -264,6 +271,10 @@ protocol NodeRecordLoopFacts {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	var loopMembersSharedApart: [Int32] { get }
+	/// The members `variant` makes again, and the property it rebinds each as (`TypeFactsWorld.madeAgain(of:)`,
+	/// `madeAgainProperties(of:)`), which a record of the variant rebinds.
+	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
+	func madeAgainProperties(of variant: VariantID) -> [Property]
 	func madeAgainCalls(of variant: VariantID) -> ArraySlice<VariantID>
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
 }
@@ -294,19 +305,6 @@ protocol NodeRecordFillFacts {
 protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {}
 
 extension NodeRecordSources {
-	var rootVariant: VariantID {
-		// The records lay out one root's world (`rootCount` is 1), whose root is the first.
-		rootVariant(0)
-	}
-
-	var rootDeclaration: DeclarationID {
-		declaration(of: rootVariant)
-	}
-
-	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -866,7 +864,7 @@ struct NodeRecords: Sendable {
 		var cycleVariants = [VariantID]()
 		if isBuiltTwoWays {
 			// A loop of builders makes its members again inside its members' functions, which the plan's calls do not.
-			guard (0..<Int32(declarationCount)).allSatisfy({ world.madeAgain(from: $0).isEmpty }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			guard (0..<Int32(declarationCount)).allSatisfy({ world.madeAgain(from: $0).isEmpty }), world.loopMembersSharedApart.isEmpty else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			// A read only if available is answered at each call by what is built above that call, where the plan's one
 			// function per variant answers every call alike: present above one call and still being built above another,
 			// it would hand one answer to both. A run no test observes skips such a world before building it
@@ -1029,7 +1027,7 @@ struct NodeRecords: Sendable {
 			guard !isLoopMember(world.declaration(of: variant)), !closesFromLoopMember else {
 				throw NodeRecordRefusal.builderLoopTakesCycleParameters
 			}
-			guard !([variant] + variantsBetween[Int(variant)]).contains(where: { !world.madeAgain(from: world.declaration(of: $0)).isEmpty }) else {
+			guard !([variant] + variantsBetween[Int(variant)]).contains(where: { !world.madeAgain(of: $0).isEmpty }) else {
 				throw NodeRecordRefusal.cycleHoldsLoopRebinding
 			}
 		}
@@ -1180,6 +1178,8 @@ struct NodeRecords: Sendable {
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
+		// After the walk, so that a world it refuses for a kind reports that kind.
+		guard !world.dropsClosingOfVariantMetAgain else { throw NodeRecordRefusal.closingOfVariantMetAgainDropped }
 		rootBody = root.children
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
@@ -1355,6 +1355,9 @@ struct NodeRecords: Sendable {
 		if answeringDeclarations.sendableFunctionCapturesWrapper {
 			refusals.insert(.sendableFunctionCapturesWrapper)
 		}
+		if world.dropsClosingOfVariantMetAgain {
+			refusals.insert(.closingOfVariantMetAgainDropped)
+		}
 		return NodeRecordRefusal.allCases.filter(refusals.contains)
 	}
 
@@ -1376,7 +1379,7 @@ struct NodeRecords: Sendable {
 	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` makes a member of a
 	/// loop of builders again.
 	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard seamTree == nil || world.madeAgain(from: declaration).isEmpty else { throw .builderLoopBoxed }
+		guard seamTree == nil || world.madeAgain(from: declaration).isEmpty && !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
 	}
 
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
@@ -1580,7 +1583,7 @@ extension NodeRecords {
 			// A place of a seam's own mock is bound from its builder before the node's children, which read it.
 			let builtChildren = children
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
-				NodeRecords.mockPlaceBuilderBindings(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(of: declaration, in: world, mockLoopLevels: mockLoopLevels, ownFunctionArguments: ownFunctionArguments, enteredSlots: enteredSlots) + builtChildren
+				NodeRecords.mockPlaceBuilderBindings(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(of: variant, in: world, mockLoopLevels: mockLoopLevels, ownFunctionArguments: ownFunctionArguments, enteredSlots: enteredSlots) + builtChildren
 			}
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
