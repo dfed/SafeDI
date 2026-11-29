@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// What shaping a seam's builders reads of one scope of the seam's tree (`DependencyTreeGenerator.shapedBuilders`,
 /// `scopeEnumsByType`, `LevelsOfEveryHoleType`, `SeamDeclarationGraph`): the tree's generators answer it today, and a view of
 /// the seam's facts, built along the routes to its places and calls, is to answer it alike, so the signature is written

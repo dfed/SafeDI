@@ -594,7 +594,7 @@ struct SeamDeclarationGraph {
 	/// Only a tangle of cycles, or a type that one declaration builds outside a cycle and another builds inside one, makes it
 	/// so (see the type's documentation). Every build is visited, since the builds of one declaration differ in which of
 	/// their children close a cycle.
-	func ordersChildrenOtherwiseThanTheirPaths<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> Bool {
+	func ordersChildrenOtherwiseThanTheirPaths(inTreeRootedAt root: some SeamShapingNode) -> Bool {
 		var generatorsToVisit = [root]
 		while let generator = generatorsToVisit.popLast() {
 			guard let type = generator.builtInstantiable?.concreteInstantiable else { continue }

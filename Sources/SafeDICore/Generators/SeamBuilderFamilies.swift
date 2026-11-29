@@ -1417,7 +1417,7 @@ extension DependencyTreeGenerator {
 
 	/// `placeOrCall` as `placesAndCallsSpelled(fromFactsOf:)` spells what the facts walk reaches: its kind, its site path,
 	/// and each step's type, property, path length, family and whether a fill leads on from it.
-	private static func spelling<Node: SeamShapingNode>(of placeOrCall: PlaceOrCall<Node>) -> String {
+	private static func spelling(of placeOrCall: PlaceOrCall<some SeamShapingNode>) -> String {
 		switch placeOrCall {
 		case let .place(sitePath, steps):
 			"place \(spelling(ofPath: sitePath)) \(spelling(of: steps))"
