@@ -94,24 +94,6 @@ extension DependencyTreeGenerator {
 		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
 		/// Each route beside its steps by edge, while the tests observe the seam's places.
 		var routeStepObservations = [SeamRouteStepObservation]()
-		/// Each `.place` case of the enums, by the owner of its places: a fact of the declaration graph, never of a path, which
-		/// names every place of a case of `Places.cases` alike (`SeamSignature.Places.CaseNames`).
-		var placeCaseByOwner = [PlaceOwner: PlaceCase]()
-
-		/// The owner of the places of one `.place` case: the type that builds them, their property, and whether the case is a
-		/// `@Sendable` enum's, which holds the places held in a `Sendable` wrapper inside the `@Sendable` family.
-		struct PlaceOwner: Hashable {
-			let type: TypeDescription
-			let property: Property
-			let isSendableEnum: Bool
-		}
-
-		/// A `.place` case, with the enum that declares it and that enum's root, or `nil` for a case of a root enum.
-		struct PlaceCase {
-			let enumTypeName: String
-			let rootEnumTypeName: String?
-			let enumCase: SeamSignature.ScopeEnum.Case
-		}
 
 		/// The root enum of the family `isSendable` says, if the seam declares it.
 		func rootEnum(isSendable: Bool) -> SeamSignature.ScopeEnum? {
@@ -162,7 +144,6 @@ extension DependencyTreeGenerator {
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
 		reachedEnum: (SeamSignature.ScopeEnum.Key) -> SeamSignature.ScopeEnum?,
-		placeCaseIndicesByOwner: [ScopeEnumsByType.PlaceOwner: [Int]],
 		levels: inout LevelsOfEveryHoleType,
 	) -> ScopeEnumsByType {
 		let seamType = seam.concreteInstantiable
@@ -501,10 +482,8 @@ extension DependencyTreeGenerator {
 				let kind: SeamSignature.ScopeEnum.Case.Kind
 				switch draftCase.kind {
 				case .place:
-					// The cases of the places whose owner is the type before the property in this family, in `Places.cases`
-					// order: a fact of the declaration graph, never of a path. The sites are filled in below, in the order the
-					// builders reach them.
-					kind = .place(cases: placeCaseIndicesByOwner[ScopeEnumsByType.PlaceOwner(type: current.type, property: draftCase.property, isSendableEnum: current.isSendable), default: []], sites: [])
+					// Filled in below, in the order the builders reach the sites.
+					kind = .place(sites: [])
 				case let .nested(builtType, isSendable):
 					let heldDescribed = Described(type: builtType, isSendable: isSendable)
 					// The case spells the enum it holds as the enum is declared, the seam's own root enum among them.
@@ -529,13 +508,6 @@ extension DependencyTreeGenerator {
 				let caseOfProperty = CaseOfProperty(described: current, property: draftCase.property, isSendableBeneath: draftCase.isSendableBeneath, filledBuilder: draftCase.filledBuilder)
 				casesByProperty[caseOfProperty] = enumCase
 				caseIndexByProperty[caseOfProperty] = (result.enums.count, cases.count)
-				if case .place = draftCase.kind {
-					result.placeCaseByOwner[ScopeEnumsByType.PlaceOwner(type: current.type, property: draftCase.property, isSendableEnum: current.isSendable)] = ScopeEnumsByType.PlaceCase(
-						enumTypeName: typeName,
-						rootEnumTypeName: current.type == seamType ? nil : rootTypeName(isSendable: current.isSendable),
-						enumCase: enumCase,
-					)
-				}
 				cases.append(enumCase)
 			}
 			result.enums.append(SeamSignature.ScopeEnum(
@@ -789,8 +761,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 		for (caseOfProperty, sites) in sitesByCase {
-			guard let (enumIndex, caseIndex) = caseIndexByProperty[caseOfProperty], case let .place(cases, _) = result.enums[enumIndex].cases[caseIndex].kind else { continue }
-			result.enums[enumIndex].cases[caseIndex].kind = .place(cases: cases, sites: sites)
+			guard let (enumIndex, caseIndex) = caseIndexByProperty[caseOfProperty] else { continue }
+			result.enums[enumIndex].cases[caseIndex].kind = .place(sites: sites)
 		}
 		return result
 	}
@@ -1298,19 +1270,15 @@ extension DependencyTreeGenerator {
 
 	/// The names the seam's tree binds the struct each member call of a builder struct on the routes to its places returns
 	/// under, by the builder's label, before the case's property, the last of its key's path in `nodesByStem`, is built: one
-	/// per level a call builds (the builder's label and family, the case's property, its name and offset), whichever type's
-	/// enum holds the case, apart from every name in `reservedNames` and every other level's. The first level of a base name,
-	/// `__safeDI_<label>_<case>`, keeps it; each later one takes the type its call builds after it,
-	/// `__safeDI_<label>_<case>_<Type>`, and `_` is appended only where that is taken too (one level in both families, or at
-	/// two offsets). So a name is a function of its level alone, whatever the paths to it, and no name is longer than its
-	/// level's spelling plus one `_` per level that shares it; two routes that reach one level through different types bind
-	/// it under one name, so the function that builds the level, which takes the struct under that name, stays one function.
-	/// Two nodes of one level share a scope only across a cycle that builds the level's type again, and a cycle-closing
-	/// scope re-enters the function built at the level's first opening and binds nothing of its own; across a fill that
-	/// builds its type again, the fill's functions read the structs they are handed, so its binding hides the outer one
-	/// only where the inner one is read, as a value the fill's tree binds again under its label does. The nodes are named
-	/// shortest path first, then in the order of their spelling, so no name depends on the order the routes are met in. A
-	/// key bound at several nodes (one binding serves them all) is named by the node that sorts first.
+	/// per node of the seam's graph and label, `__safeDI_<label>_<case>`, with `_` appended while a name in `reservedNames`,
+	/// or another node's that some path binds in the same scope, above it or beneath it, has it. A name is a function of its
+	/// node, never of the path to it: every path binds a node under one name, apart from every name any path binds beside
+	/// it, above it or beneath it. A node recurs on one path only across a fill that builds its type again (a cycle-closing
+	/// scope re-enters the function built at the level's first opening and binds nothing of its own); the fill's functions
+	/// read the structs they are handed, so its binding hides the outer one only where the inner one is read, as a value the
+	/// fill's tree binds again under its label does. The nodes are named shortest path first, then in the order of their
+	/// spelling, so no name depends on the order the routes are met in. A key bound at several nodes (one binding serves them
+	/// all) is named by the node that sorts first.
 	static func memberBindingNames(
 		of nodesByStem: [String: [ValuesBindingKey: Set<BindingNode>]],
 		reservedNames: Set<String>,
@@ -1336,37 +1304,38 @@ extension DependencyTreeGenerator {
 		let orderedBindings = keyedBindings.sorted { first, second in
 			first.shortestPath != second.shortestPath ? first.shortestPath < second.shortestPath : first.sortKey < second.sortKey
 		}.map(\.binding)
-		// One name per level, apart from every reserved name and every name before it: the first level of a base name keeps
-		// it, each later one takes the type its call builds after it, and `_` is appended only where that is taken too, so no
-		// name depends on the paths to its level or on the type whose enum holds its case.
-		struct Level: Hashable {
-			let stem: String
-			let isSendableEnum: Bool
-			let property: Property
-			let caseName: String
-			let bindingOffset: Int
-		}
-		var taken = reservedNames
-		var nameByLevel = [Level: String]()
+		// The names bound at each path, before its last property is built; in each scope; and anywhere beneath each path.
+		var namesByPath = [[Property]: Set<String>]()
+		var namesByScope = [[Property]: Set<String>]()
+		var namesBeneathPath = [[Property]: Set<String>]()
 		var nameByBinding = [Binding: String]()
-		// One name is asked of one set per binding.
-		GenerationWork.record(orderedBindings.count, by: .namingValuesBindings)
 		for binding in orderedBindings {
-			let level = Level(stem: binding.stem, isSendableEnum: binding.node.isSendableEnum, property: binding.node.property, caseName: binding.node.caseName, bindingOffset: binding.node.bindingOffset)
-			guard nameByLevel[level] == nil else {
-				nameByBinding[binding] = nameByLevel[level]
-				continue
-			}
-			var name = ScopeGenerator.functionName(toBuildPropertyNamed: "\(binding.stem)_\(binding.node.caseName)")
-			if taken.contains(name) {
-				name = "\(name)_\(binding.node.property.typeDescription.asInstantiatedType.asIdentifier.spelledWithoutBackticks)".spelledAsJoinedIdentifier
-			}
-			while taken.contains(name) {
-				name = "\(name)_".spelledAsJoinedIdentifier
-			}
-			taken.insert(name)
-			nameByLevel[level] = name
+			let paths = pathsByBinding[binding, default: []]
+			// The names are released before this binding's is inserted, which would copy the sets they share otherwise.
+			let name: String = {
+				// Each name is asked of each set in turn, never of their union: a union made for every binding holds every
+				// payload's name, so naming the payloads grew with the square of the seam's places.
+				var sets = [reservedNames]
+				for path in paths {
+					sets.append(namesByScope[Array(path.dropLast()), default: []])
+					sets += (1..<path.count).compactMap { namesByPath[Array(path.prefix($0))] }
+					sets += namesBeneathPath[path].map { [$0] } ?? []
+				}
+				let taken = GenerationWork.taking(NamesConsultedInTurn(sets), by: .namingValuesBindings)
+				var name = ScopeGenerator.functionName(toBuildPropertyNamed: "\(binding.stem)_\(binding.node.caseName)")
+				while taken.contains(name) {
+					name = "\(name)_".spelledAsJoinedIdentifier
+				}
+				return name
+			}()
 			nameByBinding[binding] = name
+			for path in paths {
+				namesByPath[path, default: []].insert(name)
+				namesByScope[Array(path.dropLast()), default: []].insert(name)
+				for length in 1..<path.count {
+					namesBeneathPath[Array(path.prefix(length)), default: []].insert(name)
+				}
+			}
 		}
 		var namesByStem = [String: [ValuesBindingKey: String]]()
 		for (stem, bindingByKey) in bindingByKeyByStem {
