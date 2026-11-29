@@ -176,6 +176,8 @@ extension ScopeGenerator {
 		}
 		let walkBindings = rootBindings(of: MockLowering.RootLevelNames(namesApart: walk.rootRenames, propertyNodeBindingNames: walk.rootPropertyNodeBindingNames, aliasBindingNamesApart: walk.rootAliasBindingNamesApart))
 		var rootRenames = walkBindings.renames
+		// The walk's own surface and statements, kept where a test observes node records and the records lay the nodes out.
+		var walked: (surface: MockLowering.RootSurface, bindingLines: [String], rootRenames: [String: [TypeDescription: String]])?
 		let linesBoundBesideNodes = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + walkBindings.receiverBindingLines
 		bindingLines.insert(contentsOf: linesBoundBesideNodes, at: rootReceiverBindingIndex)
 		// A public mock's root passes its instances alike (`publicMockWithTree`).
@@ -285,6 +287,9 @@ extension ScopeGenerator {
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			) {
+				if NodeRecordsObservation.observer != nil {
+					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
+				}
 				surface = layout.surface
 				rootRenames = layout.bindings.renames
 				let statements = layout.statements
@@ -300,7 +305,16 @@ extension ScopeGenerator {
 			// A public mock's parameters named apart and its values passed `nil`, as the internal mock's.
 			return publicMockWithTree(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, nodes: nodes, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, configurations: walk.configurationRecords, context: context)
 		} else {
-			return MockLowering.Result(code: Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context), configurations: surface.configurations)
+			let code = Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
+			// Where a test observes node records, the whole mock laid out from them is compared with the walk's.
+			if let walked {
+				DependencyTreeGenerator.reportMockTextDifferences(
+					of: instantiable.concreteInstantiable.asSource,
+					walked: Self.mockWithTree(of: instantiable, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, builders: builders, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context),
+					laidOut: code,
+				)
+			}
+			return MockLowering.Result(code: code, configurations: surface.configurations)
 		}
 	}
 

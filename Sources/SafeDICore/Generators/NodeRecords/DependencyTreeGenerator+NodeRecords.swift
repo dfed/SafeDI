@@ -446,7 +446,7 @@ extension DependencyTreeGenerator {
 	/// The ways the code laid out from node records, `nodeRecords`, differs from the tree's, `tree`, as texts: each function
 	/// the two declare in different bodies (`NodeRecordsObservation.enclosingFunctionDifferences(tree:nodeRecords:)`), then
 	/// that the texts differ at all; none where they are equal.
-	private static func textDifferences(tree: String, nodeRecords: String) -> [String] {
+	static func textDifferences(tree: String, nodeRecords: String) -> [String] {
 		guard tree != nodeRecords else { return [] }
 		return NodeRecordsObservation.enclosingFunctionDifferences(tree: tree, nodeRecords: nodeRecords) + ["root: the code laid out from node records differs from the tree’s"]
 	}
