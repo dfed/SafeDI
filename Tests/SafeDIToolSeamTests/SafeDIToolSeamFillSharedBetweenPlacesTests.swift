@@ -109,8 +109,7 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		)
 		let signature = try #require(output.modules["Feature"]?.generateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
 		#expect(signature.holes.count == 36)
-		// One place of each of the four cases, whatever the graph numbers them.
-		#expect(signature.casePlaces.compactMap(\.caseIndex).sorted() == [0, 1, 2, 3])
+		#expect(signature.casePlaces.map(\.caseIndex) == [0, 1, 2, 3])
 		#expect(signature.casePlaces.map(\.hole.site) == [0, 9, 18, 27].map { signature.holes[$0].site })
 		#expect(signature.casePlaces.map { $0.hole.sitePath.map(\.label).joined(separator: ".") } == [
 			"screen0Builder.screen5Builder.screen8Builder.model8.api",
@@ -122,10 +121,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func casePlaces_holdFirstPlaceOfEachCaseInBuilderOrder_whenNoTestObservesTheRun() async throws {
-		// A run no test observes, as a production run is, holds the place graph the seam's facts assemble
-		// (`SeamBuilderParameters.holes`), so its signature names each of shape E's 36 places by its case, as an observed
-		// run's does: one place of each of the four cases.
+	mutating func casePlaces_holdEveryPlaceAsACaseOfItsOwn_whenNoTestObservesTheRun() async throws {
+		// A run no test observes, as a production run is, drafts no place graph (`SeamBuilderParameters.holes`), so its
+		// signature names no case: each of shape E's 36 places is a case of its own, in builder order.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: SafeDIToolSeamScopeByTypeTests.shapeEModules(screenCount: 12),
 			integration: .moduleInfo,
@@ -134,13 +132,13 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		)
 		let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
 		#expect(signature.holes.count == 36)
-		#expect(signature.casePlaces.compactMap(\.caseIndex).sorted() == [0, 1, 2, 3])
-		#expect(signature.casePlaces.map(\.hole.site) == [0, 9, 18, 27].map { signature.holes[$0].site })
+		#expect(signature.casePlaces.map(\.caseIndex) == [Int?](repeating: nil, count: 36))
+		#expect(signature.casePlaces.map(\.hole.site) == signature.holes.map(\.site))
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFindingOfEveryPlaceOnce_whenOneFillPerCaseJudgesPlacesWithFinding() async {
+	mutating func generate_throwsFindingOfEveryPlaceOnce_whenAnotherPlacesFillStandsForPlaceWithFinding() async {
 		// `Home` builds `Panel` beneath `First`, `Second` and `Third`, so `Panel`'s `api` is three places of one case, each
 		// handed the same values, as is `Row`'s. `LiveApi` receives `rowBuilder`, which `Panel` builds after `api` and is
 		// building at `Row`'s `api`, at every one of them.
@@ -167,29 +165,31 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// The call is handed one place per case, so each of the two cases is judged with the fill that generates code, and no
-		// place is judged against another's.
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [2, 0])
+		// Of each case's three places, the first is judged with the fill that generates code, the second with a fill of its
+		// own, and the third against the second's.
+		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [4, 2])
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsCaptureOfEveryPlacesDeclaration_whenOneFillJudgesCaseWhoseFillCapturesWrapper() async {
+	mutating func generate_throwsCaptureOfEveryPlacesDeclaration_whenAnotherPlacesFillStandsForPlaceWhoseFillCapturesWrapper(buildsFillOfEveryPlace: Bool) async {
 		// `First`, `Second` and `Third` each build `rowBuilder` and then `Panel`, so `Panel`'s `api` is three places of one
 		// case whose fields are equal but declared by three types. `LiveApi` builds `Worker` in a `@Sendable` function, and
 		// `Worker` receives `rowBuilder`, which that function cannot capture, at every one of the three.
 		let (fills, error) = await fillsOfCalls { filesToDelete in
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					parentDeclarations: Array(repeating: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let panel: Panel"], count: 3),
-					panelDeclarations: ["@Instantiated let api: any Api"],
-					liveApiDeclarations: ["@Instantiated let workerBuilder: SendableInstantiator<Worker>"],
-					appDeclarations: [seamFixtureType(named: "Worker", declarations: ["@Received let rowBuilder: Instantiator<Row>"])],
-					rowDeclarations: [],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+			_ = try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(buildsFillOfEveryPlace) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modules(
+						parentDeclarations: Array(repeating: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let panel: Panel"], count: 3),
+						panelDeclarations: ["@Instantiated let api: any Api"],
+						liveApiDeclarations: ["@Instantiated let workerBuilder: SendableInstantiator<Worker>"],
+						appDeclarations: [seamFixtureType(named: "Worker", declarations: ["@Received let rowBuilder: Instantiator<Row>"])],
+						rowDeclarations: [],
+					),
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -205,38 +205,40 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// The call is handed one place per case: the case is judged with the fill that generates code, over every route.
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [1, 0])
+		// The third place is judged against the second's fill unless every place gets its own.
+		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == (buildsFillOfEveryPlace ? [3, 0] : [2, 1]))
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesDeclarationClosedOn_whenOneFillJudgesCaseWhosePlacesReachItAtDifferentDepths() async {
+	mutating func generate_namesDeclarationClosedOn_whenAnotherPlacesFillStandsForPlaceThatReachesItAtAnotherDepth(buildsFillOfEveryPlace: Bool) async {
 		// `Shell` builds `Panel` beneath `A` and `B`, and one level deeper beneath `C`'s `Mid`, so `Panel`'s `api` is three
 		// places of one case, the third of which has `shellBuilder` one declaration farther up its path. `LiveApi` builds
 		// `shellBuilder` again, which closes a cycle on `Home`'s at every one of them: one error for the places at each depth,
 		// naming the route through `a`, which `Shell` declares before `b`.
 		let (fills, error) = await fillsOfCalls { filesToDelete in
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: SafeDIToolSeamBuilderParameterTests.modules(
-					feature: [
-						"public protocol Api {}",
-						seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
-						seamFixtureType(named: "A", declarations: ["@Instantiated let panel: Panel"]),
-						seamFixtureType(named: "B", declarations: ["@Instantiated let panel: Panel"]),
-						seamFixtureType(named: "Mid", declarations: ["@Instantiated let panel: Panel"]),
-						seamFixtureType(named: "C", declarations: ["@Instantiated let mid: Mid"]),
-						seamFixtureType(named: "Shell", declarations: ["@Instantiated let a: A", "@Instantiated let b: B", "@Instantiated let c: C"]),
-						seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
-					],
-					app: [
-						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+			_ = try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(buildsFillOfEveryPlace) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: SafeDIToolSeamBuilderParameterTests.modules(
+						feature: [
+							"public protocol Api {}",
+							seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
+							seamFixtureType(named: "A", declarations: ["@Instantiated let panel: Panel"]),
+							seamFixtureType(named: "B", declarations: ["@Instantiated let panel: Panel"]),
+							seamFixtureType(named: "Mid", declarations: ["@Instantiated let panel: Panel"]),
+							seamFixtureType(named: "C", declarations: ["@Instantiated let mid: Mid"]),
+							seamFixtureType(named: "Shell", declarations: ["@Instantiated let a: A", "@Instantiated let b: B", "@Instantiated let c: C"]),
+							seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
+						],
+						app: [
+							SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
+							seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+						],
+					),
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -250,8 +252,7 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// The call is handed one place per case: the case is judged with the fill that generates code, over every route.
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [1, 0])
+		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == (buildsFillOfEveryPlace ? [3, 0] : [2, 1]))
 	}
 
 	@Test(arguments: [["A", "B"], ["B", "A"]])
@@ -498,27 +499,29 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [2, 0])
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFindingOfOnePlace_whenOneFillJudgesCaseOneOfWhosePlacesBindsValueAfterIt() async {
+	mutating func generate_throwsFindingOfOnePlace_whenAnotherPlacesFillStandsForPlaceThatBindsValueAfterIt(buildsFillOfEveryPlace: Bool) async {
 		// Only `Third` declares `token`, which receives `panel` and so is built after it: no place hands its fill a `token`, so
-		// the three places' fills are alike, and the case's one fill is judged over every route, of which `Third`'s alone says
-		// that the value `LiveApi` reads is bound after it.
+		// the three places' fills are alike and `Second`'s stands for `Third`'s, whose own record alone says that the value
+		// `LiveApi` reads is bound after it.
 		let (fills, error) = await fillsOfCalls { filesToDelete in
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					parentDeclarations: [
-						["@Instantiated let panel: Panel"],
-						["@Instantiated let panel: Panel"],
-						["@Instantiated let panel: Panel", "@Instantiated let token: Token"],
-					],
-					panelDeclarations: ["@Instantiated let api: any Api"],
-					liveApiDeclarations: ["@Received(onlyIfAvailable: true) let token: Token?"],
-					tokenDeclarations: ["@Received let panel: Panel"],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+			_ = try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(buildsFillOfEveryPlace) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modules(
+						parentDeclarations: [
+							["@Instantiated let panel: Panel"],
+							["@Instantiated let panel: Panel"],
+							["@Instantiated let panel: Panel", "@Instantiated let token: Token"],
+						],
+						panelDeclarations: ["@Instantiated let api: any Api"],
+						liveApiDeclarations: ["@Received(onlyIfAvailable: true) let token: Token?"],
+						tokenDeclarations: ["@Received let panel: Panel"],
+					),
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -530,8 +533,7 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// The call is handed one place per case: the case is judged with the fill that generates code, over every route.
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [1, 0])
+		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == (buildsFillOfEveryPlace ? [3, 0] : [2, 1]))
 	}
 
 	@Test
@@ -666,11 +668,8 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// Main, which keeps a hole per site, judges the third place against the second's fill in the first pass and builds a
-		// fill for it in the pass after (`[[3, 1], [4, 0]]`). Here the three `api` places are one hole, of `Panel`'s `api`
-		// edge, so every call builds that hole's one fill and `gadget`'s, and no place's fill stands for another's.
-		// OWED (C2, by 2026-11-30): a shape on this line in which a later pass finds a fill that stood for another place.
-		#expect(fills.suffix(2).map { [$0.builtFillCount, $0.placeStoodForCount] } == [[2, 0], [2, 0]])
+		// The first pass judges the third place against the second's fill, and the pass after builds a fill for it too.
+		#expect(fills.suffix(2).map { [$0.builtFillCount, $0.placeStoodForCount] } == [[3, 1], [4, 0]])
 	}
 
 	@Test

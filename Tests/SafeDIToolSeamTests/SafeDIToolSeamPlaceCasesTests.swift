@@ -61,20 +61,6 @@ struct SafeDIToolSeamPlaceCasesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func scopeEnums_listTheCasesAnObservedRunLists_whenNoTestObservesTheRun() async throws {
-		// A run no test observes, as a production run is, holds the place graph the seam's facts assemble, so its place case
-		// lists the case an observed run's does.
-		let output = try await layeredSeamOutput()
-		let observed = try #require(output.modules["Feature"]?.generateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
-		let unobserved = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
-		let (cases, sites) = try #require(Self.gadgetPlace(of: unobserved))
-		#expect(cases.count == 3)
-		#expect(cases == Self.gadgetPlace(of: observed)?.cases)
-		#expect(sites.count == 81)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func guardTypeName_isEqual_whenCaseOfPlaceHoldsOneSiteOrEightyOne() async throws {
 		let output = try await layeredSeamOutput()
 		let signature = try #require(output.modules["Feature"]?.generateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)

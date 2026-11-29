@@ -1,0 +1,47 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            session: (() -> Session)? = nil,
+            screen: Screen.SafeDIOverrides = .init(),
+            tracker: (any Tracker)? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                session: session,
+                screen: screen
+            )
+            self.tracker = tracker
+        }
+
+        var session: (() -> Session)? { __safeDI_storage.session }
+        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+        let tracker: (any Tracker)?
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                session: (() -> Session)?,
+                screen: Screen.SafeDIOverrides
+            ) {
+                self.session = session
+                self.screen = screen
+            }
+
+            let session: (() -> Session)?
+            let screen: Screen.SafeDIOverrides
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+        let tracker: (any Tracker)? = safeDIOverrides.tracker
+        _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+        return Root(session: session, tracker: tracker, screen: screen)
+    }
+}
+#endif

@@ -48,6 +48,9 @@ enum TypeKeyBody {
 	/// loop; once the records place functions themselves, placement comes from them and this goes.
 	/// - Parameter hoisting: The root functions `rootBody` reaches (`RootFunctionHoisting.hoisting(_:indentation:)`), which a
 	///   caller that keeps the path key's body where this returns `nil` reads once for both.
+	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
+	///   builders declares each function in the body that calls it too, as the path key nests a fill's functions, rather than
+	///   in the root's body, as the path key declares a root's.
 	static func statements(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property] = [],
@@ -55,6 +58,7 @@ enum TypeKeyBody {
 		rootPassedArgumentNames: Set<String> = [],
 		laysOutEveryLoop: Bool = false,
 		declaresLoopMembersAsThePathKeyDoes: Bool = false,
+		nestsFunctionsWhereNoLoopIs: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 	) -> [GeneratedCode]? {
@@ -62,21 +66,11 @@ enum TypeKeyBody {
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
-		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, hoisting: hoisting, indentation: indentation)
+		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 		// The layout is read by nothing once its statements are spelled.
 		ProcessLifetime.holdUntilProcessEnds(layout)
 		guard case let .success(statements) = result else { return nil }
 		return statements
-	}
-
-	/// Whether two root bodies of one mock, `lhs` and `rhs`, lay out to the same text, each as
-	/// `statements(ofRootBody:outerDeclarations:namesInScope:rootPassedArgumentNames:laysOutEveryLoop:)` lays out a mock's
-	/// body, or both keep the path key's body.
-	static func laysOutAlike(_ lhs: [GeneratedCode], _ rhs: [GeneratedCode], outerDeclarations: [Property], namesInScope: Set<String>, rootPassedArgumentNames: Set<String>) -> Bool {
-		func text(_ body: [GeneratedCode]) -> String? {
-			statements(ofRootBody: body, outerDeclarations: outerDeclarations, namesInScope: namesInScope, rootPassedArgumentNames: rootPassedArgumentNames, laysOutEveryLoop: true).map { GeneratedCode.lines($0).spelled() }
-		}
-		return text(lhs) == text(rhs)
 	}
 
 	/// The statements of a root's body laid out from the per-type plan of its cycles, or `nil` where the root keeps the path
@@ -105,8 +99,10 @@ enum TypeKeyBody {
 
 	/// `rootBody` laid out by `layout`, which holds the declarations before it and the variants its call places call, or
 	/// the stage of the layout that kept the path key's body. Where `laysOutEveryLoop` holds, a loop of builders the path key
-	/// writes once is laid out too. `hoisting` and `indentation` are `statements(ofRootBody:…)`'s.
-	static func layOut(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool = false, declaresLoopMembersAsThePathKeyDoes: Bool = false, hoisting: RootFunctionHoisting.Hoisting? = nil, indentation: String = rootStatementIndentation) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	/// writes once is laid out too, and where `declaresLoopMembersAsThePathKeyDoes` holds, its members are declared as
+	/// `statements(ofRootBody:…)` says. `nestsFunctionsWhereNoLoopIs`, `hoisting` and `indentation` are
+	/// `statements(ofRootBody:…)`'s.
+	static func layOut(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool = false, declaresLoopMembersAsThePathKeyDoes: Bool = false, nestsFunctionsWhereNoLoopIs: Bool = false, hoisting: RootFunctionHoisting.Hoisting? = nil, indentation: String = rootStatementIndentation) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
 		// path key's code, which declares it where its call does, and every other statement is laid out by type.
@@ -123,7 +119,9 @@ enum TypeKeyBody {
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
-		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && !laysOutLoops
+		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
+		// fill's.
+		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.computeOutcomes()
@@ -256,7 +254,7 @@ struct TypeKeyLayout {
 
 	/// What a plan node's reads look up outside its own body, whatever context it is in: the labels, and the names of the
 	/// functions its closers call.
-	struct Domain: Sendable {
+	struct Domain {
 		var labels = Set<String>()
 		var closedOnFunctionNames = Set<String>()
 		/// Whether a closer beneath the node's own body, rather than one of its own statements, calls a function declared
@@ -390,31 +388,7 @@ struct TypeKeyLayout {
 	/// The value each cycle parameter of a place holds at every call of its function, where every call passes one.
 	var normalizedCycleParameters = [Int: [String: PathValue]]()
 	var isDecorated = [Bool]()
-	/// Each class's function name, as its slot (`NameSlots`), and `""` for a class with no representative.
 	var functionNames = [String]()
-	/// The names the layout claims, by slot.
-	var slotNames = [String]()
-	/// What each slot names, by slot (`SlotRole`).
-	var slotRoles = [SlotRole]()
-	/// The rows whose functions another layout spells: a class whose representative is one is spelled as a reference
-	/// (`RowReference`), its text put in its place once every layout is done (`NameSlots.replacingRowReferences`).
-	var rowsSpelledElsewhere = Set<Int32>()
-	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRows`), which checks and spells no call
-	/// its root makes.
-	var isModulePass = false
-	/// What the module's pass read of each row it laid out (`PrelaidRows`), which a world reads in place of the row's
-	/// records, or `nil` where the layout reads every record itself.
-	var prelaidRows: PrelaidRows?
-	/// The skeleton each body read from the module's pass was read from.
-	var skeletonsByBody = [Int: RowSkeleton]()
-	/// The references to rows spelled elsewhere, by the index each reference's marker holds.
-	var rowReferences = [RowReference]()
-	/// The text of each row's function this layout spells, its names as slots numbered within it.
-	var rowTexts = [RowTextKey: PrelaidFunctionText]()
-	/// The slot of each class's function name, and -1 for a class with no representative.
-	var functionNameSlots = [Int]()
-	/// The slot of each local in `boundArgumentNames`.
-	var boundArgumentSlots = [CallSite: [String: Int]]()
 	/// The variants of the per-type plan, which call places name by index; empty where the layout reads the path key's plan
 	/// alone.
 	var variants = [CycleVariantRecord]()

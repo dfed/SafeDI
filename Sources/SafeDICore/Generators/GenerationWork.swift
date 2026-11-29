@@ -148,11 +148,6 @@ public struct GenerationWork: Sendable {
 		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
 		/// cannot read.
 		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
-		/// A seam whose holes take no place graph from its facts (`SeamAssembledPlaces`), so that their readers go by each
-		/// site's path: one for each seam whose tree holds a place or passes one up, where the graph leaves a case out, holds
-		/// one level for routes on which a builder function can take different cycle parameters, or holds no case for an own
-		/// site or for a place a call presents. Zero of these lets `sitePath` go.
-		case presentingSeamHolesWithoutPlaceGraph
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
@@ -192,10 +187,15 @@ public struct GenerationWork: Sendable {
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
-		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads the IDs its records hold,
-		/// so it hashes only what no record holds, which a fill's memos and struct bindings derive. Not counted: the map
+		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
+		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen
+		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
 		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
 		case hashingWorldValues
+		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
+		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
+		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
+		case foldingPlanCaptures
 	}
 
 	/// The step that did the work.

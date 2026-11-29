@@ -24,7 +24,7 @@ extension NodeRecords {
 	/// cycle-closing scope beneath that sibling can rename the hole's builder function apart
 	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. One the tree
 	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), which the walk
-	/// refuses only in a world with a cycle (`holeOnSeveralPaths`). A hole is never a member of a loop of builders: it
+	/// refuses only in a world with a cycle or where a path to the hole passes a wrapper (`holeOnSeveralPaths`). A hole is never a member of a loop of builders: it
 	/// receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
@@ -35,8 +35,11 @@ extension NodeRecords {
 		if besideACycle {
 			refusals.append(.cycle)
 		}
-		if routeFacts(of: declaration, in: world).passesAWrapper {
-			refusals.append(.holeInWrapper)
+		// A hole reached through a wrapper is written as any other along one path; its places per path bind each wrapper's
+		// payloads apart, which `placesOfHolesOnSeveralPaths` does not make.
+		let route = routeFacts(of: declaration, in: world)
+		if !route.isOnePath, route.passesAWrapper {
+			refusals.append(.holeOnSeveralPaths)
 		}
 		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
 	}
@@ -49,7 +52,9 @@ extension NodeRecords {
 
 	/// Whether every node from `declaration`, a hole, up to the world's root has one parent, and whether the hole is held
 	/// in, or a path to it passes, a wrapper but an `Instantiator`: an erased, lazy or `@Sendable` one, whose builder
-	/// function binds the route's payloads apart. A hole reached along several paths visits each node above it once.
+	/// function binds the route's payloads apart. Along one path, such a hole is written as any other: its site's text
+	/// declares the wrapper's function (`HoleSitePlaces.buildSiteCode`), and the payloads its route binds are places of the
+	/// nodes on the route. A hole reached along several paths visits each node above it once.
 	private static func routeFacts(of declaration: DeclarationID, in world: some NodeRecordSources) -> (isOnePath: Bool, passesAWrapper: Bool) {
 		var passesAWrapper = world.property(of: declaration).map { !isPlain($0.propertyType) } ?? false
 		var isOnePath = true
@@ -113,18 +118,22 @@ extension NodeRecords {
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
 	) -> GeneratedCode {
 		let carrierSite = seamHoles.carrierSite(at: sitePath)
-		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`).
+		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`). Only a seam's
+		// own tree holds one, whose local functions are `@inline(never)` (`LocalFunctionInlining`), as the function a wrapper
+		// that holds the hole is built around.
 		return world.property(of: declaration).map { property in
-			HoleSitePlaces.place(
-				of: property,
-				at: seamHoles.site(at: sitePath),
-				routeMembers: seamHoles.routeMembers(at: sitePath),
-				functionName: nil,
-				valuesBindings: carrierSite?.formations ?? [],
-				carrierUse: carrierSite?.use,
-				readingInstancesOf: lazilyInstantiatedInstanceProperties,
-				loopBindsPayloads: false,
-			)
+			LocalFunctionInlining.$isNeverInlined.withValue(true) {
+				HoleSitePlaces.place(
+					of: property,
+					at: seamHoles.site(at: sitePath),
+					routeMembers: seamHoles.routeMembers(at: sitePath),
+					functionName: nil,
+					valuesBindings: carrierSite?.formations ?? [],
+					carrierUse: carrierSite?.use,
+					readingInstancesOf: lazilyInstantiatedInstanceProperties,
+					loopBindsPayloads: false,
+				)
+			}
 		} ?? .empty
 	}
 
@@ -152,6 +161,30 @@ extension NodeRecords {
 	) -> GeneratedCode {
 		guard let bindingPlaces = HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) else { return builtPlace }
 		return .sequence(bindingPlaces + [builtPlace])
+	}
+
+	/// The member calls of builder structs the seam's tree makes at the top of `declaration`'s builder function, a
+	/// `@Sendable` one on a route to a hole's place (`SeamHoles.memberCallsInsideFunction(at:)`), each a place of its own,
+	/// the first statements of the function's body, as the tree writes them (`ScopeGenerator.memberCallPlaces`); empty off
+	/// every such route.
+	static func memberCallPlaces(
+		of declaration: DeclarationID,
+		in world: some NodeRecordSources,
+		seamHoles: SeamHoles,
+		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+	) -> [GeneratedCode] {
+		guard seamHoles.makesMemberCallsInsideFunctions else { return [] }
+		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+		return seamHoles.memberCallsInsideFunction(at: path).map { binding in
+			let line = binding.line(readingInstancesOf: lazilyInstantiatedInstanceProperties)
+			let record = AliasPlaceRecord(
+				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
+				fulfillingProperty: nil,
+				text: line,
+				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties),
+			)
+			return .indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: ScopeGenerator.standardIndent)
+		}
 	}
 
 	/// The properties from the world's root to `declaration`'s, by each node's first parent, and what the scope that builds
@@ -186,5 +219,35 @@ extension NodeRecords {
 		instanceProperties
 			.filter { !scope.declaredLabels.contains($0.label) }
 			.union(scope.declaredLazilyInstantiatedInstanceProperties)
+	}
+}
+
+extension NodeRecords {
+	/// The label of each hole of `world` that its root reaches along more than one route of calls, sorted: empty wherever
+	/// node records accept the world, which refuses a hole on several paths (`NodeRecordRefusal.holeOnSeveralPaths`). A
+	/// hole's leaf reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could
+	/// stand for routes whose places hand its fill different forms; a single route is what lets the hole's one record stand
+	/// for its place. A test checks it of every world node records accept (`NodeRecordsObservation`).
+	static func holesReachedOnSeveralRoutes(in world: some NodeRecordSources) -> [String] {
+		// Each variant's count of calls into it, and one caller: a variant is reached on one route where it and every
+		// variant above it is called once.
+		var callCounts = [Int](repeating: 0, count: world.variantCount)
+		var callers = [VariantID](repeating: -1, count: world.variantCount)
+		for caller in 0..<VariantID(world.variantCount) {
+			for callee in world.calls(of: caller) + world.madeAgainCalls(of: caller) {
+				callCounts[Int(callee)] += 1
+				callers[Int(callee)] = caller
+			}
+		}
+		let root = world.rootVariant(0)
+		return (0..<VariantID(world.variantCount)).filter { variant in
+			guard world.kind(of: world.declaration(of: variant)) == .hole else { return false }
+			// At most one step a variant: a cycle of variants each called once is reached from no root.
+			var node = variant
+			for _ in 0..<world.variantCount where node != root && node >= 0 && callCounts[Int(node)] == 1 {
+				node = callers[Int(node)]
+			}
+			return node != root
+		}.compactMap { world.property(of: world.declaration(of: $0))?.label }.sorted()
 	}
 }

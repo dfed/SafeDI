@@ -257,14 +257,9 @@ extension DependencyTreeGenerator {
 		}
 		var walkedCaseIndexByHole = [Int]()
 		var walkedRouteByHole = [SeamSignature.Places.Route]()
-		// Outside the tests' observation, the place graph is the one the seam's facts assemble, with each own site's case in it
-		// and each case presented as its sites are, while every own site has an assembled case. A seam that passes a place up,
-		// whose graph left a case out, or whose graph holds one level for routes on which a type's builder function takes
-		// different cycle parameters (`SeamAssembledPlaces.holdsCycleParameterReachedAlongSeveralRoutes`), holds no graph yet.
-		var presentsAssembledPlaces = !draftsPlaceLevels && assembledPlaces?.unassembled.isEmpty == true && assembledPlaces?.holdsCycleParameterReachedAlongSeveralRoutes == false
-		// Where a test that observes the place graph turns the switch on, the assembled graph is presented as it is outside the
-		// observation, beside the walk's, with no fallback: a site with no assembled case is left out of it, which the tests'
-		// comparison of each place case's sites reports.
+		// Where a test that observes the place graph turns the switch on, the graph the seam's facts assemble is presented
+		// beside the walk's, with no fallback: a site with no assembled case is left out of it, which the tests' comparison of
+		// each place case's sites reports. A plain run assembles none (`seamRoot(of:)`), and holds no graph.
 		let presentsAssembledPlacesBesideWalk = draftsPlaceLevels && NodeRecordsObservation.assemblesPlacesFromFacts && assembledPlaces != nil
 		var presentationByCase = [Int: SeamAssembledPlaces.CasePresentation]()
 		var assembledCaseIndexBySite = [SeamSignature.Hole.Site: Int]()
@@ -314,15 +309,15 @@ extension DependencyTreeGenerator {
 			hole.reenteringCallDeclarations = Self.adding(additions.reenteringCallDeclarations, to: insideFills.reenteringCallDeclarations)
 			hole.reenteringPlaceFields = Self.adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
 			hole.declarationsHiddenByFields = content.declarationsHiddenByFields
-			// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
-			// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
-			let ownCount = content.uncarriedDeclarations.count
-			let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(ownCount))
-			let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
-				own.isBoundFromCallersArgument && presented != own ? presented : nil
-			}
-			if presentsAssembledPlaces || presentsAssembledPlacesBesideWalk, let assembledPlaces {
-				if let caseIndex = assembledPlaces.ownCaseIndex(ofSiteReachedBy: content.site.placesRoute, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
+			if draftsPlaceLevels {
+				// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
+				// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
+				let ownCount = content.uncarriedDeclarations.count
+				let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(ownCount))
+				let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
+					own.isBoundFromCallersArgument && presented != own ? presented : nil
+				}
+				if presentsAssembledPlacesBesideWalk, let assembledPlaces, let caseIndex = assembledPlaces.ownCaseIndex(ofSiteReachedBy: content.site.placesRoute, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
 					presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 						calledCopyDeclarations: calledCopyDeclarations,
 						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
@@ -330,11 +325,7 @@ extension DependencyTreeGenerator {
 						reenteringPlaceFields: hole.reenteringPlaceFields,
 					)
 					assembledCaseIndexBySite[hole.site] = caseIndex
-				} else {
-					presentsAssembledPlaces = false
 				}
-			}
-			if draftsPlaceLevels {
 				let (caseIndex, route) = placesBuilder.addSite(
 					content.site.site(of: seam.concreteInstantiable),
 					levels: content.placeLevels,
@@ -522,14 +513,12 @@ extension DependencyTreeGenerator {
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
 		let sortedHoles = order.map { holes[$0] }
 		/// Adds each place a call presents to the assembled graph's presentation, a case of its own for each call, whose hole is
-		/// the first call's; `false` at the first place the graph holds no case for.
-		func presentPassedUpPlaces(in assembledPlaces: SeamAssembledPlaces) -> Bool {
-			var presentsEvery = true
+		/// the first call's.
+		func presentPassedUpPlaces(in assembledPlaces: SeamAssembledPlaces) {
 			for presented in presentedPlaces {
 				guard presented.calledCase.caseIndex >= 0,
 				      let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presented.callRoute, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase)
 				else {
-					presentsEvery = false
 					continue
 				}
 				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
@@ -542,17 +531,8 @@ extension DependencyTreeGenerator {
 					assembledCaseIndexBySite[presented.place.hole.site] = caseIndex
 				}
 			}
-			return presentsEvery
 		}
-		guard draftsPlaceLevels else {
-			guard presentsAssembledPlaces, let assembledPlaces, presentPassedUpPlaces(in: assembledPlaces) else {
-				if assembledPlaces != nil {
-					GenerationWork.record(1, by: .presentingSeamHolesWithoutPlaceGraph)
-				}
-				return HolesAndPlaces(holes: sortedHoles, siteIDBySitePath: siteIDBySitePath)
-			}
-			return HolesAndPlaces(holes: sortedHoles, places: assembledPlaces.places(presentedWith: presentationByCase), caseIndexBySite: assembledCaseIndexBySite, siteIDBySitePath: siteIDBySitePath)
-		}
+		guard draftsPlaceLevels else { return HolesAndPlaces(holes: sortedHoles, siteIDBySitePath: siteIDBySitePath) }
 		// The paths to the calls that close cycles, after every place's and call's: where a cycle re-enters a scope is a fact
 		// of the route, which the graph's query reads from these levels.
 		for (closingSite, closesOn) in closingCallSites(in: generator) {
@@ -646,7 +626,6 @@ extension DependencyTreeGenerator {
 				factsPlaces: assembledPlaces.places,
 			)
 		}
-		observedPlaceLevels?.cursorReport = assembledPlaces.map { SeamHolesCursorReport(tree: generator, places: $0) }
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (hole, caseIndex) in zip(holes, caseIndexByHole) where caseIndex >= 0 {
 			caseIndexBySite[hole.site] = caseIndex
@@ -654,7 +633,7 @@ extension DependencyTreeGenerator {
 		var holesAndPlaces = HolesAndPlaces(holes: sortedHoles, places: places, caseIndexBySite: caseIndexBySite, observedPlaceLevels: observedPlaceLevels)
 		holesAndPlaces.siteIDBySitePath = siteIDBySitePath
 		if presentsAssembledPlacesBesideWalk, let assembledPlaces {
-			_ = presentPassedUpPlaces(in: assembledPlaces)
+			presentPassedUpPlaces(in: assembledPlaces)
 			holesAndPlaces.assembledBesideWalk = (assembledPlaces.places(presentedWith: presentationByCase), assembledCaseIndexBySite)
 		}
 		return holesAndPlaces
@@ -1009,12 +988,15 @@ extension DependencyTreeGenerator {
 						reenteringPlaceFields: insideFills.reenteringPlaceFields,
 					)
 					presentedPlaces.append(place)
-					presentedPlacesOfEveryCall.append(PresentedPlace(
-						place: place,
-						callRoute: placesRoute,
-						calledCase: SeamSignature.Places.CalledCase(seamType: innerSeamType, isPublicMock: visited.publicMockCall != nil, caseIndex: place.innerCaseIndex),
-						isInSendableFunction: callIsInSendableFunction,
-					))
+					// Only the graph a test observes is assembled from facts (`presentPassedUpPlaces(in:)`).
+					if draftsPlaceLevels {
+						presentedPlacesOfEveryCall.append(PresentedPlace(
+							place: place,
+							callRoute: placesRoute,
+							calledCase: SeamSignature.Places.CalledCase(seamType: innerSeamType, isPublicMock: visited.publicMockCall != nil, caseIndex: place.innerCaseIndex),
+							isInSendableFunction: callIsInSendableFunction,
+						))
+					}
 				}
 				let noPlaces: @Sendable (SeamSignature.Places.CalledCase) -> SeamSignature.Places.Called? = { _ in nil }
 				let placesOfSeamsBeneath = visited.calledBuilders?.placesOfSeamsBeneath ?? noPlaces
@@ -1070,7 +1052,7 @@ extension DependencyTreeGenerator {
 						firstDeclarationInside: childPathDeclarations.count,
 					))
 				}
-				let childStep = SeamPlacesRouteStep.step(to: child, from: visited)
+				let childStep = draftsPlaceLevels ? SeamPlacesRouteStep.step(to: child, from: visited) : nil
 				return (child, typesToCall + SeamSignature.Hole.PathType.pathTypes(through: child), route + declaredProperties(reaching: child, from: visited), placesRoute + (childStep.map { [$0] } ?? []), childPathDeclarations, callIsInSendableFunction || visited.buildsInSendableFunction(ofFill: child), childFillContexts, childClosedOnScopes)
 			})
 		}
@@ -4343,7 +4325,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			return locations
 		}
 
-		private var kindName: String {
+		/// The kind's name, which orders findings that tie on every location, and which tests count findings by.
+		var kindName: String {
 			switch kind {
 			case .fieldNotReadable:
 				"fieldNotReadable"
