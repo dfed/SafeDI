@@ -41,6 +41,7 @@ enum ApprovedDifferences {
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 29, name: "a function named apart from another body's", rewrite: NameKeptApartRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
+		ApprovedDifference(entry: 42, name: "the functions of a cycle's members side by side", rewrite: NestedCycleFunctionRewrite.rewritten),
 	]
 
 	/// The records' text after each approved difference that it holds is rewritten as the tree writes it, and the entries
@@ -514,14 +515,26 @@ struct FunctionText {
 /// tree declares the `@Sendable` function where the root builds its place, named after that place, and closes the plain
 /// cycle on the plain builder's own function. The rewrite makes each plain function of the root's body that calls the
 /// `@Sendable` one call itself instead, and moves the `@Sendable` function to just before the first binding of the root's
-/// body that reads it, named after that binding. A text whose root's body declares no `@Sendable` function a plain one
-/// calls is never rewritten.
+/// body that reads it, named after that binding. The shared function is the first `@Sendable` function of the root's body
+/// whose body a plain one's equals, not merely the first `@Sendable` one. Node records also declare at the top of the
+/// root's body each `@Sendable` function the plain function reads, which the tree declares just before the binding of the
+/// first function of the root's body that refers to it; the rewrite moves each there. A text whose root's body declares
+/// no `@Sendable` function a plain one calls is never rewritten.
 enum SharedCycleFunctionRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		guard nodeRecordsText != treeText else { return nil }
-		var lines = nodeRecordsText.components(separatedBy: "\n")
+		let lines = nodeRecordsText.components(separatedBy: "\n")
 		let declarations = lines.indices.compactMap { index in declaredName(in: lines[index]).map { (index: index, name: $0) } }
-		guard let shared = declarations.first(where: { lines[$0.index].drop { $0 == " " }.hasPrefix(sendablePrefix) }) else { return nil }
+		for shared in declarations where lines[shared.index].drop(while: { $0 == " " }).hasPrefix(sendablePrefix) {
+			if let rewritten = rewritten(lines, sharing: shared, declarations: declarations) {
+				return rewritten
+			}
+		}
+		return nil
+	}
+
+	private static func rewritten(_ lines: [String], sharing shared: (index: Int, name: String), declarations: [(index: Int, name: String)]) -> String? {
+		var lines = lines
 		let indentation = String(lines[shared.index].prefix { $0 == " " })
 		// Each function of the root's body, by the range of its lines.
 		let functions: [(name: String, range: ClosedRange<Int>)] = declarations.compactMap { declaration in
@@ -552,7 +565,39 @@ enum SharedCycleFunctionRewrite {
 		let name = "__safeDI_" + label
 		guard name == shared.name || !lines.contains(where: { containsWord(name, in: $0) }) else { return nil }
 		lines.insert(contentsOf: sharedLines, at: binding)
-		return lines.map { replacingWord(shared.name, with: name, in: $0) }.joined(separator: "\n")
+		lines = lines.map { replacingWord(shared.name, with: name, in: $0) }
+		while let moved = movingNextSendableFunctionToItsReader(in: lines, indentation: indentation) {
+			lines = moved
+		}
+		return lines.joined(separator: "\n")
+	}
+
+	/// `lines` with the next `@Sendable` function declared at the top of the root's body, before its first binding and its
+	/// first function that is not `@Sendable`, that a function of the body declared after it refers to, moved to just
+	/// before the binding that follows that function; `nil` where there is none.
+	private static func movingNextSendableFunctionToItsReader(in lines: [String], indentation: String) -> [String]? {
+		let functions: [(name: String, range: ClosedRange<Int>, isSendable: Bool)] = lines.indices.compactMap { index in
+			guard lines[index].prefix(while: { $0 == " " }).count == indentation.count,
+			      let name = declaredName(in: lines[index]),
+			      let end = lines[(index + 1)...].firstIndex(of: indentation + "}")
+			else { return nil }
+			return (name, index...end, lines[index].dropFirst(indentation.count).hasPrefix(sendablePrefix))
+		}
+		// The top of the body ends at its first binding or its first function that is not `@Sendable`.
+		guard let topEnd = lines.indices.first(where: { index in
+			lines[index].hasPrefix(indentation + "let ") || functions.contains { $0.range.lowerBound == index && !$0.isSendable }
+		}) else { return nil }
+		for function in functions where function.isSendable && function.range.upperBound < topEnd {
+			guard let reader = functions.first(where: { $0.range.lowerBound > function.range.upperBound && lines[$0.range].contains { containsWord(function.name, in: $0) } }),
+			      let binding = lines[(reader.range.upperBound + 1)...].firstIndex(where: { $0.hasPrefix(indentation + "let ") })
+			else { continue }
+			var moved = lines
+			let declaration = Array(moved[function.range])
+			moved.insert(contentsOf: declaration, at: binding)
+			moved.removeSubrange(function.range)
+			return moved
+		}
+		return nil
 	}
 
 	private static let sendablePrefix = "@Sendable nonisolated "
