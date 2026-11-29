@@ -448,6 +448,80 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		#expect(output.dependencyTreeFiles == treeOutput.dependencyTreeFiles)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenCycleMemberIsCalledBeneathDeclarationOfAnotherTypeThatItsReadPassesNil() async throws {
+		// `Leaf` receives `session` only if available and builds itself again through `leafBuilder`. `A` declares no
+		// `session` and `B` declares one of another type, which gives the read nothing: every call passes `nil`, so one
+		// function serves both, as the tree writes it.
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let a: A
+		    @Instantiated let b: B
+		    public init(a: A, b: B) { self.a = a; self.b = b }
+		}
+		@Instantiable public final class A: Instantiable {
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
+		}
+		@Instantiable public final class B: Instantiable {
+		    @Instantiated let session: Other
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		    public init(session: Other, leafBuilder: Instantiator<Leaf>) { self.session = session; self.leafBuilder = leafBuilder }
+		}
+		@Instantiable public final class Leaf: Instantiable {
+		    @Received(onlyIfAvailable: true) let session: Session?
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		    public init(session: Session?, leafBuilder: Instantiator<Leaf>) { self.session = session; self.leafBuilder = leafBuilder }
+		}
+		@Instantiable public final class Session: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Other: Instantiable {
+		    public init() {}
+		}
+		"""
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.map(\.differences) == [[]])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenInstantiatorBeingBuiltHidesDeclarationAboveOneCallOnly() async throws {
+		// `C` receives `cBuilder` only if available. `Root`'s `cBuilder` builds it beneath nothing, and `B`'s beneath
+		// `Root`'s `cBuilder`, which `B`'s own hides: each call reads the `cBuilder` its function makes again, so one
+		// function serves both, as the tree writes it.
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let cBuilder: Instantiator<C>
+		    @Instantiated let b: B
+		    public init(cBuilder: Instantiator<C>, b: B) { self.cBuilder = cBuilder; self.b = b }
+		}
+		@Instantiable public final class B: Instantiable {
+		    @Instantiated let cBuilder: Instantiator<C>
+		    public init(cBuilder: Instantiator<C>) { self.cBuilder = cBuilder }
+		}
+		@Instantiable public final class C: Instantiable {
+		    @Received(onlyIfAvailable: true) let cBuilder: Instantiator<C>?
+		    public init(cBuilder: Instantiator<C>?) { self.cBuilder = cBuilder }
+		}
+		"""
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.map(\.differences) == [[]])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
+	}
+
 	@Test(arguments: LazyWrapperAnsweredApart.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsCaptureError_whenALazyWrapperOneCallOfAVariantAnswersIsReadInsideASendableFunction(shape: LazyWrapperAnsweredApart) async {
