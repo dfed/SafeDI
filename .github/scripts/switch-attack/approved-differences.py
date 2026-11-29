@@ -23,6 +23,8 @@ members are declared one after another. 20 (cycle kind, form c) removes the plac
 hand it on; a call of a function the caller is nested in closes on that function, and a fresh configuration
 holds no override; a function reading the nearest place of its type takes the configuration that place was
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
+30 (a function handed nothing, declared in mock()'s body and nested where the walk declares it): one that calls a
+public mock is moved only together with that mock's guard line, which stands just before it.
 """
 import collections
 import re
@@ -44,6 +46,9 @@ FOLD=re.compile(r'if let safeDIBuilder = (?:\w+\.)*\w+\.SafeDIMockConfiguration\
 def fold_empty(line):
     return FOLD.sub(lambda m:m.group(1),line)
 GUARD=re.compile(r'^\s*_ = (?:\w+\.)*\w+\.__safeDI_\w+_mock_\w+\.self //')
+# the mocked type a guard line names, and the mocked type of each call of a public mock's generated function
+GUARD_OF=re.compile(r'^\s*_ = ((?:\w+\.)*\w+)\.__safeDI_\w+_mock_\w+\.self //')
+PUBLIC_MOCK_CALL=re.compile(r'(?<![\w.])((?:\w+\.)*\w+)\.__safeDI_mock\(')
 ALSO_USED=[]
 FUNC=re.compile(r'^(\s*)((?:@Sendable nonisolated )?func )(__safeDI_[^\s(`]+|`__safeDI_[^`]+`)\((.*)\)((?: async| throws)* -> .+) \{$')
 TOKEN=re.compile(r'(?<![\w.])safeDIOverrides(?![\w:])')
@@ -396,7 +401,8 @@ SERVED={}
 # entry 30: the functions of this mock that are handed nothing and read no configuration
 NOTHING_HANDED=set()
 def reads_no_configuration(body):
-    return not any('safeDIOverrides' in x or '__safeDI_entered' in x or HANDED in x for x in body)
+    # the label of a public mock call's argument, "safeDIOverrides:", is no read of a configuration
+    return not any(re.search(r'safeDIOverrides(?!:)',x) or '__safeDI_entered' in x or HANDED in x for x in body)
 WALK_LINES=set()
 SERVES_BOTH=set()
 # a fresh configuration, or the configuration it holds for a place beneath (as fresh as it is)
@@ -552,7 +558,21 @@ def unhoist(text,walk=None):
                     m=FUNC.match(rest[k])
                     if m and len(m.group(1))==8 and m.group(3) in nothing_handed:
                         e=block_end(rest,k)
-                        hoisted[m.group(3)]=(rest[k],[b[12:] if b else b for b in rest[k+1:e]],None)
+                        # entry 30 as extended (lead, 11-29 06:23Z): a public mock call's guard line travels with
+                        # the function that makes the call. Such a function is moved only with the guard line of
+                        # the one mock it calls standing just before it; with no guard line there (left behind), a
+                        # guard line of another mock, or calls of two mocks, it is not moved, so the pair differs.
+                        # A guard line before a function that calls no public mock is not that function's and stays.
+                        called=set(c for x in rest[k+1:e] for c in PUBLIC_MOCK_CALL.findall(x))
+                        guard=None
+                        if called:
+                            before=GUARD_OF.match(kept[-1]) if kept else None
+                            if len(called)!=1 or not before or before.group(1) not in called:
+                                del nothing_handed[m.group(3)]
+                                kept.append(rest[k]);k+=1
+                                continue
+                            guard=kept.pop()
+                        hoisted[m.group(3)]=(rest[k],[b[12:] if b else b for b in rest[k+1:e]],guard)
                         k=e+1
                     else:
                         kept.append(rest[k]);k+=1
@@ -1518,10 +1538,13 @@ def e35(text,walk):
     # `.instance` at each call's argument, and the plain label where it was read. Each argument stays in the
     # byte comparison, so a call that hands another wrapper than the walk's still differs.
     if text==walk: return text
-    walk_parameters=set()
+    # per function name: the parameters each of the walk's functions of that name declares. A function the walk
+    # declares with no such parameter captures the wrapper and reads `.instance` itself, as the records do, so
+    # there the capture rule compares the two and this entry has nothing to rewrite
+    walk_parameters={}
     for line in walk.split('\n'):
         f=FUNC.match(line)
-        if f: walk_parameters.update(split_top(f.group(4)))
+        if f: walk_parameters.setdefault(f.group(3).rstrip('_'),[]).append(set(split_top(f.group(4))))
     lines=text.split('\n')
     for i in range(len(lines)):
         f=FUNC.match(lines[i])
@@ -1532,7 +1555,8 @@ def e35(text,walk):
             if not lazy: continue
             label,of=lazy.group(1),lazy.group(2)
             bare=label.strip('`')
-            if label+': '+of not in walk_parameters or parameter in walk_parameters: continue
+            theirs=walk_parameters.get(name.rstrip('_'),[])
+            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
             read=re.compile(r'(?<![\w.`])`?'+re.escape(bare)+r'`?(?![\w`:])')
             instance=re.compile(r'(?<![\w.`])`?'+re.escape(bare)+r'`?\.instance(?![\w`(])')
             reads=[k for k in range(i+1,end) if read.search(lines[k])]
@@ -1657,8 +1681,11 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
-    # entry 35 (lead, 11-29 00:08Z): the kinds integrator writes the cell
-    '35': [],
+    # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
+    '35': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsEagerSiblingBeforeReadingNearestLazyWrapperAsProductionDoes_whenFunctionReceivesItsLabelByValue',
+    ],
     # in a mock; the test is on claude/mock-cycle-twin-parameters a2858a1a4 (merge request 1128-0436)
     # in a mock (lead, 11-28 08:00Z): the cells passed compiled on Swift 6.2 (container), 6.3 (at 8db8a9616) and
     # 6.4.2 (the whole suite of df8fd3968), coordinator 17:24Z
