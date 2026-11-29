@@ -84,6 +84,41 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: "let a = A()", treeText: "let a = A()") == nil)
 	}
 
+	// MARK: Tests – entry 24, a filled call's root laid out by the type key
+
+	@Test
+	func rewrite_returnsNil_whenTextDeclaresNoFillsDispatcher() {
+		// The same functions, nested in one text and declared at the top in the other, in a root that fills no place.
+		let nested = """
+		    public init() {
+		        func __safeDI_outer() -> Outer {
+		            func __safeDI_inner() -> Inner {
+		                Inner()
+		            }
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		"""
+		let flat = """
+		    public init() {
+		        func __safeDI_inner() -> Inner {
+		            Inner()
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		"""
+		#expect(FlattenedFunctionText(flat) == FlattenedFunctionText(nested))
+		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
+	}
+
 	// MARK: Tests – entry 28, one function for properties of one type
 
 	@Test(arguments: [Self.shuffledLabels, Self.shuffledLabels.reversed()], [true, false])
@@ -174,81 +209,21 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
-	// MARK: Tests – entry 29, a function named apart from another body's
+	// MARK: Tests – a function another body nests one of its name beside (entry 29, retired)
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootWhoseFunctionIsNamedApart_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
+	mutating func generate_laysOutRootWithTheTreesNames_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
+		// The type key names each function by the body that declares it, as the tree does, so the function another body
+		// nests one of its name beside keeps the tree's name, and the root needs no approved difference.
 		let fixtureFiles = ["Fixture.swift": Self.nameKeptApartFixture(nestingBodyIsDeclaredFirst: nestingBodyIsDeclaredFirst)]
 		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[29]])
-		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
-		#expect(rootFile.contains("func __safeDI_t2Builder_("))
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-		)
-	}
-
-	@Test
-	func rewrite_returnsNil_whenNestedFunctionNamedApartLiesBesideAReferenceToTheOuterFunction() {
-		// Inside `__safeDI_a`, the call of the root's `__safeDI_b` would read the nested `__safeDI_b_` once it took the
-		// tree's name.
-		let nodeRecordsText = """
-		func __safeDI_b() -> B {
-		    B()
-		}
-		func __safeDI_a() -> A {
-		    func __safeDI_b_() -> B {
-		        B()
-		    }
-		    return A(first: __safeDI_b_(), second: __safeDI_b())
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
-	}
-
-	@Test
-	func rewrite_restoresTheTreesName_whenNestedFunctionNamedApartIsTheNearestDeclarationAtEveryReference() {
-		let nodeRecordsText = """
-		func __safeDI_b() -> B {
-		    B()
-		}
-		func __safeDI_a() -> A {
-		    func __safeDI_b_() -> B {
-		        B()
-		    }
-		    return A(first: __safeDI_b_(), second: __safeDI_b_())
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
-	}
-
-	@Test
-	func rewrite_returnsNil_whenAReferenceLiesInsideABodyThatDeclaresTheTreesName() {
-		// Inside `__safeDI_a`, which nests a `__safeDI_b` of its own, the call of the outer `__safeDI_b_` would read the
-		// nested function under the tree's name.
-		let nodeRecordsText = """
-		func __safeDI_a() -> A {
-		    func __safeDI_b() -> C {
-		        C()
-		    }
-		    return A(b: __safeDI_b_(), c: __safeDI_b())
-		}
-		func __safeDI_b_() -> B {
-		    B()
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[]])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	// MARK: Private

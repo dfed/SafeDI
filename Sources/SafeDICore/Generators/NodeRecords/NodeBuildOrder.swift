@@ -26,7 +26,7 @@
 /// A node's tree receives what its type receives, and what its children's trees receive that the node neither declares
 /// nor forwards (`ScopeGenerator.receives`), made once per node, children first.
 struct NodeBuildOrder: Sendable {
-	init(world: some NodeRecordSources) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts) throws(NodeRecordRefusal) {
 		let declarationCount = world.declarationCount
 		var receivedByDeclaration = [Set<Property>?](repeating: nil, count: declarationCount)
 		// Each caller builds this order only for a world where no node is on a cycle (`OrderedGraph.isOnCycle`, a strongly

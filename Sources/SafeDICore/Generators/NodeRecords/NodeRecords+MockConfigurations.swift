@@ -26,7 +26,7 @@ extension NodeRecords {
 	/// - Parameter handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
 	///   default-valued fields default to.
 	func mockConfigurationRecords(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
 		let edgesLeftOut = world.mockRootNames.edgesConfigurationsLeaveOut
@@ -135,7 +135,7 @@ extension NodeRecords {
 	}
 
 	/// `entries`, places of this world's bodies, as a configuration reads them.
-	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordSources) -> [MockConfigurationChild] {
+	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [MockConfigurationChild] {
 		entries.map { entry in
 			switch entry {
 			case let .place(child):
@@ -156,7 +156,7 @@ extension NodeRecords {
 		children: [MockConfigurationChild],
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockLowering.ConfigurationRecord? {
 		let instantiable = world.scope(of: declaration).instantiable
@@ -189,7 +189,7 @@ extension NodeRecords {
 		parentConcreteType: String?,
 		isBeneathCycleEdge: Bool,
 		walkOrder: Int,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts,
 	) -> MockLowering.OneWayConstruction? {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard let property = world.property(of: declaration) else { return nil }
