@@ -169,7 +169,7 @@ struct UnbuiltMockRootNames: Sendable {
 
 extension UnbuiltMockRoot {
 	/// The root's complete names: those its signature lowers, and the names apart its level binds
-	/// (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`), read from its world and its signature alone,
+	/// (`MockLowering.rootLevelDeclarations(of:signature:rootLevelNodes:)`), read from its world and its signature alone,
 	/// so that the module's mock generation can name every root left unbuilt before any root is lowered, and the root's
 	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`) reads the same names. The configurations of
 	/// the `Sendable` form are the module's, `sendableConfigurationTypeNames`, unioned over every mock root before any is
@@ -188,19 +188,13 @@ extension UnbuiltMockRoot {
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
 			receivesPassedNil: worldRoot.receivesPassedNil,
 		)
-		let levelNames = NodeRecords.mockRootLevelNames(
-			in: world,
-			besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature),
-			renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature),
-		)
-		names.namesApart = levelNames.namesApart
-		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
-		let receivesBoundAgain = MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
+		let level = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes)
+		names.namesApart = level.names.namesApart
+		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		var namedWorld = world
 		namedWorld.mockRootNames = names
-		let outerDeclarations = MockLowering.outerDeclarations(around: receivesBoundAgain, MockLowering.outerDeclarations(of: signature))
-		return UnbuiltMockRootNames(names: names, levelNames: levelNames, rootBindings: NodeRecords.mockRootBindings(outerDeclarations: outerDeclarations, in: namedWorld))
+		return UnbuiltMockRootNames(names: names, levelNames: level.names, rootBindings: NodeRecords.mockRootBindings(outerDeclarations: level.outerDeclarations, in: namedWorld))
 	}
 
 	/// The imports the mock of `instantiable` takes outside its tree (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`),
@@ -213,6 +207,18 @@ extension UnbuiltMockRoot {
 }
 
 extension MockLowering {
+	/// The names the level of the mock root of `instantiable`, whose `mock()` takes `signature`, binds, and what the root's
+	/// body is declared inside (`outerDeclarations(of:)` around the receives the level binds again), read from the nodes of
+	/// the level alone (`rootLevelNodes(ofWorld:)`), in the order the root builds them. A world's top graph holds its root's
+	/// level as the world built whole does (`TypeFactsGraph(topOf:forMockGeneration:frontierRows:)` cuts only beneath a
+	/// shared row, and the root is no row), so the mock worlds' pre-pass reads a world's outer declarations from it
+	/// (`MockWorldsSharing.outerDeclarations(ofMockedType:)`) by the rule a root left unbuilt is named by.
+	static func rootLevelDeclarations(of instantiable: Instantiable, signature: RootSignature, rootLevelNodes: [LevelNode]) -> (names: RootLevelNames, outerDeclarations: [Property]) {
+		let levelNames = rootLevelNames(of: rootLevelNodes, besideNamesTaken: RootLevelNamesTaken(of: signature), renamesAbove: rootRenamesAbove(of: instantiable, signature: signature))
+		let receivesBoundAgain = rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
+		return (levelNames, outerDeclarations(around: receivesBoundAgain, outerDeclarations(of: signature)))
+	}
+
 	/// What the body of the mock of a root left unbuilt is declared inside, around the mocked type's own receives bound
 	/// again: the parameters of `mock()`, each override of what its tree receives only if available that something
 	/// fulfills, then each override of a dependency nothing fulfills, and after the receives bound again, the wrappers it

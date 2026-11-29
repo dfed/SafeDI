@@ -110,6 +110,86 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsOuterDeclarationsOfCleanWorldFromItsTopGraph_whenRootTakesParameterOverrideAndInstanceItWraps() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(id: Int, theme: Theme?, session: LazilyInstantiated<Session>, store: SessionStore) {
+					        self.id = id
+					        self.theme = theme
+					        self.session = session
+					        self.store = store
+					    }
+
+					    @Forwarded let id: Int
+					    @Received(onlyIfAvailable: true) let theme: Theme?
+					    @Received let session: LazilyInstantiated<Session>
+					    @Instantiated let store: SessionStore
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(store: SessionStore) {
+					        self.store = store
+					    }
+
+					    @Instantiated let store: SessionStore
+					}
+					""",
+					"""
+					@Instantiable
+					public struct SessionStore: Instantiable {
+					    public init(clock: Clock) {
+					        self.clock = clock
+					    }
+
+					    @Instantiated let clock: Clock
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Clock: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Session: Instantiable {
+					    public init(token: String) {
+					        self.token = token
+					    }
+
+					    @Forwarded let token: String
+					}
+
+					public struct Theme {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `AlphaScreen`'s body is declared inside `mock()`'s parameters `id` and the instance `session`, the override of
+		// `theme`, and the wrapper it makes of `session`, which its top graph's level answers as its world built whole does.
+		#expect(report.printed == """
+		rows:
+		0: clock: Clock, reading sendableConfigurationTypeNames(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 2
+		BetaScreen: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+		// Both roots are laid out from their clean worlds, declared inside what their top graphs give.
+		#expect(report.cleanWorldsLoweredCount == 2)
+		#expect(report.cleanWorldFallbackCount == 0)
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
