@@ -216,7 +216,12 @@ struct MockWorldsRows: Sendable {
 		} catch {
 			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
-		let onlyIfAvailableAnswers = Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
+		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
+		do {
+			onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
+		} catch {
+			return (.failure(NoRowError(reason: .refused(error))), [])
+		}
 		let maker = NodeRecords.VariantRecordMaker(
 			world: world,
 			seamCallRoutes: SeamCallRoutes(),
@@ -328,23 +333,27 @@ struct MockWorldsRows: Sendable {
 	/// rename it declares that is bound to `nil`, and, for a rename only if available, how it is bound. The table shares no
 	/// declaration a mock root pins a receive of or that receives a label declared lazily (`MockWorldsTable`), so neither
 	/// pins nor lazy answers enter.
-	private static func onlyIfAvailableAnswers(of variant: VariantID, declaration: DeclarationID, in world: MockWorldsRowWorld) -> OnlyIfAvailableAnswers {
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the world's calls of the declaration see declarations of a label it
+	///   reads only if available that the world built whole refuses to pass one variant (`MockWorldAnswerAbove.answeredApart`).
+	private static func onlyIfAvailableAnswers(of variant: VariantID, declaration: DeclarationID, in world: MockWorldsRowWorld) throws(NodeRecordRefusal) -> OnlyIfAvailableAnswers {
 		let dependencies = world.scope(of: declaration).instantiable.dependencies
 		var unavailableProperties = Set<Property>()
 		var renameBinding: OnlyIfAvailableAnswers.RenameBinding?
 		if world.kind(of: declaration) == .alias {
 			for dependency in dependencies where dependency.property == world.property(of: declaration) {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
-					renameBinding = world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map { .bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional) } ?? .boundToNil
+					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map { .bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional) } ?? .boundToNil
 				}
 			}
 		} else {
-			for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) && !world.isAvailable(dependency.property, toReceiveOf: declaration, in: variant) {
-				unavailableProperties.insert(dependency.property)
+			for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) {
+				if try !world.isAvailable(dependency.property, toReceiveOf: declaration, in: variant) {
+					unavailableProperties.insert(dependency.property)
+				}
 			}
 			for rename in world.edges(from: declaration) where world.kind(of: rename) == .alias {
 				for dependency in dependencies where dependency.property == world.property(of: rename) {
-					if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source, world.renameBinding(of: rename, fulfilledBy: fulfillingProperty) == nil {
+					if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source, try world.renameBinding(of: rename, fulfilledBy: fulfillingProperty) == nil {
 						unavailableProperties.insert(fulfillingProperty)
 					}
 				}
@@ -422,12 +431,15 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// it is; otherwise the world answers what the read finds above the declaration (`MockWorldParents.answersAbove(_:reading:)`),
 	/// and, where a path reaches the mock root's level, what the root binds of the label before its nodes, which the shared
 	/// graph's facts do not see. Each answer is logged.
-	func isAvailable(_ property: Property, toReceiveOf declaration: DeclarationID, in variant: VariantID) -> Bool {
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the world's calls of the declaration see declarations of the label
+	///   that the world built whole refuses to pass one variant (`MockWorldAnswerAbove.answeredApart`). A read a statement
+	///   of the root body binds asks nothing of the world, so it refuses nothing.
+	func isAvailable(_ property: Property, toReceiveOf declaration: DeclarationID, in variant: VariantID) throws(NodeRecordRefusal) -> Bool {
 		let outcome = zip(reads(of: declaration), outcomes(of: variant)).first { readID, _ in
 			read(readID).channel == .optional && text(ofLabel: read(readID).label) == property.label
 		}?.1
 		guard outcome != .captured, outcome != .readBeforeSendableFunction else { return true }
-		return binding(readBy: property, among: parents.map { parents in
+		return try binding(readBy: property, among: parents.map { parents in
 			let answers = parents.answersAbove(declaration, reading: property)
 			names.log.record(.parents(.answersAbove(declaration, reading: property)), answer: MockWorldParentsQuestion.spelled(answers))
 			return answers
@@ -436,8 +448,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	/// The declaration the rename only if available `rename`, fulfilled by `property`, is bound from in the world, or
 	/// `nil` where it is bound to `nil` (`MockWorldParents.renameAnswers(_:fulfilledBy:)`), each answer logged.
-	func renameBinding(of rename: DeclarationID, fulfilledBy property: Property) -> Property? {
-		binding(readBy: property, among: parents.map { parents in
+	/// - Throws: `onlyIfAvailableAnsweredApart`, as `isAvailable(_:toReceiveOf:in:)` does.
+	func renameBinding(of rename: DeclarationID, fulfilledBy property: Property) throws(NodeRecordRefusal) -> Property? {
+		try binding(readBy: property, among: parents.map { parents in
 			let answers = parents.renameAnswers(rename, fulfilledBy: property)
 			names.log.record(.parents(.renameAnswers(rename, fulfilledBy: property)), answer: MockWorldParentsQuestion.spelled(answers))
 			return answers
@@ -447,7 +460,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The declaration a read of `property` is handed among `answers`, what it finds on each path: the first a nearer
 	/// declaration provides, else, where a path reaches the mock root's level, the first of the root's bindings of the
 	/// label that provides a form it reads, asked of the world and logged; `nil` where none does.
-	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) -> Property? {
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart.
+	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) throws(NodeRecordRefusal) -> Property? {
+		guard !answers.contains(.answeredApart) else { throw .onlyIfAvailableAnsweredApart }
 		for answer in answers {
 			if case let .value(declared) = answer {
 				return declared

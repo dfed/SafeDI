@@ -1164,6 +1164,127 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// A shared declaration one world reaches by three paths, which answer its read only if available apart as the world
+	/// built whole refuses (`OnlyIfAvailableAnswers.bindings(merging:with:)`): beneath `Panel`, `ticker` reads the `logger`
+	/// built before it; beneath `Panel`'s own `logger`, which is being built, `Hub`'s `logger` is available but hidden;
+	/// beneath `Hub`'s `logger` nothing is. One variant of `Ticker` cannot take both of the first two, so its row is none,
+	/// and the world built whole refuses its records alike. `BetaScreen`, which reaches `Ticker` beneath `Dock` alone,
+	/// takes a row of its own. `Logger` is a class, since the `Ticker` it holds holds it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesNoRowOfOnlyIfAvailableReceive_whenOneWorldsPathsAnswerItApartAsWorldBuiltWholeRefuses() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(dock: Dock) {
+					        self.dock = dock
+					    }
+
+					    @Instantiated let dock: Dock
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(logger: Logger, panel: Panel) {
+					        self.logger = logger
+					        self.panel = panel
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Logger: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(logger: Logger, ticker: Ticker) {
+					        self.logger = logger
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let logger: Logger
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Dock: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ticker: Instantiable {
+					    public init(logger: Logger?) {
+					        self.logger = logger
+					    }
+
+					    @Received(onlyIfAvailable: true) let logger: Logger?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 logger: Logger, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v3 ticker: Ticker, no row: refused onlyIfAvailableAnsweredApart, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d1 logger: Logger?): [nothing, value logger: Logger, answered apart]
+		2: v1 panel: Panel, record, calls [0, 1]
+		  firstParentCapturesOverridesLocal(d2): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		3: v2 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d1 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1, 1, 1]
+		worlds:
+		AlphaScreen: [0, 2]
+		BetaScreen: [3]
+		""")
+		#expect(report.differences == [])
+	}
+
 	/// A rename only if available in a shared subtree two parents of one world build, one beneath a child that builds
 	/// the fulfilling label and one beneath a child that forwards its optional form: both calls reach one variant of
 	/// `Hub`, and the walk, over the rename's paths, finds both forms (the forwarded one through the forwarded-property

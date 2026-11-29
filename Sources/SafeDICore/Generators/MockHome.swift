@@ -64,8 +64,9 @@ enum MockHome {
 
 	/// What the mock of `caller` does at each place its world `world` builds a type: calls that type's home, or builds it
 	/// inline and why, once for each type and each of the two positions (outside or inside a `@Sendable` function), in
-	/// the order of the types' descriptions. `mockedTypes` are the concrete types whose `mock()` this module run writes.
-	/// Visits each declaration at most twice, once in each position, and each edge as often.
+	/// the order of the types' descriptions. Beneath a type whose home it calls it builds nothing: that home builds it, as
+	/// the type's own mock does, which reports it. `mockedTypes` are the concrete types whose `mock()` this module run
+	/// writes. Visits each declaration at most twice, once in each position, and each edge as often.
 	static func calls(of caller: Instantiable, inWorld world: TypeFactsGraph, mockedTypes: Set<TypeDescription>) -> [Call] {
 		var visited = Set<Position>()
 		var positionsToVisit = [Position(declaration: 0, isInsideSendableFunction: false)]
@@ -78,17 +79,18 @@ enum MockHome {
 					isInsideSendableFunction: position.isInsideSendableFunction || opensSendableFunction(edge.opens),
 				)
 				guard visited.insert(child).inserted else { continue }
-				positionsToVisit.append(child)
 				switch world.kind(of: child.declaration) {
 				case .alias, .hole:
-					continue
+					positionsToVisit.append(child)
 				case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 					let instantiable = world.scope(of: child.declaration).instantiable
-					calls.insert(Call(
-						calledType: instantiable.concreteInstantiable,
-						isInsideSendableFunction: child.isInsideSendableFunction,
-						refusal: refusal(ofCallTo: instantiable, from: caller, isInsideSendableFunction: child.isInsideSendableFunction, mockedTypes: mockedTypes),
-					))
+					let refusal = refusal(ofCallTo: instantiable, from: caller, isInsideSendableFunction: child.isInsideSendableFunction, mockedTypes: mockedTypes)
+					calls.insert(Call(calledType: instantiable.concreteInstantiable, isInsideSendableFunction: child.isInsideSendableFunction, refusal: refusal))
+					// What a home builds is its own type's mock's to report, as that mock's root sees it: the mock that calls
+					// the home builds nothing beneath it.
+					if refusal != nil {
+						positionsToVisit.append(child)
+					}
 				}
 			}
 		}
