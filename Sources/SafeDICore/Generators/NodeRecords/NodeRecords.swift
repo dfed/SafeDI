@@ -183,7 +183,9 @@ protocol NodeRecordVariantFacts {
 /// declaration are not its graph's answers them otherwise: a row of the mock worlds' shared graph, where the
 /// declaration a world calls first has no parent and a shared declaration's parents differ by world, answers them for
 /// the world it is made for and logs each answer (`MockWorldsRowWorld`, `MockWorldParents`). Every other world answers
-/// them from `parents(of:)`.
+/// them from `parents(of:)`. One question of a declaration's children is a requirement too, whether it builds a child with
+/// an override of its own, since a mock world's top graph holds each frontier as a leaf: it answers as the mock worlds'
+/// shared graph does, a fact of the module passed to every top graph once (`TypeFactsGraph.FrontierRows`).
 protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
 	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
@@ -194,6 +196,10 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// of its own and captures the local its override is read into (`NodeRecords.capturesOverridesLocal(_:in:)`), as
 	/// `NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)` asks.
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool
+	/// Whether `declaration` builds a child with an override of its own (`NodeRecords.buildsMockChildWithOverride(_:in:)`).
+	/// A frontier of a mock world's top graph is a leaf there, so it answers as the mock worlds' shared graph does
+	/// (`TypeFactsGraph.FrontierRows.buildsMockChildWithOverride`); every other world answers from `edges(from:)`.
+	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool
 }
 
 extension NodeRecordSources {
@@ -222,9 +228,21 @@ extension NodeRecordSources {
 		guard let parent = parents(of: declaration).first?.parent, parent != rootDeclaration else { return false }
 		return NodeRecords.isBuiltInSendableFunction(parent, in: self) && NodeRecords.capturesOverridesLocal(parent, in: self)
 	}
+
+	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
+		NodeRecords.buildsMockChildWithOverride(amongEdgesOf: declaration, in: self)
+	}
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
+		if !frontierBuildsMockChildWithOverride.isEmpty, let answer = frontierBuildsMockChildWithOverride[Int(declaration)] {
+			answer
+		} else {
+			NodeRecords.buildsMockChildWithOverride(amongEdgesOf: declaration, in: self)
+		}
+	}
+
 	func scope(of declaration: DeclarationID) -> ConstructionScope {
 		graph.nodes[Int(declaration)].scope
 	}
