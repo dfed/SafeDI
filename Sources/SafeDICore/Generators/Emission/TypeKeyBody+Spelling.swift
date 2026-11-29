@@ -348,13 +348,9 @@ extension TypeKeyLayout {
 				),
 			)
 			let call = Expression.construction(record.target, arguments: arguments).erased(to: record.property.typeDescription.unwrapped, where: record.isErased).spelled
-			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
-				self.spelledArgumentValues(record.arguments, replacedAt: record.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: index, sourceAtMember: { member, position in
-					guard case let .inline(memberRecord) = self.bodies[member].statements[index] else { return nil }
-					return memberRecord.arguments[position].source
-				})
-			}
-			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: index) else { return nil }
+			// A closure called with an argument as the place reads it belongs to a place built in a function, which binds
+			// that argument; one of a place built in line is not spelled, so its body is not laid out.
+			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
 			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
