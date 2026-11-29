@@ -20,8 +20,9 @@
 
 extension MockWorldsSharing {
 	/// What a test observes of the sharing (`MockWorldSharingObservation`): the rows that hold a record, each world clean
-	/// or built whole with its reason, and every way a clean world's records differ from those of the same world built
-	/// whole. A clean world's records are made here (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// or built whole with its reason, every way a clean world's records differ from those of the same world built
+	/// whole, and every label whose receives pinned wherever their type is built differ between a world's pins
+	/// (`pinsByWorld`) and the world built whole's. A clean world's records are made here (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
 	/// only where a test observes them: each mock root is still laid out from its world built whole, so the generated code
 	/// does not read them.
 	///
@@ -67,6 +68,14 @@ extension MockWorldsSharing {
 				cleanWorldsBuiltWhole.append(nil)
 				cleanWorlds.append(nil)
 			}
+		}
+		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
+		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
+		for (world, pins) in zip(worlds, pinsByWorld) {
+			let whole = TypeFactsGraph(root: world.root, forMockGeneration: true)
+			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
+			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()
+			differences += Self.difference(if: !differingLabels.isEmpty, "\(world.mockedType.asSource): the receives pinned wherever their type is built of \(differingLabels) differ from the world built whole’s")
 		}
 		var configurations = MockWorldsConfigurationRecords(rows: rows)
 		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)

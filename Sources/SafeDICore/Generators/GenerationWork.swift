@@ -165,6 +165,13 @@ public struct GenerationWork: Sendable {
 		/// Folding the columns of the mock worlds' shared graph (`MockWorldsColumns`): each shared declaration, and each
 		/// entry its columns write. Once per module, never per world: a world joins the columns.
 		case foldingMockWorldColumns
+		/// Folding the mock worlds' pin columns once per module (`MockWorldsPinColumns`), where the mock worlds' pre-pass
+		/// runs: each entry written, the required receives' sets beneath each declaration of the shared graph and within
+		/// its subtree. The shared graph's declarations decide it, never the worlds that reach them.
+		case foldingMockRootPinColumns
+		/// Finding what a mock world pins (`TypeFactsMockRootPins`) over its top graph, where the mock worlds' pre-pass runs:
+		/// each node each walk visits, a frontier standing for its shared subtree with the sets its pin column holds.
+		case findingMockRootPins
 	}
 
 	/// The step that did the work.

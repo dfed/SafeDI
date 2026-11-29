@@ -50,7 +50,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [2, 4, 8], [4, 16])
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
+		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations.
@@ -84,14 +84,18 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.promotingMockRoot: 3 * (t - 1 + s) + 3,
 			// Today: every declaration of the world (`TypeFactsImports`). Once the imports join: t.
 			.collectingTypesOfATree: t - 1 + s,
+			// No receive is required, so no column holds a set and no label is pinnable: nothing to fold or walk.
+			.foldingMockRootPinColumns: 0,
+			.findingMockRootPins: 0,
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
+		#expect(sharingDifferences == [])
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
+		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
@@ -125,8 +129,27 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.promotingMockRoot: 3 * (t + 2 + s) + 3,
 			// Today: every declaration of the world (`TypeFactsImports`). Once the imports join: t.
 			.collectingTypesOfATree: t + 2 + s,
+			// No receive is required, so no column holds a set and no label is pinnable: nothing to fold or walk.
+			.foldingMockRootPinColumns: 0,
+			.findingMockRootPins: 0,
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: "erasedInstantiator") })
+		#expect(sharingDifferences == [])
+	}
+
+	@Test(arguments: [2, 4, 8], [4, 16])
+	mutating func generate_findsPinThroughColumnsPerAddedMockRoot_whenRequiredReceiveTwoLevelsIntoSharedChainPinsReceiveAbove(rootCount: Int, chainLength: Int) async throws {
+		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, pinsReceiveTwoLevelsAbove: true)
+		let t = Self.ownLeafCount + 3
+		// The pin of `Shared`'s `log` is found in every world, from its top graph and `Chain0`'s column, as in the world
+		// built whole; without the columns no world finds it.
+		#expect(sharingDifferences == [])
+		// The columns are folded once per module over the shared chain, which an added root does not change.
+		#expect(work[.foldingMockRootPinColumns] == 0)
+		// The added world's walk for `log`: from the root and the `Instantiator<Log>` it promotes through every top
+		// declaration, the root, its own leaves, `Shared` and the frontier `Chain0` (t + 1), and beneath `Shared`, the
+		// receiver, to `Chain0`, whose column stands for the chain (2). Without the columns: t + 3 + S.
+		#expect(work[.findingMockRootPins] == t + 3)
 	}
 
 	@Test
@@ -321,30 +344,37 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.findingMockSendableCapture,
 		.promotingMockRoot,
 		.collectingTypesOfATree,
+		.foldingMockRootPinColumns,
+		.findingMockRootPins,
 	]
 
-	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`, and the
-	/// outcomes of the larger module's roots.
-	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport]) {
-		let (workBefore, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured)
-		let (workAfter, reports) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured)
+	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`, the
+	/// outcomes of the larger module's roots, and each way sharing changed a world in either module
+	/// (`MockWorldSharingReport.differences`).
+	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
+		let (workBefore, _, differencesBefore) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove)
+		let (workAfter, reports, differencesAfter) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove)
 		var added = [GenerationWork.Step: Int]()
 		for step in Self.loopSteps {
 			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
 		}
-		return (added, reports)
+		return (added, reports, differencesBefore + differencesAfter)
 	}
 
-	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`, and the roots' outcomes.
-	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport]) {
-		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured)
+	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`, the roots' outcomes, and
+	/// each way sharing changed a world (`MockWorldSharingReport.differences`). Observing the sharing counts no work: its
+	/// report is made after the loop, from graphs no step counts.
+	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
+		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		let (sharingStream, sharingContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await MockWorldSharingObservation.$observer.withValue({ sharingContinuation.yield($0) }) {
 					try await GenerationWork.$observer.withValue({ workContinuation.yield($0) }) {
 						if isFeatured {
 							_ = try await executeSafeDIToolMultiModuleTest(
@@ -361,11 +391,13 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 							_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 						}
 					}
+					}
 				}
 			}
 		}
 		workContinuation.finish()
 		reportContinuation.finish()
+		sharingContinuation.finish()
 		var workByStep = [GenerationWork.Step: Int]()
 		for await work in workStream {
 			workByStep[work.step, default: 0] += work.elementCount
@@ -374,13 +406,22 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		for await report in reportStream {
 			reports.append(report)
 		}
-		return (workByStep, reports.sorted { $0.root < $1.root })
+		var sharingDifferences = [String]()
+		for await report in sharingStream {
+			sharingDifferences += report.differences
+		}
+		return (workByStep, reports.sorted { $0.root < $1.root }, sharingDifferences)
 	}
 
 	/// `rootCount` mock roots over a chain of `chainLength`. The featured chain adds, on `Chain1`, a declaration of
 	/// `engine` that hides the uncovered `engine` the last declaration of the chain instantiates; on `Chain2`, a
 	/// `SendableInstantiator` of `Chain3`; and on `Chain3`, an `ErasedInstantiator` and a type another module fulfills.
-	private static func fixture(rootCount: Int, chainLength: Int, isFeatured: Bool) -> [String] {
+	///
+	/// Where `pinsReceiveTwoLevelsAbove` is set, `Shared` receives a `Log` only if available and `Chain1`, two levels
+	/// beneath it, requires an `Instantiator<Log>`, which no one declaration provides with it, so every mock passes
+	/// `Shared` `nil` for it wherever `Shared` is built (`TypeFactsMockRootPins`); `Chain0`'s subtree is shared, so a
+	/// world finds that pin only through the pin columns.
+	private static func fixture(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false) -> [String] {
 		var fixture = [String]()
 		for root in 0...rootCount - 1 {
 			let ownLeaves = (0..<ownLeafCount).map { "Own\(root)x\($0)" }
@@ -392,7 +433,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				fixture.append(seamFixtureType(named: leaf, declarations: []))
 			}
 		}
-		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let chain0: Chain0"]))
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let chain0: Chain0"] + (pinsReceiveTwoLevelsAbove ? ["@Received(onlyIfAvailable: true) let log: Log?"] : [])))
 		for link in 0..<chainLength {
 			var declarations = [String]()
 			if link + 1 < chainLength {
@@ -400,6 +441,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			}
 			if isFeatured, link == 1 {
 				declarations.append("@Instantiated let engine: EngineHost")
+			}
+			if pinsReceiveTwoLevelsAbove, link == 1 {
+				declarations.append("@Received let log: Instantiator<Log>")
 			}
 			if isFeatured, link == 3 {
 				declarations.append(#"@Instantiated(fulfilledByType: "LiveService") let serviceBuilder: ErasedInstantiator<Void, any Service>"#)
@@ -409,6 +453,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 				declarations.append("@Instantiated let engine: Engine")
 			}
 			fixture.append(seamFixtureType(named: "Chain\(link)", isFinalClass: true, declarations: declarations))
+		}
+		if pinsReceiveTwoLevelsAbove {
+			fixture.append(seamFixtureType(named: "Log", declarations: []))
 		}
 		if isFeatured {
 			fixture.append(seamFixtureType(named: "EngineHost", declarations: []))
