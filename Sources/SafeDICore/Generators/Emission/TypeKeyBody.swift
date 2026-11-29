@@ -120,12 +120,14 @@ enum TypeKeyBody {
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
 		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
+		guard layout.readLeafDescendants() else { return .failure(.leafDescendantMeetsReadClass) }
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && !laysOutLoops
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
+		layout.placeLeafDescendants()
 		layout.computeOutcomes()
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
@@ -407,6 +409,28 @@ struct TypeKeyLayout {
 	var prelaidRows: PrelaidRows?
 	/// The skeleton each body read from the module's pass was read from.
 	var skeletonsByBody = [Int: RowSkeleton]()
+	/// The rows the layout reads as leaves where the module's pass laid them out: it reads none of their statements, and
+	/// names the classes beneath them from the pass's classes (`LeafDescendantClass`).
+	var rowsReadAsLeaves = Set<Int32>()
+	/// The bodies read as leaves.
+	var leafBodies = Set<Int>()
+	/// Each class's place among the classes and the leaf descendants, in the order a walk into the rows would first reach a
+	/// member, by class.
+	var classPositions = [Int]()
+	/// The classes beneath the leaves, in the order a walk into them would first reach a member.
+	var leafDescendants = [LeafDescendantClass]()
+	/// The leaf descendant of each class of the module's pass beneath a leaf.
+	var leafDescendantByPassClass = [Int: Int]()
+	/// The leaf descendants first reached beneath each leaf's class.
+	var leafDescendantsByClass = [Int: Range<Int>]()
+	/// The leaf descendants whose functions are declared before each statement of the root's body.
+	var hoistedLeafDescendants = [CallSite: [Int]]()
+	/// The first class of each class's strongly connected component of calls, by class.
+	var firstClassOfComponent = [Int]()
+	/// The reference marker of each leaf descendant's function, by leaf descendant.
+	var leafDescendantFunctionCode = [GeneratedCode]()
+	/// The locals each leaf's calls bind before calling, by the leaf's class, statement and parameter.
+	var leafBoundArgumentNames = [Int: [Int: [String: String]]]()
 	/// The references to rows spelled elsewhere, by the index each reference's marker holds.
 	var rowReferences = [RowReference]()
 	/// The text of each row's function this layout spells, its names as slots numbered within it.

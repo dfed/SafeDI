@@ -263,6 +263,10 @@ extension TypeKeyLayout {
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
 	/// of its first read from outside.
 	func escapingReadsOfBody(_ body: Int) -> [String: PathValue] {
+		// A leaf's reads escape it nowhere: the module's pass of rows resolved each to a parameter of the row's function, a
+		// capture of the root's, or nothing, which the row's text key holds (`RowTextKey.parameters`), and its rows' reads
+		// are its own.
+		guard !leafBodies.contains(body) else { return [:] }
 		let statements = bodies[body].statements
 		var escaping = [String: PathValue]()
 		func note(_ label: String, readByAliasAt aliasIndex: Int? = nil, _ value: @autoclosure () -> PathValue) {

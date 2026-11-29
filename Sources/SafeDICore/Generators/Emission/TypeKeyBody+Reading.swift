@@ -116,7 +116,13 @@ extension TypeKeyLayout {
 							bodies[newBody].positionsByDeclaredFunction = skeleton.positionsByDeclaredFunction
 							declaredFunctionsByBody[newBody] = skeleton.declaredFunctions
 							skeletonsByBody[newBody] = skeleton
-							frames.append((body: newBody, children: [], records: skeleton.children, next: 0))
+							// A row read as a leaf is not read into: the classes beneath it are named from the pass's
+							// (`readLeafDescendants()`).
+							if rowsReadAsLeaves.contains(row) {
+								leafBodies.insert(newBody)
+							} else {
+								frames.append((body: newBody, children: [], records: skeleton.children, next: 0))
+							}
 						} else {
 							let children = Self.statementCodes(of: built.children)
 							declareChildren(children, ofBody: newBody)
