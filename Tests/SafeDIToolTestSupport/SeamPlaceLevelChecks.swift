@@ -218,7 +218,7 @@ extension SeamPlaceLevels {
 	private static func appendPlacesAndCallsReportLine(of comparison: SeamPlacesAndCallsComparison, seamType: TypeDescription) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_SEAM_WALK_REPORT"], !path.isEmpty else { return }
 		let firstDifference = zip(comparison.tree, comparison.facts).enumerated().first { $0.element.0 != $0.element.1 }
-		let difference: String = if let firstDifference {
+		let difference = if let firstDifference {
 			"\(firstDifference.offset)\t\(firstDifference.element.0)\t\(firstDifference.element.1)"
 		} else if comparison.tree.count != comparison.facts.count {
 			"\(min(comparison.tree.count, comparison.facts.count))\t\(comparison.tree.dropFirst(comparison.facts.count).first ?? "")\t\(comparison.facts.dropFirst(comparison.tree.count).first ?? "")"
