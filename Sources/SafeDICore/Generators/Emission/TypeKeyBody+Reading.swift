@@ -34,10 +34,12 @@ extension TypeKeyLayout {
 
 	/// Reads the root's body, after `declareOuter(_:)` declared it.
 	mutating func read(_ rootBody: [GeneratedCode]) -> Bool {
+		defer { childStatementsByNode = [:] }
 		var viewsByKey = [ViewKey: Int]()
 		let rootChildren = Self.statementCodes(of: rootBody)
-		declareChildren(rootChildren, ofBody: 0)
-		var frames = [(body: 0, children: rootChildren, next: 0)]
+		let rootRecords = rootChildren.map(Self.record(of:))
+		declareChildren(rootRecords, ofBody: 0)
+		var frames = [(body: 0, children: rootChildren, records: rootRecords, next: 0)]
 		// Closers on the function of a statement the walk has not reached yet: a member of a loop of builders rebinds the
 		// members declared after it in the loop's body.
 		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int)]()
@@ -48,7 +50,7 @@ extension TypeKeyLayout {
 			}
 			frames[frames.count - 1].next += 1
 			let body = frame.body
-			guard let record = Self.record(of: frame.children[frame.next]) else { return false }
+			guard let record = frame.records[frame.next] else { return false }
 			// A statement of the root's body whose tree holds a place the type key cannot lay out keeps the path key's code,
 			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
 			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
@@ -110,9 +112,10 @@ extension TypeKeyLayout {
 						))
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
-						let children = Self.statementCodes(of: built.children)
-						declareChildren(children, ofBody: newBody)
-						frames.append((body: newBody, children: children, next: 0))
+						// `domain(of:)` read them above.
+						guard let children = childStatements(of: built) else { return false }
+						declareChildren(children.records, ofBody: newBody)
+						frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
 					}
 				} else {
 					guard built.children.isEmpty, built.cycleParameters.isEmpty else { return false }
@@ -145,9 +148,9 @@ extension TypeKeyLayout {
 						))
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
-						let children = Self.statementCodes(of: variant.record.children)
-						declareChildren(children, ofBody: target)
-						frames.append((body: target, children: children, next: 0))
+						guard let children = childStatements(of: variant.record) else { return false }
+						declareChildren(children.records, ofBody: target)
+						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
 					statement = .closer(closer, target: target)
 					recordCloser(closer, at: (body: body, index: position), closing: target)
@@ -228,11 +231,10 @@ extension TypeKeyLayout {
 		cycleArgumentsByCloser[CallSite(owner: site.body, index: site.index)] = argumentsByLabel
 	}
 
-	mutating func declareChildren(_ children: [GeneratedCode], ofBody body: Int) {
+	mutating func declareChildren(_ records: [PlaceRecord?], ofBody body: Int) {
 		let first = bodies[body].statements.count
 		var functions = [String: DeclaredFunction]()
-		for (offset, code) in children.enumerated() {
-			let record = Self.record(of: code)
+		for (offset, record) in records.enumerated() {
 			switch record {
 			case let .built(built):
 				if built.hasFunction, functions[built.functionName] == nil {
@@ -389,13 +391,9 @@ extension TypeKeyLayout {
 				stack.removeLast()
 				continue
 			}
-			var children = [PlaceRecord]()
-			for code in Self.statementCodes(of: current.children) {
-				guard let record = Self.record(of: code) else { return nil }
-				children.append(record)
-			}
+			guard let children = childStatements(of: current)?.records else { return nil }
 			let pending = children.compactMap { child -> BuiltPlaceRecord? in
-				guard case let .built(childBuilt) = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
+				guard case let .built(childBuilt)? = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
 				return childBuilt
 			}
 			guard pending.isEmpty else {
@@ -414,7 +412,7 @@ extension TypeKeyLayout {
 			}
 			// A function a place of the body declares is resolved inside it (`resolvedFunction(named:from:)`), as its own is.
 			var declaredNames = Set<String>()
-			for case let .built(childBuilt) in children where childBuilt.hasFunction {
+			for case let .built(childBuilt)? in children where childBuilt.hasFunction {
 				declaredNames.insert(childBuilt.functionName)
 			}
 			func close(_ name: String, beneathTheBody: Bool, rebindsLoopMember: Bool) {
@@ -426,7 +424,7 @@ extension TypeKeyLayout {
 					}
 				}
 			}
-			for child in children {
+			for case let child? in children {
 				switch child {
 				case let .built(childBuilt):
 					childBuilt.callSiteReads.forEach(lookUp)
@@ -461,6 +459,31 @@ extension TypeKeyLayout {
 			domainsByNode[current.node] = domain
 		}
 		return domainsByNode[built.node]
+	}
+
+	/// The statements of the body of `built`'s function (`statementCodes(of:)`) and the record of each, or `nil` where one
+	/// records nothing, read once per plan node: a node is one code, which every place that holds it shares.
+	mutating func childStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
+		if let known = childStatementsByNode[built.node] {
+			return known
+		} else {
+			let codes = Self.statementCodes(of: built.children)
+			var records = [PlaceRecord?]()
+			records.reserveCapacity(codes.count)
+			for code in codes {
+				guard let record = Self.record(of: code) else { return nil }
+				records.append(record)
+			}
+			let statements = ChildStatements(codes: codes, records: records)
+			childStatementsByNode[built.node] = statements
+			return statements
+		}
+	}
+
+	/// The statements of a plan node's function's body, and the record of each, none `nil`.
+	struct ChildStatements {
+		let codes: [GeneratedCode]
+		let records: [PlaceRecord?]
 	}
 
 	/// Whether the type key can lay out every place of `code`'s tree: each records what it builds, and each written as text
