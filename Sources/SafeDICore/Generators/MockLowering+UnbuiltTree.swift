@@ -104,7 +104,7 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldAnswers` are the world's
-	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`).
+	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`).
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
 	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
