@@ -72,16 +72,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
+				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            return Detail(authToken: authToken, reader: reader)
+				        }
+				        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				            return Reader(authToken: authToken)
+				        }
 				        @inline(never) func __safeDI_left() -> Left {
-				            @inline(never) func __safeDI_detail() -> Detail {
-				                let authToken: Secret? = token.instance // Declared as Detail.authToken
-				                @inline(never) func __safeDI_reader() -> Reader {
-				                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-				                    return Reader(authToken: authToken)
-				                }
-				                let reader: Reader = __safeDI_reader()
-				                return Detail(authToken: authToken, reader: reader)
-				            }
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -115,16 +115,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
+				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            return Detail(authToken: authToken, reader: reader)
+				        }
+				        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				            return Reader(authToken: authToken)
+				        }
 				        @inline(never) func __safeDI_left() -> Left {
-				            @inline(never) func __safeDI_detail() -> Detail {
-				                let authToken: Secret? = token.instance // Declared as Detail.authToken
-				                @inline(never) func __safeDI_reader() -> Reader {
-				                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-				                    return Reader(authToken: authToken)
-				                }
-				                let reader: Reader = __safeDI_reader()
-				                return Detail(authToken: authToken, reader: reader)
-				            }
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -158,16 +158,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+				        @inline(never) func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token.instance // Declared as Detail.authToken
+				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            return Detail(authToken: authToken, reader: reader)
+				        }
+				        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				            return Reader(authToken: authToken)
+				        }
 				        @inline(never) func __safeDI_left() -> Left {
-				            @inline(never) func __safeDI_detail() -> Detail {
-				                let authToken: Secret? = token.instance // Declared as Detail.authToken
-				                @inline(never) func __safeDI_reader() -> Reader {
-				                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-				                    return Reader(authToken: authToken)
-				                }
-				                let reader: Reader = __safeDI_reader()
-				                return Detail(authToken: authToken, reader: reader)
-				            }
 				            let detail: Detail = __safeDI_detail()
 				            return Left(detail: detail)
 				        }
@@ -189,20 +189,20 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				extension Root {
 				    public convenience init() {
+				        func __safeDI_left() -> Left {
+				            let detail: Detail = __safeDI_detail()
+				            return Left(detail: detail)
+				        }
+				        func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = nil // Declared as Detail.authToken
+				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            return Detail(authToken: authToken, reader: reader)
+				        }
+				        func __safeDI_reader(authToken: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				            return Reader(authToken: authToken)
+				        }
 				        func __safeDI_screen() -> Screen {
-				            func __safeDI_left() -> Left {
-				                func __safeDI_detail() -> Detail {
-				                    let authToken: Secret? = nil // Declared as Detail.authToken
-				                    func __safeDI_reader() -> Reader {
-				                        let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-				                        return Reader(authToken: authToken)
-				                    }
-				                    let reader: Reader = __safeDI_reader()
-				                    return Detail(authToken: authToken, reader: reader)
-				                }
-				                let detail: Detail = __safeDI_detail()
-				                return Left(detail: detail)
-				            }
 				            let left: Left = __safeDI_left()
 				            return Screen(left: left)
 				        }
@@ -217,20 +217,20 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        let token = Secret()
+				        func __safeDI_left() -> Left {
+				            let detail: Detail = __safeDI_detail()
+				            return Left(detail: detail)
+				        }
+				        func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = token // Declared as Detail.authToken
+				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            return Detail(authToken: authToken, reader: reader)
+				        }
+				        func __safeDI_reader(authToken: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				            return Reader(authToken: authToken)
+				        }
 				        func __safeDI_screen() -> Screen {
-				            func __safeDI_left() -> Left {
-				                func __safeDI_detail() -> Detail {
-				                    let authToken: Secret? = token // Declared as Detail.authToken
-				                    func __safeDI_reader() -> Reader {
-				                        let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-				                        return Reader(authToken: authToken)
-				                    }
-				                    let reader: Reader = __safeDI_reader()
-				                    return Detail(authToken: authToken, reader: reader)
-				                }
-				                let detail: Detail = __safeDI_detail()
-				                return Left(detail: detail)
-				            }
 				            let left: Left = __safeDI_left()
 				            return Screen(left: left)
 				        }
@@ -245,20 +245,20 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        let authToken = Secret()
+				        func __safeDI_left() -> Left {
+				            let detail: Detail = __safeDI_detail()
+				            return Left(detail: detail)
+				        }
+				        func __safeDI_detail() -> Detail {
+				            let authToken: Secret? = nil // Declared as Detail.authToken
+				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            return Detail(authToken: authToken, reader: reader)
+				        }
+				        func __safeDI_reader(authToken: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				            return Reader(authToken: authToken)
+				        }
 				        func __safeDI_screen() -> Screen {
-				            func __safeDI_left() -> Left {
-				                func __safeDI_detail() -> Detail {
-				                    let authToken: Secret? = nil // Declared as Detail.authToken
-				                    func __safeDI_reader() -> Reader {
-				                        let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-				                        return Reader(authToken: authToken)
-				                    }
-				                    let reader: Reader = __safeDI_reader()
-				                    return Detail(authToken: authToken, reader: reader)
-				                }
-				                let detail: Detail = __safeDI_detail()
-				                return Left(detail: detail)
-				            }
 				            let left: Left = __safeDI_left()
 				            return Screen(left: left)
 				        }
@@ -299,17 +299,17 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        @inline(never) func __safeDI_sub(authToken: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_sub() -> Sub {
-			                    let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                    let reader = Reader(authToken: authToken)
-			                    return Sub(authToken: authToken, reader: reader)
-			                }
-			                let sub: Sub = __safeDI_sub()
-			                return Detail(authToken: authToken, sub: sub)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -329,21 +329,21 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let authToken = Secret()
+			        func __safeDI_left() -> Left {
+			            let detail: Detail = __safeDI_detail()
+			            return Left(detail: detail)
+			        }
+			        func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        func __safeDI_sub(authToken: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_left() -> Left {
-			                func __safeDI_detail() -> Detail {
-			                    let authToken: Secret? = nil // Declared as Detail.authToken
-			                    func __safeDI_sub() -> Sub {
-			                        let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                        let reader = Reader(authToken: authToken)
-			                        return Sub(authToken: authToken, reader: reader)
-			                    }
-			                    let sub: Sub = __safeDI_sub()
-			                    return Detail(authToken: authToken, sub: sub)
-			                }
-			                let detail: Detail = __safeDI_detail()
-			                return Left(detail: detail)
-			            }
 			            let left: Left = __safeDI_left()
 			            return Screen(left: left)
 			        }
@@ -366,17 +366,17 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        func __safeDI_sub(authToken: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        func __safeDI_authToken() -> Secret {
-			            func __safeDI_detailBuilder() -> Detail {
-			                let authToken: Secret? = nil // Declared as Detail.authToken
-			                func __safeDI_sub() -> Sub {
-			                    let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                    let reader = Reader(authToken: authToken)
-			                    return Sub(authToken: authToken, reader: reader)
-			                }
-			                let sub: Sub = __safeDI_sub()
-			                return Detail(authToken: authToken, sub: sub)
-			            }
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
@@ -394,17 +394,17 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        @inline(never) func __safeDI_sub(authToken: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        @inline(never) func __safeDI_token() -> Secret {
-			            @inline(never) func __safeDI_detailBuilder() -> Detail {
-			                let authToken: Secret? = nil // Declared as Detail.authToken
-			                @inline(never) func __safeDI_sub() -> Sub {
-			                    let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                    let reader = Reader(authToken: authToken)
-			                    return Sub(authToken: authToken, reader: reader)
-			                }
-			                let sub: Sub = __safeDI_sub()
-			                return Detail(authToken: authToken, sub: sub)
-			            }
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
@@ -424,36 +424,22 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_authToken() -> Secret {
-			            func __safeDI_detailBuilder() -> Detail {
-			                let authToken: Secret? = nil // Declared as Detail.authToken
-			                func __safeDI_sub() -> Sub {
-			                    let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                    let reader = Reader(authToken: authToken)
-			                    return Sub(authToken: authToken, reader: reader)
-			                }
-			                let sub: Sub = __safeDI_sub()
-			                return Detail(authToken: authToken, sub: sub)
-			            }
 			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 			            return Secret(detailBuilder: detailBuilder)
 			        }
+			        func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        func __safeDI_sub(authToken: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        let authToken: Secret = __safeDI_authToken()
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_token() -> Secret {
-			                func __safeDI_detailBuilder() -> Detail {
-			                    let authToken: Secret? = nil // Declared as Detail.authToken
-			                    func __safeDI_sub() -> Sub {
-			                        let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                        let reader = Reader(authToken: authToken)
-			                        return Sub(authToken: authToken, reader: reader)
-			                    }
-			                    let sub: Sub = __safeDI_sub()
-			                    return Detail(authToken: authToken, sub: sub)
-			                }
-			                let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-			                return Secret(detailBuilder: detailBuilder)
-			            }
-			            let token: Secret = __safeDI_token()
+			            let token: Secret = __safeDI_authToken()
 			            return Screen(token: token)
 			        }
 			        let screen: Screen = __safeDI_screen()
@@ -491,16 +477,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+			            let authToken: AnyAuth? = (authToken as Secret?).map { AnyAuth($0) } // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_reader() -> Reader {
-			                    let authToken: AnyAuth? = (authToken as Secret?).map { AnyAuth($0) } // Declared as Reader.authToken
-			                    return Reader(authToken: authToken)
-			                }
-			                let reader: Reader = __safeDI_reader()
-			                return Detail(authToken: authToken, reader: reader)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -520,20 +506,20 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let authToken = Secret()
+			        func __safeDI_left() -> Left {
+			            let detail: Detail = __safeDI_detail()
+			            return Left(detail: detail)
+			        }
+			        func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        func __safeDI_reader(authToken: Secret?) -> Reader {
+			            let authToken: AnyAuth? = (authToken as Secret?).map { AnyAuth($0) } // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_left() -> Left {
-			                func __safeDI_detail() -> Detail {
-			                    let authToken: Secret? = nil // Declared as Detail.authToken
-			                    func __safeDI_reader() -> Reader {
-			                        let authToken: AnyAuth? = (authToken as Secret?).map { AnyAuth($0) } // Declared as Reader.authToken
-			                        return Reader(authToken: authToken)
-			                    }
-			                    let reader: Reader = __safeDI_reader()
-			                    return Detail(authToken: authToken, reader: reader)
-			                }
-			                let detail: Detail = __safeDI_detail()
-			                return Left(detail: detail)
-			            }
 			            let left: Left = __safeDI_left()
 			            return Screen(left: left)
 			        }
@@ -579,16 +565,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			            return Reader(authToken: authToken)
 			        }
 			        let reader: Reader = __safeDI_reader()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader_(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_reader_(authToken: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_reader() -> Reader {
-			                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                    return Reader(authToken: authToken)
-			                }
-			                let reader: Reader = __safeDI_reader()
-			                return Detail(authToken: authToken, reader: reader)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -608,25 +594,25 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let authToken = Secret()
+			        func __safeDI_reader() -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
+			        func __safeDI_left() -> Left {
+			            let detail: Detail = __safeDI_detail()
+			            return Left(detail: detail)
+			        }
+			        func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader_(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        func __safeDI_reader_(authToken: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_reader() -> Reader {
-			                let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                return Reader(authToken: authToken)
-			            }
 			            let reader: Reader = __safeDI_reader()
-			            func __safeDI_left() -> Left {
-			                func __safeDI_detail() -> Detail {
-			                    let authToken: Secret? = nil // Declared as Detail.authToken
-			                    func __safeDI_reader() -> Reader {
-			                        let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                        return Reader(authToken: authToken)
-			                    }
-			                    let reader: Reader = __safeDI_reader()
-			                    return Detail(authToken: authToken, reader: reader)
-			                }
-			                let detail: Detail = __safeDI_detail()
-			                return Left(detail: detail)
-			            }
 			            let left: Left = __safeDI_left()
 			            return Screen(reader: reader, left: left)
 			        }
@@ -667,16 +653,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_authToken authToken: Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_reader() -> Reader {
-			                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                    return Reader(authToken: authToken)
-			                }
-			                let reader: Reader = __safeDI_reader()
-			                return Detail(authToken: authToken, reader: reader)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -696,20 +682,20 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let authToken = Secret()
+			        func __safeDI_left() -> Left {
+			            let detail: Detail = __safeDI_detail()
+			            return Left(detail: detail)
+			        }
+			        func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        func __safeDI_reader(authToken: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_left() -> Left {
-			                func __safeDI_detail() -> Detail {
-			                    let authToken: Secret? = nil // Declared as Detail.authToken
-			                    func __safeDI_reader() -> Reader {
-			                        let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                        return Reader(authToken: authToken)
-			                    }
-			                    let reader: Reader = __safeDI_reader()
-			                    return Detail(authToken: authToken, reader: reader)
-			                }
-			                let detail: Detail = __safeDI_detail()
-			                return Left(detail: detail)
-			            }
 			            let left: Left = __safeDI_left()
 			            return Screen(left: left)
 			        }
@@ -1906,16 +1892,16 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_reader(authToken: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_reader() -> Reader {
-			                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                    return Reader(authToken: authToken)
-			                }
-			                let reader: Reader = __safeDI_reader()
-			                return Detail(authToken: authToken, reader: reader)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }

@@ -218,6 +218,12 @@ struct TypeFactsWorldIDs: Sendable {
 		properties.id(ofValue: property, hashed: &valuesHashed)
 	}
 
+	/// The world's ID of `type`, which no record holds an ID of: a frontier's of a top graph, which the shared graph's
+	/// rows hold by value.
+	mutating func id(ofType type: TypeDescription) -> Int32 {
+		types.id(ofValue: type, hashed: &valuesHashed)
+	}
+
 	/// The world's ID of `label`, which no record holds an ID of.
 	mutating func id(ofLabel label: String) -> Int32 {
 		labels.id(ofValue: label, hashed: &valuesHashed)

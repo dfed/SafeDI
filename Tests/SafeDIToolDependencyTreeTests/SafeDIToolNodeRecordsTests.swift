@@ -410,12 +410,13 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    }
 		}
 		"""])
-		// `Screen`'s own tree reads its deferred parameter through its memo, which node records read as its tree does; a
-		// seam's own tree is compared, not laid out.
+		// `Screen`'s own tree reads its deferred parameter through its memo, which a record would read from its variant's
+		// key; a seam's root's keys are not yet seeded from its parameters, so its world is refused as `lazy` until they
+		// are.
 		#expect(reports.map(\.root) == ["Screen", "Root"])
-		#expect(reports.map(\.refusal) == ["notLaidOut", nil])
+		#expect(reports.map(\.refusal) == ["lazy", nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false, true])
-		#expect(reports.map(\.recordCount) == [1, 2])
+		#expect(reports.map(\.recordCount) == [0, 2])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
@@ -462,8 +463,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			)
 		}
 		#expect(reports.map(\.root) == ["Screen", "Home"])
-		// The records of `Screen`'s tree, which holds its hole, and of `Home`'s are made, and a seam's own tree is not laid out.
-		#expect(reports.map(\.refusal) == ["notLaidOut", "notLaidOut"])
+		// The records of `Screen`'s tree, which holds its hole, and of `Home`'s are made, and a seam's own tree keeps its
+		// tree's code, which the report names apart from the engine's refusals.
+		#expect(reports.map(\.refusal) == ["ownSeamRoot", "ownSeamRoot"])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
@@ -515,10 +517,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorldAsNodeHasSeveralVariants_whenRenameReadsAValueUnderOneParentAndAWrapperUnderTheOther() async throws {
-		// `Reader` renames `x`, which `ValueParent` declares as an `X` and `LazyParent` as a `LazilyInstantiated<X>`. The
-		// rename's read keys by the form it is read in, so the value and the wrapper key apart: two variants of `Reader`,
-		// which a production world refuses. Whichever parent the root builds first, the world keeps its tree.
+	mutating func generate_laysOutRootFromNodeRecords_whenOneVariantsRenameReadsAValueUnderOneParentAndAWrapperUnderTheOther() async throws {
+		// `Reader` renames `x`, which `ValueParent` declares as an `X` and `LazyParent` as a `LazilyInstantiated<X>`: one
+		// rename keyed by the form that answers it, so it has a variant beneath each parent, and each variant's record binds
+		// it as its own key says. Whichever parent the root builds first, the root is laid out from its records.
 		var everyRefusal = [[String]]()
 		for parents in [["lazyParent: LazyParent", "valueParent: ValueParent"], ["valueParent: ValueParent", "lazyParent: LazyParent"]] {
 			let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -610,11 +612,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				"""
 			}
 			#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": expectedCode])
-			#expect(reports.map(\.refusal) == ["nodeHasSeveralVariants"])
+			#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+			#expect(reports.flatMap(\.differences) == [])
 			everyRefusal += reports.map(\.everyRefusal)
 		}
-		// A rename that reads a lazy wrapper's instance has a record, so the two variants are all the world is refused for.
-		#expect(everyRefusal == [["nodeHasSeveralVariants"], ["nodeHasSeveralVariants"]])
+		#expect(everyRefusal == [[], []])
 	}
 
 	@Test
@@ -1137,9 +1139,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesMockWorldAsReadAnsweredTwoWays_whenTheMockRootsPinsRecordsAndBindingsAreOwed() async throws {
-		// The facts still owe every declaration of a mock root's world its pins, required-receive records and bindings
-		// (`mockRootPin`, `mockRootRecord`, `mockRootBinding`), which are set together.
+	mutating func generate_refusesMockWorldAsReadAnsweredTwoWays_whenTheMockRootsRecordsAndBindingsAreOwed() async throws {
+		// The facts still owe every declaration of a mock root's world its required-receive records and bindings
+		// (`mockRootRecord`, `mockRootBinding`), which are set together.
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				"""
@@ -1170,11 +1172,14 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// tree beside the records for the comparison. A mock world's records (`NodeRecords+MockConstruction.swift`) read two
 		// more, both facts of one type: its default-valued parameters, and the name of the configuration it declares. A world
 		// with a cycle names a body's functions apart as the tree does (`identifierSafeNames`), from the labels and types of
-		// the places the body holds.
+		// the places the body holds. A mock world with a cycle asks which edges its module's configurations leave out
+		// (`CycleEdge`), a fact of the module's types together that the world is made with until an edge fact holds it. A mock
+		// world's configuration records (`NodeRecords+MockConfigurations.swift`) read how a mock builds one type
+		// (`MockConstruction`), a fact of that type alone, as the walk's records read it.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "identifierSafeNames"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "identifierSafeNames", "CycleEdge", "MockConstruction"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {

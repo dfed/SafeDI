@@ -33,6 +33,8 @@ struct TypeFactsPlaces {
 		var reads = ConstructionLog()
 		/// What the generator built at the place decided, once the place is finished.
 		var generator: TypeFactsGeneratorFacts?
+		/// The receives only if available the place's mock passes `nil`, as the walk decided them.
+		var receivesPassedNil = Set<Property>()
 		/// For a fill, whether its call's generator builds it in a `@Sendable` function
 		/// (`ScopeGenerator.buildsInSendableFunction(ofFill:)`), once the call's place is finished; `nil` for any other place.
 		var fillBuildsInSendableFunction: Bool?
@@ -52,9 +54,10 @@ struct TypeFactsPlaces {
 	}
 
 	/// Finishes the place at `index`.
-	mutating func finish(_ index: Int, closesCycle: Bool, reads: ConstructionLog) {
+	mutating func finish(_ index: Int, closesCycle: Bool, reads: ConstructionLog, receivesPassedNil: Set<Property>) {
 		places[index].closesCycle = closesCycle
 		places[index].reads = reads
+		places[index].receivesPassedNil = receivesPassedNil
 	}
 
 	/// Records what the generator built at the place at `index` decided.
@@ -107,6 +110,9 @@ struct TypeFactsGeneratorFacts: Sendable {
 		requiredAliasFulfilling = generator.requiredAliasFulfillingProperties
 		typesDeclaredEscaping = generator.typesDeclaredEscaping
 		buildsInSendableFunction = generator.buildsInSendableFunction
+		// A builder function is `@Sendable` for its own `Sendable` wrapper or for a cycle closed on it from inside a
+		// `@Sendable` function (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
+		isMadeSendableByClosingCall = generator.buildsInSendableFunction && generator.property?.propertyType.isSendable != true
 		constructsWithHandWrittenMock = generator.constructsWithHandWrittenMock
 		callsSeam = if case let .property(_, _, _, _, _, seamCall) = generator.scopeData {
 			seamCall != nil
@@ -129,6 +135,9 @@ struct TypeFactsGeneratorFacts: Sendable {
 	let requiredAliasFulfilling: Set<Property>
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let buildsInSendableFunction: Bool
+	/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it from inside a `@Sendable`
+	/// function or into a `Sendable` wrapper.
+	let isMadeSendableByClosingCall: Bool
 	let constructsWithHandWrittenMock: Bool
 	let callsSeam: Bool
 	let callsPublicMock: Bool
@@ -164,6 +173,7 @@ public struct TypeFactsReport: Sendable {
 		variantNodes = (0..<graph.variantCount).map { Int(graph.declaration(of: VariantID($0))) }
 		variantFamilies = (0..<graph.variantCount).map { "\(graph.family(of: VariantID($0)))" }
 		variantBuildsInSendableFunction = (0..<graph.variantCount).map { graph.buildsInSendableFunction(VariantID($0)) }
+		variantIsMadeSendableByClosingCall = (0..<graph.variantCount).map { graph.isMadeSendableByClosingCall(VariantID($0)) }
 		var variantOneFunctionGroups = [Int?](repeating: nil, count: graph.variantCount)
 		for (group, members) in graph.oneFunctionGroups.enumerated() {
 			for member in members {
@@ -176,6 +186,7 @@ public struct TypeFactsReport: Sendable {
 		variantMadeAgain = (0..<graph.variantCount).map { graph.madeAgain(of: VariantID($0)).map(Int.init) }
 		variantMadeAgainLabels = (0..<graph.variantCount).map { graph.madeAgainLabels(of: VariantID($0)).map { graph.labelTexts[Int($0)] } }
 		variantIsCalledOnce = (0..<graph.variantCount).map { graph.isCalledOnce(VariantID($0)) }
+		formDebts = graph.formDebts.map(\.rawValue).sorted()
 		func sourceDescriptions(_ sources: ArraySlice<AnswerSource>) -> [String] {
 			sources.map { source in
 				switch source.kind {
@@ -282,7 +293,20 @@ public struct TypeFactsReport: Sendable {
 				owedFacts: Self.names(of: graph.owedFacts(of: Int32(index))),
 			)
 		}
-		self.places = places.places.map { place in
+		// What each place's mock passes `nil`, from the pins along the nodes from the mock root to the place: a pin keys no
+		// variant, so it is read per place.
+		let pins = forMockGeneration ? TypeFactsMockRootPins(graph: graph.graph, root: 0, edgeIsFill: graph.edgeFacts.map(\.isFill)) : nil
+		var pathByPlace = [[Int]?]()
+		pathByPlace.reserveCapacity(places.places.count)
+		for place in places.places {
+			let node = graph.graph.index(of: place.declaration)
+			if let parent = place.parent {
+				pathByPlace.append(node.flatMap { node in pathByPlace[parent].map { $0 + [node] } })
+			} else {
+				pathByPlace.append(node.map { [$0] })
+			}
+		}
+		self.places = places.places.enumerated().map { index, place in
 			var reads = [String]()
 			var answeredReads = [String]()
 			var cycleReads = [String]()
@@ -309,6 +333,8 @@ public struct TypeFactsReport: Sendable {
 				cycleReads: cycleReads,
 				builtType: place.declaration.scope.instantiable.concreteInstantiable.asSource,
 				generator: place.generator.map(Generator.init),
+				receivesPassedNil: place.receivesPassedNil.map(\.asSource).sorted(),
+				pinsPassNil: (pathByPlace[index].flatMap { path in pins?.receivesPassedNil(alongPath: path) } ?? []).map(\.asSource).sorted(),
 				fillBuildsInSendableFunction: place.fillBuildsInSendableFunction,
 				fillKey: place.fillKey,
 				fillHandedMemos: place.fillHandedMemos,
@@ -358,6 +384,7 @@ public struct TypeFactsReport: Sendable {
 			requiredAliasFulfilling = facts.requiredAliasFulfilling.map(\.spelledWithoutAny).sorted()
 			typesDeclaredEscaping = facts.typesDeclaredEscaping.map(\.asSource).sorted()
 			buildsInSendableFunction = facts.buildsInSendableFunction
+			isMadeSendableByClosingCall = facts.isMadeSendableByClosingCall
 			constructsWithHandWrittenMock = facts.constructsWithHandWrittenMock
 			callsSeam = facts.callsSeam
 			callsPublicMock = facts.callsPublicMock
@@ -374,6 +401,8 @@ public struct TypeFactsReport: Sendable {
 		public let requiredAliasFulfilling: [String]
 		public let typesDeclaredEscaping: [String]
 		public let buildsInSendableFunction: Bool
+		/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it.
+		public let isMadeSendableByClosingCall: Bool
 		public let constructsWithHandWrittenMock: Bool
 		public let callsSeam: Bool
 		public let callsPublicMock: Bool
@@ -442,7 +471,6 @@ public struct TypeFactsReport: Sendable {
 	private static func names(of owed: TypeFactsOwedFacts) -> Set<String> {
 		let named: [(TypeFactsOwedFacts, String)] = [
 			(.fillBeingBuilt, "fillBeingBuilt"),
-			(.mockRootPin, "mockRootPin"),
 			(.mockRootRecord, "mockRootRecord"),
 			(.mockRootBinding, "mockRootBinding"),
 		]
@@ -467,6 +495,11 @@ public struct TypeFactsReport: Sendable {
 		public let builtType: String
 		/// What the place's generator decided, or `nil` where the walk recorded none.
 		public let generator: Generator?
+		/// The receives only if available the place's mock passes `nil`, as the walk decided them.
+		public let receivesPassedNil: [String]
+		/// The receives only if available the place's mock passes `nil`, as the pins along its path decide them
+		/// (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`): empty outside a mock root's world.
+		public let pinsPassNil: [String]
 		/// For a fill, whether its call's generator builds it in a `@Sendable` function; `nil` for any other place.
 		public let fillBuildsInSendableFunction: Bool?
 		/// For a fill, its key (`ScopeGenerator.fillKey(of:)`); `nil` for any other place.
@@ -513,6 +546,8 @@ public struct TypeFactsReport: Sendable {
 	public let variantFamilies: [String]
 	/// Per variant, whether a call builds its body inside a `@Sendable` function, folded over every call into it.
 	public let variantBuildsInSendableFunction: [Bool]
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`.
+	public let variantIsMadeSendableByClosingCall: [Bool]
 	/// Per variant, the group of twins' variants one function serves that it is in, which share the mark of any family.
 	public let variantOneFunctionGroups: [Int?]
 	/// The variant each edge of a variant's node calls, in edge order.
@@ -525,6 +560,8 @@ public struct TypeFactsReport: Sendable {
 	public let variantMadeAgainLabels: [[String]]
 	/// Whether each variant is called by exactly one call, a made-again call counted, and off every cycle.
 	public let variantIsCalledOnce: [Bool]
+	/// The forms no parameter carries that the world's variants split on (`TypeFactsFormDebt`), by name, sorted.
+	public let formDebts: [String]
 	/// For each call of each variant, in edge order, where each answer it hands comes from: `none`, `passedThrough`, or
 	/// `bound` with the answer's form.
 	public let variantCallSources: [[[String]]]

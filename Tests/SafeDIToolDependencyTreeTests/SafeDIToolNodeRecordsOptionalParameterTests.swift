@@ -124,9 +124,123 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		for await report in stream where report.root == "Root" {
 			reports.append(report)
 		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		// Under the sweep's switch (`SAFEDI_NODE_RECORDS_LAY_OUT`) every root records accept is laid out, the seam beside it
+		// or not; the comparison of the two texts is what this test checks.
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [NodeRecordsChecks.laysOutRoots])
 		#expect(reports.map(\.differences.isEmpty) == [false])
 		#expect(reports.map { $0.comparedTexts.map { $0.tree == $0.nodeRecords } } == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsWorldAsRefused_whenRootThatCannotBeLaidOutDiffersOnlyByOptionalParametersArguments() async throws {
+		// `Leaf` is built by `A`, which builds a `mark` first, and by `B` and `Flow`, which build none, so one function with
+		// an optional parameter serves its `widget`. `A`, `B` and `C` are a loop of builders, which keeps the root's tree
+		// in a plain run, and the engine lays out no text of it to approve the difference against.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public struct Root: Instantiable {
+					    public init(flow: Flow) {
+					        self.flow = flow
+					    }
+
+					    @Instantiated let flow: Flow
+					}
+
+					@Instantiable
+					public struct Flow: Instantiable {
+					    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf) {
+					        self.aBuilder = aBuilder
+					        self.bBuilder = bBuilder
+					        self.cBuilder = cBuilder
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let bBuilder: Instantiator<B>
+					    @Instantiated let cBuilder: Instantiator<C>
+					    @Instantiated let leaf: Leaf
+					}
+
+					@Instantiable
+					public struct A: Instantiable {
+					    public init(mark: Mark, leaf: Leaf) {
+					        self.mark = mark
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let mark: Mark
+					    @Instantiated let leaf: Leaf
+					}
+
+					@Instantiable
+					public struct B: Instantiable {
+					    public init(aBuilder: Instantiator<A>, leaf: Leaf) {
+					        self.aBuilder = aBuilder
+					        self.leaf = leaf
+					    }
+
+					    @Received let aBuilder: Instantiator<A>
+					    @Instantiated let leaf: Leaf
+					}
+
+					@Instantiable
+					public struct C: Instantiable {
+					    public init(bBuilder: Instantiator<B>, id: Int) {
+					        self.bBuilder = bBuilder
+					        self.id = id
+					    }
+
+					    @Received let bBuilder: Instantiator<B>
+					    @Forwarded let id: Int
+					}
+
+					@Instantiable
+					public struct Leaf: Instantiable {
+					    public init(cBuilder: Instantiator<C>, widget: Widget) {
+					        self.cBuilder = cBuilder
+					        self.widget = widget
+					    }
+
+					    @Received let cBuilder: Instantiator<C>
+					    @Instantiated let widget: Widget
+					}
+
+					@Instantiable
+					public struct Widget: Instantiable {
+					    public init(mark: Mark?) {
+					        self.mark = mark
+					    }
+
+					    @Received(onlyIfAvailable: true) let mark: Mark?
+					}
+
+					@Instantiable
+					public final class Mark: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesMade,
+			)
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.map(\.root) == ["Root"])
+		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(reports.map(\.everyRefusal) == [["onlyIfAvailableAnsweredApart"]])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test(arguments: 0..<6)
@@ -218,11 +332,11 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test(arguments: ShapeRefused.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorldAsNodeOfSeveralVariants_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {
+	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [shape.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["nodeHasSeveralVariants"])
+		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 	}
 
 	// MARK: Shapes
