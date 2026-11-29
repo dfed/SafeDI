@@ -21,11 +21,20 @@
 extension TypeKeyLayout {
 	// MARK: Checking every read
 
-	/// The body of class `owner` that encloses `body`, where `owner` is `body`'s class or the root's: what `typeLookUp`
-	/// finds in `body`'s class is declared in `body` itself or, since every function is declared in the root's body
-	/// (`computePlacement`), in the root's.
+	/// The body of class `owner` that encloses `body`: what `typeLookUp` finds in `body`'s class is declared in `body`
+	/// itself, and what it finds in the class that declares `body`'s function (`computePlacement`) is declared in the
+	/// body of that class `body` is nested in: the root's, or, where a loop's functions are nested as the path key nests
+	/// them (`declaresLoopMembersAsThePathKeyDoes`), the nearest enclosing body of that class.
+	/// The walk never stops at the root short of `owner`: `owner` is `body`'s class or reached from it through
+	/// `placementOwner` (`typeLookUp`), and `computePlacement` places a nested component only where every call from outside
+	/// it is in one class's body, the `placementOwner` it records, so every body of the component, called from that class's
+	/// bodies or from its own members', has a body of `placementOwner` above it.
 	func instance(ofClass owner: Int, enclosing body: Int) -> Int {
-		owner == 0 ? 0 : body
+		var place = body
+		while classByBody[place] != owner, place != 0 {
+			place = bodies[place].parent
+		}
+		return place
 	}
 
 	/// What the type key's `declaration`, which `typeLookUp` found in the class of `body`, holds in `body`, as a path
