@@ -1947,10 +1947,11 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRecords_whenFoldOfClosingCallsDropsClosingOfVariantMetAgainInSevenTypeCycle() async throws {
+	mutating func mock_reportsDroppedClosingOfVariantMetAgain_whenSevenTypeCycleHoldsSendableInstantiators() async throws {
 		// `t4Builder`'s variant is met again from `T1`, whose path holds no `T4`: there the tree builds `T4` again, and its
 		// subtree closes on `T2` inside `T5`'s `SendableInstantiator`, which the variant's first walk closed on `T4`. One
-		// variant cannot say that closing, so the fold says it dropped one and the records keep the walk.
+		// variant cannot say that closing, so the fold says it dropped one, which check 38 skips. The walk refuses the world for
+		// a cycle member built two ways first, so the records keep the walk whichever refusal is read.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
@@ -1971,7 +1972,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			drops.append(report.dropsClosingOfVariantMetAgain)
 		}
 
-		#expect(refusals == ["closingOfVariantMetAgainDropped"])
+		#expect(refusals == ["cycleMemberBuiltTwoWays"])
 		#expect(drops.contains(true), "\(drops)")
 	}
 

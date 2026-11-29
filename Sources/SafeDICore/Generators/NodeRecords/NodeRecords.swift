@@ -104,8 +104,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The node is a hole of a seam's tree held in, or reached through, a wrapper but an `Instantiator`: an erased, lazy or
 	/// `@Sendable` one, whose builder function binds what the hole's place reads apart, which hole records do not write yet.
 	case holeInWrapper
-	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`), or the world's
-	/// edges close a cycle that `NodeBuildOrder` meets.
+	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
 	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
@@ -306,19 +305,6 @@ protocol NodeRecordFillFacts {
 protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {}
 
 extension NodeRecordSources {
-	var rootVariant: VariantID {
-		// The records lay out one root's world (`rootCount` is 1), whose root is the first.
-		rootVariant(0)
-	}
-
-	var rootDeclaration: DeclarationID {
-		declaration(of: rootVariant)
-	}
-
-	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -500,7 +486,6 @@ struct NodeRecords: Sendable {
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
 	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
-		guard !world.dropsClosingOfVariantMetAgain else { throw NodeRecordRefusal.closingOfVariantMetAgainDropped }
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
@@ -1193,6 +1178,8 @@ struct NodeRecords: Sendable {
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
+		// After the walk, so that a world it refuses for a kind reports that kind.
+		guard !world.dropsClosingOfVariantMetAgain else { throw NodeRecordRefusal.closingOfVariantMetAgainDropped }
 		rootBody = root.children
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
