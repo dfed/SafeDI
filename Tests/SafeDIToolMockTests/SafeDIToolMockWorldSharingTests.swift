@@ -1764,9 +1764,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
 	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
 	/// rows, and builds no world whole but the oracle's.
-	private static func sharingReport<Output: GeneratedFilesByName>(
+	private static func sharingReport(
 		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
+		_ body: (inout [URL]) async throws -> some GeneratedFilesByName,
 	) async throws -> MockWorldSharingReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
