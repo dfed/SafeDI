@@ -27,6 +27,99 @@ import SafeDICore
 /// `SeamPlacesOracle.mismatches(of:)` reports what this finds beside its own.
 public enum SeamPlacesWalkedOnceChecks {
 	public static func mismatches(of observation: SeamSignature.Places.Observation) -> [String] {
+		siteWalkMismatches(of: observation) + walkedOnceMismatches(of: observation)
+	}
+
+	/// The walk of the seam's tree from facts (`SeamSiteWalk`) must reach the tree's own sites, path for path, in the
+	/// tree's order.
+	private static func siteWalkMismatches(of observation: SeamSignature.Places.Observation) -> [String] {
+		guard let siteWalk = observation.siteWalk else { return [] }
+		let tree = siteWalk.treeSitePaths.map(spelled)
+		let facts = siteWalk.factsSitePaths.map(spelled)
+		guard tree != facts else {
+			// Along each own site's route in the graph from facts, the graph's answers are the per-site walk's hole's.
+			let query = SeamSignature.Places.Query(of: siteWalk.factsPlaces)
+			var holeByPath = [String: SeamSignature.Hole]()
+			for hole in observation.siteHoles where hole.innerSeamType == nil && holeByPath[spelled(hole.sitePath)] == nil {
+				holeByPath[spelled(hole.sitePath)] = hole
+			}
+			var differing = [String]()
+			for (path, (route, opensSendableFunction)) in zip(facts, zip(siteWalk.factsRoutes, siteWalk.factsSitesOpenSendableFunction)) {
+				guard let hole = holeByPath[path] else { continue }
+				guard let route else {
+					differing.append("\(path): unassembled")
+					continue
+				}
+				if query.sitePath(along: route).map(\.asSource) != hole.sitePath.map(\.asSource) {
+					differing.append("\(path): site path \(query.sitePath(along: route).map(\.label))")
+				}
+				if json(query.typesToOwner(along: route)) != json(hole.typesToOwner) {
+					differing.append("\(path): types to owner")
+				}
+				if json(query.declaredPathToOwner(along: route)) != json(Array(hole.declaredSitePath.dropLast())) {
+					differing.append("\(path): declared path")
+				}
+				if query.stack(along: route).map({ "\($0.property.asSource)@\($0.concreteType.asSource)" }) != zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map({ "\($0.asSource)@\($1.asSource)" }) {
+					differing.append("\(path): stack")
+				}
+				let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: opensSendableFunction, places: siteWalk.factsPlaces)
+				// Until the per-variant cycle fold lands, a graph where a variant's function takes different cycle parameters at
+				// different places lists one variant's at every route (`factsTakeDifferentCycleParametersAtSomePlace`).
+				if !siteWalk.factsTakeDifferentCycleParametersAtSomePlace, answers.fields.map({ json($0) }) != hole.fields.map({ json($0) }) {
+					let factsFields = answers.fields.map { json($0) }
+					let treeFields = hole.fields.map { json($0) }
+					let first = factsFields.indices.first { $0 >= treeFields.count || factsFields[$0] != treeFields[$0] } ?? factsFields.count
+					func describe(_ route: SeamSignature.Places.Route, in places: SeamSignature.Places) -> String {
+						route.levels.map { level in
+							let key = places.levels[level].key
+							let declared = places.declarationsBeforeAnyNextProperty(ofLevel: level).map { "\($0.field.property.label)@\($0.field.declaringType.asSource)" }
+							return "\(key.builtType?.asSource ?? "fill").\(key.nextProperty?.label ?? "-")\(declared)"
+						}.joined(separator: " / ")
+					}
+					let treeRoute = observation.siteHoles.firstIndex { $0.innerSeamType == nil && spelled($0.sitePath) == path }.map { observation.routeBySite[$0] }
+					differing.append("\(path): facts route \(describe(route, in: siteWalk.factsPlaces)); tree route \(treeRoute.map { describe($0, in: observation.places) } ?? "none")")
+					differing.append("\(path): fields \(answers.fields.map(\.property.label)), per site \(hole.fields.map(\.property.label)); first differing facts \(factsFields.dropFirst(first).first ?? "none"), tree \(treeFields.dropFirst(first).first ?? "none")")
+				}
+			}
+			reportFactsOracle(of: observation, siteWalk: siteWalk, holeByPath: holeByPath)
+			guard !differing.isEmpty else { return [] }
+			return ["The facts walk of `\(observation.seamType.asSource)` answers \(differing.count) route questions otherwise: " + differing.prefix(4).joined(separator: "; ")]
+		}
+		let firstDifference = tree.indices.first { $0 >= facts.count || tree[$0] != facts[$0] } ?? tree.count
+		return ["The facts walk of `\(observation.seamType.asSource)` reaches \(facts.count) sites, the tree \(tree.count); first difference at \(firstDifference): tree \(tree.dropFirst(firstDifference).first ?? "none"), facts \(facts.dropFirst(firstDifference).first ?? "none")"]
+	}
+
+	/// Prints what the places oracle finds when the seam's own sites are placed by the facts walk in the graph from facts:
+	/// each site's hole contents read along its facts route, against the hole the tree's walk built. A count, not a
+	/// failure, until the hole contents come from facts (`SEAM_SITE_WALK_ORACLE` names the file the lines go to).
+	private static func reportFactsOracle(of observation: SeamSignature.Places.Observation, siteWalk: SeamSignature.Places.Observation.SiteWalk, holeByPath: [String: SeamSignature.Hole]) {
+		guard let file = ProcessInfo.processInfo.environment["SEAM_SITE_WALK_ORACLE"] else { return }
+		var holes = [SeamSignature.Hole]()
+		var caseIndices = [Int]()
+		var routes = [SeamSignature.Places.Route]()
+		var unplaced = 0
+		for (path, (route, caseIndex)) in zip(siteWalk.factsSitePaths.map(spelled), zip(siteWalk.factsRoutes, siteWalk.factsCaseIndices)) {
+			guard let hole = holeByPath[path], let route, let caseIndex else {
+				unplaced += 1
+				continue
+			}
+			holes.append(hole)
+			caseIndices.append(caseIndex)
+			routes.append(route)
+		}
+		let factsObservation = SeamSignature.Places.Observation(seamType: observation.seamType, places: siteWalk.factsPlaces, siteHoles: holes, caseIndexBySite: caseIndices, routeBySite: routes, calledPlaces: observation.calledPlaces)
+		let report = SeamPlacesOracle.report(of: factsObservation)
+		let line = "\(observation.seamType.asSource)\tsites \(holes.count)\tunplaced \(unplaced)\tmismatches \(report.mismatchCount)\t\(report.mismatches.prefix(3).joined(separator: " | "))\n"
+		if let handle = FileHandle(forWritingAtPath: file) {
+			handle.seekToEndOfFile()
+			handle.write(Data(line.utf8))
+			handle.closeFile()
+		} else {
+			FileManager.default.createFile(atPath: file, contents: Data(line.utf8))
+		}
+	}
+
+	private static func walkedOnceMismatches(of observation: SeamSignature.Places.Observation) -> [String] {
 		guard let walked = observation.walkedOnce else { return [] }
 		var found = [String]()
 		func record(_ mismatch: String) {

@@ -93,6 +93,28 @@ extension SeamSignature.Places {
 		/// The place graph one walk of the seam's tree built, beside the one the per-site walk built.
 		public let walkedOnce: WalkedOnce?
 
+		/// The walk of the seam's tree from its facts (`SeamSiteWalk`) beside the tree's: the site paths of the seam's own
+		/// holes in the order each walk reaches them, which must be equal. Set only where the seam has facts.
+		public struct SiteWalk: Sendable {
+			public let treeSitePaths: [[Property]]
+			public let factsSitePaths: [[Property]]
+			/// Beside each of `factsSitePaths`, its route in `factsPlaces`, `nil` where a level was not assembled.
+			public let factsRoutes: [Route?]
+			/// Beside each of `factsSitePaths`, whether the hole is held in a `Sendable` wrapper, which opens its function.
+			public let factsSitesOpenSendableFunction: [Bool]
+			/// Beside each of `factsSitePaths`, its own case in `factsPlaces`, `nil` where none was assembled.
+			public let factsCaseIndices: [Int?]
+			/// Whether some variant's function takes different cycle parameters at different places
+			/// (`SeamAssembledPlaces.takesDifferentCycleParametersAtSomePlace`): the graph from facts lists one variant's cycle
+			/// parameters at every route to it until the facts core's per-variant cycle fold lands, so the fields along its
+			/// routes are not yet the walk's.
+			public let factsTakeDifferentCycleParametersAtSomePlace: Bool
+			/// The graph the seam's facts assemble, without the walk's presentation additions.
+			public let factsPlaces: SeamSignature.Places
+		}
+
+		public internal(set) var siteWalk: SiteWalk?
+
 		/// The seam, or the public mock, whose places these are.
 		public let seamType: TypeDescription
 		/// The place graph built for the seam.

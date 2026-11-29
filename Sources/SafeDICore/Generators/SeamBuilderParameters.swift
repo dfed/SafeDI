@@ -615,6 +615,18 @@ extension DependencyTreeGenerator {
 				)
 			},
 		)
+		if let assembledPlaces {
+			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces)
+			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
+				treeSitePaths: sites.map(\.sitePath),
+				factsSitePaths: factsSites.map(\.path),
+				factsRoutes: factsSites.map(\.route),
+				factsSitesOpenSendableFunction: factsSites.map(\.opensSendableFunction),
+				factsCaseIndices: factsSites.map(\.caseIndex),
+				factsTakeDifferentCycleParametersAtSomePlace: assembledPlaces.takesDifferentCycleParametersAtSomePlace,
+				factsPlaces: assembledPlaces.places,
+			)
+		}
 		observedPlaceLevels?.cursorReport = assembledPlaces.map { SeamHolesCursorReport(tree: generator, places: $0) }
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (hole, caseIndex) in zip(holes, caseIndexByHole) where caseIndex >= 0 {
