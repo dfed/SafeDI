@@ -1032,11 +1032,10 @@ public final class InstantiableVisitor: SyntaxVisitor {
 }
 
 /// Rewrites each opaque type (`some P`) of a type into the existential spelled with `any` in its place (`any P`).
+/// An existential (`any P`) there stays `any`: it can sit only in a dictionary's key, which spells no `some`
+/// (`existentialReplacement(of:)`), so the rewrite neither changes it nor needs to look inside it.
 private final class OpaqueTypeSpelledAsExistential: SyntaxRewriter {
 	override func visit(_ node: SomeOrAnyTypeSyntax) -> TypeSyntax {
-		guard node.someOrAnySpecifier.tokenKind == .keyword(.some) else {
-			return super.visit(node)
-		}
 		var existential = node
 		existential.someOrAnySpecifier = node.someOrAnySpecifier.with(\.tokenKind, .keyword(.any))
 		return TypeSyntax(existential)
