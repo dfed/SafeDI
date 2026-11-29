@@ -826,7 +826,7 @@ extension DependencyTreeGenerator {
 		}
 		var shaped = ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderByCase: builderByCase, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations, caseNames: caseNames, caseNamesComparisons: caseNamesComparisons, placeCaseSiteComparisons: placeCaseSiteComparisons)
 		if comparesBuildersFromCases {
-			shaped.buildersFromCasesComparison = SeamBuildersFromCasesComparison(builderLabels: builders.map(\.label), builderByCase: builderByCase, builders: builderComparisons, places: placeComparisons)
+			shaped.buildersFromCasesComparison = SeamBuildersFromCasesComparison(builderLabels: builders.map(\.label), builderByCase: builderByCase, placesOfCases: places, builders: builderComparisons, places: placeComparisons)
 		}
 		return shaped
 	}
