@@ -180,7 +180,13 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if closes in entered:
             # entry 20: a call of a function this one is nested in closes the cycle on that function. The records
             # declare one function per place of the list, so the function's name stands for its place.
-            newline=reference(newline,name,hoisted,entered.get(('kept',closes),()))
+            # a call that closes on a function this one is nested in hands, under its own name, what was a
+            # capture of that function: one binding only if nothing from that function down to here binds the
+            # name again. Where something does, the call hands another value than the function captured.
+            chain=entered.get(('scopes',),())
+            since=next((n for n,(keys,_) in enumerate(chain) if closes in keys),0)
+            rebound=frozenset().union(*[labels for _,labels in chain[since:]]) if chain else frozenset()
+            newline=reference(newline,name,hoisted,entered.get(('kept',closes),()),rebound)
             newline=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=\()',entered[closes],newline)
             if how:
                 newline=ONE_LINE_WRAPPER.sub(r'\1(\2)',newline)
@@ -336,6 +342,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         inside[('left out',)]=left_out
         inside[('sendable above',)]=entered.get(('sendable above',),False) or marker in NONISOLATED_MARKS
         inside[('shadowed',)]=shadowed
+        # the names this copy binds for itself (its body's lets, closure parameters and the parameters it keeps),
+        # with the keys a call beneath closes on it by: what a closing call may not hand as a capture
+        inside[('scopes',)]=entered.get(('scopes',),())+((frozenset(k for k in inside if k not in entered),
+            frozenset(kept_labels)|frozenset(b for x in body for b in BINDS_ANY.findall(x))),)
         sub=expand(sub,hoisted,base_indent+4,inside,below,visible|level,referenced)
         inst+=sub+[ind+'}']
         # find statement start in out
@@ -434,12 +444,17 @@ def three_lines(taking):
     return [taking.group(1)+taking.group(2)+' {',taking.group(1)+'    '+taking.group(3),taking.group(1)+'}']
 ONE_LINE_CLOSURE=re.compile(r'^( *)(let .*>) \{ ((?:try |await )*__safeDI_\w+\(.+\)) \}$')
 ONE_LINE_WRAPPER=re.compile(r'(>) \{ (__safeDI_\w+)\(\) \}$')
-def reference(newline,name,hoisted,kept=()):
+BINDS_ANY=re.compile(r'\b(?:let|var|for) `?(\w+)`?\b')
+def reference(newline,name,hoisted,kept=(),rebound=frozenset()):
     """a call of a function declared above: an argument handed under its own name was a capture there"""
     call=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
     if not call: return newline
     labels=[part.split(':')[0] for part in split_top(FUNC.match(hoisted[name][0]).group(4))]
     labels=[label for label in labels if label not in kept]
+    for a in split_top(call.group(1)):
+        for label in labels:
+            if a in (label+': '+label,label.strip('`')+': '+label) and label.strip('`') in rebound:
+                raise SystemExit('a call that closes on a function hands it a name bound again since that function')
     kept=[a for a in split_top(call.group(1)) if not any(a in (label+': '+label,label.strip('`')+': '+label) for label in labels)]
     return newline[:call.start(1)]+', '.join(kept)+newline[call.end(1):]
 def unhoist(text,walk=None):
@@ -1476,6 +1491,68 @@ def e25(text,walk):
         i+=1
     if changed and ours==theirs: return walk
     return text
+LAZY_PARAMETER=re.compile(r'^(`?\w+`?): (?:SafeDI\.)?(?:Sendable)?LazilyInstantiated<(.+)>$')
+BUILDS_NODE=re.compile(r'^\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?(?:if let safeDIBuilder = [\w.`]+ \{ safeDIBuilder\((.*)\) \} else \{ [\w.<>, ]+\((.*)\) \}|[\w.<>, ]+\((.*)\))$')
+def e35(text,walk):
+    # entry 35 (lead, 2026-11-29 00:08Z): a value received from a wrapper above is handed as the wrapper, and
+    # `.instance` is read inside, as production writes it. The records' function declares `label:
+    # LazilyInstantiated<T>` (or the Sendable wrapper), each call hands a wrapper, and the function reads
+    # `label.instance`; the walk's declares `label: T`, each call hands `wrapper.instance`, and the function
+    # reads `label`. Only where every read of the label in the function is `label.instance` in a statement of
+    # the function's own level that builds the node (its builder's call and its initializer's, one statement),
+    # never before it and never inside a closure or a function nested there; any other read keeps the texts
+    # different. That the walk hands the instance is read from the walk's text of the same mock: some function
+    # there declares the parameter `label: T`. The rewrite then writes the walk's form: the parameter's type,
+    # `.instance` at each call's argument, and the plain label where it was read. Each argument stays in the
+    # byte comparison, so a call that hands another wrapper than the walk's still differs.
+    if text==walk: return text
+    walk_parameters=set()
+    for line in walk.split('\n'):
+        f=FUNC.match(line)
+        if f: walk_parameters.update(split_top(f.group(4)))
+    lines=text.split('\n')
+    for i in range(len(lines)):
+        f=FUNC.match(lines[i])
+        if not f: continue
+        name=f.group(3);end=block_end(lines,i);depth=len(f.group(1))+4
+        for parameter in split_top(f.group(4)):
+            lazy=LAZY_PARAMETER.match(parameter)
+            if not lazy: continue
+            label,of=lazy.group(1),lazy.group(2)
+            bare=label.strip('`')
+            if label+': '+of not in walk_parameters or parameter in walk_parameters: continue
+            read=re.compile(r'(?<![\w.`])`?'+re.escape(bare)+r'`?(?![\w`:])')
+            instance=re.compile(r'(?<![\w.`])`?'+re.escape(bare)+r'`?\.instance(?![\w`(])')
+            reads=[k for k in range(i+1,end) if read.search(lines[k])]
+            fits=bool(reads)
+            for k in reads:
+                at_level=len(lines[k])-len(lines[k].lstrip())==depth
+                builds=BUILDS_NODE.match(lines[k])
+                only_instance=len(read.findall(lines[k]))==len(instance.findall(lines[k]))
+                # no closure on the line: its braces are the builder's if and else only
+                braces=lines[k].count('{')==(2 if ' else { ' in lines[k] else 0)
+                if not (at_level and builds and only_instance and braces): fits=False
+            # the statement that builds the node is the last of the function, and the only one that reads the label
+            if fits and reads!=[end-1]: fits=False
+            if not fits: continue
+            calls=[]
+            handed=re.compile(r'(?<![\w.])'+re.escape(name)+r'\((?:.*, )?'+re.escape(label)+r': (`?\w+`?)(?=[,)])')
+            for k in range(len(lines)):
+                if k==i: continue
+                if re.search(r'(?<![\w.])'+re.escape(name)+r'(?![\w(])',lines[k]): fits=False
+                for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',lines[k]):
+                    found=handed.match(lines[k],m.start())
+                    if not found: fits=False
+                    else: calls.append((k,found.end(1)))
+            if not fits or not calls: continue
+            for k,position in sorted(calls,reverse=True):
+                lines[k]=lines[k][:position]+'.instance'+lines[k][position:]
+            for k in reads: lines[k]=instance.sub(label,lines[k])
+            f=FUNC.match(lines[i])
+            parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+            lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
+    return '\n'.join(lines)
+e35=per_mock(e35)
 APART_REFERENCE=re.compile(r'(?<![\w.`])(__safeDI_\w*?[A-Za-z0-9])(_*)(?=[(),]|$)')
 def e11_scopes(text,walk):
     # entry 11 with entry 29's extension to the inner function (lead, 11-28 15:20Z), one scope at a time. The
@@ -1519,7 +1596,7 @@ def e11_scopes(text,walk):
     if mine is None or walks is None or mine!=walks or any(target is None for _,target in mine): return text
     return walk
 e11_scopes=per_mock(e11_scopes)
-REWRITES=[('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('11 per scope',e11_scopes)]
+REWRITES=[('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
@@ -1564,6 +1641,8 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 35 (lead, 11-29 00:08Z): the kinds integrator writes the cell
+    '35': [],
     # in a mock; the test is on claude/mock-cycle-twin-parameters a2858a1a4 (merge request 1128-0436)
     # in a mock (lead, 11-28 08:00Z): the cells passed compiled on Swift 6.2 (container), 6.3 (at 8db8a9616) and
     # 6.4.2 (the whole suite of df8fd3968), coordinator 17:24Z
@@ -1582,7 +1661,9 @@ AWAITING_CELLS = {
     '27': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter'],
     # a function handed nothing, declared at mock()'s level where the walk nests it (lead, 11-28 10:55Z); the
     # cell is on claude/mock-kinds-integration-facts-wip at e8b8f7cc0 (one function read from two parents)
-    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents'],
+    '30': ['SafeDIToolNodeRecordsMockCycleTests/mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents',
+           # the function whose captures became parameters, under a @Sendable parent (lead, 11-28 22:16Z)
+           'SafeDIToolNodeRecordsMockSendableTests/mock_buildsTheWalksValues_whenFunctionThatSendableParentDeclaresTakesItsCapturesAsParameters'],
     # the second is entry 25's extension's cell (lead, 11-28 10:58Z), the alias pair
     '18': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle',
