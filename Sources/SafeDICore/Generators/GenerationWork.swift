@@ -283,11 +283,6 @@ struct NamesConsultedInTurn: Sendable {
 		}
 	}
 
-	/// These names and `other`'s, asked in turn, `other`'s last. Neither may hold an exception.
-	func consultingAlso(_ other: NamesConsultedInTurn) -> NamesConsultedInTurn {
-		NamesConsultedInTurn(sets + other.sets)
-	}
-
 	/// Every name of the sets, sorted, the exception aside: for a test that compares two answers' names, never for
 	/// generation, which asks `contains(_:)`.
 	var sortedNamesForComparison: [String] {
