@@ -40,7 +40,9 @@ extension NodeRecords {
 		}
 		return NodeRecordClaim(
 			kind: .seamCall,
-			discharges: passesEveryBuilderUp ? [.construction, .fill] : [.construction],
+			// A constant erased to its property's type wraps the call, as an erased construction does
+			// (`seamCallRecord(of:variant:in:routes:lazilyInstantiatedInstanceProperties:typesDeclaredEscaping:loopRebindings:children:)`).
+			discharges: (passesEveryBuilderUp ? [.construction, .fill] as Set<NodeRecordRefusal> : [.construction]).union(world.kind(of: declaration) == .constant ? wrapperRefusalsDischarged(of: declaration, in: world) : []),
 			refusals: forwardsValues || world.kind(of: declaration) != .constant ? [.construction] : [],
 		)
 	}
@@ -83,7 +85,8 @@ extension NodeRecords {
 		}
 		var record = BuiltPlaceRecord(
 			property: construction.property,
-			isErased: false,
+			// The call's function returns the seam's type, which the binding wraps in the property's where the node is erased.
+			isErased: construction.isErased,
 			concreteType: construction.concreteType,
 			isExtension: construction.isExtension,
 			target: .initializer(construction.concreteType),
