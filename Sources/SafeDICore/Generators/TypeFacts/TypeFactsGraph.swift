@@ -913,6 +913,7 @@ struct TypeFactsGraph: Sendable {
 		let oneFunctionGroups = Self.twinGroups(of: answers.variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readColumn: readColumn, readOffsets: readOffsets)
 		self.oneFunctionGroups = oneFunctionGroups
 		variantBuildsInSendableFunction = Self.sendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
+		variantIsMadeSendableByClosingCall = Self.closingCallSendableMarks(of: answers.variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
 		let isBeingBuilt = answers.isBeingBuilt
 		let variantsOfAnswers = answers.variants
 		let readsByID = readInterner.values
@@ -955,7 +956,8 @@ struct TypeFactsGraph: Sendable {
 	/// Each answer ID's key: the answer without what a parameter carries.
 	let answerKeys: [Int32]
 
-	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares.
+	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares. -1 for
+	/// the key of a twin being built, which stands for every twin of its cycle identity.
 	let answerProperties: [Int32]
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
@@ -966,6 +968,10 @@ struct TypeFactsGraph: Sendable {
 
 	/// Per variant, whether a call builds its body inside a `@Sendable` function (`sendableMarks(of:graph:edgeOpens:oneFunctionGroups:)`).
 	let variantBuildsInSendableFunction: [Bool]
+
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+	let variantIsMadeSendableByClosingCall: [Bool]
 
 	/// What each read of each variant comes to in its body.
 	let outcomes: TypeFactsOutcomes
@@ -1123,7 +1129,9 @@ struct TypeFactsGraph: Sendable {
 		var answerProperties = [Int32]()
 		// Whether a wrapper answering a read only if available is in the one form the callee's subtree reads the label in.
 		var isInReadForm = [Bool]()
-		func answer(text: String, beingBuilt: Bool, madeAgain: Bool = false, keyText: String, kind: Property.PropertyType, property: Int32, inReadForm: Bool = false) -> Int32 {
+		// A key stands for every twin of a cycle identity being built where `standsForTwins`: it then carries no payload of
+		// the answer that first met it, but the constant's kind, no property and no read form, alike for every twin.
+		func answer(text: String, beingBuilt: Bool, madeAgain: Bool = false, keyText: String, kind: Property.PropertyType, property: Int32, inReadForm: Bool = false, standsForTwins: Bool = false) -> Int32 {
 			let keyID: Int32
 			if let existing = answerIDByText[keyText] {
 				keyID = existing
@@ -1134,10 +1142,10 @@ struct TypeFactsGraph: Sendable {
 				// A constant's key text is its full text, so this entry is the answer itself where the texts are equal.
 				isBeingBuilt.append(text == keyText && beingBuilt)
 				isMadeAgain.append(text == keyText && madeAgain)
-				kinds.append(kind)
-				isInReadForm.append(inReadForm)
+				kinds.append(standsForTwins ? .constant : kind)
+				isInReadForm.append(standsForTwins ? false : inReadForm)
 				keys.append(keyID)
-				answerProperties.append(property)
+				answerProperties.append(standsForTwins ? -1 : property)
 			}
 			guard text != keyText else {
 				return keyID
@@ -1240,18 +1248,20 @@ struct TypeFactsGraph: Sendable {
 			}
 			let text = "\(read.channel.name) \(declarationForms)\(beingBuilt ? " being built" : "")\(inReadForm ? " in the form read" : "")"
 			// Rule 3, case 2: a value, `LazilyInstantiated` or `SendableLazilyInstantiated` being built is one cycle
-			// identity whichever twin the path entered, which 2.4.0 builds in one function and passes no parameter. The
-			// key names the label alone, not the type and label a cycle identity names elsewhere: a node declares a label
-			// once, and a being-built answer gives no parameter whose type could tell two keys apart.
-			let keyText: String = if beingBuilt, isTwin(kind) {
-				"\(read.channel.name) twin \(ids.properties.values[Int(property)].label) being built"
+			// identity whichever twin the path entered, which 2.4.0 builds in one function. The key names that identity's
+			// property as cycle validation sees it, the wrapper mapped to its constant, so twins share it and two
+			// declarations of one label with other types do not. It carries no property: a key's property would be that of
+			// whichever twin met it first, and a production function's parameter reads it (`TypeFactsWorld.parameterType`).
+			let isTwinBeingBuilt = beingBuilt && isTwin(kind)
+			let keyText: String = if isTwinBeingBuilt {
+				"\(read.channel.name) twin \(declaration.property.asValidatedForDependencyCycles.asSource) being built"
 			} else if kind.isConstant {
 				text
 			} else {
 				// Rule 2: a wrapper still being built is passed and made again at the call, so it keys as the wrapper.
 				"\(read.channel.name) \(declarationForms)\(inReadForm ? " in the form read" : "")"
 			}
-			return VariantBinding(answer: answer(text: text, beingBuilt: beingBuilt, keyText: keyText, kind: kind, property: property, inReadForm: inReadForm), declaration: Int32(node))
+			return VariantBinding(answer: answer(text: text, beingBuilt: beingBuilt, keyText: keyText, kind: kind, property: property, inReadForm: inReadForm, standsForTwins: isTwinBeingBuilt), declaration: Int32(node))
 		}
 		// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 		// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the
@@ -2020,6 +2030,182 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		return marks
+	}
+
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`. That happens when the call is
+	/// made inside a `@Sendable` function the variant's own function does not enclose, which then captures it, or when the
+	/// call hands it to a `Sendable` wrapper of its own (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
+	/// A variant whose own call opens such a function is marked only where a closing call also makes it so: what
+	/// `sendableMarks(of:graph:edgeOpens:oneFunctionGroups:)` folds over every call, this folds over closing calls alone.
+	///
+	/// A walk from the root, depth first in edge order, as the tree is built, finds the closing calls as the tree does: a
+	/// call of a node whose cycle identity (`cycleIDs`) a variant on the walk's stack has closes on the innermost such
+	/// variant, its own node or its twin, whatever the call's own variant, which the facts may key apart. The call marks
+	/// that variant where a function between the two, or the call's own wrapper, is `@Sendable`. A variant met again on
+	/// another path is not walked again: its subtree's closings that leave it, each cycle identity once with whether a
+	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
+	/// no path's answer is the first met. Where the new path holds no variant of an identity, the tree builds that node
+	/// there rather than closing on it, which a shared variant cannot say, and the closing is dropped. The other way
+	/// round, a variant the first walk built beneath the shared one, first of its identity there, is a closing call on
+	/// a path whose stack holds that identity: each such identity on the stack is found in the first walk's preorder
+	/// interval of the shared variant, so a meeting again costs the stack's depth times a binary search, a known cost
+	/// beyond linear in a deep tangle, which the growth row counts.
+	///
+	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, and the walk runs again while
+	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it. Marks only grow, so
+	/// the walks end. Each walk visits every call once, and each body hands up its closings that leave it, at most one
+	/// per cycle identity on the stack above it, as the tree's `cycleClosedOnDeclarations` sets do.
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> [Bool] {
+		var marks = [Bool](repeating: false, count: variants.count)
+		guard variants.count >= 1 else { return marks }
+		let identityCount = Int(cycleIDs.max() ?? -1) + 1
+		/// A closing in a body's subtree that leaves the body: the depth of the variant it closes on, and the depth of the
+		/// deepest `@Sendable` function at or above the closing call, its own wrapper counted.
+		struct Closing {
+			var closedOnDepth: Int
+			var sendableDepth: Int
+		}
+		/// A finished body's closing that leaves it: whether a `@Sendable` function in the body's subtree, the body's own
+		/// counted, lies between the body's top and the call.
+		struct Escape {
+			let identity: Int
+			let passesSendableFunction: Bool
+		}
+		while true {
+			let marksBeforeWalk = marks
+			var state = [UInt8](repeating: 0, count: variants.count)
+			var escapesByVariant = [[Escape]](repeating: [], count: variants.count)
+			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
+			var innermostDepthByIdentity = [Int](repeating: -1, count: identityCount)
+			struct Frame {
+				let variant: Int
+				let identity: Int
+				let hiddenDepth: Int
+				/// The depth of the deepest `@Sendable` function at or above this body: its own where its call opens one or a
+				/// closing call marked it, -1 for none.
+				let sendableDepth: Int
+				var nextEdge = 0
+				var closingsByIdentity = [Int: Closing]()
+			}
+			var frames = [Frame]()
+			// Of each variant's first walk: its place in preorder and the last preorder index in its subtree, its depth,
+			// the depth of the innermost variant of its identity above it, and the depth of the deepest `@Sendable`
+			// function its call is made in, its own wrapper counted. Each identity's variants in preorder.
+			var preorder = [Int](repeating: 0, count: variants.count)
+			var lastPreorderInSubtree = [Int](repeating: 0, count: variants.count)
+			var firstDepth = [Int](repeating: 0, count: variants.count)
+			var hiddenDepthAtPush = [Int](repeating: 0, count: variants.count)
+			var callSendableDepth = [Int](repeating: 0, count: variants.count)
+			var pushedByIdentity = [[Int]](repeating: [], count: identityCount)
+			var nextPreorder = 0
+			func identity(of variant: Int) -> Int {
+				Int(cycleIDs[Int(variants.node(of: variant))])
+			}
+			func push(_ variant: Int, opensSendableFunction: Bool) {
+				state[variant] = 1
+				let depth = frames.count
+				let identity = identity(of: variant)
+				preorder[variant] = nextPreorder
+				nextPreorder += 1
+				firstDepth[variant] = depth
+				hiddenDepthAtPush[variant] = innermostDepthByIdentity[identity]
+				callSendableDepth[variant] = opensSendableFunction ? depth : frames.last?.sendableDepth ?? -1
+				pushedByIdentity[identity].append(variant)
+				frames.append(Frame(
+					variant: variant,
+					identity: identity,
+					hiddenDepth: innermostDepthByIdentity[identity],
+					sendableDepth: opensSendableFunction || marks[variant] ? depth : frames.last?.sendableDepth ?? -1,
+				))
+				innermostDepthByIdentity[identity] = depth
+			}
+			/// Records, in the top body, a closing on the variant at `closedOnDepth` from a call whose deepest `@Sendable`
+			/// function is at `sendableDepth`, marking that variant where the function is beneath it.
+			func close(on closedOnDepth: Int, sendableDepth: Int) {
+				if sendableDepth > closedOnDepth {
+					marks[frames[closedOnDepth].variant] = true
+				}
+				let identity = frames[closedOnDepth].identity
+				let top = frames.count - 1
+				if let closing = frames[top].closingsByIdentity[identity] {
+					frames[top].closingsByIdentity[identity]?.sendableDepth = max(closing.sendableDepth, sendableDepth)
+				} else {
+					frames[top].closingsByIdentity[identity] = Closing(closedOnDepth: closedOnDepth, sendableDepth: sendableDepth)
+				}
+			}
+			push(0, opensSendableFunction: false)
+			while let frame = frames.last {
+				let callees = variants.callees(of: frame.variant)
+				if frame.nextEdge < callees.count {
+					frames[frames.count - 1].nextEdge += 1
+					let callee = Int(callees[callees.startIndex + frame.nextEdge])
+					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
+					let calleeDepth = frames.count
+					let closedOnDepth = innermostDepthByIdentity[identity(of: callee)]
+					if closedOnDepth >= 0 {
+						close(on: closedOnDepth, sendableDepth: opens ? calleeDepth : frame.sendableDepth)
+					} else if state[callee] == 0 {
+						push(callee, opensSendableFunction: opens)
+					} else {
+						// Met again: its subtree's closings that leave it close on this path's stack.
+						let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
+						for escape in escapesByVariant[callee] where innermostDepthByIdentity[escape.identity] >= 0 {
+							close(on: innermostDepthByIdentity[escape.identity], sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
+						}
+						// A variant its first walk built beneath it, first of its identity there, closes instead on this
+						// path's innermost variant of that identity.
+						for (depth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == depth {
+							let pushed = pushedByIdentity[frame.identity]
+							var low = 0
+							var high = pushed.count
+							while low < high {
+								let middle = (low + high) / 2
+								if preorder[pushed[middle]] < preorder[callee] {
+									low = middle + 1
+								} else {
+									high = middle
+								}
+							}
+							var reaches = false
+							var passesSendableFunction = false
+							for builtBeneath in pushed[low...] {
+								guard preorder[builtBeneath] <= lastPreorderInSubtree[callee] else { break }
+								guard hiddenDepthAtPush[builtBeneath] < firstDepth[callee] else { continue }
+								reaches = true
+								passesSendableFunction = passesSendableFunction || callSendableDepth[builtBeneath] >= firstDepth[callee]
+							}
+							if reaches {
+								close(on: depth, sendableDepth: passesSendableFunction ? calleeDepth : calleeSendableDepth)
+							}
+						}
+					}
+					continue
+				}
+				let finished = frames.removeLast()
+				let depth = frames.count
+				state[finished.variant] = 2
+				lastPreorderInSubtree[finished.variant] = nextPreorder - 1
+				innermostDepthByIdentity[finished.identity] = finished.hiddenDepth
+				// In identity order, so the escapes a body is met again with never follow a dictionary's order.
+				for identity in finished.closingsByIdentity.keys.sorted() {
+					guard let closing = finished.closingsByIdentity[identity], closing.closedOnDepth < depth else { continue }
+					escapesByVariant[finished.variant].append(Escape(identity: identity, passesSendableFunction: closing.sendableDepth >= depth))
+					if let parent = frames.indices.last {
+						if let existing = frames[parent].closingsByIdentity[identity] {
+							frames[parent].closingsByIdentity[identity]?.sendableDepth = max(existing.sendableDepth, closing.sendableDepth)
+						} else {
+							frames[parent].closingsByIdentity[identity] = closing
+						}
+					}
+				}
+			}
+			for members in oneFunctionGroups where members.contains(where: { marks[$0] }) {
+				for member in members {
+					marks[member] = true
+				}
+			}
+			guard marks != marksBeforeWalk else { return marks }
+		}
 	}
 
 	/// The variants of twin declarations, one cycle identity's, that read the same values from above and share a key,
