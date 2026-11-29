@@ -226,10 +226,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			let work = try #require(work[k])
 			// Every world is decided clean before it is named, so its root is named from its top graph: no world is built
 			// whole, and the facts graphs built are each world's top graph (its root, `shared`, which is the root's own child,
-			// and the frontier `link1`) and the shared graph over the links, built twice (its rows' graph and the graph the
-			// worlds call into): linear in the roots.
+			// and the frontier `link1`) and the shared graph over the links, built once (the worlds' calls seed a copy of it,
+			// which builds no graph again): linear in the roots.
 			#expect(work.worldsBuiltWholeForNames == 0)
-			#expect(work.graphDeclarationsBuilt == 3 * k + 2 * k)
+			#expect(work.graphDeclarationsBuilt == 3 * k + k)
 			// Each root's tree names visit its own top graph's declarations, a constant per root.
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
 			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
