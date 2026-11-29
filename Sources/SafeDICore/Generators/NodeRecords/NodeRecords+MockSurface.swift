@@ -62,7 +62,7 @@ extension NodeRecords {
 		childrenAreBuiltForActorArgument: Bool,
 		in world: some NodeRecordSources,
 	) -> [MockLowering.ConfigurationRecord.ChildFieldSource]? {
-		Self.mockChildFieldSources(of: mockConfigurationChildren(of: children, in: world, frontier: nil), requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world)
+		Self.mockChildFieldSources(of: mockConfigurationChildren(of: children, in: world), requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world)
 	}
 
 	/// The members `mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)` makes, of children read
