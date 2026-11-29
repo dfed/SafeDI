@@ -29,11 +29,11 @@
 /// What an override closure of a call of another module's public mock is handed for a builder the call fills: the
 /// builder `mock()` takes for the fill's places, which it takes for every hole type and family its calls fill
 /// (`calling-mock-hole-builders.md`), so that a builder a test passes is never ignored, or else a function over the call's
-/// fill (`PublicMockFilledCallRecords.OverrideFill`; `ScopeGenerator.FillPlaceBindings.HoleBuilder`, whose text this
+/// fill (`PublicMockCallFillRecords.OverrideFill`; `ScopeGenerator.FillPlaceBindings.HoleBuilder`, whose text this
 /// spells piece by piece, since the engine spells each value the fill is handed). The fill is of a plain place, the only
 /// one `filledCallRefusal(of:in:filledCalls:)` admits, so the function takes nothing and returns the value.
 struct MockOverrideFill: Sendable {
-	let fill: PublicMockFilledCallRecords.OverrideFill
+	let fill: PublicMockCallFillRecords.OverrideFill
 	let builder: MockFilledCallBuilder
 
 	/// The pieces of the function, given the position of the argument the call passes each parameter of the called mock,
