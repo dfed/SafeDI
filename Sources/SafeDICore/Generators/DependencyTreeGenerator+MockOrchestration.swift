@@ -598,6 +598,13 @@ extension DependencyTreeGenerator {
 		let homeTextsByType = prelaidRows?.homes.map { homes in
 			Dictionary(grouping: homes.declarations(calledFrom: laidOutUnbuiltMockRoots.flatMap(\.lowered.calledHomeRows)), by: \.type)
 		} ?? [:]
+		if let claimsObserver = MockHomeClaimsObservation.observer {
+			var claimsByType = [TypeDescription: MockHomeClaims]()
+			for root in laidOutUnbuiltMockRoots {
+				claimsByType[root.instantiable.concreteInstantiable] = root.lowered.homeClaims
+			}
+			claimsObserver(claimsByType)
+		}
 		let generatedRoots = zip(loweredRoots.map(\.root), mergedCodes).map { root, code in
 			var code = code
 			if let homeTexts = homeTextsByType[root.typeDescription] {

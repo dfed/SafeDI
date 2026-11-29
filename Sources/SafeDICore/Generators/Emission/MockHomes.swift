@@ -42,8 +42,30 @@ struct MockHomes: Sendable {
 
 	/// The homes, by row.
 	let homeByRow: [Int32: Home]
-	/// Each home's declaration, a member of its type's extension, and the rows of the homes it calls, by row.
-	let declarationByRow: [Int32: (text: String, calledRows: [Int32])]
+	/// Each home's declaration, by row.
+	let declarationByRow: [Int32: Declaration]
+
+	/// A home's declaration: its text, a member of its type's extension, the rows of the homes it calls, and the names its
+	/// text gives what a world's text would name otherwise, which the claims of a world restore
+	/// (`MockHomeClaims.Home.renamed`).
+	struct Declaration: Sendable {
+		let text: String
+		let calledRows: [Int32]
+		/// The name of the local function each home call in the text replaces, in text order.
+		let callNames: [String]
+		/// The name of each function the text declares or calls through a home, by the text the function is spelled from.
+		let functionNames: [RowTextKey: String]
+		/// The name of each local a statement binds a passed argument to, by the function's text, the statement and the
+		/// parameter's name.
+		let boundLocalNames: [BoundLocal: String]
+	}
+
+	/// A local a statement of a function binds a passed argument to.
+	struct BoundLocal: Hashable, Sendable {
+		let key: RowTextKey
+		let statement: Int
+		let parameterName: String
+	}
 
 	/// The homes of `decisions`, the module's rows' (`MockWorldsSharing.homes()`), spelled from `prelaid`, the module's pass
 	/// of rows; `nil` where no row has a home, or a home cannot be spelled from the pass's text, where every world keeps
@@ -71,7 +93,7 @@ struct MockHomes: Sendable {
 		}
 		let homeByRow = candidates.filter { rowCountByType[$0.value.type] == 1 }
 		guard !homeByRow.isEmpty else { return nil }
-		var declarationByRow = [Int32: (text: String, calledRows: [Int32])]()
+		var declarationByRow = [Int32: Declaration]()
 		for home in homeByRow.values {
 			guard let declaration = Self.declaration(of: home, among: homeByRow, prelaid: prelaid) else { return nil }
 			declarationByRow[home.row] = declaration
@@ -98,7 +120,7 @@ struct MockHomes: Sendable {
 
 	/// The declaration of `home`, spelled from the pass's text of its row and of each row it calls that is no home it may
 	/// call, which it declares as its local functions, or `nil` where the pass holds no text one of them is spelled from.
-	private static func declaration(of home: Home, among homes: [Int32: Home], prelaid: PrelaidRows) -> (text: String, calledRows: [Int32])? {
+	private static func declaration(of home: Home, among homes: [Int32: Home], prelaid: PrelaidRows) -> Declaration? {
 		guard let skeleton = prelaid.skeletons[home.row] else { return nil }
 		let classes = prelaid.classes
 		let captured = Set(home.capturedLabels)
@@ -196,7 +218,21 @@ struct MockHomes: Sendable {
 		// The row's body is written inside a local function at the root's indentation; the home is one level further out.
 		text += Self.outdentingByOneLevel(body) + "\n    }"
 		guard let called = replacingCalls(in: text, openings: homeCallOpenings) else { return nil }
-		return (called, calledRows)
+		var functionNamesByKey = [RowTextKey: String]()
+		var boundLocalNames = [BoundLocal: String]()
+		for (passClass, name) in functionNames {
+			guard let row = classes[passClass].row else { continue }
+			let key = passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters)
+			functionNamesByKey[key] = name
+		}
+		for reference in references + [ownReference] {
+			for (statement, locals) in reference.boundLocals {
+				for (parameterName, local) in locals {
+					boundLocalNames[BoundLocal(key: reference.key, statement: statement, parameterName: parameterName)] = local
+				}
+			}
+		}
+		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey, boundLocalNames: boundLocalNames)
 	}
 
 	/// `code` with one level of indentation, four spaces, removed from each line that starts with it. Run once per home.
@@ -234,10 +270,12 @@ struct MockHomes: Sendable {
 		)
 	}
 
-	/// `text` with each call of a function `openings` names, its name directly followed by `(`, opened as `openings` says;
-	/// `nil` where such a name is read otherwise than as a call, which the home cannot replace.
-	static func replacingCalls(in text: String, openings: [String: String]) -> String? {
-		guard !openings.isEmpty else { return text }
+	/// `text` with each call of a function `openings` names, its name directly followed by `(`, opened as `openings` says,
+	/// and the names it replaced, in text order; `nil` where such a name is read otherwise than as a call, which the home
+	/// cannot replace.
+	static func replacingCalls(in text: String, openings: [String: String]) -> (text: String, names: [String])? {
+		guard !openings.isEmpty else { return (text, []) }
+		var names = [String]()
 		func isIdentifierByte(_ byte: UInt8) -> Bool {
 			byte == UInt8(ascii: "_") || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")) || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) || (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
 		}
@@ -259,6 +297,7 @@ struct MockHomes: Sendable {
 			let identifier = String(decoding: bytes[position..<end], as: UTF8.self)
 			if let opening = openings[identifier] {
 				guard end < bytes.count, bytes[end] == UInt8(ascii: "(") else { return nil }
+				names.append(identifier)
 				output.append(contentsOf: opening.utf8)
 				position = end + 1
 			} else {
@@ -266,14 +305,14 @@ struct MockHomes: Sendable {
 				position = end
 			}
 		}
-		return String(decoding: output, as: UTF8.self)
+		return (String(decoding: output, as: UTF8.self), names)
 	}
 
 	/// A world's text, `laidText` with its `references` (`TypeKeyBody.laidWorldReadingPrelaidRows`), spelled with each
 	/// row its `mock()`, which spells `mockAttributes`, may call through a home called there, and every row only such
 	/// rows call left out; with the rows of the homes it calls, in the order it first calls them. `nil` where it calls
 	/// no home, or a home's call cannot replace the function's, where the world keeps its rows' functions.
-	func world(laidText: String, references: [RowReference], mockAttributes: String, texts: [RowTextKey: PrelaidFunctionText]) -> (text: String, calledRows: [Int32])? {
+	func world(laidText: String, references: [RowReference], mockAttributes: String, texts: [RowTextKey: PrelaidFunctionText]) -> (text: String, calledRows: [Int32], claims: MockHomeClaims?)? {
 		var referenceByName = [String: Int]()
 		for (index, reference) in references.enumerated() {
 			if let name = reference.ownName {
@@ -324,7 +363,89 @@ struct MockHomes: Sendable {
 		appendLine(Substring(laidText[lineStart...]).utf8)
 		keptText = lines.joined(separator: "\n")
 		guard let spelled = NameSlots.replacingRowReferences(in: keptText, references: references, texts: texts), let called = Self.replacingCalls(in: spelled, openings: openings) else { return nil }
-		return (called, calledRows)
+		let claims = MockHomeClaimsObservation.observer == nil ? nil : claims(laidText: laidText, references: references, isKept: isKept, calledRows: calledRows, callNames: called.names)
+		return (called.text, calledRows, claims)
+	}
+
+	/// What a test records of a world that calls homes, so that a review can put each home back as the world's local
+	/// function (`MockHomeClaims`), from the world's `laidText` and `references` without homes, which `isKept` says it
+	/// keeps, the rows of the homes it calls and the names of the functions each call replaced; `nil` where a row it leaves
+	/// out is no function of the world's own level, which the review cannot put back.
+	private func claims(laidText: String, references: [RowReference], isKept: [Bool], calledRows: [Int32], callNames: [String]) -> MockHomeClaims? {
+		let level = "        "
+		var indexByMarker = [String: Int]()
+		for index in references.indices {
+			indexByMarker[NameSlots.rowReference(index)] = index
+		}
+		var order = [[String]]()
+		var isInsideFunction = false
+		var isInsideStatement = false
+		var leftOutIndices = [Int]()
+		for line in GeneratedCodeText.lines(of: laidText) {
+			let content = String(line.drop { $0 == " " })
+			let isAtLevel = line.utf8.starts(with: level.utf8) && !line.utf8.dropFirst(level.utf8.count).starts(with: " ".utf8)
+			if let index = indexByMarker[content] {
+				guard isAtLevel, !isInsideFunction else {
+					guard isKept[index] else { return nil }
+					continue
+				}
+				guard let name = references[index].ownName else { return nil }
+				order.append([isKept[index] ? "K" : "R", name])
+				if !isKept[index] {
+					leftOutIndices.append(index)
+				}
+				isInsideStatement = false
+				continue
+			}
+			if isInsideFunction {
+				isInsideFunction = line != "\(level)}"
+				continue
+			}
+			guard isAtLevel, !(isInsideStatement && content == "}") else { continue }
+			let header = content.utf8.starts(with: "@Sendable nonisolated ".utf8) ? String(content.dropFirst("@Sendable nonisolated ".count)) : content
+			if header.utf8.starts(with: "func ".utf8) {
+				order.append(["K", String(header.dropFirst("func ".count).prefix { $0 != "(" })])
+				isInsideFunction = true
+				isInsideStatement = false
+			} else {
+				order.append(["S"])
+				isInsideStatement = true
+			}
+		}
+		var worldNameByKey = [RowTextKey: String]()
+		var worldBoundLocals = [BoundLocal: String]()
+		for reference in references {
+			guard let name = reference.ownName else { continue }
+			guard worldNameByKey.updateValue(name, forKey: reference.key) == nil else { return nil }
+			for (statement, locals) in reference.boundLocals {
+				for (parameterName, local) in locals {
+					worldBoundLocals[BoundLocal(key: reference.key, statement: statement, parameterName: parameterName)] = local
+				}
+			}
+		}
+		var homeRows = Set<Int32>()
+		var pending = calledRows
+		while let row = pending.popLast() {
+			guard homeRows.insert(row).inserted, let declaration = declarationByRow[row] else { continue }
+			pending += declaration.calledRows
+		}
+		var homes = [String: MockHomeClaims.Home]()
+		for index in leftOutIndices {
+			let reference = references[index]
+			guard homeRows.contains(reference.key.row), let home = homeByRow[reference.key.row], home.key == reference.key, let declaration = declarationByRow[home.row], let name = reference.ownName else { continue }
+			var renamed = [String: String]()
+			for (key, homeName) in declaration.functionNames {
+				guard let worldName = worldNameByKey[key] else { return nil }
+				renamed[homeName] = worldName
+			}
+			for (boundLocal, homeName) in declaration.boundLocalNames {
+				if let worldName = worldBoundLocals[boundLocal] {
+					renamed[homeName] = worldName
+				}
+			}
+			homes[name] = MockHomeClaims.Home(type: home.type.asSource, home: ReservedName.mockBuilderFunctionName, declaration: declaration.text, captures: home.capturedLabels, calls: declaration.callNames, renamed: renamed)
+		}
+		return MockHomeClaims(order: order, calls: callNames, homes: homes)
 	}
 
 	/// The declarations of the homes `calledRows` name and of every home they call, in turn, by type, each a member of its
@@ -347,11 +468,65 @@ extension TypeKeyBody {
 	/// `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` for the `mock()` of a
 	/// type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
-	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32])? {
+	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
 		if laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
-			return (world.text, world.calledRows)
+			return (world.text, world.calledRows, world.claims)
 		}
-		return NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, []) }
+		return NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, [], nil) }
 	}
+}
+
+/// What a test records of a `mock()` that calls homes, from which a review of changed expectations puts each home back as
+/// the local function the `mock()` declared without homes (`restoreHomes` in the `review-expectation-diffs` skill): the
+/// items of its body in order, `["S"]` for a statement, `["K", name]` for a function it keeps and `["R", name]` for one a
+/// home stands for; the name of the function each home call in its text replaced, in text order; and, by name, each home
+/// it reaches.
+public struct MockHomeClaims: Codable, Equatable, Sendable {
+	/// A home a `mock()` reaches, as the review puts it back.
+	public struct Home: Codable, Equatable, Sendable {
+		public init(type: String, home: String, declaration: String, captures: [String], calls: [String], renamed: [String: String]) {
+			self.type = type
+			self.home = home
+			self.declaration = declaration
+			self.captures = captures
+			self.calls = calls
+			self.renamed = renamed
+		}
+
+		/// The homed type, as its extension spells it.
+		public let type: String
+		/// The home's name.
+		public let home: String
+		/// The home's declaration, which another output may hold.
+		public let declaration: String
+		/// The labels the home takes before the function's own parameters.
+		public let captures: [String]
+		/// The name, in the home's text, of the function each home call in that text replaced, in text order.
+		public let calls: [String]
+		/// The name the `mock()` gives each name the home's text declares.
+		public let renamed: [String: String]
+	}
+
+	public let order: [[String]]
+	public let calls: [String]
+	public let homes: [String: Home]
+	/// How many items of the `mock()`'s body come before those `order` lists; every item after them is a statement.
+	public var prefix: Int?
+
+	/// How many items of a `mock()`'s body `lines` hold: each line at the body's level that does not close an item.
+	static func itemCount(of lines: [String]) -> Int {
+		let level = "        "
+		var count = 0
+		for line in GeneratedCodeText.lines(of: lines.joined(separator: "\n")) where line.utf8.starts(with: level.utf8) && !line.utf8.dropFirst(level.utf8.count).starts(with: " ".utf8) && line != "\(level)}" {
+			count += 1
+		}
+		return count
+	}
+}
+
+/// What a test observes of the homes each `mock()` calls.
+public enum MockHomeClaimsObservation {
+	/// Handed, by mocked type, the claims of each `mock()` that calls homes, where set. Only a test sets it.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?
 }

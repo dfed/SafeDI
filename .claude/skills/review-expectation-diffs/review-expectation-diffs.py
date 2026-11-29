@@ -430,11 +430,19 @@ def _restored_homes(text, worlds):
             continue
         captured_count = {(claim["type"], claim["home"]): len(claim["captures"]) for claim in world["homes"].values()}
         items = body_items(calls_restored("\n".join(body), iter(world["calls"]), captured_count).split("\n")) if body else []
+        prefix = world.get("prefix") or 0
+        leading = [line for item in items[:prefix] for line in item[-1]]
+        items = items[prefix:]
         statements = iter(item[1] for item in items if item[0] == "statement")
         functions = {item[1]: item[2] for item in items if item[0] == "function"}
         restored = {}
         for name, claim in world["homes"].items():
-            parameters, home_body = homes[(claim["type"], claim["home"])]
+            if "declaration" in claim:
+                # A home another output declares travels with the claim.
+                declaration = claim["declaration"].split("\n")
+                parameters, home_body = HOME_HEADER.match(declaration[0]).group(2), declaration[1:-1]
+            else:
+                parameters, home_body = homes[(claim["type"], claim["home"])]
             home_text = calls_restored("\n".join(home_body), iter(claim["calls"]), captured_count)
             renamed = claim["renamed"]
             home_text = LOCAL_NAME.sub(lambda match: renamed[match.group(1)] + (match.group(2) or "")
@@ -448,7 +456,7 @@ def _restored_homes(text, worlds):
                     own += ["    " + line if line else line for line in item[1]]
             own_parameters = top_level_parts(parameters)[len(claim["captures"]):]
             restored[name] = ["        func %s(%s) -> %s {" % (name, ", ".join(own_parameters), claim["type"])] + own + ["        }"]
-        new_body = []
+        new_body = leading
         for entry in world["order"]:
             if entry[0] == "S":
                 new_body += next(statements)
@@ -456,8 +464,9 @@ def _restored_homes(text, worlds):
                 new_body += functions[entry[1]]
             else:
                 new_body += restored[entry[1]]
-        if next(statements, None) is not None:
-            raise ValueError("more statements than the claims order")
+        # The statements after the items the claims list, such as the `return`, stay as they are.
+        for statement in statements:
+            new_body += statement
         result += signature + new_body + ["    }"]
     if next(worlds, None) is not None:
         raise ValueError("more claims than mocks")
@@ -753,9 +762,10 @@ def self_test(directory):
         print("error: %s exists" % directory, file=sys.stderr)
         return 2
     os.makedirs(directory)
-    failures = []
+    failures, cases = [], []
 
     def check(name, condition):
+        cases.append(name)
         if not condition:
             failures.append(name)
 
@@ -798,7 +808,7 @@ def self_test(directory):
             "        let b: B = B.__safeDI_mockBuilder(x: x, safeDIOverrides: safeDIOverrides.b)\n" \
             "        return A(x: x, b: b)\n    }\n}\n\n#if DEBUG\nextension B {\n" \
             "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
-            "            return B(x: x)\n    }\n}\n#endif"
+            "        return B(x: x)\n    }\n}\n#endif"
     claims = [{"order": [["S"], ["R", "__safeDI_b"], ["S"], ["S"]], "calls": ["__safeDI_b"], "homes": {"__safeDI_b": {
         "type": "B", "home": "__safeDI_mockBuilder", "captures": ["x"], "calls": [], "renamed": {}}}}]
     path = os.path.join(directory, "homes.json")
@@ -809,6 +819,12 @@ def self_test(directory):
     check("a home put back is accepted", judge(laid_out, homed, homes_entries, claims)[0])
     check("a home is not accepted without the entry", not judge(laid_out, homed, [], claims)[0])
     check("a home is not accepted without claims", not judge(laid_out, homed, homes_entries, None)[0])
+    home_elsewhere = homed[:homed.index("\n\n#if DEBUG")]
+    declaration = "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+                  "        return B(x: x)\n    }"
+    carried = [{"order": [["R", "__safeDI_b"], ["S"]], "prefix": 1, "calls": ["__safeDI_b"], "homes": {"__safeDI_b": dict(
+        claims[0]["homes"]["__safeDI_b"], declaration=declaration)}}]
+    check("a home another output declares is put back from its claim", restored_homes(home_elsewhere, carried) == laid_out)
     wrong = [dict(claims[0], calls=["__safeDI_c"])]
     check("a home put back under another name differs", not judge(laid_out, homed, homes_entries, wrong)[0])
     try:
@@ -821,7 +837,9 @@ def self_test(directory):
         pass
     for name in failures:
         print("self-test failed: " + name, file=sys.stderr)
-    print("self-test: %d of %d cases failed" % (len(failures), 12))
+    for failure in failures:
+        print("failed: " + failure)
+    print("self-test: %d of %d cases failed" % (len(failures), len(cases)))
     return 1 if failures else 0
 
 

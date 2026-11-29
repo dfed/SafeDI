@@ -311,6 +311,8 @@ extension ScopeGenerator {
 		}
 		bindingLines += signature.lazilyInstantiatedBindingLines(indent: bodyIndent)
 		bindingLines += layout.bindings.receiverBindingLines
+		var homeClaims = layout.homeClaims
+		homeClaims?.prefix = MockHomeClaims.itemCount(of: bindingLines)
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
 		}
@@ -328,6 +330,7 @@ extension ScopeGenerator {
 			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
 			configurations: layout.surface.configurations,
 			calledHomeRows: layout.calledHomeRows,
+			homeClaims: homeClaims,
 		)
 	}
 }

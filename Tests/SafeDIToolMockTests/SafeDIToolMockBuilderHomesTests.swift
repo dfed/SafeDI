@@ -1274,6 +1274,112 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Panel+SafeDIMock.swift"] ?? "")")
 	}
 
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homeClaims_listWhatEachMockLeavesToHomes_whenHomeCallsChildsHome() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
+		let on = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaRoot: Instantiable {
+					    public init(token: Token, screen: Screen) {
+					        self.token = token
+					        self.screen = screen
+					    }
+
+					    @Instantiated let token: Token
+					    @Instantiated let screen: Screen
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Screen: Instantiable {
+					    public init(feature: Feature) {
+					        self.feature = feature
+					    }
+
+					    @Instantiated let feature: Feature
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(token: Token, panel: Panel) {
+					        self.token = token
+					        self.panel = panel
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Panel: Instantiable {
+					    public init(token: Token, leaf: Leaf) {
+					        self.token = token
+					        self.leaf = leaf
+					    }
+
+					    @Received let token: Token
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Leaf: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var claims = [String: MockHomeClaims]()
+		for await byType in stream { for (type, claim) in byType { claims[type.asSource] = claim } }
+		let alphaRoot = try #require(on.mockFiles["AlphaRoot+SafeDIMock.swift"])
+		let feature = try #require(on.mockFiles["Feature+SafeDIMock.swift"])
+		// The review puts `Feature`'s home and the home it calls back as `AlphaRoot.mock()`'s local functions, under the
+		// names `mock()` gives them without homes, before its screen's function.
+		#expect(ExpectationRecording.homeClaims(of: alphaRoot, among: claims) == [ExpectationRecording.RecordedHomeClaims(
+			order: [["S"], ["R", "__safeDI_feature"], ["R", "__safeDI_panel"], ["K", "__safeDI_screen"], ["S"]],
+			calls: ["__safeDI_feature"],
+			homes: [
+				"__safeDI_feature": MockHomeClaims.Home(type: "Feature", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {\n        let panel: Panel = Panel.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.panel)\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, panel) } else { Feature(token: token, panel: panel) }\n    }", captures: ["token"], calls: ["__safeDI_panel"], renamed: ["__safeDI_feature": "__safeDI_feature", "__safeDI_panel": "__safeDI_panel"]),
+				"__safeDI_panel": MockHomeClaims.Home(type: "Panel", home: "__safeDI_mockBuilder", declaration: "    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {\n        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Panel(token: token, leaf: leaf) }\n    }", captures: ["token"], calls: [], renamed: ["__safeDI_panel": "__safeDI_panel"]),
+			],
+			prefix: 0,
+		)])
+		// `Feature.mock()` calls no home, and its output declares one.
+		#expect(ExpectationRecording.homeClaims(of: feature, among: claims) == [ExpectationRecording.RecordedHomeClaims(skip: true)])
+	}
+
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -28,11 +28,14 @@ public enum MockLowering {
 		let configurations: [ConfigurationRecord]
 		/// The rows whose homes (`MockHomes`) the code calls, which the module declares in their types' extensions.
 		let calledHomeRows: [Int32]
+		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
+		let homeClaims: MockHomeClaims?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = []) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil) {
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows
+			self.homeClaims = homeClaims
 		}
 	}
 
