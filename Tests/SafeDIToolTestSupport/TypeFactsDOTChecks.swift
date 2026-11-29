@@ -44,7 +44,7 @@ enum TypeFactsDOTChecks {
 		}
 		if let path = environment["SAFEDI_TYPE_FACTS_DOT_LOG"], !path.isEmpty {
 			var line = "root=\(report.root) mock=\(report.forMockGeneration) nodes=\(report.nodes.count) places=\(report.places.count) lines=\(report.dot.drawnByTree.isEmpty ? 0 : report.dot.drawnByTree.split(separator: "\n", omittingEmptySubsequences: false).count)"
-			line.append(" dot1=\(findings.contains { $0.check == 1 } ? 1 : 0) dot2=\(report.dot.declarationsDrawnPerPath.count) dot3=\(findings.contains { $0.check == 3 } ? 1 : 0)")
+			line.append(" dot1=\(findings.contains { $0.check == 1 } ? 1 : 0) dot2=\(report.dot.declarationsDrawnPerPath.count) dot3=\(findings.contains { $0.check == 3 } ? 1 : 0) asTree=\(report.dot.factsDrawAsTheTree ? 1 : 0)")
 			for (check, finding) in findings {
 				line.append(" firstDOT\(check)=«\(finding.replacingOccurrences(of: "\n", with: " ⏎ "))»")
 			}

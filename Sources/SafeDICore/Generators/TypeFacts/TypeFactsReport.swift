@@ -158,6 +158,7 @@ public struct TypeFactsReport: Sendable {
 			drawnByTree: ScopeGenerator.drawnTree(of: tree),
 			unfolded: unfolding.unfolded,
 			unfoldedFromFacts: TypeFactsDOT(graph: graph).unfolded,
+			factsDrawAsTheTree: TypeFactsDOT(graph: graph).drawsAsTheTree,
 			declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
 		)
 		self.graph = graph
@@ -527,6 +528,8 @@ public struct TypeFactsReport: Sendable {
 		public let unfolded: String
 		/// The text unfolded from each declaration's column as the graph's facts give it, no tree (`TypeFactsDOT(graph:)`).
 		public let unfoldedFromFacts: String
+		/// Whether the facts alone draw the world as the tree does (`TypeFactsDOT.drawsAsTheTree`).
+		public let factsDrawAsTheTree: Bool
 		/// The declarations two of whose places draw otherwise.
 		public let declarationsDrawnPerPath: [String]
 	}

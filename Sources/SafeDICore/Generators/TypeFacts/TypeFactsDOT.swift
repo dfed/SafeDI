@@ -155,6 +155,12 @@ struct TypeFactsDOT {
 		declarationsDrawnPerPath = []
 	}
 
+	/// Whether the facts alone draw this world's DOT graph as the tree does: a world with no fill edge, until the facts
+	/// give fill edges their positions among the children.
+	var drawsAsTheTree: Bool {
+		!columns.contains { column in column?.items.contains(where: \.isFill) == true }
+	}
+
 	/// The node a declaration draws as, as `ScopeGenerator.ScopeData.asDOTNode` spells a place's.
 	private static func dotNode(of declaration: TypeFactsDeclaration, isRoot: Bool) -> String {
 		if isRoot {
