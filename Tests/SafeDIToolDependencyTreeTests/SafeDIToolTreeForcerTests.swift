@@ -115,6 +115,83 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenCycleMemberOfItsWorldMayBeBuiltTwoWays() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.seamWithLinkBack(leafReceivesOnlyIfAvailable: false), moduleMembershipArguments: ["--module-name", "Feature"])
+		// `First` is built beneath `Home` and again by the builder beneath `Second`: node records lay the world out from the
+		// per-type plan of its cycles, as they lay out a root's, and every test compares that code with the tree's
+		// (`NodeRecordsChecks`).
+		#expect(forcers == """
+		Home\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
+		let (forcers, _) = try await treeForcers(of: Self.seamWithLinkBack(leafReceivesOnlyIfAvailable: true), moduleMembershipArguments: ["--module-name", "Feature"])
+		// The per-type plan of cycles answers a read only if available alike at every call of a variant, so the world keeps
+		// its tree, as a root's does, and the records name the refusal.
+		#expect(forcers == """
+		Home\tseam world, kind cycleMemberBuiltTwoWays
+		roots that built a tree: 1 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTreeForSeamsOwnRoot_whenEveryCycleMemberOfItsWorldIsBuiltOneWay() async throws {
+		let (forcers, _) = try await treeForcers(
+			of: [
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let first: First"]),
+				seamFixtureType(named: "First", declarations: ["@Instantiated let secondBuilder: Instantiator<Second>"]),
+				seamFixtureType(named: "Second", declarations: ["@Instantiated let firstBuilder: Instantiator<First>"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		// A world whose cycles close on the place that builds each member keeps its tree, as a root's does.
+		#expect(forcers == """
+		Home\tseam world
+		roots that built a tree: 1 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenItsWorldHoldsHole() async throws {
+		// `Home`'s `Screen` instantiates `any Api`, which `Feature` does not fulfill: a hole, whose site's code node records
+		// write from the seam's holes, which its signature settled.
+		let forcersByRoot = try await treeForcersReported(byModules: [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "App",
+				swiftFileContent: [
+					"public protocol Api {}",
+					seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let screen: Screen"]),
+					seamFixtureType(named: "Screen", declarations: ["@Instantiated let api: any Api"]),
+				],
+				dependencies: [],
+			),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class DefaultApi: Instantiable, Api {
+				    public init() {}
+				}
+				""",
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+			], dependencies: ["Feature"]),
+		])
+		#expect(forcersByRoot["Home"] == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSeamsOwnRootsTree_whenRunDrawsDOTGraph() async throws {
 		let (forcers, _) = try await treeForcers(
 			of: [
@@ -521,7 +598,23 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	/// What `--tree-forcers-output` holds once `files` are generated, and the code tasks each tree the run built still
 	/// held once its code was planned, in the order the trees were counted.
+	/// A seam, `Home`, that builds `First` and `Second`, each of which builds `Left` and `Right`, whose builders link back to
+	/// `First`: beneath `Second` each builder builds `First` anew, so a member of the cycle may be built two ways, and the
+	/// per-type plan of cycles holds a variant for it. With `leafReceivesOnlyIfAvailable`, the `Leaf` each screen builds
+	/// receives the `token` `Home` forwards only if available.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func seamWithLinkBack(leafReceivesOnlyIfAvailable: Bool) -> [String] {
+		[
+			"public struct Token {}",
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (leafReceivesOnlyIfAvailable ? ["@Forwarded let token: Token"] : []) + ["@Instantiated let first: First", "@Instantiated let second: Second"]),
+			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
+			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: leafReceivesOnlyIfAvailable ? ["@Received(onlyIfAvailable: true) let token: Token?"] : []),
+		]
+	}
+
 	private mutating func treeForcers(of files: [String], buildDOTFileOutput: Bool = false, moduleMembershipArguments: [String] = []) async throws -> (forcers: String, heldTaskCounts: [Int]) {
 		let output = TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt")
 		filesToDelete.append(output)

@@ -450,28 +450,21 @@ public actor DependencyTreeGenerator {
 		// with a fill (`fill`), one whose `@Sendable` function captures a wrapper that is not `Sendable`
 		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam call omits
 		// a value the world holds (`seamCallOmitsProvidedValue`), so each root these checks could report keeps its tree. A
-		// root whose seam call passes a fill keeps it for `validateFills` alone where records of filled calls lay it out
-		// (`RootScopeInfo.fillValidationTree`).
-		do {
-			try Self.validateFills(
-				inTreesRootedAt: roots.compactMap { $0.scopeGenerator ?? $0.fillValidationTree },
-				callerModule: seams.currentModule,
-			)
-		} catch {
-			// A test names each root records laid out whose own fills the check reports.
-			if let observer = NodeRecordsObservation.acceptedRootWithFillFindings {
-				for (root, fillValidationTree) in roots.compactMap({ root in root.fillValidationTree.map { (root, $0) } }) {
-					do {
-						try Self.validateFills(inTreesRootedAt: [fillValidationTree], callerModule: seams.currentModule)
-					} catch {
-						observer(root.instantiable.concreteInstantiable.asSource)
-					}
-				}
+		// root whose seam call passes a fill, where records of filled calls lay it out, needs none either: records refuse every fill
+		// `validateFills` may report (`NodeRecordRefusal.fillFinding`), and every `@Sendable` function of a fill that captures
+		// a wrapper (`sendableFunctionCapturesWrapper`). A test judges the tree it builds beside such a root's records
+		// (`RootScopeInfo.fillValidationTree`), handed both checks.
+		try Self.validateFills(inTreesRootedAt: roots.compactMap(\.scopeGenerator), callerModule: seams.currentModule)
+		if let observer = NodeRecordsObservation.judgesRootFillsOnTree {
+			let callerModule = seams.currentModule
+			for (root, fillValidationTree) in roots.compactMap({ root in root.fillValidationTree.map { (root, $0) } }) {
+				await observer(.init(root: root.instantiable.concreteInstantiable.asSource, check: {
+					try Self.validateFills(inTreesRootedAt: [fillValidationTree], callerModule: callerModule)
+					try await self.validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: [(instantiable: root.instantiable, scopeGenerator: fillValidationTree)])
+				}))
 			}
-			throw error
 		}
-		// A fill's tree a root laid out from its records keeps is judged too: its @Sendable functions are the tree's.
-		try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: roots.compactMap { root in root.tree ?? root.fillValidationTree.map { (instantiable: root.instantiable, scopeGenerator: $0) } })
+		try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: roots.compactMap(\.tree))
 		await observePlanCaptures(of: roots)
 		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
@@ -817,8 +810,9 @@ public actor DependencyTreeGenerator {
 		var treeForcers: [TreeForcer] = [.seamWorld]
 		/// The root's tree per path where its code is laid out from its plan by type and the caller draws the trees.
 		var drawnTree: ScopeGenerator?
-		/// The tree of a root laid out from its node records whose seam call passes a fill, which `validateFills` alone reads
-		/// (`seamWorldRootLayout`); `nil` for every other root.
+		/// The tree a test builds beside the node records of a root laid out from them whose seam call passes a fill, which the
+		/// checks of fills judge to show the records refuse what they report (`NodeRecordsObservation.judgesRootFillsOnTree`);
+		/// `nil` for every other root, and in every run no test observes.
 		var fillValidationTree: ScopeGenerator?
 
 		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil) {

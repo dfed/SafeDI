@@ -35,7 +35,7 @@ extension NodeRecords {
 	/// The variants of a clean mock world's top graph where its walk takes a row's configuration records rather than
 	/// descending (`mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): the row each frontier variant
 	/// takes, and how many places each row's subtree enters, the row's own included, which the walk's order counts.
-	struct MockConfigurationFrontier {
+	struct MockConfigurationFrontier: Sendable {
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own (`FrontierRowRecords.rowByVariant`).
 		let rowByVariant: [Int32?]
 		/// The places each row's subtree enters, by row ID (`MockWorldsConfigurationRecords.enteredCountByRow`).
@@ -47,7 +47,7 @@ extension NodeRecords {
 	/// What the walk of a world's configured nodes finishes, in order: a configuration record, or, at a variant of a clean
 	/// world's frontier, the row it takes there, with the pair its frame carries, the concrete type of the node that places
 	/// it (`nil` beneath the root) and the walk order it is entered at.
-	enum MockConfigurationItem {
+	enum MockConfigurationItem: Sendable {
 		case record(MockLowering.ConfigurationRecord)
 		case frontier(row: Int32, pair: MockWorldsConfigurationRecords.Pair, parentConcreteType: String?, walkOrder: Int)
 

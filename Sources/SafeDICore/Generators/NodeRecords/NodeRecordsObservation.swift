@@ -53,9 +53,15 @@ public enum NodeRecordsObservation {
 
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
-	/// the complete names of each mock root left unbuilt, which its lowering reads. The driver reads it once per module.
-	/// Off unless a test turns it on, so that no run's output can move while the pre-pass is built.
-	@TaskLocal public static var sharesMockWorlds = false
+	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
+	/// decides clean is laid out from its top graph and its rows, with no world built whole
+	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). The driver reads it once per module.
+	/// `sharesMockWorldsInProduction` unless a test turns it on.
+	@TaskLocal public static var sharesMockWorlds = sharesMockWorldsInProduction
+
+	/// Whether a run no test sets `sharesMockWorlds` in shares its mock worlds: the one switch of production's sharing, off
+	/// so that no run's output can move until the sharing path is proven byte-equal on every test and corpus graph.
+	static let sharesMockWorldsInProduction = false
 
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
@@ -67,10 +73,20 @@ public enum NodeRecordsObservation {
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
 	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 
-	/// Handed the name of each root laid out from its node records whose fills `validateFills` reports on its tree
-	/// (`RootScopeInfo.fillValidationTree`): node records accepted a world whose code the tree's checks reject. Only a test
-	/// sets it.
-	@TaskLocal public static var acceptedRootWithFillFindings: TaskLocalFunction<@Sendable (String) -> Void>?
+	/// Handed each root laid out from its node records whose seam call passes a fill, with the checks of the tree built
+	/// beside its records (`RootScopeInfo.fillValidationTree`): `validateFills` and the check of the captures of
+	/// `@Sendable` builders. Where either throws, node records accepted a world whose code the tree's checks reject. Only
+	/// a test sets it.
+	@TaskLocal public static var judgesRootFillsOnTree: TaskLocalFunction<@Sendable (RootFillsOnTree) async -> Void>?
+
+	/// A root laid out from its node records whose seam call passes a fill, and the checks of fills on the tree built
+	/// beside its records.
+	public struct RootFillsOnTree: Sendable {
+		/// The root's name.
+		public let root: String
+		/// Throws where a check of fills reports on the root's tree.
+		public let check: @Sendable () async throws -> Void
+	}
 
 	/// Handed each root's report, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?
@@ -143,6 +159,52 @@ public enum NodeRecordsObservation {
 			}
 		}
 		return (differences, treePlaceCount)
+	}
+
+	/// Each function a root's two texts declare in different bodies: the type key's layout of node records declares each
+	/// function by its own placement (`TypeKeyLayout.computePlacement()`), which no place's record carries, so records that
+	/// match the tree's place for place can still declare a function in another body than the tree's. A line per function
+	/// whose enclosing functions differ, in the order of the functions' names, each naming every body each text declares
+	/// it in, in the text's order.
+	static func enclosingFunctionDifferences(tree: String, nodeRecords: String) -> [String] {
+		let treeFunctions = enclosingFunctions(in: tree)
+		let nodeRecordsFunctions = enclosingFunctions(in: nodeRecords)
+		func spelled(_ enclosing: [String]?) -> String {
+			"[\((enclosing ?? []).joined(separator: ", "))]"
+		}
+		var differences = [String]()
+		for name in Set(treeFunctions.keys).union(nodeRecordsFunctions.keys).sorted() where treeFunctions[name] != nodeRecordsFunctions[name] {
+			differences.append("root: \(name) is declared in \(spelled(treeFunctions[name])) in the tree, in \(spelled(nodeRecordsFunctions[name])) by node records")
+		}
+		return differences
+	}
+
+	/// The body that declares each function `text` declares, by the function's name: the function whose body holds the
+	/// declaration, or the root's body, once for each declaration, in the text's order. A function's body is every line
+	/// after its declaration indented deeper than it, as every generated function is written. Only a test that observes node
+	/// records reads it, once for each root it compares, over the root's bytes.
+	private static func enclosingFunctions(in text: String) -> [String: [String]] {
+		let space = UInt8(ascii: " ")
+		let keyword = Array("func ".utf8)
+		var functions = [String: [String]]()
+		var enclosing = [(indentation: Int, name: String)]()
+		for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
+			let indentation = line.prefix { $0 == space }.count
+			while let innermost = enclosing.last, indentation <= innermost.indentation {
+				enclosing.removeLast()
+			}
+			// A declaration's attributes and modifiers come before the keyword, each followed by a space.
+			var words = line.dropFirst(indentation)[...]
+			while !words.starts(with: keyword), let wordEnd = words.firstIndex(of: space) {
+				words = words[words.index(after: wordEnd)...]
+			}
+			guard words.starts(with: keyword) else { continue }
+			let nameAndRest = words.dropFirst(keyword.count)
+			let name = String(decoding: nameAndRest.prefix { $0 != UInt8(ascii: "(") && $0 != UInt8(ascii: "<") }, as: UTF8.self)
+			functions[name, default: []].append(enclosing.last?.name ?? "the root’s body")
+			enclosing.append((indentation, name))
+		}
+		return functions
 	}
 
 	/// Whether `record` is a call that fills a place, whose record only node records make (`ScopeGenerator.seamCallRecord`).

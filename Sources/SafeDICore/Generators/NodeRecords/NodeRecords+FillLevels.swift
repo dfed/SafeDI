@@ -70,12 +70,11 @@ struct FillInnerScopes: Sendable {
 	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill, which may re-enter an enclosing call's levels, or is
 	///   reached along several paths from the mock root, each of which may hand its fills other levels.
 	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
-		let callers = Self.callers(in: world)
-		guard !isInsideFill(call, callers: callers, in: world) else { throw .fill }
+		guard !isInsideFill(call, in: world) else { throw .fill }
 		guard let mockRootHoles else {
-			return Self.levelsTakingNoStruct(of: world.scope(of: call))
+			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
-		guard let callPath = Self.onlyPath(to: call, callers: callers, in: world) else { throw .fill }
+		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
 		return Self.levels(of: world.scope(of: call), callPath: callPath, seamHoles: mockRootHoles)
 	}
 
@@ -84,16 +83,15 @@ struct FillInnerScopes: Sendable {
 	///   are; `nil` for a root that is no seam.
 	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill, or is of a public mock, or is reached along several
 	///   paths from the root of a seam's tree, each of which may hand its fills other levels.
-	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) throws(NodeRecordRefusal) -> FillInnerScopes {
+	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill, which may re-enter an enclosing call's dispatchers, is a later step's, and a call of a public
 		// mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		let callers = Self.callers(in: world)
-		guard scope.publicMockCall == nil, !Self.isInsideFill(call, callers: callers, in: world) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.isInsideFill(call, in: world) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope)
 		}
-		guard let callPath = Self.onlyPath(to: call, callers: callers, in: world) else { throw .fill }
+		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
 		return Self.levels(of: scope, callPath: callPath, seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
 	}
 
@@ -136,44 +134,30 @@ struct FillInnerScopes: Sendable {
 		return FillInnerScopes(fills: fills, enums: enums, callingSeam: (callPath, seamHoles))
 	}
 
-	/// The nodes that build each node of `world`, by node.
-	private static func callers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> [DeclarationID: [DeclarationID]] {
-		var callers = [DeclarationID: [DeclarationID]]()
-		var visited: Set<DeclarationID> = [world.rootDeclaration]
-		var stack: [DeclarationID] = [world.rootDeclaration]
-		while let caller = stack.popLast() {
-			for callee in world.edges(from: caller) {
-				callers[callee, default: []].append(caller)
-				if visited.insert(callee).inserted {
-					stack.append(callee)
-				}
-			}
-		}
-		return callers
-	}
-
-	/// Whether some node above `declaration` along some path from the root is a fill.
-	private static func isInsideFill(_ declaration: DeclarationID, callers: [DeclarationID: [DeclarationID]], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
+	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
+	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
+	private static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
 		var visited = Set<DeclarationID>()
-		var stack = callers[declaration] ?? []
+		var stack = world.parents(of: declaration).map(\.parent)
 		while let ancestor = stack.popLast() {
 			guard visited.insert(ancestor).inserted else { continue }
 			if world.construction(of: ancestor) == .fill {
 				return true
 			}
-			stack.append(contentsOf: callers[ancestor] ?? [])
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return false
 	}
 
 	/// The properties on the one path from `world`'s root to `declaration`, or `nil` where several paths reach it.
-	private static func onlyPath(to declaration: DeclarationID, callers: [DeclarationID: [DeclarationID]], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> [Property]? {
+	private static func onlyPath(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [Property]? {
 		var path = [Property]()
 		var current = declaration
 		while current != world.rootDeclaration {
-			guard let parents = callers[current], parents.count == 1, let parent = parents.first, let property = world.property(of: current) else { return nil }
+			let parents = world.parents(of: current)
+			guard parents.count == 1, let parent = parents.first, let property = world.property(of: current) else { return nil }
 			path.append(property)
-			current = parent
+			current = parent.parent
 		}
 		return path.reversed()
 	}
@@ -353,7 +337,7 @@ struct FillLevelsObservation: Sendable {
 
 	/// The ways node records' rows 1 and 3 for `call`, a node of `world`, differ from this observation of the tree's, or `nil`
 	/// where node records refuse the call's levels.
-	func differences(fromRecordsOf call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> [String]? {
+	func differences(fromRecordsOf call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> [String]? {
 		let path = "\(self.call.asSource)"
 		let innerScopes: FillInnerScopes
 		let dispatchers: FillDispatchers
@@ -388,7 +372,7 @@ extension FillLevelsObservation {
 	/// The ways node records' rows 1 and 3 differ from `observations`, the tree's of `world`'s calls: each observation is
 	/// compared with every node of the world that calls a seam as its property and fills a builder, and one whose levels
 	/// node records make must agree with it. A call no such node's levels are made for is not compared.
-	static func differences(of observations: [FillLevelsObservation], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> [String] {
+	static func differences(of observations: [FillLevelsObservation], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> [String] {
 		let filledCalls = (0..<Int32(world.declarationCount)).filter { declaration in
 			world.scope(of: declaration).holeArguments.contains { holeArgument in
 				switch holeArgument {

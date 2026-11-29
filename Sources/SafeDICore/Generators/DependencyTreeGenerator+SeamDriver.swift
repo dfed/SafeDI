@@ -541,8 +541,9 @@ extension DependencyTreeGenerator {
 			}
 			// The work of building it is no run's, so the tests that count a run's work count none of it.
 			let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) { try tree(memo: &comparisonMemo) }
-			// A root whose seam call passes a fill, laid out from records, still builds its tree, which `validateFills` alone reads.
-			let fillValidationTree = try validatesFillsOnTree ? comparisonTree ?? tree(memo: &constructionMemo) : nil
+			// A root whose seam call passes a fill, laid out from records, builds no tree: records refuse every fill `validateFills`
+			// may report (`NodeRecordRefusal.fillFinding`). A test still judges the tree it builds beside the records.
+			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.judgesRootFillsOnTree != nil ? comparisonTree : nil
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,
 				instantiable: scope.instantiable,
@@ -590,7 +591,7 @@ extension DependencyTreeGenerator {
 			// a test that observes node records builds the tree beside them, to compare the two.
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 			let constructionScope = ConstructionScope(table: table, record: record)
-			if let layout = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree) {
+			if let layout = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }) {
 				let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
 				// The work of building it is no run's, so the tests that count a run's work count none of it.
 				let comparisonTree: ScopeGenerator? = if NodeRecordsObservation.observer == nil {

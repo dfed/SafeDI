@@ -954,13 +954,13 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesLayoutOfWorld_whenTypeInsidePlainBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async throws {
+	mutating func generate_laysOutWorld_whenTypeInsidePlainBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async throws {
 		// The same loop with `Inner` built in a plain `Instantiator`, which captures nothing: node records accept the world
-		// and their engine cannot lay its rebinding out (`notLaidOut`), so the root keeps its tree.
+		// and their engine lays its rebinding out where the path key nests the loop's functions, so the root builds no tree.
 		let treeForcers = try await Self.treeForcers(ofRootNamed: "Root") {
 			_ = try await executeSafeDIToolTest(swiftFileContent: Self.loopMemberReceivedInsideItsTree(builderKind: "Instantiator"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(Set(treeForcers) == [[.nodeRecordKind("notLaidOut")]])
+		#expect(Set(treeForcers) == [[]])
 	}
 
 	@Test

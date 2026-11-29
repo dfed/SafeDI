@@ -4416,8 +4416,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// string or a `fulfillingAdditionalTypes:` entry, or as what a mock promotes for such a property, and, in a mock, by
 	/// calling a hand-written mock another module merges in. The code generated for the tree names each, while no
 	/// declaration of the property does, so no file SafeDI read need import its module. A root's file takes its imports
-	/// from its world's declarations instead (`TypeFactsImports`), a mock root's beside what lies outside them
-	/// (`fulfillersOfMockOutsideTree(mockDefaults:)`), and the tests compare those with this walk of its tree.
+	/// from its world's declarations instead (`TypeFactsImports`), and a mock root's from this walk unless its node records
+	/// lay it out (`MockRootTreeFacts`), beside what lies outside them (`fulfillersOfMockOutsideTree(mockDefaults:)`); the
+	/// tests compare the two.
 	/// - Parameter buildingMock: Whether the tree is a mock's, which builds a type with its hand-written mock.
 	func fulfillersOfTree(buildingMock: Bool) async -> Set<FulfillerImports.Fulfiller> {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
@@ -12707,9 +12708,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	/// Concrete type names referenced by this scope's mock tree from a
-	/// `SendableInstantiator` scope: the walk the fold over the mock root's world (`TypeFactsSendableConfigurations`),
-	/// which mock generation reads, is compared with where a test sets
-	/// `TypeFactsSendableConfigurationsObservation.comparesWalk`. The tool never runs it.
+	/// `SendableInstantiator` scope: what mock generation reads for a mock root its node records do not lay out
+	/// (`MockRootTreeFacts`), and what the fold over a laid-out root's world (`TypeFactsSendableConfigurations`) is compared
+	/// with where a test sets `TypeFactsSendableConfigurationsObservation.comparesWalk`.
 	///
 	/// Read from the generator tree: a node is the lowering's for each child built for a property, inside a `Sendable`
 	/// scope where it or an ancestor builds in a `@Sendable` function, and needs a configuration struct where a child of

@@ -107,9 +107,9 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// 19 visits per call: the three graphs that hold every call visit five per
-		// call, and four graphs per call that hold one call visit one each.
-		#expect(work == [152, 608])
+		// 18 visits per call: the three graphs that hold every call visit five per call, and three graphs per call that hold
+		// one call visit one each.
+		#expect(work == [144, 576])
 	}
 
 	@Test

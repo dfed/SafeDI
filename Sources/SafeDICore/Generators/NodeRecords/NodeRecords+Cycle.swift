@@ -21,7 +21,7 @@
 extension NodeRecords {
 	/// The claim of `declaration` as a node on a cycle, which discharges the refusal of the cycle, or `nil` where it is on
 	/// none. A node on a cycle another kind claims is that kind's, closed on as this kind's is
-	/// (`NodeRecords.kindAndRefusals(of:in:)`).
+	/// (`NodeRecords.kindAndRefusals(of:in:filledCalls:)`).
 	static func cycleClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> NodeRecordClaim? {
 		guard world.isOnCycle(declaration) else { return nil }
 		return NodeRecordClaim(kind: .cycle, discharges: [.cycle])
@@ -48,23 +48,13 @@ extension NodeRecords {
 		)
 	}
 
-	/// Refuses `world`, which holds a cycle, where a variant of a node on a cycle holds an optional parameter's key at a
-	/// read that some call passes `nil` (`TypeFactsReadArrivals`): its one body takes the label as an optional parameter
-	/// there (rule 1), where today's tree may write a body per value or `nil`, or pass a value at a call that closes the
-	/// cycle where the first call passes `nil`. A read every call answers is one body in the tree too, which the records
-	/// write. Or where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated wrapper and otherwise: a
-	/// twin.
-	///
-	/// The arrivals are folded only for a world one of whose cycle variants holds the key.
+	/// Refuses `world`, which holds a cycle, where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated
+	/// wrapper and otherwise: a twin. A read only if available of a member of a cycle is one body in the tree as in the
+	/// records, whose function takes the label where a place between it and a call that closes on it declares the label,
+	/// and each call passes it what that call sees: `nil` where nothing above answers it in a form it reads or the answer
+	/// is still being built (`cycleArguments(of:holding:at:inBodyOf:)`). A label today's function takes that the facts do
+	/// not keeps the world's tree (`NodeRecords.init`).
 	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & TypeFactsWorld) throws(NodeRecordRefusal) {
-		var readArrivals: TypeFactsReadArrivals?
-		for variant in 0..<Int32(world.variantCount) where !world.isMockWorld && world.isOnCycle(world.declaration(of: variant)) {
-			for (position, key) in world.keys(of: variant).enumerated() where key == TypeFactsGraph.optionalParameterKey {
-				let arrivals = readArrivals ?? TypeFactsReadArrivals(world: world)
-				readArrivals = arrivals
-				guard arrivals.arrivals(at: position, of: variant) == .answer else { throw .cycleVariantsPartitionApart }
-			}
-		}
 		var isLazyByIdentity = [CycleID: Bool]()
 		// A mock's function on a cycle reads its configuration from the place it is handed, whatever form built that place
 		// (`mockPlace`), so one cycle identity built lazily and by value lays out alike there.

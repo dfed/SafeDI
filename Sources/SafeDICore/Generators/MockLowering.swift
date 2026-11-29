@@ -41,7 +41,12 @@ public enum MockLowering {
 		let hasNodes: Bool
 		let buildsPropertyNode: Bool
 		let overridesFields: [OverridesField]
+		/// The records, none for a root laid out from its clean world, whose records the module makes once every root is
+		/// lowered, from `cleanConfigurationWalk`.
 		let configurations: [ConfigurationRecord]
+		/// For a root laid out from its clean world, the walk of its configured nodes, whose frontier positions take the
+		/// entries of the module's configuration records (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
+		var cleanConfigurationWalk: MockConfigurationWalk?
 	}
 
 	/// A configuration a node of a mock's tree is configured by: what the `SafeDIMockConfiguration` of its concrete type,
