@@ -1331,6 +1331,23 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(MockRootNamesFromFactsReport.importsDifference(today: alpha.importsToday, fromFacts: importsFromFacts.filter { !$0.hasPrefix("Core ") }, ofMockedType: alpha.mockedType) == "AlphaScreen imports: today [Core for CoreWorker], from facts []")
 	}
 
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachSharedDeclarationsOwnImportsOnce_whenEveryLevelOfSharedChainNeedsImport(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.screensWhoseChainBuildsWorkersOfAnotherModule(depth: depth), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// Each level builds a worker of `Core` as `any Working<level>`, so every root needs `Core` for every worker, and the
+		// shared graph holds each worker's one fulfiller once: as many as there are levels, never their union beneath each.
+		let imports = (1...depth).map { "Core for CoreWorker\($0)" }.sorted()
+		#expect(report.roots.map { "\($0.mockedType): today \($0.importsToday), from facts \($0.importsFromFacts ?? [])" } == [
+			"AlphaScreen: today \(imports), from facts \(imports)",
+			"BetaScreen: today \(imports), from facts \(imports)",
+		])
+		#expect(report.sharedImportsHeld == depth)
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1414,6 +1431,60 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			""",
 		], dependencies: ["Core"]),
 	]
+
+	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `level1`, the first of `depth` levels, each of which builds
+	/// the next and `worker`, a worker of `Core` built as `any Working<level>`, fulfilled by `CoreWorker<level>`.
+	private static func screensWhoseChainBuildsWorkersOfAnotherModule(depth: Int) -> [ModuleFixture] {
+		var core = [String: String]()
+		var feature = [String: String]()
+		for level in 1...depth {
+			core["CoreWorker\(level).swift"] = """
+			import SafeDI
+
+			public protocol Working\(level) {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Working\(level).self])
+			public struct CoreWorker\(level): Working\(level), Instantiable {
+			    public init() {}
+			}
+			"""
+			let next = level < depth ? [(label: "next", type: "Level\(level + 1)")] : []
+			let parameters = ([(label: "worker", type: "any Working\(level)")] + next).map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+			let assignments = (["worker"] + next.map(\.label)).map { "        self.\($0) = \($0)" }.joined(separator: "\n")
+			let nextDeclaration = next.map { "\n    @Instantiated let \($0.label): \($0.type)" }.joined()
+			feature["Level\(level).swift"] = """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Level\(level): Instantiable {
+			    public init(\(parameters)) {
+			\(assignments)
+			    }
+
+			    @Instantiated(fulfilledByType: "CoreWorker\(level)") let worker: any Working\(level)\(nextDeclaration)
+			}
+			"""
+		}
+		for screen in ["AlphaScreen", "BetaScreen"] {
+			feature["\(screen).swift"] = """
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct \(screen): Instantiable {
+			    public init(level1: Level1) {
+			        self.level1 = level1
+			    }
+
+			    @Instantiated let level1: Level1
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: core),
+			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: feature, dependencies: ["Core"]),
+		]
+	}
 
 	/// `Screen`, a second mock root, which builds `Root`, so that the module's mock worlds' pre-pass runs and `Root`'s
 	/// children are built beneath `Screen`'s frontier.
