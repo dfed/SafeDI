@@ -117,7 +117,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// its rows from the pass.
 	public let worldsLaidOutAgainWholeCount: Int
 	/// How many mock roots left unbuilt were laid out from their clean world's top graph and rows, with no world built
-	/// whole (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:)`).
+	/// whole (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 	public let cleanWorldsLoweredCount: Int
 	/// How many mock roots whose world the pre-pass decided clean were laid out from their world built whole after all,
 	/// since the records of their clean world refused them.

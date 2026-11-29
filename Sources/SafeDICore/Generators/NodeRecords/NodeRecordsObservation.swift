@@ -44,7 +44,7 @@ public enum NodeRecordsObservation {
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
 	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
 	/// decides clean is laid out from its top graph and its rows, with no world built whole
-	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:)`). The driver reads it once per module.
+	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). The driver reads it once per module.
 	/// `sharesMockWorldsInProduction` unless a test turns it on.
 	@TaskLocal public static var sharesMockWorlds = sharesMockWorldsInProduction
 

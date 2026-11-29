@@ -22,7 +22,7 @@
 /// (`MockRootTreeChecks.holdsCall`), whose world answers its tree's names (`MockTreeNamesFromWorld`), and that no check of its tree needs
 /// (`MockRootTreeChecks`), laid out from node records where a test turns them on
 /// (`NodeRecordsObservation.laysOutMockRoots`). Everything its lowering reads comes from its world and the signature the
-/// world's names lower (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:)`). Where its records refuse it, its tree is
+/// world's names lower (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). Where its records refuse it, its tree is
 /// built after all, from its promotion (`DependencyTreeGenerator.PromotedMockRoot`), and lowered as every other root's.
 /// It holds the root's world, whose frozen table shares its storage with the other mock roots' tables, until the root is
 /// lowered.
@@ -171,7 +171,7 @@ extension UnbuiltMockRoot {
 	/// The root's complete names: those its signature lowers, and the names apart its level binds
 	/// (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`), read from its world and its signature alone,
 	/// so that the module's mock generation can name every root left unbuilt before any root is lowered, and the root's
-	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:)`) reads the same names. The configurations of
+	/// lowering (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`) reads the same names. The configurations of
 	/// the `Sendable` form are the module's, `sendableConfigurationTypeNames`, unioned over every mock root before any is
 	/// named, which the root's lowering reads too, so a row made from these names reads what its world built whole reads.
 	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>, sendableConfigurationTypeNames: Set<String>) -> UnbuiltMockRootNames {
@@ -195,7 +195,7 @@ extension UnbuiltMockRoot {
 		)
 		names.namesApart = levelNames.namesApart
 		names.sendableConfigurationTypeNames = sendableConfigurationTypeNames
-		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:)`).
+		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 		let receivesBoundAgain = MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
 		var namedWorld = world
 		namedWorld.mockRootNames = names
@@ -270,7 +270,7 @@ extension ScopeGenerator {
 	/// the pre-pass decided the root's world clean (`MockWorldsSharing.cleanWorld(ofMockedType:)`): its records are those of
 	/// its top graph with its rows, and no world is built whole; `nil` then says those records refuse it, and the driver
 	/// lowers it again from its world built whole.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil) -> MockLowering.Result? {
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil, prelaidRows: PrelaidRows? = nil) -> MockLowering.Result? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`).
 		if instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
 			return MockLowering.Result(code: mockWithoutTree(of: instantiable, context: context))
@@ -302,6 +302,7 @@ extension ScopeGenerator {
 			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			reportsRefusal: false,
 			cleanWorld: cleanWorld,
+			prelaidRows: cleanWorld == nil ? nil : prelaidRows,
 		) else { return nil }
 		var bindingLines = overridesBoundBeforeNodes.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
@@ -359,7 +360,7 @@ public struct MockRootTreeSkipReport: Sendable, Equatable {
 	public let outcome: String
 }
 
-/// The oracle of a clean lowering (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:context:oracle:)`), where a
+/// The oracle of a clean lowering (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:prelaidRows:context:oracle:)`), where a
 /// test observes node records, the rows or the sharing: the root whose world the pre-pass decides clean is lowered from
 /// its world built whole too, which `recordsWorldBuiltWhole` hands the observers of the rows and the sharing, tagged as the
 /// oracle's. Holds that function only.
@@ -367,7 +368,7 @@ struct CleanLoweringOracle: Sendable {
 	let recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
 }
 
-/// How a mock root left unbuilt was lowered (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:context:oracle:)`).
+/// How a mock root left unbuilt was lowered (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:prelaidRows:context:oracle:)`).
 struct UnbuiltMockRootLowering: Sendable {
 	/// Which records the root's statements were laid out from.
 	enum Path: Equatable, Sendable {
@@ -391,14 +392,15 @@ extension DependencyTreeGenerator {
 	/// where the pre-pass decided it clean, with no world built whole, or else from its world built whole, which a root whose
 	/// clean records refuse it falls back to. Where `oracle` is given, a clean root is lowered from its world built whole too,
 	/// and a difference between the two is reported to the test that observes node records, as a difference of the root's.
-	static func lowering(of root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, cleanWorld: MockWorldsSharing.CleanWorld?, context: ScopeGenerator.MockContext, oracle: CleanLoweringOracle?) -> UnbuiltMockRootLowering {
+	/// A clean root reads each row `prelaidRows`, the module's pass of rows, laid out (`TypeKeyBody.modulePassOfRows(_:)`).
+	static func lowering(of root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, context: ScopeGenerator.MockContext, oracle: CleanLoweringOracle?) -> UnbuiltMockRootLowering {
 		func lowerWorldBuiltWhole() -> MockLowering.Result? {
 			ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context)
 		}
 		guard let cleanWorld else {
 			return UnbuiltMockRootLowering(result: lowerWorldBuiltWhole(), path: .worldBuiltWhole, oracleDifference: nil)
 		}
-		let clean = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld)
+		let clean = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows)
 		let oraclesLowering: MockLowering.Result?? = oracle.map { oracle in
 			MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(oracle.recordsWorldBuiltWhole) { lowerWorldBuiltWhole() }
 		}

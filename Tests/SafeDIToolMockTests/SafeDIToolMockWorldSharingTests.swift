@@ -2074,7 +2074,6 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
-	/// The one sharing report the module's mock generation hands the observer while `body` runs.
 	/// `SafeDIToolNodeRecordsMockActorTests`’ wrapper fixture: `Root` builds the actor `Store`, which builds an instantiator,
 	/// a lazy wrapper and an erased instantiator, and the actor `MockedStore`, built with its hand-written mock; `Root` and
 	/// `Store` are mock roots.

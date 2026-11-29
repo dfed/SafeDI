@@ -58,7 +58,7 @@ struct MockWorldsSharing: Sendable {
 		self.indexByMockedType = indexByMockedType
 	}
 
-	/// What a clean world's lowering reads of the pre-pass (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:)`):
+	/// What a clean world's lowering reads of the pre-pass (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`):
 	/// the world's top graph, its calls into the shared graph, the module's rows and the row the world takes of each shared
 	/// variant. It holds the top graph and refers to the module's rows, for as long as the root's lowering keeps it.
 	struct CleanWorld: Sendable {
