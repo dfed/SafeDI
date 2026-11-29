@@ -223,6 +223,12 @@ extension MockRootNamesFromFactsReport {
 		}
 		roots = sharing.worlds.enumerated().map { index, world in
 			let mockedType = world.mockedType.asSource
+			// No root reaches this report that keeps its tree because its world holds an erased instantiator whose first generic
+			// argument is not the forwarded properties of the type it builds (`UnbuiltMockRoot.Refusal.erasedInstantiator`),
+			// though the table shares such a declaration as any other (`MockWorldsTable` excludes none for it): the tree its
+			// root keeps reports the mismatch as it is built (`ErasedInstantiatorForwardedPropertiesMismatchError`), which ends
+			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
+			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
 			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
 				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0)
 			}

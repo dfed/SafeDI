@@ -897,6 +897,99 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsMismatchBeforeAnyRootIsNamed_whenErasedInstantiatorBeneathSharedSubtreeForwardsOtherProperties() async {
+		let fixture = [
+			"AlphaScreen.swift": """
+			@Instantiable(generateMock: true)
+			public struct AlphaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"BetaScreen.swift": """
+			@Instantiable(generateMock: true)
+			public struct BetaScreen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(section: Section) {
+			        self.section = section
+			    }
+
+			    @Instantiated let section: Section
+			}
+			""",
+			"Section.swift": """
+			@Instantiable
+			public struct Section: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public struct Holder: Instantiable {
+			    public init(workerBuilder: ErasedInstantiator<Int, Worker>) {
+			        self.workerBuilder = workerBuilder
+			    }
+
+			    @Instantiated let workerBuilder: ErasedInstantiator<Int, Worker>
+			}
+			""",
+			"Worker.swift": """
+			@Instantiable
+			public struct Worker: Instantiable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    @Forwarded let name: String
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
+		// `section`, built by `panel`, which each root builds itself, would be each world's frontier, since the table excludes
+		// no erased instantiator from sharing, and `holder`'s erased instantiator sits two declarations beneath it. Each root
+		// keeps its tree, whose build reports the mismatch, and the error ends the module's mock generation before its mock
+		// worlds' pre-pass, so no root is named, from its world or from facts, in a module that holds the shape.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Holder.swift"]):7:5: error: The first generic argument of `workerBuilder: ErasedInstantiator<Int, Worker>` on `Holder` must be the @Forwarded properties of `Worker`, which it builds. Declare it as `ErasedInstantiator<String, Worker>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockRootNamesFromFactsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.isEmpty)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
