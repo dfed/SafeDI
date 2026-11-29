@@ -1012,15 +1012,8 @@ public actor DependencyTreeGenerator {
 				if let forwardedPropertiesFoldObserver {
 					var comparisonMemo = ConstructionMemo()
 					let built = GenerationWork.$observer.withValue(nil) {
-						Self.forwardedPropertiesMismatch {
-							try record.createScopeGenerator(
-								in: table,
-								lazilyInstantiatedInstanceProperties: [],
-								erasedToConcreteExistential: false,
-								declaredTypeNames: declaredTypeNames,
-								constructionMemo: &comparisonMemo,
-							)
-						}
+						// One line: the build throws the mismatch, so a line after the call would run in no test.
+						Self.forwardedPropertiesMismatch { try record.createScopeGenerator(in: table, lazilyInstantiatedInstanceProperties: [], erasedToConcreteExistential: false, declaredTypeNames: declaredTypeNames, constructionMemo: &comparisonMemo) }
 					}
 					forwardedPropertiesFoldObserver(ForwardedPropertiesFoldComparison(root: typeDescription, finding: forwardedPropertiesFinding, built: built))
 				}
