@@ -119,6 +119,10 @@ extension DependencyTreeGenerator {
 			// keeps the root on today's tree.
 			if !scope.holeArguments.isEmpty {
 				reason = .buildsSeam
+			} else if scope.seamCall != nil, scope.instantiable.dependencies.contains(where: { $0.source == .forwarded }) {
+				// A call held in a wrapper that forwards the seam values has no record yet, so the type key could lay out
+				// none of the root's plan.
+				reason = .callsSeamForwardedValues
 			}
 			// One label may be declared and received in several forms across the tree: each read takes the form its nearest
 			// declaration provides, on every path, or validation rejects the tree, and a function's body is keyed by the
@@ -190,11 +194,10 @@ extension DependencyTreeGenerator {
 		     .sendableErasedInstantiator,
 		     .sendableInstantiator:
 			// A `Sendable` instantiator is laid out: its builder function is `@Sendable`, which the plan's code can make
-			// capture a wrapper that is not `Sendable` where today's tree reports the capture. So the root choice walks the
-			// plan's bodies for such a capture (`WrittenVariantPlan.Unplanned.mayCaptureNonSendableWrapper()`), and a root
-			// whose bodies may make one keeps its tree per path (`mayCaptureNonSendableWrapper`), which reports today's
-			// error. A lift that admits a `SendableLazilyInstantiated`, or a `@Sendable` function below, keeps that walk
-			// reading what it builds in the same change.
+			// capture a wrapper that is not `Sendable` where today's tree reports the capture. So a planned root's captures
+			// are folded from the plan's bodies (`WrittenVariantPlan.Unplanned.nonSendableWrapperCaptures()`), and reported as
+			// today's walk reports a tree's. A lift that admits a `SendableLazilyInstantiated`, or a `@Sendable` function
+			// below, keeps that fold reading what it builds in the same change.
 			break
 		}
 		if property.typeDescription.isOptional {

@@ -57,16 +57,10 @@ final class ScopeRecord: Sendable {
 	struct FillContext: Sendable {
 		let propertyID: PropertyID
 		let contextStack: ContextStack
-		/// The IDs of the hole's fill path, innermost first, as `SeamSignature.Hole.fillPropertyStack` and
-		/// `fillConcreteTypeStack` hold it, and of the hole's owner: what a world of per-type facts reads of the fill.
-		let fillPathIDs: [(property: PropertyID, concreteType: TypeID)]
-		let ownerTypeID: TypeID
 	}
 
 	/// The ID of `instantiable`'s concrete type in the table's interner.
 	let concreteTypeID: TypeID
-	/// What a world of per-type facts reads of the record, by the table's interner's IDs.
-	let typeFactsIDs: TypeFactsRecordIDs
 
 	/// See `Scope.instantiable`.
 	let instantiable: Instantiable
@@ -86,6 +80,15 @@ final class ScopeRecord: Sendable {
 	let propertiesToGenerate: [PropertyToGenerate]
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
+	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
+	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
+	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
+	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// What the one fill of each case nested by type that the call fills binds, by the case's key
+	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
+	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
+	/// reading it over every route to a case costs a walk of the called seam's place graph.
+	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// See `Scope.fillReceivedProperties`.
 	let fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>]
 	/// See `Scope.fillLabelsReadOnlyIfAvailable`.
@@ -124,10 +127,9 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, typeFactsIDs: TypeFactsRecordIDs, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
-		self.typeFactsIDs = typeFactsIDs
 		builtInlineSeamComment = scope.builtInlineSeamComment
 		isUnavailableDependency = scope.isUnavailableDependency
 		isCallPlace = scope.isCallPlace
@@ -136,6 +138,29 @@ final class ScopeRecord: Sendable {
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
 		self.holeArguments = holeArguments
+		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
+		// the inner seams' readers nor the called seam's place query.
+		var filledPlaces = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in holeArguments {
+			filledPlaces.append(hole)
+		}
+		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
+		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
+		var placesByCaseKey = [String: [SeamSignature.Hole]]()
+		let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
+		for hole in filledPlaces {
+			if let labels = innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
+				labelsSomeInnerRouteLacksBySite[hole.site] = labels
+			}
+			if hole.enumPlace != nil {
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+			}
+		}
+		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
+		let placesQuery = placesByCaseKey.isEmpty ? nil : calledBuilders?.builtPlacesQuery
+		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
+			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+		}
 		fillReceivedProperties = scope.fillReceivedProperties
 		fillLabelsReadOnlyIfAvailable = scope.fillLabelsReadOnlyIfAvailable
 		propertiesToDeclare = scope.propertiesToDeclare
@@ -480,11 +505,7 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		let concreteTypeID = internerSpace.intern(scope.instantiable.concreteInstantiable)
-		// What the world's facts read is interned now, once per record, so that no world hashes it: values the declarations
-		// give, and the names they declare `@escaping`, which they do not.
-		let typeFactsIDs = internerSpace.interning(countingMissesIn: .internedAtFreeze) { TypeFactsRecordIDs(freezing: scope, interningIn: internerSpace) }
-		return ScopeRecord(freezing: scope, concreteTypeID: concreteTypeID, typeFactsIDs: typeFactsIDs, propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
+		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or
@@ -506,8 +527,6 @@ struct FrozenScopeMap {
 		ScopeRecord.FillContext(
 			propertyID: internerSpace.intern(hole.property),
 			contextStack: ContextStack(fillPropertyStack: hole.fillPropertyStack, concreteTypeStack: hole.fillConcreteTypeStack, interningIn: internerSpace),
-			fillPathIDs: zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map { (internerSpace.intern($0), internerSpace.intern($1)) },
-			ownerTypeID: internerSpace.intern(hole.ownerType),
 		)
 	}
 }

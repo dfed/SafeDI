@@ -17,7 +17,8 @@ written again before each nested copy of the function it stands before).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
-function that declares it in the walk) and 17 (a local only the records read) read one too. Not rewritten, so
+function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
+ruled 11-29 18:30Z) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
 members are declared one after another. 20 (cycle kind, form c) removes the places list's declaration and the calls that
@@ -59,8 +60,9 @@ def block_end(lines,i):
     j=i+1
     while j<len(lines) and lines[j]!=close: j+=1
     return j
-LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration: ')
-LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration): [^,]*$')
+# a level's argument named apart from a property's builder takes trailing underscores (entry 11)
+LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration_*: ')
+LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration_*): [^,]*$')
 def find_call_arg(line,name):
     """returns (start,end,expr) of ', safeDIOverrides: EXPR' in a call of name"""
     for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',line):
@@ -118,7 +120,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
     level=set()
     for line in lines:
-        if '_loopConfiguration: ' not in line: continue
+        if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
             if name in line:
                 r=find_call_arg(line,name)
@@ -502,7 +504,7 @@ def unhoist(text,walk=None):
             hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
-                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
+                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
                     e=block_end(body,k)
                     # entry 10: a public mock's guard line stands before the function that calls the mock
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
@@ -623,8 +625,12 @@ def e6(text,walk=None):
         out.append(line)
     return '\n'.join(out)
 E6_CALL=re.compile(r'(?<![\w.`])(?:(?:[A-Z]\w*\.)*[A-Z]\w*(?:\.\w+)?|safeDIBuilder)\(')
+E4=re.compile(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2')
 def e4(text,walk=None):
-    return re.sub(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2',r'\1 = \2',text,flags=re.M)
+    # a binding the walk writes with its type too, as a member of a loop of builders binds a builder under a rename,
+    # is no difference and keeps its type
+    stated=set(line.strip() for line in walk.split('\n')) if walk is not None else set()
+    return '\n'.join(line if line.strip() in stated else E4.sub(r'\1 = \2',line) for line in text.split('\n'))
 def e20(text,walk=None):
     # entry 20, cycle kind form c: the places list's declaration and the calls that hand it on are removed.
     # What a function then reads of its configuration, and every other line, stays in the byte comparison.
@@ -993,6 +999,7 @@ def e5(text,walk):
     lines=text.split('\n')
     walk_lines=walk.split('\n')
     walk_at_root=set(l for l in walk_lines if UNAVAILABLE.match(l) and l.startswith('        l'))
+    lines=placed_as_the_walk_places(lines,walk_lines,walk_at_root)
     bound=set()
     for i in range(len(lines)-1,-1,-1):
         binding=UNAVAILABLE.match(lines[i])
@@ -1035,6 +1042,25 @@ def e5(text,walk):
             i+=1
     return '\n'.join(lines)
 UNAVAILABLE=re.compile(r'^ +let (\w+): (.+\?) = safeDIOverrides\.(\w+)$')
+def placed_as_the_walk_places(lines,walk_lines,walk_at_root):
+    """entry 5 as ruled 11-29 18:30Z: a dependency nothing fulfills that both texts bind in mock()'s body may be bound
+    at another point there, where no line between the two points reads its name: the records' binding moves to
+    just after the line the walk binds it after. A binding the walk does not hold once, a line before it that the
+    records do not hold once, or a read of the name between the two points leaves the texts as they are."""
+    for line in sorted(walk_at_root):
+        name=UNAVAILABLE.match(line).group(1)
+        if lines.count(line)!=1 or walk_lines.count(line)!=1: continue
+        k=walk_lines.index(line)
+        old=lines.index(line)
+        rest=lines[:old]+lines[old+1:]
+        if rest.count(walk_lines[k-1])!=1: continue
+        new=rest.index(walk_lines[k-1])+1
+        if new==old: continue
+        between=rest[min(old,new):max(old,new)]
+        read=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?!\w)')
+        if any(read.search(l) for l in between): continue
+        lines=rest[:new]+[line]+rest[new:]
+    return lines
 TWO_VARIANTS_APPROVED=True
 def e21(text,walk):
     # entry 21: the walk names a nested function apart by its type (__safeDI_x_Type) where the records'

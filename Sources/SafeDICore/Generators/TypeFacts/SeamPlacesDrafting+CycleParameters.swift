@@ -108,7 +108,9 @@ struct SeamPlacesCycleParameters {
 		for variantParameter in variantParameters?.parameters(of: variant) ?? [] {
 			parameterLabels.insert(variantParameter.parameter.property.label)
 		}
-		return zip(madeAgain.targets(of: declaration), madeAgain.parentEdges(of: declaration)).compactMap { target, parentEdge in
+		// What the variant makes again is the set of the edge that first called it (`TypeFactsWorld.madeAgain(of:)`).
+		let madeAgainSet = world.variants.madeAgainSet(of: Int(variant))
+		return zip(madeAgain.targets(ofSet: madeAgainSet), madeAgain.parentEdges(ofSet: madeAgainSet)).compactMap { target, parentEdge in
 			guard let property = world.graph.nodes[Int(target)].property, !parameterLabels.contains(property.label) else { return nil }
 			let parent = world.graph.nodes[TypeFactsGraph.source(ofEdge: Int(parentEdge), in: world.graph)].scope.instantiable
 			let declaringType = parent.concreteInstantiable

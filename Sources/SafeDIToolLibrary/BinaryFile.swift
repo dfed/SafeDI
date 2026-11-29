@@ -29,12 +29,12 @@ import SafeDICore
 ///
 /// | Offset | Size | Field |
 /// | ------ | ---- | ----- |
-/// | 0 | 4 | The kind's ``Kind/magic``: `SDSC` for a scan cache, `SDMI` for module info |
+/// | 0 | 4 | The kind's ``Kind/magic``: `SDSC` for a scan cache, `SDMI` for module info, `SDMT` for module types |
 /// | 4 | 2 | ``formatVersion`` |
 /// | 6 | 8 | ``schemaFingerprint`` |
 /// | 14 | 8 | The body's length in bytes |
 /// | 22 | 8 | The body's ``checksum(of:)`` |
-/// | 30 | | The body: a string table, then one ``CachedScannedModuleInfo`` or ``ModuleInfoFile`` |
+/// | 30 | | The body: a string table, then one ``CachedScannedModuleInfo``, ``ModuleInfoFile`` or ``ModuleDeclaredTypes`` |
 ///
 /// A file that fails any check is not read. A scan cache that cannot be read makes `generate` parse the
 /// module afresh, so a cache written by a SafeDITool whose stored types write other fields, fields of other
@@ -49,6 +49,9 @@ enum BinaryFile {
 		case scanCache
 		/// The `.safedi` file `generate` writes for dependent modules, which holds a ``ModuleInfoFile``.
 		case moduleInfo
+		/// The index of a module's declared types that `generate --module-types-output` writes beside its `.safedi`, which
+		/// holds a ``ModuleDeclaredTypes``.
+		case moduleTypes
 
 		/// The bytes that begin every file of this kind.
 		var magic: [UInt8] {
@@ -57,6 +60,8 @@ enum BinaryFile {
 				Array("SDSC".utf8)
 			case .moduleInfo:
 				Array("SDMI".utf8)
+			case .moduleTypes:
+				Array("SDMT".utf8)
 			}
 		}
 
@@ -67,6 +72,8 @@ enum BinaryFile {
 				"scan cache"
 			case .moduleInfo:
 				"module info file"
+			case .moduleTypes:
+				"module types file"
 			}
 		}
 
@@ -101,6 +108,7 @@ enum BinaryFile {
 			OutputFileDeclarations.self,
 			ModuleInfo.self,
 			ModuleInfoFile.self,
+			ModuleDeclaredTypes.self,
 			ModuleSeamSignatures.self,
 			ModulePublicMockPlans.self,
 			ModuleInfoView.self,
@@ -197,7 +205,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0xC74398E1FDF96167
+	static let schemaFingerprint: UInt64 = 0x9759AA73C75C2848
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.

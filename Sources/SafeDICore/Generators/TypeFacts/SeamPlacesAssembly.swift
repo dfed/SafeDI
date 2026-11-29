@@ -195,7 +195,7 @@ extension SeamPlacesDrafts {
 				return caseHolesByKey
 			}()
 			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
-			return (places, ScopeGenerator.caseFields(of: places, calledBuilders: scope.calledBuilders, placesQuery: scope.calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.placesQuery }).fields)
+			return (places, CalledBuilders.caseFields(of: places, calledBuilders: scope.calledBuilders, in: scope.calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.placesQuery }, labelsSomeInnerRouteLacksBySite: [:]).fields)
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole

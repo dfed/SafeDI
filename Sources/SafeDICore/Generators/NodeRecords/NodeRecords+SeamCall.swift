@@ -23,48 +23,53 @@ extension NodeRecords {
 	/// discharges stage 1's refusal of a construction other than an initializer, and its refusal of a call that passes
 	/// builders where the call passes each builder up from the seam whose tree makes it (`ConstructionScope.HoleArgument.passUp`);
 	/// `nil` for any other node, and for every node of a mock root's world, which builds every seam inline. Every other
-	/// check of stage 1 still runs on it, so a call that fills a place is still refused as `fill`. The engine spells a call
-	/// in place only as a constant (`InPlaceCall`): any other call, and one that forwards values, which it binds inside its
-	/// function, are refused as `construction`.
-	static func seamCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	/// check of stage 1 still runs on it. A call that fills a place is claimed above it (`filledSeamCallClaim(of:in:filledCalls:)`). It
+	/// discharges the refusal of a receive only if available too: the leaf receives only if available each parameter the
+	/// seam takes so, which the call is passed `nil` for where `OnlyIfAvailableAnswers` finds it unavailable. The engine binds
+	/// a call in place as a built place of its form, a wrapper of its function where the property is one (`InPlaceCall`),
+	/// whose function takes the values the seam forwards, which the wrapper hands it.
+	static func seamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> NodeRecordClaim? {
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall else { return nil }
-		let scope = world.scope(of: declaration)
-		let forwardsValues = scope.instantiable.dependencies.contains { $0.source == .forwarded }
-		let passesEveryBuilderUp = scope.holeArguments.allSatisfy { holeArgument in
-			switch holeArgument {
-			case .passUp:
-				true
-			case .fill:
-				false
-			}
-		}
+		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
+		// discharges what that form's claim does.
+		let wrapperDischarges = (erasedClaim(of: declaration, in: world) ?? lazyClaim(of: declaration, in: world) ?? sendableClaim(of: declaration, in: world))?.discharges ?? []
+		// A call that makes a member of a loop of builders again rebinds it in the call's body, which the tree writes as text
+		// rather than spelling the call where its place is (`ScopeGenerator`'s `seamCallRecord`), and no record holds yet.
+		let rebindsLoopMember = !world.madeAgain(from: declaration).isEmpty
 		return NodeRecordClaim(
 			kind: .seamCall,
-			discharges: passesEveryBuilderUp ? [.construction, .fill] : [.construction],
-			refusals: forwardsValues || world.kind(of: declaration) != .constant ? [.construction] : [],
+			// Every builder the call passes is passed up: a call that fills a place is claimed above (`filledSeamCallClaim(of:in:filledCalls:)`).
+			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
+			refusals: rebindsLoopMember ? [.builderLoop] : [],
 		)
 	}
 
-	/// The record of `declaration`'s place, a node of kind `seamCall`, a constant: a call the engine spells where its place is
+	/// The record of `declaration`'s place, a node of kind `seamCall`, in any form: a call the engine spells where its place is
 	/// written (`InPlaceCall`), whose function begins with the call's guard line (`CallFields.leadingStatement`) and builds
 	/// `children` after it (after `loopRebindings`, the members of a loop of builders it makes again, before it), and whose construction calls the seam's tier's initializer (the scope's instantiable is the
 	/// seam's leaf) with `builtByInitializerRecord`'s arguments and, where the call passes builders up, the member of the
 	/// struct it passes each (`SeamCallRoutes`). Its `text` is empty: the engine spells the call from the record.
+	/// - Parameters:
+	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for.
+	///   - lazilyInstantiatedInstanceProperties: The by-value properties the call passes as the instance of a lazily
+	///     instantiated property declared above it.
 	/// - Throws: `NodeRecordRefusal.fill` where the call passes a builder up that `routes` holds no one read for.
 	static func seamCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts,
 		routes: SeamCallRoutes,
+		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		loopRebindings: [GeneratedCode],
 		children: [GeneratedCode],
 	) throws -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
-		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, children: [], declaresFunction: true)
+		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		var arguments = construction.arguments
-		var reads = construction.arguments
+		// A value the call is forwarded is its function's parameter, which no declaration outside it answers.
+		var reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } }
 		var argumentValues = [Int: ValuePath]()
 		var closureArguments = [ClosureArgumentEntry]()
 		// A call that passes nothing up passes no builder: the tier's builders take what the seam's tree builds.
@@ -83,16 +88,16 @@ extension NodeRecords {
 		}
 		var record = BuiltPlaceRecord(
 			property: construction.property,
-			isErased: false,
+			isErased: construction.isErased,
 			concreteType: construction.concreteType,
 			isExtension: construction.isExtension,
 			target: .initializer(construction.concreteType),
 			arguments: arguments,
-			forwardedProperties: [],
+			forwardedProperties: construction.forwardedProperties,
 			cycleParameters: [],
 			callCycleArguments: [],
 			functionName: construction.functionName,
-			isSendable: false,
+			isSendable: construction.isSendable,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			lineEnd: "",
 			hasFunction: true,
@@ -121,7 +126,7 @@ struct SeamCallRoutes: Sendable {
 	}
 
 	/// The routes of `seamTree`, whose world is `world`.
-	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
 		guard !seamTree.callRoutes.isEmpty else {
 			readsByCall = [:]
 			return
@@ -130,9 +135,7 @@ struct SeamCallRoutes: Sendable {
 		var routesByCall = [Call: (read: PassedUp?, count: Int)]()
 		for callRoute in seamTree.callRoutes where !callRoute.reentersEnclosingFill {
 			// The node at the end of the route's path: each step the child of the step before built as the step's property. A
-			// path into a fill names no edge's property and leaves its call without a read; today a world that holds a call that
-			// fills a place is refused before its routes are read (`NodeRecordRefusal.fill`, from
-			// `refusalsOfBuiltByInitializer(_:in:)`), so every route's path names edges.
+			// path into a fill names no edge's property, and leaves its call without a read.
 			var declaration: DeclarationID? = world.rootDeclaration
 			for property in callRoute.sitePath {
 				declaration = declaration.flatMap { node in world.edges(from: node).first { world.property(of: $0) == property } }
@@ -185,7 +188,7 @@ struct SeamCallRoutes: Sendable {
 
 	/// How many paths reach each declaration from the root, counting each up to `Int.max`: every declaration's parents
 	/// are counted before it.
-	private static func pathCounts(in world: some NodeRecordSources) -> [Int] {
+	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> [Int] {
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		var parentsLeft = [Int](repeating: 0, count: world.declarationCount)
 		for declaration in 0..<Int32(world.declarationCount) {

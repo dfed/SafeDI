@@ -73,7 +73,9 @@ enum SeamTierOmissionsFromPlaces {
 	///   - signature: The seam's signature, whose parameters its root declares first.
 	///   - isReadableFile: Whether the run can read a file a declaration records.
 	static func judgement(ofSeamRootedAt rootScope: ConstructionScope, seam: Instantiable, signature: SeamSignature, isReadableFile: (String) -> Bool) -> Judgement {
-		let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
+		// Building the world is no run's work, as the world is the root's own only until the seam world reads the module's set,
+		// so the tests that count a run's graph work count none of it; judging from it is counted.
+		let world = GenerationWork.$observer.withValue(nil) { TypeFactsGraph(root: rootScope, forMockGeneration: false) }
 		let drafts = SeamPlacesDrafts(world: world, targets: .callsOmittingParameters)
 		guard !drafts.levels.isEmpty else { return .omissions([]) }
 		let assembly = drafts.assembledLevels(parameters: signature.parameters, solvesCycleFunctionParameters: true)
