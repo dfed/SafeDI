@@ -242,6 +242,10 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Instantiator` of `Reopener`, which instantiates `Cycle` again, so the chain is inside
                                the function a lazy cycle closes on. Its larger graph is twice its smaller one, so its
                                limits are that doubling's.
+  DL-deep-lazy-cycle           one module: a root that instantiates `mark` and holds an `Instantiator` of the first of
+                               a chain of features, the row's number its length, each instantiating the next; the
+                               first receives `mark`, and the last declares `mark` again and holds an `Instantiator`
+                               of the first, a lazy cycle through the chain. It compares 300 features with 600.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -953,6 +957,20 @@ def shape_chain_inside_lazy_cycle(depth):
     return [("App", [], source)]
 
 
+def shape_deep_lazy_cycle(depth):
+    """One module: a root that instantiates `mark` and holds an `Instantiator` of `Feature0`, the first of a chain of
+    `depth` features, each instantiating the next. `Feature0` receives `mark`, and the last feature declares `mark` again
+    and holds an `Instantiator` of `Feature0`, which closes a lazy cycle through every feature."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Mark", [])
+    root = [("@Instantiated", "mark", "Mark"), ("@Instantiated", "feature0Builder", "Instantiator<Feature0>")]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root)
+    source += declaration("@Instantiable", "Feature0", [("@Received", "mark", "Mark"), ("@Instantiated", "feature1", "Feature1")])
+    for feature in range(1, depth - 1):
+        source += declaration("@Instantiable", f"Feature{feature}", [("@Instantiated", f"feature{feature + 1}", f"Feature{feature + 1}")])
+    source += declaration("@Instantiable", f"Feature{depth - 1}", root)
+    return [("App", [], source)]
+
+
 def shape_leaves_reached_from_two_screens(width):
     """One module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and `Third` each instantiate
     every one of `width` leaves, `Even` those at even positions and `Odd` the others, and each leaf instantiates a model
@@ -1351,6 +1369,13 @@ GROWTH_ROWS = {
     # per doubling, also in 2.4.2": the time limit is 3.2 until the growth every release has here is found and removed,
     # after 2.4.4, by the change that deletes this time limit.
     "LC-chain-inside-lazy-cycle-function": (lambda layers: shape_chain_inside_lazy_cycle(3200 * layers), 2, {"time": 3.2, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # DL: a lazy cycle through a chain of 300 features against 600. Each place at depth d of the chain asks what a cycle
+    # closes on once for each read its construction memo logged, and a tool that walked the stack for each answer took
+    # 0.32 s and 1.26 s (3.94) in a four-core container, where one that looks the answer up took 0.16 s and 0.32 s (2.02),
+    # 49.6 MB and 57.4 MB, and 2.00 times the `.safedi` and code; its limits are a doubling's, as CH's are. The same
+    # chain with the root's mock writes 3.40 times the code at twice the features, since each feature's builder function
+    # is nested in the one before it: the mock root's tree, listed debt.
+    "DL-deep-lazy-cycle": (lambda features: shape_deep_lazy_cycle(features), (300, 600), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than

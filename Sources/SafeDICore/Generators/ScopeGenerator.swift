@@ -3082,6 +3082,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	nonisolated static func reads(_ field: Property, among receivedProperties: Set<Property>) -> Bool {
 		receivedProperties.contains(field)
 			|| receivedProperties.contains(field.asOptionalProperty)
+			// An alias only if available that names its fulfilling type unwrapped (`ofType: X.self`) receives the field
+			// unwrapped.
+			|| receivedProperties.contains(field.asUnwrappedProperty)
 			|| field.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { receivedProperties.contains($0) || receivedProperties.contains($0.asOptionalProperty) } == true
 	}
 
@@ -3645,33 +3648,46 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			declarationsByLabel: declarationsByLabel,
 			enclosingSendableBuilders: [],
 			chain: [],
-		)
+		).captures
 	}
 
-	/// Whether a `@Sendable` builder function in this body of a root's per-type plan may capture an `Instantiator`,
-	/// `ErasedInstantiator`, or `LazilyInstantiated` declared outside it: the walk of
-	/// `nonSendableWrapperCaptures(ofTreeRootedAt:)` over the body's tree, each label the body reads from above declared,
-	/// outside every `@Sendable` function of the body, as each of `answers` binds it. It may find a capture the plan's
-	/// code does not make, where a `@Sendable` function reads a parameter of its own: the root then keeps its tree per
-	/// path, whose walk judges it.
+	/// What the walk of `nonSendableWrapperCaptures(ofTreeRootedAt:)` finds in this body of a root's per-type plan, for the
+	/// fold over the plan's calls (`PlanCaptureFold`): the captures of wrappers a scope of the body declares; each read of
+	/// a label the body reads from above, declared, outside every `@Sendable` function of the body, as each of `answers`
+	/// binds it; and each call of another body, at the call places at `callPaths`, which the walk does not enter, with the
+	/// declaration the call place hands each label. The body is walked whole, since a read outside every `@Sendable`
+	/// function of the body can be inside one of a caller's.
 	///
 	/// - Parameters:
 	///   - instantiable: The type the body builds.
 	///   - answers: The declarations that answer the labels the body reads from above.
-	func mayCaptureNonSendableWrapper(asBodyOf instantiable: Instantiable, answeredBy answers: [NearestDeclaration]) async -> Bool {
+	///   - callPaths: The paths of the body's call places among `propertiesToGenerate` from the body's root down
+	///     (`VariantCall.path`).
+	///   - parameterLabelsOfSendableCalls: Keyed by the path of each of `callPaths` whose called body the plan marks
+	///     `@Sendable` (`VariantBodies.isSendable(_:)`), a function a cycle makes `@Sendable`, which the body's own
+	///     generator, where the call is no cycle-closing scope, does not mark: the labels the call hands that function as
+	///     parameters, which the call evaluates outside it (`VariantBodies.Call.parameterLabels`).
+	func planCaptureSummary(
+		asBodyOf instantiable: Instantiable,
+		answeredBy answers: [NearestDeclaration],
+		callPaths: Set<[Int]>,
+		parameterLabelsOfSendableCalls: [[Int]: Set<String>],
+	) async -> PlanCaptureFold.BodySummary {
 		var declarationsByLabel = [String: [VisibleDeclaration]]()
 		for answer in answers {
 			for (form, declaredProperty) in answer.bindings.sorted(by: { $0.key < $1.key }) {
-				declarationsByLabel[form.label, default: []].append(VisibleDeclaration(
+				var declaration = VisibleDeclaration(
 					property: declaredProperty,
 					instanceProperty: form == declaredProperty ? nil : form,
 					declaringType: nil,
 					declarationLocation: nil,
 					sendableBuilderDepth: 0,
-				))
+				)
+				declaration.answersLabelFromAbove = true
+				declarationsByLabel[form.label, default: []].append(declaration)
 			}
 		}
-		return await !nonSendableWrapperCaptures(
+		return await nonSendableWrapperCaptures(
 			of: instantiable,
 			unavailableProperties: unavailableProperties(
 				isGeneratedBefore: { _ in false },
@@ -3681,7 +3697,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			declarationsByLabel: declarationsByLabel,
 			enclosingSendableBuilders: [],
 			chain: [],
-		).isEmpty
+			planCallPaths: callPaths,
+			planParameterLabelsOfSendableCalls: parameterLabelsOfSendableCalls,
+		).summary
 	}
 
 	/// A value the tree holds for a parameter of a seam's generated initializer that the tier it calls omits, which
@@ -4494,6 +4512,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// Whether the declaration is absent: it stands, in a walk of the value each receive is handed, for the declaration
 		/// that will provide a receive of `declaringType` nothing provides yet (see `receivedValueSupplies`).
 		var isAbsent = false
+		/// Whether the declaration stands, in the capture walk of a body of a root's per-type plan, for what answers a label
+		/// the body reads from above (see `planCaptureSummary(asBodyOf:answeredBy:callPaths:parameterLabelsOfSendableCalls:)`): a read of it is the fold's
+		/// to judge, with the declaration a call hands the body.
+		var answersLabelFromAbove = false
+
+		/// This declaration as the fold over a plan's calls sees it.
+		var asFoldedDeclaration: PlanCaptureFold.Declaration {
+			PlanCaptureFold.Declaration(property: property, instanceProperty: instanceProperty, declaringType: declaringType, declarationLocation: declarationLocation)
+		}
 
 		/// Whether a receive of `unwrappedProperty`, or of its optional form, resolves to this declaration.
 		func provides(_ unwrappedProperty: Property) -> Bool {
@@ -4767,6 +4794,40 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var fillSeamType: TypeDescription?
 		/// For such a fill, whether it is `@Sendable` only for where it is passed on.
 		var fillIsPassedOn = false
+
+		/// This function as the fold over a plan's calls sees it. No body of a plan holds a fill.
+		var asFoldedBuilder: PlanCaptureFold.Builder {
+			PlanCaptureFold.Builder(property: property, declaringType: declaringType, seamType: seamType)
+		}
+	}
+
+	/// What the `@Sendable` capture walk finds in a tree: its captures, and, in a body of a root's per-type plan, what the
+	/// fold over the plan's calls reads (`PlanCaptureFold.BodySummary`).
+	private struct CaptureWalk {
+		/// The path of the scope whose walk this is, among `propertiesToGenerate` from the body's root down, in a body's
+		/// walk; `[]` in every other walk.
+		let path: [Int]
+		var summary = PlanCaptureFold.BodySummary()
+
+		var captures: [NonSendableWrapperCapture] {
+			summary.captures.map(\.capture)
+		}
+
+		mutating func append(_ capture: NonSendableWrapperCapture) {
+			summary.captures.append((capture, path))
+		}
+
+		mutating func append(contentsOf captures: [NonSendableWrapperCapture]) {
+			for capture in captures {
+				append(capture)
+			}
+		}
+
+		mutating func append(contentsOf walk: CaptureWalk) {
+			summary.captures.append(contentsOf: walk.summary.captures)
+			summary.readsFromAbove.append(contentsOf: walk.summary.readsFromAbove)
+			summary.calls.append(contentsOf: walk.summary.calls)
+		}
 	}
 
 	/// - Parameters:
@@ -4778,6 +4839,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	///     made by the closest scope that declares the label.
 	///   - enclosingSendableBuilders: The `@Sendable` builder functions this scope is constructed in, outermost first.
 	///   - chain: The types that enclose this scope, outermost first.
+	///   - planCallPaths: In the walk of a body of a root's per-type plan, the paths of the body's call places, whose calls
+	///     the walk records rather than walks (see `planCaptureSummary(asBodyOf:answeredBy:callPaths:parameterLabelsOfSendableCalls:)`); `nil` in every
+	///     other walk.
+	///   - planParameterLabelsOfSendableCalls: In such a walk, keyed by those of `planCallPaths` whose called body the plan
+	///     marks `@Sendable`, the labels each such call hands as parameters.
+	///   - path: In such a walk, this scope's path among `propertiesToGenerate` from the body's root down.
 	private func nonSendableWrapperCaptures(
 		of instantiable: Instantiable,
 		unavailableProperties: Set<Property>,
@@ -4785,11 +4852,18 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		declarationsByLabel: [String: [VisibleDeclaration]],
 		enclosingSendableBuilders: [SendableBuilder],
 		chain: [TypeDescription],
-	) async -> [NonSendableWrapperCapture] {
-		// Outside every `@Sendable` function, a tree that makes none captures nothing.
-		guard !enclosingSendableBuilders.isEmpty || treeHoldsSendableFunction else { return [] }
+		planCallPaths: Set<[Int]>? = nil,
+		planParameterLabelsOfSendableCalls: [[Int]: Set<String>] = [:],
+		path: [Int] = [],
+	) async -> CaptureWalk {
+		// Outside every `@Sendable` function, a tree that makes none captures nothing. A body of a plan is walked whole: a
+		// call or a read from above outside every `@Sendable` function of the body can be inside one of its caller's.
+		guard planCallPaths != nil || !enclosingSendableBuilders.isEmpty || treeHoldsSendableFunction else { return CaptureWalk(path: path) }
 		let chain = chain + [instantiable.concreteInstantiable]
 		let sendableBuilderDepth = enclosingSendableBuilders.count
+		// A body's walk judges a read of any depth: a read of what answers a label from above is the fold's.
+		let judgesReadsOutsideSendableFunctions = planCallPaths != nil
+		var readsFromAbove = [PlanCaptureFold.ReadFromAbove]()
 
 		/// The capture a read of `receivedProperty` makes, if any, when the label resolves among `declarationsByLabel`,
 		/// inside `enclosingSendableBuilders`, by the receiver at the end of `chain`: by default, a read here.
@@ -4812,20 +4886,31 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			if let declaration = (sendableBuilderDepth > 0 ? declarationsOfLabel?.first(where: {
 				$0.provides(unwrappedReceivedProperty) && !$0.property.propertyType.isNonSendableWrapper
 			}) : nil) ?? declarationsOfLabel?.first(where: { $0.provides(unwrappedReceivedProperty) }) {
+				guard !declaration.answersLabelFromAbove else {
+					// What a call hands the body decides whether the read captures, and of which function.
+					readsFromAbove.append(PlanCaptureFold.ReadFromAbove(
+						receivedProperty: receivedProperty,
+						declarationLocation: declarationLocation,
+						chain: chain,
+						path: path,
+						builder: enclosingSendableBuilders.first?.asFoldedBuilder,
+					))
+					return nil
+				}
 				guard declaration.property.propertyType.isNonSendableWrapper,
 				      declaration.sendableBuilderDepth < sendableBuilderDepth
 				else { return nil }
 				wrapperProperty = declaration.property
 				wrapperDeclaration = declaration
 				capturingBuilder = enclosingSendableBuilders[declaration.sendableBuilderDepth]
-			} else if receivedProperty.propertyType.isNonSendableWrapper {
+			} else if receivedProperty.propertyType.isNonSendableWrapper, let outermostSendableBuilder = enclosingSendableBuilders.first {
 				// No declaration in the tree provides the receive, so this is a mock, which declares the property at its
 				// root. Production rejects a receive whose label a declaration of another type holds, but a promoted
 				// sibling of the mocked type may make one, which `mock()` takes as a parameter or binds from an override at its
 				// root.
 				wrapperProperty = receivedProperty
 				wrapperDeclaration = nil
-				capturingBuilder = enclosingSendableBuilders[0]
+				capturingBuilder = outermostSendableBuilder
 			} else {
 				return nil
 			}
@@ -4844,7 +4929,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			)
 		}
 
-		var captures = [NonSendableWrapperCapture]()
+		var captures = CaptureWalk(path: path)
 		// A call of a seam's generated initializer hands each parameter the seam defers `@Sendable` to a `@Sendable`
 		// closure, which captures what the call passes, as a `@Sendable` builder function inside the seam's tree would
 		// built inline.
@@ -4862,7 +4947,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				) {
 					captures.append(capture)
 				}
-			} else if sendableBuilderDepth > 0, let capture = capture(of: dependency.property, declaredAt: dependency.declarationLocation, among: declarationsByLabel) {
+			} else if sendableBuilderDepth > 0 || judgesReadsOutsideSendableFunctions, let capture = capture(of: dependency.property, declaredAt: dependency.declarationLocation, among: declarationsByLabel) {
 				// Outside every `@Sendable` builder function, nothing is captured.
 				captures.append(capture)
 			}
@@ -4954,7 +5039,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			if case let .alias(property, fulfillingProperty, _, onlyIfAvailable, _) = child.generator.scopeData {
 				// The alias is bound in this scope's code, where its fulfilling property is read. An alias that keeps
 				// its fulfilling property's label is not in scope where that property is read.
-				guard sendableBuilderDepth > 0,
+				guard sendableBuilderDepth > 0 || judgesReadsOutsideSendableFunctions,
 				      !Self.aliasIsBoundToNil(onlyIfAvailable: onlyIfAvailable, fulfillingProperty: fulfillingProperty, unavailableProperties: child.unavailableProperties)
 				else { continue }
 				var fulfillingDeclarationsByLabel = childDeclarationsByLabel
@@ -5004,9 +5089,38 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					))
 				}
 			} else if case let .property(childInstantiable, childProperty, _, _, isPropertyCycle: false, _) = child.generator.scopeData {
-				let childSendableBuilders = child.generator.buildsInSendableFunction
+				let childPath = planCallPaths == nil ? path : path + [child.index]
+				// A call of a body the plan marks `@Sendable` is made in that function, as today's tree makes it in the
+				// builder function a cycle marks `@Sendable`, which this body's generator does not mark at a call.
+				// A label the call hands as a parameter is evaluated at the call place, outside that function, so the fold
+				// leaves it off the labels the call place's plan-only builder captures.
+				let planOnlyBuilderParameterLabels = child.generator.buildsInSendableFunction ? nil : planParameterLabelsOfSendableCalls[childPath]
+				let childSendableBuilders = child.generator.buildsInSendableFunction || planOnlyBuilderParameterLabels != nil
 					? enclosingSendableBuilders + [SendableBuilder(property: childProperty, declaringType: declaringType)]
 					: enclosingSendableBuilders
+				if let planCallPaths, planCallPaths.contains(childPath) {
+					// A call of another body of the plan: the body called reads what the call place hands it, inside the
+					// `@Sendable` functions around the call place, which the fold judges with the body's own reads.
+					var handed = [String: PlanCaptureFold.HandedDeclaration]()
+					for dependency in childInstantiable.dependencies where !child.unavailableProperties.contains(dependency.property) {
+						// The nearest declaration that provides the receive, as a read of it here resolves.
+						let unwrappedProperty = dependency.property.asUnwrappedProperty
+						guard let declaration = childDeclarationsByLabel[dependency.property.label]?.first(where: { $0.provides(unwrappedProperty) }) else { continue }
+						if declaration.answersLabelFromAbove {
+							handed[dependency.property.label] = .handedOn
+						} else if declaration.property.propertyType.isNonSendableWrapper {
+							handed[dependency.property.label] = .declared(declaration.asFoldedDeclaration, depth: declaration.sendableBuilderDepth)
+						}
+					}
+					captures.summary.calls.append(PlanCaptureFold.CallVisit(
+						path: childPath,
+						builders: childSendableBuilders.map(\.asFoldedBuilder),
+						labelsOutsideOwnBuilder: planOnlyBuilderParameterLabels ?? [],
+						chain: chain,
+						handed: handed,
+					))
+					continue
+				}
 				var bodyDeclarationsByLabel = childDeclarationsByLabel
 				if child.generator.declaresCycleParameters {
 					// This scope calls the function a lazy cycle closes on as each cycle-closing scope does.
@@ -5038,9 +5152,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					declarationsByLabel: bodyDeclarationsByLabel,
 					enclosingSendableBuilders: childSendableBuilders,
 					chain: chain,
+					planCallPaths: planCallPaths,
+					planParameterLabelsOfSendableCalls: planParameterLabelsOfSendableCalls,
+					path: childPath,
 				))
 			}
 		}
+		captures.summary.readsFromAbove.append(contentsOf: readsFromAbove)
 		return captures
 	}
 
@@ -5085,7 +5203,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			declarationsByLabel: fillDeclarationsByLabel,
 			enclosingSendableBuilders: sendableBuilders,
 			chain: chain,
-		)
+		).captures
 		return capturesOnEveryRoute(of: captures, readingFieldsOf: hole)
 	}
 
@@ -13062,7 +13180,7 @@ extension Instantiable {
 extension Property.PropertyType {
 	/// Whether the property is an `Instantiator`, `ErasedInstantiator`, or `LazilyInstantiated`, which a
 	/// `@Sendable` function cannot capture.
-	fileprivate var isNonSendableWrapper: Bool {
+	var isNonSendableWrapper: Bool {
 		!isConstant && !isSendable
 	}
 }
