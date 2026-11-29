@@ -354,5 +354,19 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
+	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
+	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
+	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		if let records = publicMockRecordsByCall[call] {
+			return records
+		} else {
+			let records = world.publicMockFilledCallRecords(of: call)
+			publicMockRecordsByCall[call] = records
+			return records
+		}
+	}
+
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
+	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }

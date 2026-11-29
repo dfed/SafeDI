@@ -27,6 +27,7 @@ extension NodeRecords {
 	/// (`MockRootNames.filledCallBuilders`). A fill's body is its place laid out by the engine with what the fill binds and
 	/// takes declared around it, as a seam call's fill is (`filledSeamCallRecord`).
 	/// - Parameters:
+	///   - records: The records of the call's fills, which its claim read too (`FilledCallRecordsMemo`).
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`.
 	/// - Throws: `NodeRecordRefusal.publicMockCallFills` where the records do not make the call, and
@@ -35,6 +36,7 @@ extension NodeRecords {
 		of declaration: DeclarationID,
 		variant: VariantID,
 		in world: some NodeRecordSources,
+		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -42,7 +44,7 @@ extension NodeRecords {
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
-		guard let call = scope.publicMockCall, case let .success(records) = world.publicMockFilledCallRecords(of: declaration) else { throw NodeRecordRefusal.publicMockCallFills }
+		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
 		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
 		// does not hold yet: such a root keeps the walk.
 		guard receivesBoundAgain.isEmpty else { throw NodeRecordRefusal.publicMockCallFills }
