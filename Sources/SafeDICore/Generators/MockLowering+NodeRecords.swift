@@ -54,9 +54,9 @@ extension ScopeGenerator {
 	///
 	/// Where `cleanWorld` is given, the pre-pass decided the root's world clean (`MockWorldsSharing.cleanWorld(ofMockedType:)`):
 	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
-	/// no records of `world` are made, and nothing is reported, since a refusal there builds the world whole after, whose
-	/// lowering reports. The checks that read facts rather than records still read `world`, the facts of the whole world
-	/// its names and signature were read from.
+	/// `world` is then that top graph with the root's names, no world is built whole, and nothing is reported, since a
+	/// refusal there builds the world whole after, whose lowering reports; the actor scan is the pre-pass's
+	/// (`CleanWorld.readsSendableFieldBeneathActor`).
 	@inline(never)
 	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {
 		var world = world
@@ -67,12 +67,14 @@ extension ScopeGenerator {
 		let bindsOnlyNodes = MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings)
 		// A clean world's records are declared inside what its top graph's level gives, never what its world built whole does.
 		let outerDeclarations = cleanWorld?.outerDeclarations ?? MockLowering.outerDeclarations(around: bindings.receivesBoundAgain, declarationsAroundReceivesBoundAgain)
-		func report(refusal: NodeRecordRefusal?, everyRefusal: [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
+		// Every refusal is listed only where the report is made: a clean world, whose refusal is not reported, is no world to
+		// list a whole world's refusals in.
+		func report(refusal: NodeRecordRefusal?, everyRefusal: () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
 			guard cleanWorld == nil, isLaidOut || reportsRefusal else { return }
 			var report = NodeRecordsReport(
 				root: instantiable.concreteInstantiable.asSource,
 				refusal: refusal?.rawValue,
-				everyRefusal: everyRefusal.map(\.rawValue),
+				everyRefusal: everyRefusal().map(\.rawValue),
 				isLaidOutFromNodeRecords: isLaidOut,
 				differences: [],
 				recordCount: recordCount,
@@ -84,12 +86,7 @@ extension ScopeGenerator {
 		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
-		var recordsWorld = world
-		if let cleanWorld {
-			recordsWorld = cleanWorld.topGraph
-			recordsWorld.mockRootNames = world.mockRootNames
-		}
-		let laidOutWorld = recordsWorld
+		let laidOutWorld = world
 		// No kind claims an erased instantiator in a mock root's world, so its first generic argument is the mock's tree's to
 		// check.
 		switch NodeRecords.refusingWhatRecordsThrow({
@@ -105,19 +102,19 @@ extension ScopeGenerator {
 				MockWorldsRowsObservation.recordsWorldBuiltWhole?(instantiable.concreteInstantiable, MockWorldBuiltWhole(mockedType: instantiable.concreteInstantiable.asSource, world: world, records: made, outerDeclarations: outerDeclarations))
 			}
 		case let .failure(refusal):
-			report(refusal: refusal, everyRefusal: refusal == .recordsThrew ? [.recordsThrew] : NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil), isLaidOut: false, recordCount: 0)
+			report(refusal: refusal, everyRefusal: { refusal == .recordsThrew ? [.recordsThrew] : NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil) }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		// A read of a value the mock binds beside its nodes would resolve to no declaration of the records' body.
 		guard bindsOnlyNodes else {
-			report(refusal: .mockRootBindsOtherThanNodes, everyRefusal: [.mockRootBindsOtherThanNodes], isLaidOut: false, recordCount: 0)
+			report(refusal: .mockRootBindsOtherThanNodes, everyRefusal: { [.mockRootBindsOtherThanNodes] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
 		// function that builds its node (`MockLowering.Walk.isInsideActorArgument`), where the records read the overrides
 		// the function was handed. The values are the same, but the text is not, so such a root keeps the walk's statements.
-		guard !MockWorldsActorScan.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames) else {
-			report(refusal: .mockDefaultValuedParameter, everyRefusal: [.mockDefaultValuedParameter], isLaidOut: false, recordCount: 0)
+		guard !(cleanWorld?.readsSendableFieldBeneathActor ?? MockWorldsActorScan.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
+			report(refusal: .mockDefaultValuedParameter, everyRefusal: { [.mockDefaultValuedParameter] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		// Where the world's cycles enter places, `mock()` declares what holds them and binds a value with none entered
@@ -130,7 +127,7 @@ extension ScopeGenerator {
 		let placesThatMustBeSendable = nodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable
 		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: sendableConfigurationTypeNames)
 		guard refusalOfPlaces == nil else {
-			report(refusal: refusalOfPlaces, everyRefusal: [refusalOfPlaces].compactMap(\.self), isLaidOut: false, recordCount: 0)
+			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		let enteredPlaces: [GeneratedCode] = ((nodeRecords.mockEnteredPlacesUse.map { MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: placesThatMustBeSendable != nil, entersNearest: $0.entersNearest, passes: $0.passes, leavesOut: $0.leavesOut, slotCount: $0.slotCount) } ?? []) + nodeRecords.mockLoopSendableStructDeclarations)
@@ -148,7 +145,7 @@ extension ScopeGenerator {
 				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map { GeneratedCode.lines(enteredPlaces + $0).spelled() })
 				.map { (statements: $0, surface: surface, bindings: bindings) }
 		}
-		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: [], isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
+		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: { [] }, isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
 		return layout
 	}
 }

@@ -158,6 +158,7 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameter seedInputs: Set to what `seeded(with:inputs:)` reads of this build.
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows?, seedInputs: inout SeedInputs) {
 		let graph = walk.graph
+		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		let edgeEntries = walk.edgeEntries
 		let edgeIsFill = walk.edgeIsFill
 		let fillHoles = walk.fillHoles

@@ -619,9 +619,11 @@ extension DependencyTreeGenerator {
 		let treeChecks = worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
 		// The labels the facts of the mock root's world find no one parameter can pass, beside those its tree reports,
 		// where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
+		// The world built for the comparison alone is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
 		if let observer = UnpassableCycleLabelObservation.factsObserver {
-			TypeFactsGraph(root: ConstructionScope(table: mockRootTable, record: mockRootRecord), forMockGeneration: true)
-				.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
+			GenerationWork.$observer.withValue(nil) {
+				TypeFactsGraph(root: ConstructionScope(table: mockRootTable, record: mockRootRecord), forMockGeneration: true)
+			}.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
 		}
 		// A tree whose scopes declare no label they receive in two forms, or whose world holds none a cycle closes around,
 		// holds no unpassable label (`MockRootTreeChecks`).
@@ -746,8 +748,12 @@ extension DependencyTreeGenerator {
 	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
-		guard checks.asksWorldForSendableCaptures || checks.asksWorldForCycleLabels || comparesTree else { return nil }
-		let world = TypeFactsGraph(root: ConstructionScope(table: promoted.mockRootTable, record: promoted.mockRootRecord), forMockGeneration: true)
+		let asksWorld = checks.asksWorldForSendableCaptures || checks.asksWorldForCycleLabels
+		guard asksWorld || comparesTree else { return nil }
+		// A world built only for a test's comparison is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
+		let world = GenerationWork.$observer.withValue(asksWorld ? GenerationWork.observer : nil) {
+			TypeFactsGraph(root: ConstructionScope(table: promoted.mockRootTable, record: promoted.mockRootRecord), forMockGeneration: true)
+		}
 		let findsSendableCapture = !checks.asksWorldForSendableCaptures && !comparesTree ? nil : DeclarationsAnsweringReads(
 			world: world,
 			mockRoot: DeclarationsAnsweringReads.MockRoot(

@@ -215,6 +215,32 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(workOfThreeRoots.findingPins - workOfTwoRoots.findingPins == 6)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFactsGraphsGrowingWithTheRoots_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var work = [Int: ChainNamingWork]()
+		for k in [4, 8, 16] {
+			work[k] = try await chainNamingWork(k: k)
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(work[k])
+			// Every world is decided clean before it is named, so its root is named from its top graph: no world is built
+			// whole, and the facts graphs built are each world's top graph (its root, `shared`, which is the root's own child,
+			// and the frontier `link1`) and the shared graph over the links, built twice (its rows' graph and the graph the
+			// worlds call into): linear in the roots.
+			#expect(work.worldsBuiltWholeForNames == 0)
+			#expect(work.graphDeclarationsBuilt == 3 * k + 2 * k)
+			// Each root's tree names visit its own top graph's declarations, a constant per root.
+			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
+			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
+			// (`MockWorldsTreeNameListReader`), and each root's imports visit every shared declaration beneath it again
+			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), so both grow with the roots times the
+			// shared subtree.
+			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
+			#expect(work.sharedDeclarationsVisitedForImports == k * k)
+		}
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -300,8 +326,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
 		#expect(report.worlds.map(\.recordCountBuiltWhole).reduce(0, +) == 4 * rootCount)
 		#expect(report.differences == [])
-		// Each root's naming builds its world whole: one world per root.
-		#expect(report.worldsBuiltWholeForNames == rootCount)
+		// Each root's world is decided clean before it is named, so it is named from its top graph, and no world is built
+		// whole for any root's names.
+		#expect(report.worldsBuiltWholeForNames == 0)
 	}
 
 	@Test
@@ -3271,6 +3298,63 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			fixture.append(seamFixtureType(named: "Chain\(link)", isFinalClass: true, declarations: declarations))
 		}
 		fixture.append(seamFixtureType(named: "Log", declarations: []))
+		return fixture
+	}
+
+	/// What naming the mock roots of `chainOfSharedLinks(k:)` costs, with mock roots laid out from their records and sharing
+	/// on: the declarations of every facts graph built (a run with no observer but the work's, so no oracle builds a graph),
+	/// and, from the sharing report of a second run, the worlds built whole for the roots' names, the declarations the top
+	/// graphs' tree names visit, and the shared declarations the names and the imports read beneath the frontiers.
+	struct ChainNamingWork: CustomStringConvertible {
+		var graphDeclarationsBuilt = 0
+		var worldsBuiltWholeForNames = 0
+		var topGraphDeclarationsVisitedForNames = 0
+		var sharedDeclarationsReadForNames = 0
+		var sharedDeclarationsVisitedForImports = 0
+
+		var description: String {
+			"graphs \(graphDeclarationsBuilt), whole \(worldsBuiltWholeForNames), top visits \(topGraphDeclarationsVisitedForNames), shared reads \(sharedDeclarationsReadForNames), imports \(sharedDeclarationsVisitedForImports)"
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func chainNamingWork(k: Int) async throws -> ChainNamingWork {
+		var work = ChainNamingWork()
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		for await counted in stream where counted.step == .buildingTypeFactsGraphs {
+			work.graphDeclarationsBuilt += counted.elementCount
+		}
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		work.worldsBuiltWholeForNames = report.worldsBuiltWholeForNames
+		work.topGraphDeclarationsVisitedForNames = report.topGraphDeclarationsVisitedForNames
+		work.sharedDeclarationsReadForNames = report.sharedDeclarationsReadForNames
+		work.sharedDeclarationsVisitedForImports = report.sharedDeclarationsVisitedForImports
+		return work
+	}
+
+	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each building `shared: Shared`, whose chain of `k` links, `Link1` to
+	/// `Link<k>`, every world shares.
+	private static func chainOfSharedLinks(k: Int) -> [String] {
+		var fixture = (0..<k).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let link1: Link1"]))
+		for link in 1...k {
+			fixture.append(seamFixtureType(named: "Link\(link)", declarations: link < k ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+		}
 		return fixture
 	}
 

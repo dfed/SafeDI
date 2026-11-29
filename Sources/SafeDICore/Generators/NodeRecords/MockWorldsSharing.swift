@@ -71,9 +71,11 @@ struct MockWorldsSharing: Sendable {
 
 	/// - Parameter graphs: The table and shared graph of the module's mock worlds.
 	/// - Parameter worlds: Every mock root's world, in the order of `graphs.worlds`.
-	init(graphs: Graphs, worlds: [World]) {
+	/// - Parameter actorScan: The module's actor scan of the shared graph, with its `Sendable` configuration names.
+	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan) {
 		let table = graphs.table
 		let shared = graphs.shared
+		self.actorScan = actorScan
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		self.worlds = worlds
 		self.shared = shared
@@ -133,6 +135,9 @@ struct MockWorldsSharing: Sendable {
 		let configurations: MockWorldsConfigurationRecords
 		/// What the world's records are declared inside, read from its top graph (`MockWorldsSharing.outerDeclarations(ofMockedType:)`).
 		let outerDeclarations: [Property]
+		/// Whether a type built beneath an actor's argument in the world reads a field of a configuration of the `Sendable`
+		/// form, read from the top graph and the shared graph's bits (`MockWorldsActorScan`), with no world built whole.
+		let readsSendableFieldBeneathActor: Bool
 
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
@@ -148,7 +153,7 @@ struct MockWorldsSharing: Sendable {
 	/// else `nil`: its lowering lays it out from its top graph and its rows, and builds no world whole.
 	func cleanWorld(ofMockedType mockedType: TypeDescription) -> CleanWorld? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
-		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations)
+		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorld: shared.worlds[index]))
 	}
 
 	/// What the root of `mockedType` needs imported for the types its world builds where the pre-pass decides its world clean,
@@ -193,12 +198,9 @@ struct MockWorldsSharing: Sendable {
 	/// whose lowering then builds the world whole.
 	func reasonWorldIsBuiltWhole(ofWorld index: Int) -> MockWorldSharingReport.BuiltWholeReason? {
 		let sharedWorld = shared.worlds[index]
-		let topGraph = sharedWorld.topGraph
-		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.kind(of: $0) == .hole }) else { return .rootReachesHole }
-		// The root's own declaration is on no cycle of its graph: a cycle through the root runs through a declaration that
-		// builds the root's type again.
-		let rootType = topGraph.scope(of: topGraph.rootDeclaration).instantiable.concreteInstantiable
-		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.isOnCycle($0) && topGraph.scope(of: $0).instantiable.concreteInstantiable == rootType }) else { return .rootOnCycle }
+		if let reason = Self.reasonOwnGraphIsBuiltWhole(of: sharedWorld) {
+			return reason
+		}
 		guard worlds[index].names != nil else { return .rootKeepsTree }
 		if let reason = sharedWorld.builtWholeReason {
 			return reason
@@ -216,8 +218,23 @@ struct MockWorldsSharing: Sendable {
 		return nil
 	}
 
+	/// Why `sharedWorld` is built whole for what its own graph holds, a hole and then a cycle through its root, or `nil`:
+	/// the first of the reasons `reasonWorldIsBuiltWhole(ofWorld:)` gives, which the shared graph alone decides before any
+	/// root is named.
+	static func reasonOwnGraphIsBuiltWhole(of sharedWorld: MockWorldsSharedGraph.World) -> MockWorldSharingReport.BuiltWholeReason? {
+		let topGraph = sharedWorld.topGraph
+		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.kind(of: $0) == .hole }) else { return .rootReachesHole }
+		// The root's own declaration is on no cycle of its graph: a cycle through the root runs through a declaration that
+		// builds the root's type again.
+		let rootType = topGraph.scope(of: topGraph.rootDeclaration).instantiable.concreteInstantiable
+		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.isOnCycle($0) && topGraph.scope(of: $0).instantiable.concreteInstantiable == rootType }) else { return .rootOnCycle }
+		return nil
+	}
+
 	/// Every world, in the order the module lowers its mock roots.
 	let worlds: [World]
+	/// The module's actor scan of the shared graph, which answers each clean world's scan (`CleanWorld.readsSendableFieldBeneathActor`).
+	let actorScan: MockWorldsActorScan
 	/// The worlds' shared graph.
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
@@ -281,9 +298,10 @@ extension DependencyTreeGenerator {
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
+		actorScan: MockWorldsActorScan?,
 		sendableConfigurations: MockRootNamesFromFactsReport.SendableConfigurations,
 	) -> MockWorldsSharing? {
-		guard let graphs else { return nil }
+		guard let graphs, let actorScan else { return nil }
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
 		for root in unbuiltMockRoots {
 			unbuiltByType[root.instantiable.concreteInstantiable] = root
@@ -307,7 +325,7 @@ extension DependencyTreeGenerator {
 				level: named.map { MockWorldsSharing.World.Level(instantiable: $0.instantiable, signature: $0.named.signature) },
 			)
 		}
-		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds)
+		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
 			observer(MockRootNamesFromFactsReport(
