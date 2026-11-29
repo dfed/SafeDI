@@ -188,6 +188,193 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenTypeHasHandWrittenMockAndNoGeneratedOne() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		@Instantiable
+		public struct Feature: Instantiable {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    public static func mock(token: Token, leaf: Leaf) -> Feature {
+		        Feature(token: token, leaf: leaf)
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: local, no generated internal mock",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenTypeWithNoMockIsDeclaredInAnotherModule() async throws {
+		let featureModuleOutput = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable
+				public struct Feature: Instantiable {
+				    public init(token: Token, leaf: Leaf) {
+				        self.token = token
+				        self.leaf = leaf
+				    }
+
+				    @Received let token: Token
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Leaf: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Token: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: false,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "FeatureModule", "--package-name", "Example"],
+		)
+		let rows = try await Self.homesReport { try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct AlphaRoot: Instantiable {
+				    public init(token: Token, screen: Screen) {
+				        self.token = token
+				        self.screen = screen
+				    }
+
+				    @Instantiated let token: Token
+				    @Instantiated let screen: Screen
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public struct BetaRoot: Instantiable {
+				    public init(token: Token, screen: Screen) {
+				        self.token = token
+				        self.screen = screen
+				    }
+
+				    @Instantiated let token: Token
+				    @Instantiated let screen: Screen
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Screen: Instantiable {
+				    public init(feature: Feature) {
+				        self.feature = feature
+				    }
+
+				    @Instantiated let feature: Feature
+				}
+				""",
+			],
+			dependentModuleInfoPaths: [featureModuleOutput.writtenModuleInfoOutputPath],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			// Cross-module fixture: the other module's types are not visible to the standalone compile verifier.
+			skipCompileVerification: true,
+		) }
+		#expect(rows == [
+			"0 feature: Feature: local, not a type declaration of this module",
+			"1 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenTypeWithNoMockIsDeclaredByExtension() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		public struct Feature {
+		    let token: Token
+		    let leaf: Leaf
+		}
+
+		@Instantiable
+		extension Feature: Instantiable {
+		    public static func instantiate(token: Token, leaf: Leaf, name: String = "") -> Feature {
+		        Feature(token: token, leaf: leaf)
+		    }
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: local, not a type declaration of this module",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenTypeWithNoMockIsGeneric() async throws {
+		// A world that builds a generic type has no rows, so no generic type is offered a home.
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "feature: Feature<Leaf>", featureDeclaration: """
+		@Instantiable
+		public struct Feature<Value>: Instantiable {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenTypeWithNoMockIsBuiltErased() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		@Instantiable
+		public struct Feature: Instantiable {
+		    public init(token: Token, panel: AnyPanel) {
+		        self.token = token
+		        self.panel = panel
+		    }
+
+		    @Received let token: Token
+		    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let panel: AnyPanel
+		}
+
+		public protocol PanelProtocol {}
+
+		public struct AnyPanel: PanelProtocol {
+		    public init(_ panel: some PanelProtocol) {}
+		}
+
+		@Instantiable
+		public struct Panel: Instantiable, PanelProtocol {
+		    public init(token: Token, leaf: Leaf) {
+		        self.token = token
+		        self.leaf = leaf
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let leaf: Leaf
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: Feature home(captured token: Token | own safeDIOverrides: Feature.SafeDIMockConfiguration)",
+			"1 panel: AnyPanel: local, erased",
+			"2 leaf: Leaf: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homes_takeCapturedReadsBeforeForwardedValue_whenInstantiatorBuildsMockedType() async throws {
 		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: Instantiator<Feature>", featureDeclaration: """
 		@Instantiable(generateMock: true)

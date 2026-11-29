@@ -37,13 +37,9 @@ struct MockBuilderHome: Equatable, Sendable {
 		case noGeneratedInternalMock
 		/// The row's type has no mock and is declared outside the module's own files, or by an `@Instantiable` extension,
 		/// whose extended type may be another module's: no extension of another module's type declares a home.
-		case declaredInAnotherModule
-		/// The row's type has no mock and is generic, or spelled as no concrete type an extension can extend.
-		case notConcreteType
+		case notTypeDeclaredInModule
 		/// The row's type has no mock and is built erased to an existential.
 		case erased
-		/// The row's type has no mock, and it or a type enclosing it is narrower than `internal`.
-		case narrowerThanInternal
 		/// The row's type's mock is written by another module's run, whose extension is not this run's to write in.
 		case mockWrittenElsewhere
 		/// The row's function is not handed its type's configuration, so it is no mocked place: it takes nothing, or the
@@ -59,10 +55,8 @@ struct MockBuilderHome: Equatable, Sendable {
 			switch self {
 			case .noFunction: "no function"
 			case .noGeneratedInternalMock: "no generated internal mock"
-			case .declaredInAnotherModule: "declared in another module"
-			case .notConcreteType: "not a concrete type"
+			case .notTypeDeclaredInModule: "not a type declaration of this module"
 			case .erased: "erased"
-			case .narrowerThanInternal: "narrower than internal"
 			case .mockWrittenElsewhere: "mock written by another module"
 			case .notHandedConfiguration: "not handed its configuration"
 			case .nonisolatedInitializer: "nonisolated initializer"
@@ -92,8 +86,7 @@ extension MockWorldsSharing {
 	///
 	/// A row of a type with no mock at all (`generateMock` off, no hand-written mock) has a home too, where an extension
 	/// of the module's own may declare it: the type is declared in the module's own files (`isDeclaredInModule`) by a
-	/// type declaration, not an `@Instantiable` extension, is concrete and not generic, is not built erased, and it and
-	/// each type enclosing it are at least `internal`. Its home sits in the extension of a mocked type that calls it
+	/// type declaration, not an `@Instantiable` extension, and is not built erased. Its home sits in the extension of a mocked type that calls it
 	/// (`MockHomes.declarationsByHost(callers:selfHostedTypes:)`), inside the mock condition, so no public API changes.
 	func homes(isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
 		rows.rows.map { row in
@@ -133,12 +126,12 @@ extension MockWorldsSharing {
 	}
 
 	/// Why a row of `instantiable`, a type with no mock, can have no home in an extension of the module's own, or `nil`
-	/// where it can.
+	/// where it can. Every row's type is at least `internal` with each type enclosing it: a mock cannot construct a
+	/// narrower one from its own file, which `inaccessibleConstructions` reports before any row is built. No row's type
+	/// is generic: a world that builds a generic type has no rows (`homes_keepRowLocal_whenTypeWithNoMockIsGeneric`).
 	private static func refusalOfHomeWithoutMock(of instantiable: Instantiable, isErased: Bool, isDeclaredInModule: (Instantiable) -> Bool) -> MockBuilderHome.LocalReason? {
-		guard !instantiable.declarationType.isExtension, isDeclaredInModule(instantiable) else { return .declaredInAnotherModule }
-		guard instantiable.concreteInstantiable.isConcreteAndNotGeneric else { return .notConcreteType }
+		guard !instantiable.declarationType.isExtension, isDeclaredInModule(instantiable) else { return .notTypeDeclaredInModule }
 		guard !isErased else { return .erased }
-		guard !instantiable.access.level.isPrivateOrFilePrivate, !instantiable.enclosingTypeAccess.contains(where: \.level.isPrivateOrFilePrivate) else { return .narrowerThanInternal }
 		return nil
 	}
 
@@ -172,18 +165,4 @@ public enum MockBuilderHomesObservation {
 	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockHomes`), which the module then
 	/// declares in each homed type's extension. Off unless a test turns it on, until the switch flips.
 	@TaskLocal public static var writesHomes = false
-}
-
-extension TypeDescription {
-	/// Whether the type is a named type with no generic argument at any level, which an extension can extend as spelled.
-	fileprivate var isConcreteAndNotGeneric: Bool {
-		switch self {
-		case let .simple(_, generics):
-			generics.isEmpty
-		case let .nested(_, parentType, generics):
-			generics.isEmpty && parentType.isConcreteAndNotGeneric
-		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
-			false
-		}
-	}
 }
