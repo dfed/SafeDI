@@ -90,7 +90,12 @@ struct MockWorldsRows: Sendable {
 		/// variant.
 		let isInSendableFamily: Bool
 		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:)`), one entry per label, in the order
-		/// of the declaration's reads: none where the row has no record.
+		/// of the declaration's reads: none where the row has no record. That order is the shared variant's, its reads' IDs
+		/// in the shared graph, which `TypeFactsGraph.init` interns where the shared graph's walk first meets each read
+		/// (`ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`, over the shared subtree alone), so it is the
+		/// same for every world that takes the row and is not any world's own order: a world built whole interns its root's
+		/// children first, each reading its own label, so it can order the same reads otherwise, and
+		/// `differences(fromWorldsBuiltWhole:)` compares the reads sorted.
 		let reads: [RowRead]
 	}
 
@@ -753,12 +758,15 @@ extension MockWorldsRows {
 				pending.append((call.sharedVariant, wholeVariant))
 			}
 			// Each frontier row's reads from above, label, passed or captured, and type, beside what the world built whole's
-			// variant at that place reads, answered as its records answer it.
+			// variant at that place reads, answered as its records answer it. Both are sorted by their spelling: the row's
+			// order is the shared graph's (`Row.reads`), which a row shared by worlds whose own orders differ cannot match
+			// in each, and the order is no difference of meaning
+			// (`generate_findsNoDifferenceInReads_whenTwoRootsBuildReadLabelsInOppositeOrders`).
 			let wholeArrivals = TypeFactsReadArrivals(world: whole)
 			for (sharedVariant, wholeVariant) in pending {
 				guard let rowID = rowOfVariant[Int(sharedVariant)], case .success = rows[Int(rowID)].content else { continue }
-				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:))
-				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:))
+				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
+				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
 					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
 				}
@@ -796,7 +804,7 @@ extension MockWorldsRows {
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
 	/// holds, as text where its type compares by no `==`. A clean world's records are compared by it too
-	/// (`MockWorldsSharing.report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`).
+	/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`).
 	static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
 		switch (row, whole) {
 		case let (.built(rowBuilt), .built(wholeBuilt)):
@@ -827,6 +835,26 @@ extension MockWorldsRows {
 	/// `read` as a test reads it: its label, `passed` or `captured`, and its type, or `nil` where nothing answers it.
 	static func spelling(of read: RowRead) -> String {
 		"\(read.label) \(read.isPassed ? "passed" : "captured") \(read.type?.asSource ?? "nil")"
+	}
+
+	/// Each row and world of these rows, the pre-pass's, made before any root is lowered from the names the pre-pass gave
+	/// each root (`MockWorldsSharing`), that is not the same of `afterLowering`, made from the names and bindings each world
+	/// built whole read once the roots were lowered, compared as a test reads them (`MockWorldsRowsReport`), each line
+	/// starting with the row or the world: empty where the two paths make the same rows.
+	func differences(fromRowsAfterLowering afterLowering: MockWorldsRows, mockedTypes: [String]) -> [String] {
+		let prePassReport = report(mockedTypes: mockedTypes, differences: [])
+		let afterLoweringReport = afterLowering.report(mockedTypes: mockedTypes, differences: [])
+		var differences = [String]()
+		if prePassReport.rows.count != afterLoweringReport.rows.count {
+			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringReport.rows.count) after the roots are lowered")
+		}
+		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringReport.rows) where prePassRow != afterLoweringRow {
+			differences.append("row \(prePassRow.id): \(prePassRow) in the pre-pass, \(afterLoweringRow) after the roots are lowered")
+		}
+		for (prePassWorld, afterLoweringWorld) in zip(prePassReport.worlds, afterLoweringReport.worlds) where prePassWorld != afterLoweringWorld {
+			differences.append("\(prePassWorld.mockedType): \(prePassWorld) in the pre-pass, \(afterLoweringWorld) after the roots are lowered")
+		}
+		return differences
 	}
 
 	/// What a test reads of the rows (`MockWorldsRowsObservation`), with `differences` from the worlds built whole.

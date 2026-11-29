@@ -149,6 +149,101 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// A row's reads are in the order of the shared graph's read IDs, which intern each read where the shared graph first
+	/// meets it (`TypeFactsGraph.init`, `ownReads(of:forMockGeneration:labels:formsReadOnlyIfAvailable:)`): `Feed`'s
+	/// own dependency order, `network` then `imageCache`. A world built whole interns the root's children first, each
+	/// reading its own label, so `BetaScreen`, which builds `imageCache` before `network`, reads the same two in the other
+	/// order. The order is not a difference of meaning, so the comparison is of the reads sorted.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsNoDifferenceInReads_whenTwoRootsBuildReadLabelsInOppositeOrders() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(network: Network, imageCache: ImageCache, panel: Panel) {
+					        self.network = network
+					        self.imageCache = imageCache
+					        self.panel = panel
+					    }
+
+					    @Instantiated let network: Network
+					    @Instantiated let imageCache: ImageCache
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(imageCache: ImageCache, network: Network, panel: Panel) {
+					        self.imageCache = imageCache
+					        self.network = network
+					        self.panel = panel
+					    }
+
+					    @Instantiated let imageCache: ImageCache
+					    @Instantiated let network: Network
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(feed: Feed) {
+					        self.feed = feed
+					    }
+
+					    @Instantiated let feed: Feed
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Feed: Instantiable {
+					    public init(network: Network, imageCache: ImageCache) {
+					        self.network = network
+					        self.imageCache = imageCache
+					    }
+
+					    @Received let network: Network
+					    @Received let imageCache: ImageCache
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Network: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct ImageCache: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 feed: Feed, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1]
+		worlds:
+		AlphaScreen: [0]
+		BetaScreen: [0]
+		""")
+		// The row keeps the shared graph's order, `Feed`'s, which `BetaScreen` built whole reads the other way round.
+		#expect(report.rows.map(\.reads) == [["network captured Network", "imageCache captured ImageCache"]])
+		#expect(report.differences == [])
+	}
+
 	/// A receive only if available in the shared subtree that no declaration inside it answers reads a child of the root
 	/// built before the frontier, or else what the world's mock root binds of the label before its nodes
 	/// (`MockWorldParents.rootBindings(ofLabel:)`): `AlphaScreen` builds `logger` before `panel` (a seed the facts class as
@@ -1893,7 +1988,8 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	///
 	/// - Parameter sharesMockWorlds: Whether the module runs the mock worlds' pre-pass, which makes the rows before any root
 	///   is lowered, from the names of each root left unbuilt; otherwise the rows are made once the roots are lowered, from
-	///   the names of each world built whole.
+	///   the names of each world built whole. The mode is pinned (`NodeRecordsChecks.pinnedSharesMockWorlds`), so the
+	///   sweep's switch cannot move a fixture meant for one path to the other.
 	private static func rowsReport(
 		sharesMockWorlds: Bool = true,
 		filesToDelete: inout [URL],
@@ -1904,8 +2000,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-				try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesMade)
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await body(&filesMade)
+					}
 				}
 			}
 		}

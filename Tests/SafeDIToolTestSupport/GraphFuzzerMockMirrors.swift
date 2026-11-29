@@ -2396,6 +2396,8 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	var everyDepthOverrideNestedFieldCount = 0
 	/// Those of the fields at or beneath an instantiator the pair calls.
 	var everyDepthOverrideInstantiatedFieldCount = 0
+	/// Those of the fields a lazy cycle may build once per lap, which are judged by the instance the mock holds.
+	var everyDepthOverrideEveryLapFieldCount = 0
 	/// The pairs that set every leaf field and leave each configuration its own builder.
 	var everyDepthOverrideLeafPairCount = 0
 	/// The compared pairs of a mock of a type built twice with differing pins against production's build of it
@@ -2440,6 +2442,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 			everyDepthOverrideFieldCount += probe.paths.count
 			everyDepthOverrideNestedFieldCount += probe.nestedPaths.count
 			everyDepthOverrideInstantiatedFieldCount += probe.instantiatedPaths.count
+			everyDepthOverrideEveryLapFieldCount += probe.everyLapPaths.count
 		}
 		everyDepthOverrideLeafPairCount += valueOracle.leafOverrideProbes.count
 		if plan.pinnedPlacePair != nil {
@@ -2472,6 +2475,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields.append("everyDepthOverrideFields=\(everyDepthOverrideFieldCount)")
 		fields.append("everyDepthOverrideNestedFields=\(everyDepthOverrideNestedFieldCount)")
 		fields.append("everyDepthOverrideInstantiatedFields=\(everyDepthOverrideInstantiatedFieldCount)")
+		fields.append("everyDepthOverrideEveryLapFields=\(everyDepthOverrideEveryLapFieldCount)")
 		fields.append("everyDepthOverrideLeafPairs=\(everyDepthOverrideLeafPairCount)")
 		fields.append("pinnedPlacePairs=\(pinnedPlacePairCount)")
 		fields.append("nestedCyclePairs=\(nestedCyclePairCount)")
