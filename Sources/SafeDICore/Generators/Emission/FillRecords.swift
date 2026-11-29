@@ -272,6 +272,9 @@ struct FillTreeReadFacts: Sendable {
 	static func reads(_ field: Property, among received: Set<Property>) -> Bool {
 		received.contains(field)
 			|| received.contains(field.asOptionalProperty)
+			// An alias only if available that names its fulfilling type unwrapped (`ofType: X.self`) receives the field
+			// unwrapped.
+			|| received.contains(field.asUnwrappedProperty)
 			|| field.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { received.contains($0) || received.contains($0.asOptionalProperty) } == true
 	}
 }

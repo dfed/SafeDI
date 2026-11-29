@@ -349,21 +349,16 @@ extension TypeFactsGraph: NodeRecordSources {
 	/// `MockWorldsSharedGraph`) answers a variant that is none of its own: it equals no variant, and nothing reads its
 	/// edges, since no body of such a graph is the root's.
 	var rootVariant: VariantID {
-		hasRoot ? rootVariant(0) : TypeFactsGraph.noRoot
+		hasRoot ? rootVariant(0) : -1
 	}
 
 	/// The root's declaration; a declaration that is none of its own for a graph with no root, as `rootVariant` is.
 	var rootDeclaration: DeclarationID {
-		hasRoot ? declaration(of: rootVariant(0)) : TypeFactsGraph.noRoot
+		hasRoot ? declaration(of: rootVariant(0)) : -1
 	}
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		hasRoot && parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
-	}
-
-	/// What a graph with no root answers for its root: no declaration and no variant has it.
-	static var noRoot: Int32 {
-		-1
 	}
 }
 
@@ -1452,12 +1447,13 @@ extension NodeRecords {
 	static func typesDeclaredEscaping(by declaration: DeclarationID, in world: some NodeRecordSources, besideChildrens childrensEscaping: Set<TypeDescription>) -> Set<TypeDescription> {
 		let scope = world.scope(of: declaration)
 		let instantiable = scope.instantiable
-		// The declaration spells its own, a name a non-erased rename hands a receiver that declares it `@escaping` included,
-		// as the tree's scope does (`ScopeGenerator.typesDeclaredEscaping`).
-		var escaping = instantiable.typesDeclaredEscapingByItsDeclaration
+		// Starting from the children's set shares its storage, so a node that declares nothing `@escaping`, nearly every one,
+		// copies and hashes nothing. The declaration spells its own, a name a non-erased rename hands a receiver that
+		// declares it `@escaping` included, as the tree's scope does (`ScopeGenerator.typesDeclaredEscaping`).
+		var escaping = childrensEscaping
+		escaping.formUnion(instantiable.typesDeclaredEscapingByItsDeclaration)
 		// A call of a seam spells the builder types its signature declares `@escaping` so, as its tree does.
 		escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
-		escaping.formUnion(childrensEscaping)
 		return escaping
 	}
 
