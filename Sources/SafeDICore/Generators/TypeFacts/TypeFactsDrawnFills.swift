@@ -38,8 +38,9 @@
 struct TypeFactsDrawnFills: Sendable {
 	/// The indices into the world's fills (`TypeFactsGraph.fills`) of the fills in the set, in edge order.
 	let fills: [Int32]
-	/// The first of `fills` of each fill key (`TypeFactsFill.key`), by that key.
-	let fillByKey: [Int32: Int32]
+	/// The first of `fills` of each fill key (`TypeFactsFill.key`), indexed by that key, or -1 for a key no fill of the set
+	/// has: a flat column, as every column of the graph is, since the keys are dense IDs.
+	let fillByKey: [Int32]
 
 	/// Whether the fill at `fill` among the world's fills is in the set.
 	func contains(fill: Int32) -> Bool {
@@ -203,13 +204,13 @@ struct TypeFactsDrawnFills: Sendable {
 		}
 
 		var drawn = [Int32]()
-		var fillByKey = [Int32: Int32]()
+		var fillByKey = [Int32](repeating: -1, count: keyCount)
 		var isDrawn = [Bool](repeating: false, count: fills.count)
 		for (index, fill) in fills.enumerated() where isBuilt[Int(fill.edge)] && emitsCode[index] && (leads[Int(graph.edgeTargets[Int(fill.edge)])] || keyLeads[Int(fill.key)]) {
 			drawn.append(Int32(index))
 			isDrawn[index] = true
-			if fillByKey[fill.key] == nil {
-				fillByKey[fill.key] = Int32(index)
+			if fillByKey[Int(fill.key)] < 0 {
+				fillByKey[Int(fill.key)] = Int32(index)
 			}
 		}
 		GenerationWork.record(work, by: .drawingFills)

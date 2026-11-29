@@ -595,13 +595,13 @@ extension DependencyTreeGenerator {
 		let tree = treeFillsByKey.filter { leadsToPlace($0.value, reenteringFills: treeFillsByKey) }.keys.sorted()
 		let drawnFills = world.drawnFills
 		var facts = Set<String>()
-		for (key, fill) in drawnFills.fillByKey where drawnFills.contains(fill: fill) {
-			facts.insert(world.fillKeyTexts[Int(key)])
+		for (key, fill) in drawnFills.fillByKey.enumerated() where fill >= 0 && drawnFills.contains(fill: fill) {
+			facts.insert(world.fillKeyTexts[key])
 		}
 		for fill in drawnFills.fills {
 			// A fill of the set whose key `fillByKey` lacks is a difference of its own.
 			let key = world.fills[Int(fill)].key
-			facts.insert(drawnFills.fillByKey[key] == nil ? "unkeyed " + world.fillKeyTexts[Int(key)] : world.fillKeyTexts[Int(key)])
+			facts.insert(drawnFills.fillByKey[Int(key)] < 0 ? "unkeyed " + world.fillKeyTexts[Int(key)] : world.fillKeyTexts[Int(key)])
 		}
 		return (tree, facts.sorted())
 	}
