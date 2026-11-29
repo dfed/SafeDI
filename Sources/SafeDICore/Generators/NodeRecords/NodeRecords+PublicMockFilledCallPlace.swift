@@ -35,6 +35,7 @@ extension NodeRecords {
 		of declaration: DeclarationID,
 		variant: VariantID,
 		in world: some NodeRecordSources,
+		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -42,7 +43,7 @@ extension NodeRecords {
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
-		guard let call = scope.publicMockCall, case let .success(records) = world.publicMockFilledCallRecords(of: declaration) else { throw NodeRecordRefusal.publicMockCallFills }
+		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
 		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
 		// does not hold yet: such a root keeps the walk.
 		guard receivesBoundAgain.isEmpty else { throw NodeRecordRefusal.publicMockCallFills }

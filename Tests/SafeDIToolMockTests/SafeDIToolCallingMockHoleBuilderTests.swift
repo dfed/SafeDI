@@ -320,6 +320,28 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(findings == recordsMade)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesRecordsOfFilledCallOncePerWorld_whenClaimRefusalAndPlaceEachReadThem() async throws {
+		// The call's claim, the refusal of its fills and its place each read the records of `Root`'s call of `F`'s public
+		// mock, which `Root`'s world makes once.
+		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var recordsMade = 0
+		for await counted in stream where counted.step == .makingRecordsOfAFilledCall {
+			recordsMade += counted.elementCount
+		}
+		#expect(recordsMade == 1)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

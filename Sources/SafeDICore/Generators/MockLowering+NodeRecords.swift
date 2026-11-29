@@ -61,12 +61,13 @@ extension ScopeGenerator {
 		let bindings = rootBindings(levelNames)
 		let bindsOnlyNodes = MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings)
 		let outerDeclarations = declarationsAroundReceivesBoundAgain.beforeReceivesBoundAgain + bindings.receivesBoundAgain + declarationsAroundReceivesBoundAgain.afterReceivesBoundAgain
-		func report(refusal: NodeRecordRefusal?, everyRefusal: [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
-			guard isLaidOut || reportsRefusal else { return }
+		// Every refusal of a world is made again from the world, so it is made only where an observer reads it.
+		func report(refusal: NodeRecordRefusal?, everyRefusal: @autoclosure () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
+			guard let observer = NodeRecordsObservation.observer, isLaidOut || reportsRefusal else { return }
 			var report = NodeRecordsReport(
 				root: instantiable.concreteInstantiable.asSource,
 				refusal: refusal?.rawValue,
-				everyRefusal: everyRefusal.map(\.rawValue),
+				everyRefusal: everyRefusal().map(\.rawValue),
 				isLaidOutFromNodeRecords: isLaidOut,
 				differences: [],
 				recordCount: recordCount,
@@ -74,7 +75,7 @@ extension ScopeGenerator {
 				treeForcers: [],
 			)
 			report.isMockRoot = true
-			NodeRecordsObservation.observer?(report)
+			observer(report)
 		}
 		let nodeRecords: NodeRecords
 		// No kind claims an erased instantiator in a mock root's world, so its first generic argument is the mock's tree's to

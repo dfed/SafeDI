@@ -1351,7 +1351,7 @@ struct NodeRecords: Sendable {
 		// A test's claim comes first, so that it can claim a node another kind would.
 		guard !world.isMockWorld else {
 			// One term makes the record, and production's marks join it (`joiningProductionMarks(_:to:of:in:)`).
-			return publicMockCallClaim(of: declaration, in: world).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
+			return publicMockCallClaim(of: declaration, in: world, filledCalls: &filledCalls).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
@@ -1556,7 +1556,7 @@ extension NodeRecords {
 				case .publicMockCall:
 					// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 					try NodeRecords.fillsAPlace(declaration, in: world)
-						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
+						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.publicMockRecords(of: declaration, in: world), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
 						: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
 				}
 			}

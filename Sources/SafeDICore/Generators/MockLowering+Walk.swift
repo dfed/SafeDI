@@ -274,11 +274,14 @@ extension ScopeGenerator {
 			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
 			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
 			if publicMockRoot != nil {
-				LevelFunctionRecordsObservation.observe(
-					root: instantiable.concreteInstantiable.asSource,
-					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
-					mockRootHoles: mockRootHoles,
-				)
+				// Only a test observes, and only for it is the world built.
+				if LevelFunctionRecordsObservation.observer != nil {
+					LevelFunctionRecordsObservation.observe(
+						root: instantiable.concreteInstantiable.asSource,
+						world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
+						mockRootHoles: mockRootHoles,
+					)
+				}
 			} else if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,

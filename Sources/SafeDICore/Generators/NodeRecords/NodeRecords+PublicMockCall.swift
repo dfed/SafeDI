@@ -32,7 +32,8 @@ extension NodeRecords {
 	/// which no call passes), and a refusal of its own for each shape of a call this stage does not make yet. `nil` for any
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
 	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
-	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts) -> NodeRecordClaim? {
+	/// - Parameter filledCalls: The records of the world's filled calls made so far, which the claim of a call that fills reads.
+	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard world.construction(of: declaration) == .publicMockCall else { return nil }
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall else { return nil }
@@ -47,7 +48,7 @@ extension NodeRecords {
 		}
 		// A call that fills a builder declares its fills and level functions in a builder function of its own, which the
 		// records make for a call of the shape `filledCallRefusal(of:call:in:)` admits.
-		let fillRefusal = fills ? filledCallRefusal(of: declaration, call: call, in: world) : nil
+		let fillRefusal = fills ? filledCallRefusal(of: declaration, call: call, in: world, filledCalls: &filledCalls) : nil
 		if let fillRefusal {
 			refusals.append(fillRefusal)
 		}
@@ -55,13 +56,17 @@ extension NodeRecords {
 		// (`MockRootNames.passedUpBuilderName(of:)`); one `mock()` takes no builder for is left to the walk.
 		// An override closure is handed a builder the call passes up as it is, where the call passes the called mock a struct
 		// made of it.
-		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes.
-		let filledLabels: Set<String> = if fills, NodeRecordsObservation.recordsFilledCalls, case let .success(records) = world.publicMockFilledCallRecords(of: declaration) {
+		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes. A
+		// call whose fills are refused keeps the walk whatever it passes up, and makes no records to learn which builders
+		// it fills.
+		let filledLabels: Set<String>? = if !fills {
+			[]
+		} else if fillRefusal == nil, case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world) {
 			Set(records.rootCallsByLabel.keys)
 		} else {
-			[]
+			nil
 		}
-		if call.passedParameters.contains(where: { $0.builder != nil && !filledLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
+		if let filledLabels, call.passedParameters.contains(where: { $0.builder != nil && !filledLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
 		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
@@ -84,13 +89,13 @@ extension NodeRecords {
 	/// function reads of `mock()`'s own, whose fills each build, at a place that is not erased, a type of no hand-written
 	/// mock that instantiates nothing, read nothing of the caller's scope, and return the value they bind. Every other call
 	/// is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
-	private static func filledCallRefusal(of declaration: DeclarationID, call: PublicMockCall, in world: some NodeRecordVariantFacts) -> NodeRecordRefusal? {
+	private static func filledCallRefusal(of declaration: DeclarationID, call: PublicMockCall, in world: some NodeRecordVariantFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
 		      call.takesOverrides,
 		      world.kind(of: declaration) == .constant,
 		      !world.isErased(declaration),
 		      world.isBuiltByRootAlone(declaration),
-		      case let .success(records) = world.publicMockFilledCallRecords(of: declaration),
+		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in
 		      	fill.signature.returnsBoundValue
 		      		&& !fill.facts.hole.erasedToConcreteExistential

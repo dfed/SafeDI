@@ -35,7 +35,9 @@ extension LevelFunctionRecordsObservation {
 			}
 			if fills, let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration }) {
 				do {
-					try observer(LevelFunctionRecordsObservation(root: root, records: levelFunctionRecords(of: declaration, variant: variant, in: world, mockRootHoles: mockRootHoles)))
+					// What a test observes is no work of the generation's own.
+					let records = try GenerationWork.$observer.withValue(nil) { try levelFunctionRecords(of: declaration, variant: variant, in: world, mockRootHoles: mockRootHoles) }
+					observer(LevelFunctionRecordsObservation(root: root, records: records))
 				} catch {
 					// A call node records leave to the tree has no records to compare.
 				}
