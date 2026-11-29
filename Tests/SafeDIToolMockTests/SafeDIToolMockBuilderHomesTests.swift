@@ -167,7 +167,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func homes_keepRowLocal_whenTypeHasNoGeneratedMock() async throws {
+	mutating func homes_giveRowAHome_whenTypeHasNoMock() async throws {
 		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
 		@Instantiable
 		public struct Feature: Instantiable {
@@ -181,7 +181,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		}
 		""")
 		#expect(rows == [
-			"0 feature: Feature: local, no generated internal mock",
+			"0 feature: Feature: Feature home(captured token: Token | own safeDIOverrides: Feature.SafeDIMockConfiguration)",
 			"1 leaf: Leaf: local, no function",
 		])
 	}
@@ -747,6 +747,15 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		            let leaf: (() -> Leaf)?
 		            let safeDIBuilder: ((Token, Leaf) -> Feature)?
 		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    @MainActor static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
 		    }
 		}
 		#endif
@@ -1943,12 +1952,13 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	mutating func generate_namesEachRowBeneathHomeOncePerRoot_whenRootsEachCallOneHomeOverChainOfRows() async throws {
 		// Listed debt (`GenerationWork.Step.claimingNamesBeneathHomes`): each mock root that calls `Feature`'s home still
 		// names every row it leaves to the home: `Feature`'s and each link's that builds the next, `linkCount` rows. So the
-		// work is the roots times the rows, and grows with each.
+		// work is the roots times the rows, and grows with each. `Feature`'s own mock calls `Link0`'s home, a type with no
+		// mock, and names the `linkCount - 2` links beneath it that build another once, whatever the roots.
 		var counts = [Int]()
 		for (rootCount, linkCount) in [(2, 2), (4, 2), (2, 4), (4, 4)] {
 			try await counts.append(namesClaimedBeneathHomes(rootCount: rootCount, linkCount: linkCount))
 		}
-		#expect(counts == [4, 8, 8, 16])
+		#expect(counts == [4, 8, 10, 18])
 	}
 
 	/// The names the module's mock roots claim beneath the homes they call (`GenerationWork.Step.claimingNamesBeneathHomes`),

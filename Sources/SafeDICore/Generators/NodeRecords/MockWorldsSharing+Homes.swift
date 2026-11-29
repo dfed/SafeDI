@@ -33,9 +33,17 @@ struct MockBuilderHome: Equatable, Sendable {
 	enum LocalReason: Equatable, Sendable {
 		/// The row has no record, or its record builds no function.
 		case noFunction
-		/// The row's type has no generated internal mock (`generateMock: true`): a hand-written or public mock is already a
-		/// call.
+		/// The row's type has a mock that is no generated internal one: a hand-written or public mock is already a call.
 		case noGeneratedInternalMock
+		/// The row's type has no mock and is declared outside the module's own files, or by an `@Instantiable` extension,
+		/// whose extended type may be another module's: no extension of another module's type declares a home.
+		case declaredInAnotherModule
+		/// The row's type has no mock and is generic, or spelled as no concrete type an extension can extend.
+		case notConcreteType
+		/// The row's type has no mock and is built erased to an existential.
+		case erased
+		/// The row's type has no mock, and it or a type enclosing it is narrower than `internal`.
+		case narrowerThanInternal
 		/// The row's type's mock is written by another module's run, whose extension is not this run's to write in.
 		case mockWrittenElsewhere
 		/// The row's function is not handed its type's configuration, so it is no mocked place: it takes nothing, or the
@@ -51,6 +59,10 @@ struct MockBuilderHome: Equatable, Sendable {
 			switch self {
 			case .noFunction: "no function"
 			case .noGeneratedInternalMock: "no generated internal mock"
+			case .declaredInAnotherModule: "declared in another module"
+			case .notConcreteType: "not a concrete type"
+			case .erased: "erased"
+			case .narrowerThanInternal: "narrower than internal"
 			case .mockWrittenElsewhere: "mock written by another module"
 			case .notHandedConfiguration: "not handed its configuration"
 			case .nonisolatedInitializer: "nonisolated initializer"
@@ -77,12 +89,28 @@ extension MockWorldsSharing {
 	/// every world that calls it keeps a local function. Each is a fact of the row and its declaration, never of a world:
 	/// a row is never on a cycle (`MockWorldsRows`), and what its subtree reads from above is its reads, so a home takes
 	/// what each home beneath it takes and its row does not bind. One visit per row.
-	func homes() -> [MockBuilderHome.Decision] {
+	///
+	/// A row of a type with no mock at all (`generateMock` off, no hand-written mock) has a home too, where an extension
+	/// of the module's own may declare it: the type is declared in the module's own files (`isDeclaredInModule`) by a
+	/// type declaration, not an `@Instantiable` extension, is concrete and not generic, is not built erased, and it and
+	/// each type enclosing it are at least `internal`. Its home sits in the extension of a mocked type that calls it
+	/// (`MockHomes.declarationsByHost(callers:selfHostedTypes:)`), inside the mock condition, so no public API changes.
+	func homes(isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
 		rows.rows.map { row in
 			guard case let .success(.built(record)) = row.content, record.hasFunction else { return .local(.noFunction) }
-			let instantiable = shared.graph.scope(of: shared.graph.declaration(of: row.sharedVariant)).instantiable
-			guard instantiable.generateMock == .internal else { return .local(.noGeneratedInternalMock) }
-			guard indexByMockedType[instantiable.concreteInstantiable] != nil else { return .local(.mockWrittenElsewhere) }
+			let declaration = shared.graph.declaration(of: row.sharedVariant)
+			let instantiable = shared.graph.scope(of: declaration).instantiable
+			switch instantiable.generateMock {
+			case .internal:
+				guard indexByMockedType[instantiable.concreteInstantiable] != nil else { return .local(.mockWrittenElsewhere) }
+			case .public:
+				return .local(.noGeneratedInternalMock)
+			case .none:
+				guard instantiable.mockInitializer == nil else { return .local(.noGeneratedInternalMock) }
+				if let refusal = Self.refusalOfHomeWithoutMock(of: instantiable, isErased: shared.graph.isErased(declaration), isDeclaredInModule: isDeclaredInModule) {
+					return .local(refusal)
+				}
+			}
 			let configurationType = NodeRecords.mockConfigurationType(of: instantiable)
 			guard record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName && $0.type == configurationType }) else { return .local(.notHandedConfiguration) }
 			guard MockHome.typeRefusal(of: instantiable) == nil else { return .local(.nonisolatedInitializer) }
@@ -104,9 +132,19 @@ extension MockWorldsSharing {
 		}
 	}
 
+	/// Why a row of `instantiable`, a type with no mock, can have no home in an extension of the module's own, or `nil`
+	/// where it can.
+	private static func refusalOfHomeWithoutMock(of instantiable: Instantiable, isErased: Bool, isDeclaredInModule: (Instantiable) -> Bool) -> MockBuilderHome.LocalReason? {
+		guard !instantiable.declarationType.isExtension, isDeclaredInModule(instantiable) else { return .declaredInAnotherModule }
+		guard instantiable.concreteInstantiable.isConcreteAndNotGeneric else { return .notConcreteType }
+		guard !isErased else { return .erased }
+		guard !instantiable.access.level.isPrivateOrFilePrivate, !instantiable.enclosingTypeAccess.contains(where: \.level.isPrivateOrFilePrivate) else { return .narrowerThanInternal }
+		return nil
+	}
+
 	/// What a test reads of the homes (`MockBuilderHomesObservation`).
-	func homesReport() -> MockBuilderHomesReport {
-		MockBuilderHomesReport(rows: zip(rows.rows, homes()).enumerated().map { id, rowAndHome in
+	func homesReport(isDeclaredInModule: (Instantiable) -> Bool) -> MockBuilderHomesReport {
+		MockBuilderHomesReport(rows: zip(rows.rows, homes(isDeclaredInModule: isDeclaredInModule)).enumerated().map { id, rowAndHome in
 			let property = shared.graph.property(of: shared.graph.declaration(of: rowAndHome.0.sharedVariant)).map { "\($0.label): \($0.typeDescription.asSource)" } ?? "root"
 			switch rowAndHome.1 {
 			case let .home(home):
@@ -134,4 +172,18 @@ public enum MockBuilderHomesObservation {
 	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockHomes`), which the module then
 	/// declares in each homed type's extension. Off unless a test turns it on, until the switch flips.
 	@TaskLocal public static var writesHomes = false
+}
+
+extension TypeDescription {
+	/// Whether the type is a named type with no generic argument at any level, which an extension can extend as spelled.
+	fileprivate var isConcreteAndNotGeneric: Bool {
+		switch self {
+		case let .simple(_, generics):
+			generics.isEmpty
+		case let .nested(_, parentType, generics):
+			generics.isEmpty && parentType.isConcreteAndNotGeneric
+		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
+			false
+		}
+	}
 }
