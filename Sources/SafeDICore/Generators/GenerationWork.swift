@@ -135,12 +135,14 @@ public struct GenerationWork: Sendable {
 		/// walk enters only a generator whose subtree holds a call or a fill.
 		case walkingTreeForFills
 		/// Reading what a fill's tree reads outside the fill (`DependencyTreeGenerator.FillTreeReads`), and judging those
-		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
-		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
+		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the one walk of a fill's tree, and of
+		/// every fill nested in it, visits, with its children and the properties it provides, each fill a scope or read is
+		/// recorded for, with the fill's scopes above it, and each read a judgement takes.
 		case readingFillTrees
 		/// Finding what the calls inside a seam call's fills hide from each fill
-		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
-		/// the declarations on its path it hands its children.
+		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator the one walk of a call's tree, and of
+		/// every call nested in its fills, visits, with its children and the declarations it adds to the path, each fill key a
+		/// call opens, and each declaration on the path to a call inside a fill that passes the fill on.
 		case findingDeclarationsHiddenByReenteringCalls
 		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
 		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts

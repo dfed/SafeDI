@@ -1052,9 +1052,9 @@ extension DependencyTreeGenerator {
 		if let hidings = hiddenByCall[ObjectIdentifier(call)] {
 			return hidings
 		} else {
-			let hidings = hiddenByReenteringCalls(ofFills: call.children)
-			hiddenByCall[ObjectIdentifier(call)] = hidings
-			return hidings
+			let hidingsByCall = hiddenByReenteringCallsOfEveryCall(beneath: call)
+			hiddenByCall.merge(hidingsByCall.byCall, uniquingKeysWith: { first, _ in first })
+			return hidingsByCall.own
 		}
 	}
 
@@ -2615,6 +2615,10 @@ extension DependencyTreeGenerator {
 		var seamTreeReceives = SeamTreeReceives()
 		var walkWork = 0
 		defer { GenerationWork.record(walkWork, by: .walkingTreeForFills) }
+		// What the calls inside each seam call's fills hide from them, found for every call beneath the first one met, and the
+		// reads of each fill's tree, found for every fill nested in the first tree walked that holds it.
+		var hiddenByCall = [ObjectIdentifier: [String: FillReentryHidings]]()
+		var readsByRoot = FillTreeReads.ByRoot()
 		// A tree that holds no call of another module's seam or public mock, and no fill, has nothing to judge.
 		for root in generators where root.treeHoldsCallOrFill {
 			// Each generator with what the calls inside every fill of its seam call hide from it, when it is such a fill, the
@@ -2630,9 +2634,9 @@ extension DependencyTreeGenerator {
 				// to it hide nothing; but the called mock's copy of the place leaves uncarried what that mock binds on its way to the
 				// place, which no scope of the caller holds, as the twin's seam call does.
 				let hiddenByFillKey: [String: FillReentryHidings] = if generator.seamCall != nil {
-					hiddenByReenteringCalls(ofFillsOf: generator)
+					hidings(ofFillsOf: generator, hiddenByCall: &hiddenByCall)
 				} else if generator.publicMockCall != nil {
-					hiddenByReenteringCalls(ofFillsOf: generator).mapValues { FillReentryHidings(calledCopyDeclarations: $0.calledCopyDeclarations) }
+					hidings(ofFillsOf: generator, hiddenByCall: &hiddenByCall).mapValues { FillReentryHidings(calledCopyDeclarations: $0.calledCopyDeclarations) }
 				} else {
 					[:]
 				}
@@ -2702,7 +2706,7 @@ extension DependencyTreeGenerator {
 				caseJudgement(of: childrenToVisit.filter(\.child.treeHoldsCallOrFill).compactMap { child, stoodFor in
 					guard let hole = stoodFor?.hole ?? child.fillHole, child.children.first != nil else { return nil }
 					return CaseJudgementEntry(hole: hole, fill: child, hidden: hiddenOf(child, stoodFor) ?? FillReentryHidings())
-				}, call: generator, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives).forEach(record)
+				}, call: generator, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives, readsByRoot: &readsByRoot).forEach(record)
 				generatorsToVisit.append(contentsOf: childrenToVisit.reversed().filter(\.child.treeHoldsCallOrFill).map { child, stoodFor in
 					(child, hiddenOf(child, stoodFor), generator.publicMockCall != nil && child.fillHole != nil, childInheritedCalledCopyDeclarations)
 				})
@@ -2730,12 +2734,12 @@ extension DependencyTreeGenerator {
 	/// graph's depths for a case of the called seam's own places, and at each place for a place the call passes up, whose
 	/// path runs through the seams that pass it up. Every case of a call with no graph, or with a case whose places no one
 	/// graph holds (`heldCases(of:by:)`), is judged per label by place.
-	private static func caseJudgement(of entries: [CaseJudgementEntry], call: ScopeGenerator, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+	private static func caseJudgement(of entries: [CaseJudgementEntry], call: ScopeGenerator, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives, readsByRoot: inout FillTreeReads.ByRoot) -> [DependencyTreeGeneratorError.FillFinding] {
 		guard let calledBuilders = call.calledBuilders,
 		      !calledBuilders.places.cases.isEmpty,
 		      let held = heldCases(of: entries, by: calledBuilders)
 		else {
-			return placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+			return placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives, readsByRoot: &readsByRoot)
 		}
 		let callQuery = held.callQuery
 		// The first site of the call's places of each case, in the call's graph and in the graph of the seam whose tree holds
@@ -2760,7 +2764,7 @@ extension DependencyTreeGenerator {
 			let caseIndices = holdingCases.map(\.caseIndex)
 			let isPassedUp = query !== callQuery
 			guard let emitting = group.first(where: { $0.fill.fillEmitsCode }) ?? group.first, let child = (emitting.fill.fillJudgementTree ?? emitting.fill).children.first else { continue }
-			let reads = FillTreeReads(walking: child, recordsOpenScopes: !isPassedUp)
+			let reads = readsByRoot.reads(ofTreeRootedAt: child, recordsOpenScopes: !isPassedUp)
 			// The case of the call's own graph each holding case's first place has, which a passed-up place's reads past the calls
 			// that present it are asked at.
 			var callCaseIndexByHoldingCase = [Int: Int]()
@@ -2778,7 +2782,7 @@ extension DependencyTreeGenerator {
 			if isPassedUp {
 				for entry in group {
 					guard let entryChild = entry.fill.children.first else { continue }
-					findings += findingsOfFill(of: entry.hole, fill: entry.fill, reads: FillTreeReads(walking: entryChild).keeping {
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, reads: readsByRoot.reads(ofTreeRootedAt: entryChild).keeping {
 						if case .closer = $0 {
 							true
 						} else {
@@ -3039,7 +3043,7 @@ extension DependencyTreeGenerator {
 
 	/// EXPERIMENT: the places of each case of one call judged once per distinct answer, each answer by the place whose
 	/// path sorts first in source order, against the tree of the case's emitted fill.
-	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: ScopeGenerator, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: ScopeGenerator, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives, readsByRoot: inout FillTreeReads.ByRoot) -> [DependencyTreeGeneratorError.FillFinding] {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
 		for (index, entry) in entries.enumerated() {
@@ -3059,7 +3063,7 @@ extension DependencyTreeGenerator {
 			var keys = [LabelJudgementKey]()
 			for entry in group {
 				guard let child = entry.fill.children.first else { continue }
-				let reads = FillTreeReads(walking: child)
+				let reads = readsByRoot.reads(ofTreeRootedAt: child)
 				// The tree's closers, and its receives by label in the order each label is first read, from one pass.
 				var closers = [FillTreeReads.Read]()
 				var labels = [String]()
@@ -3313,8 +3317,8 @@ extension DependencyTreeGenerator {
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.
 		let reads: [Read]
-		/// The open scopes, in walk order, where the walk records them (`init(walking:recordsOpenScopes:)`): no judge of a
-		/// fill's reads asks for them, so they are no read.
+		/// The open scopes, in walk order, where a judge asks for them (`ByRoot.reads(ofTreeRootedAt:recordsOpenScopes:)`): no
+		/// judge of a fill's reads asks for them, so they are no read.
 		let openScopes: [OpenScope]
 		/// The root of the tree, which `firstReader(of:)` walks again only where a finding names a reader.
 		private let root: ScopeGenerator
@@ -3335,118 +3339,197 @@ extension DependencyTreeGenerator {
 			self.root = root
 		}
 
-		init(walking root: ScopeGenerator, recordsOpenScopes: Bool = false) {
-			self.root = root
-			var reads = [Read]()
-			var openScopes = [OpenScope]()
-			/// A scope to visit, or the end of the scopes beneath one, where what it added to the path is taken off again.
-			enum Frame {
-				case visit(generator: ScopeGenerator, parent: Instantiable, judgesClosers: Bool)
-				case leave(providedProperties: Set<Property>, addedFillAncestor: Bool)
+		/// The reads of the fill whose root is `root`, with every open scope, and of every fill nested in its tree, by root,
+		/// from one walk: a fill's reads are those a walk from its root alone lists, each type before the types beneath it,
+		/// but a fill nested n deep is walked once, never once for each fill that holds it. A fill's root is the walk's root or a
+		/// fill generator's first child. A receive is a read of each fill between it and the nearest scope above it that
+		/// provides it, and a closer or open scope of each fill above it that no fill generator between them stops judging.
+		static func ofEveryFill(rootedAt root: ScopeGenerator) -> (root: FillTreeReads, byRoot: [ObjectIdentifier: FillTreeReads]) {
+			typealias FillAncestor = DependencyTreeGeneratorError.FillFinding.FillAncestor
+			/// A fill whose root is on the path to the scope the walk is in, with its reads so far. A fill whose root builds
+			/// nothing is sealed: walked alone it never goes beneath its root.
+			struct OpenFill {
+				let root: ScopeGenerator
+				let rootDepth: Int
+				let fillAncestorCount: Int
+				let isSealed: Bool
+				var reads = [Read]()
+				var openScopes = [OpenScope]()
 			}
-			var framesToVisit = [Frame]()
-			// What the scopes on the path to the current one provide, each with the number of those scopes that provide it, and
-			// the scopes of the fill built along it: kept for the path as the walk enters and leaves each scope, never copied
-			// for each scope, so a fill nested deep is walked in the time its scopes take.
-			var providedOnPath = [Property: Int]()
-			var fillAncestors = [DependencyTreeGeneratorError.FillFinding.FillAncestor]()
+			/// A scope to visit, with what it is built beneath: the nearest type above it that builds, its depth, and the first of
+			/// the open fills that see it; or the end of the scopes beneath one, where what it added to the path is taken off.
+			enum Frame {
+				case visit(generator: ScopeGenerator, parent: Instantiable?, depth: Int, visibleFrom: Int, opensFill: Bool)
+				case leave(generator: ScopeGenerator, addedFillAncestor: Bool, addedStoppingFill: Bool, closesFill: Bool)
+			}
 			var work = 0
 			defer { GenerationWork.record(work, by: .readingFillTrees) }
-			func isProvided(_ property: Property, alsoBy ownProperties: Set<Property> = []) -> Bool {
-				providedOnPath[property] != nil || ownProperties.contains(property)
-					|| (property.typeDescription.isOptional && (providedOnPath[property.asUnwrappedProperty] != nil || ownProperties.contains(property.asUnwrappedProperty)))
+			var openFills = [OpenFill]()
+			var readsByRoot = [ObjectIdentifier: FillTreeReads]()
+			// The walk's root opens the first fill, which closes last.
+			var rootReads = FillTreeReads(reads: [], openScopes: [], root: root)
+			// The depths of the scopes on the path that provide each property, the fill ancestors along the path, and the depths
+			// of the fill generators on it that build nothing, beneath which a fill above stops judging closers: kept for the
+			// path as the walk enters and leaves each scope, never copied for each scope.
+			var providerDepths = [Property: [Int]]()
+			var fillAncestors = [FillAncestor]()
+			var stoppingFillDepths = [Int]()
+			/// The depth of the nearest scope on the path that provides `property`, or its unwrapped form for an optional one.
+			func nearestProviderDepth(of property: Property) -> Int {
+				let depth = providerDepths[property]?.last ?? -1
+				return property.typeDescription.isOptional ? max(depth, providerDepths[property.asUnwrappedProperty]?.last ?? -1) : depth
 			}
-			/// Records the receives of `generator`'s scope and queues the scopes beneath it. A fill nested in this one is no scope
-			/// of its own: what it builds is judged for receives as this tree's, and its closers by `validateFills`.
-			func visit(_ generator: ScopeGenerator, parent: Instantiable?, judgesClosers: Bool) {
-				/// Enters the scopes beneath `generator`, whose path then holds what it provides and, where it builds a type, that type.
-				func enterChildren(parent: Instantiable, judgesClosers: Bool, fillAncestor: DependencyTreeGeneratorError.FillFinding.FillAncestor?) {
-					for property in generator.providedProperties {
-						providedOnPath[property, default: 0] += 1
+			/// The indices of the open fills that are not sealed, from the innermost, of those from `visibleFrom` on, while
+			/// `continues` holds of each fill's root depth.
+			func fillIndices(visibleFrom: Int, while continues: (Int) -> Bool) -> [Int] {
+				var indices = [Int]()
+				var index = openFills.count - 1
+				while index >= visibleFrom, continues(openFills[index].rootDepth) {
+					if !openFills[index].isSealed {
+						indices.append(index)
 					}
-					if let fillAncestor {
-						fillAncestors.append(fillAncestor)
-					}
-					framesToVisit.append(.leave(providedProperties: generator.providedProperties, addedFillAncestor: fillAncestor != nil))
-					framesToVisit.append(contentsOf: generator.children.reversed().map { .visit(generator: $0, parent: parent, judgesClosers: judgesClosers) })
+					index -= 1
 				}
-				work += 1 + generator.children.count + generator.providedProperties.count
-				if let instantiable = generator.builtInstantiable {
-					// A seam's call receives what it passes on to the seam's tree.
-					let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall? = if generator.seamCall != nil, let parent, let property = generator.property {
-						.init(callingType: parent.concreteInstantiable, property: property, declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation)
-					} else {
-						nil
-					}
-					let fillAncestor = generator.property.map { DependencyTreeGeneratorError.FillFinding.FillAncestor(property: $0, builtType: instantiable.concreteInstantiable) }
-					// The scopes of the fill a receive here is made beneath, this scope's own last.
-					func receiveFillAncestors() -> [DependencyTreeGeneratorError.FillFinding.FillAncestor] {
-						work += fillAncestors.count + 1
-						return fillAncestors + (fillAncestor.map { [$0] } ?? [])
-					}
-					work += instantiable.dependencies.count
-					for dependency in instantiable.dependencies {
-						switch dependency.source {
-						case let .received(onlyIfAvailable):
-							guard !isProvided(dependency.property) else { continue }
-							reads.append(.receive(.init(property: dependency.property, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: passingCall, fillAncestors: receiveFillAncestors())))
-						case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-							guard !isProvided(fulfillingProperty, alsoBy: generator.providedProperties) else { continue }
-							reads.append(.receive(.init(property: fulfillingProperty, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: nil, fillAncestors: receiveFillAncestors())))
-						case .instantiated, .forwarded:
-							continue
-						}
-					}
-					enterChildren(parent: instantiable, judgesClosers: judgesClosers, fillAncestor: fillAncestor)
-				} else if let parent {
-					enterChildren(parent: parent, judgesClosers: judgesClosers && generator.fillHole == nil, fillAncestor: nil)
-				}
+				work += 1 + indices.count
+				return indices
 			}
-			visit(root, parent: nil, judgesClosers: true)
+			var framesToVisit = [Frame.visit(generator: root, parent: nil, depth: 0, visibleFrom: 0, opensFill: true)]
 			while let frame = framesToVisit.popLast() {
 				switch frame {
-				case let .visit(generator, parent, judgesClosers):
+				case let .visit(generator, parent, depth, visibleFrom, opensFill):
+					// The fills above this scope, which judge it as a closer or open scope where no fill generator between stops them.
+					let stoppingDepth = stoppingFillDepths.last ?? -1
+					let judgingFills = fillIndices(visibleFrom: visibleFrom) { rootDepth in rootDepth > stoppingDepth }
 					if generator.closesPropertyCycle {
 						// A scope in the fill that closes a cycle on a property of the seam's path refers to a builder function
 						// the seam's initializer declares, which code generated outside the seam's module cannot refer to.
-						if judgesClosers, generator.closesCycleOnFillPath, let property = generator.property, let closedOnDeclaration = generator.closedOnDeclaration {
-							work += fillAncestors.count
-							reads.append(.closer(.init(
-								property: property,
-								closingType: parent.concreteInstantiable,
-								declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
-								fillAncestors: fillAncestors,
-								closedOnDeclaration: closedOnDeclaration,
-							)))
+						if generator.closesCycleOnFillPath, let parent, let property = generator.property, let closedOnDeclaration = generator.closedOnDeclaration {
+							for index in judgingFills {
+								work += fillAncestors.count - openFills[index].fillAncestorCount
+								openFills[index].reads.append(.closer(.init(
+									property: property,
+									closingType: parent.concreteInstantiable,
+									declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
+									fillAncestors: Array(fillAncestors[openFills[index].fillAncestorCount...]),
+									closedOnDeclaration: closedOnDeclaration,
+								)))
+							}
 						}
-					} else {
-						if recordsOpenScopes, judgesClosers, let property = generator.property, let instantiable = generator.builtInstantiable {
-							work += fillAncestors.count
-							openScopes.append(.init(
+						// A fill whose root closes a cycle is walked from its root as any other, by the fills it opens alone.
+						guard opensFill else { continue }
+					} else if let parent, let property = generator.property, let instantiable = generator.builtInstantiable {
+						for index in judgingFills {
+							work += fillAncestors.count - openFills[index].fillAncestorCount
+							openFills[index].openScopes.append(.init(
 								property: property,
 								builtType: instantiable.concreteInstantiable,
 								closingType: parent.concreteInstantiable,
 								declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
-								fillAncestors: fillAncestors,
+								fillAncestors: Array(fillAncestors[openFills[index].fillAncestorCount...]),
 							))
 						}
-						visit(generator, parent: parent, judgesClosers: judgesClosers)
 					}
-				case let .leave(providedProperties, addedFillAncestor):
-					for property in providedProperties {
-						providedOnPath[property, default: 0] -= 1
-						if providedOnPath[property] == 0 {
-							providedOnPath[property] = nil
+					let childrenVisibleFrom = generator.closesPropertyCycle ? openFills.count : visibleFrom
+					if opensFill {
+						openFills.append(OpenFill(root: generator, rootDepth: depth, fillAncestorCount: fillAncestors.count, isSealed: generator.builtInstantiable == nil))
+					}
+					work += 1 + generator.children.count + generator.providedProperties.count
+					var fillAncestor: FillAncestor?
+					if let instantiable = generator.builtInstantiable {
+						fillAncestor = generator.property.map { FillAncestor(property: $0, builtType: instantiable.concreteInstantiable) }
+						// A seam's call receives what it passes on to the seam's tree, in each fill but the one it is the root of.
+						let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall? = if generator.seamCall != nil, let parent, let property = generator.property {
+							.init(callingType: parent.concreteInstantiable, property: property, declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation)
+						} else {
+							nil
 						}
+						work += instantiable.dependencies.count
+						for dependency in instantiable.dependencies {
+							let read: (property: Property, onlyIfAvailable: Bool, passesOn: Bool)
+							switch dependency.source {
+							case let .received(onlyIfAvailable):
+								read = (dependency.property, onlyIfAvailable, true)
+							case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+								// An alias is fulfilled beneath what its own scope provides too.
+								guard !generator.providedProperties.contains(fulfillingProperty),
+								      !(fulfillingProperty.typeDescription.isOptional && generator.providedProperties.contains(fulfillingProperty.asUnwrappedProperty))
+								else { continue }
+								read = (fulfillingProperty, onlyIfAvailable, false)
+							case .instantiated, .forwarded:
+								continue
+							}
+							let providerDepth = nearestProviderDepth(of: read.property)
+							for index in fillIndices(visibleFrom: childrenVisibleFrom, while: { rootDepth in rootDepth > providerDepth }) {
+								work += fillAncestors.count - openFills[index].fillAncestorCount + 1
+								openFills[index].reads.append(.receive(.init(
+									property: read.property,
+									readerType: instantiable.concreteInstantiable,
+									declarationLocation: dependency.declarationLocation,
+									onlyIfAvailable: read.onlyIfAvailable,
+									passingCall: read.passesOn && openFills[index].root !== generator ? passingCall : nil,
+									fillAncestors: Array(fillAncestors[openFills[index].fillAncestorCount...]) + (fillAncestor.map { [$0] } ?? []),
+								)))
+							}
+						}
+					}
+					for property in generator.providedProperties {
+						providerDepths[property, default: []].append(depth)
+					}
+					if let fillAncestor {
+						fillAncestors.append(fillAncestor)
+					}
+					let stopsFills = generator.builtInstantiable == nil && generator.fillHole != nil
+					if stopsFills {
+						stoppingFillDepths.append(depth)
+					}
+					framesToVisit.append(.leave(generator: generator, addedFillAncestor: fillAncestor != nil, addedStoppingFill: stopsFills, closesFill: opensFill))
+					let childParent = generator.builtInstantiable ?? parent
+					let fillRoot = generator.fillHole != nil ? generator.children.first : nil
+					framesToVisit.append(contentsOf: generator.children.reversed().map { child in
+						.visit(generator: child, parent: childParent, depth: depth + 1, visibleFrom: childrenVisibleFrom, opensFill: child === fillRoot)
+					})
+				case let .leave(generator, addedFillAncestor, addedStoppingFill, closesFill):
+					for property in generator.providedProperties {
+						providerDepths[property]?.removeLast()
 					}
 					if addedFillAncestor {
 						fillAncestors.removeLast()
 					}
+					if addedStoppingFill {
+						stoppingFillDepths.removeLast()
+					}
+					if closesFill, let closed = openFills.popLast() {
+						rootReads = FillTreeReads(reads: closed.reads, openScopes: closed.openScopes, root: closed.root)
+						readsByRoot[ObjectIdentifier(closed.root)] = rootReads
+					}
 				}
 			}
-			self.reads = reads
-			self.openScopes = openScopes
+			return (rootReads, readsByRoot)
 		}
+
+		/// This tree without its open scopes.
+		var withoutOpenScopes: FillTreeReads {
+			FillTreeReads(reads: reads, openScopes: [], root: root)
+		}
+
+		/// The reads of fills' trees, by the fill's root, each found with every fill nested in the first tree walked that holds it.
+		struct ByRoot {
+			private var readsByRoot = [ObjectIdentifier: FillTreeReads]()
+
+			/// The reads of the tree rooted at `root`, with its open scopes where `recordsOpenScopes` asks.
+			mutating func reads(ofTreeRootedAt root: ScopeGenerator, recordsOpenScopes: Bool = false) -> FillTreeReads {
+				let reads: FillTreeReads
+				if let found = readsByRoot[ObjectIdentifier(root)] {
+					reads = found
+				} else {
+					let walked = FillTreeReads.ofEveryFill(rootedAt: root)
+					readsByRoot.merge(walked.byRoot, uniquingKeysWith: { first, _ in first })
+					reads = walked.root
+				}
+				return recordsOpenScopes ? reads : reads.withoutOpenScopes
+			}
+		}
+
 
 		/// The receive of `instance`, or of its optional form, in the tree declared first in source order, by the type
 		/// that receives it: a receive of the label, or an alias whose fulfilling property is the instance, which the finding
@@ -3931,81 +4014,143 @@ extension DependencyTreeGenerator {
 		var fieldsOfReenteringPlaces = [String: [SeamSignature.Hole.FieldOfReenteringPlace]]()
 	}
 
-	/// What the calls inside the fills of `leaf`'s seam call hide from each of those fills, by the fill's key: the fills in
-	/// the order their sites are declared, each fill's tree, from the scope of its fulfiller, is walked depth first in
-	/// declaration order, and at each call inside it that
-	/// passes on a fill of `leaf`'s call (a call of a seam that holds the fill's site or passes its builder up), whichever
+	/// What the calls inside the fills among `children`, the children of one seam call's generator, hide from each of those
+	/// fills, by the fill's key: the fills in the order their sites are declared, each fill's tree, from the scope of its
+	/// fulfiller, is walked depth first in declaration order, and at each call inside it that
+	/// passes on a fill of that call (a call of a seam that holds the fill's site or passes its builder up), whichever
 	/// fill's tree holds the call, that fill is hidden the declarations of the scopes on the path to the call – the fill's
 	/// root and the calling scope included, the called seam excluded – and the declarations the called seam's copy of
 	/// the hole does not carry. What a path declares is what `holesPassedUp` collects (`declarationsBound(by:…)`), the
 	/// root's forwarded properties included. A cycle-closing scope declares nothing.
-	fileprivate static func hiddenByReenteringCalls(ofFillsOf leaf: ScopeGenerator) -> [String: FillReentryHidings] {
-		hiddenByReenteringCalls(ofFills: leaf.children)
+	static func hiddenByReenteringCalls(ofFills children: [ScopeGenerator]) -> [String: FillReentryHidings] {
+		hiddenByReenteringCallsOfEveryCall(beneath: nil, children: children).own
 	}
 
-	/// What the calls inside the fills among `children`, the children of one seam call's generator, hide from each of
-	/// those fills, by the fill's key (see `hiddenByReenteringCalls(ofFillsOf:)`).
-	static func hiddenByReenteringCalls(ofFills children: [ScopeGenerator]) -> [String: FillReentryHidings] {
-		var hiddenByFillKey = [String: FillReentryHidings]()
+	/// What the calls inside the fills of `call` hide from each of those fills, by the fill's key, and the same of every
+	/// call beneath `call`, by the call's generator, from one walk of `call`'s tree (see `hiddenByReenteringCalls(ofFills:)`):
+	/// a call nested in a fill is walked once, for every call whose fill holds it, never once per enclosing call.
+	private static func hiddenByReenteringCallsOfEveryCall(beneath call: ScopeGenerator) -> (own: [String: FillReentryHidings], byCall: [ObjectIdentifier: [String: FillReentryHidings]]) {
+		let hidings = hiddenByReenteringCallsOfEveryCall(beneath: call, children: call.children)
+		var byCall = hidings.byCall
+		byCall[ObjectIdentifier(call)] = hidings.own
+		return (hidings.own, byCall)
+	}
+
+	/// What the calls inside the fills among `children`, whose call is `call` where it is a generator of the tree, hide from
+	/// each of those fills, by the fill's key, and the same of every call beneath them, by the call's generator.
+	private static func hiddenByReenteringCallsOfEveryCall(beneath call: ScopeGenerator?, children: [ScopeGenerator]) -> (own: [String: FillReentryHidings], byCall: [ObjectIdentifier: [String: FillReentryHidings]]) {
+		/// A call on the path to the scope the walk is in, with what its fills are hidden so far, and the fill of it the walk
+		/// is in, if any: the fill's hole, the depth of its root, and how many declarations the path held above that root.
+		struct OpenCall {
+			let keys: [String]
+			var hiddenByFillKey = [String: FillReentryHidings]()
+			var fill: (pathHole: SeamSignature.Hole, rootDepth: Int, pathDeclarationCount: Int)?
+		}
+		/// A scope to visit, with its depth and, for a fill's root, the open call whose fill it is and the fill's hole; the end
+		/// of the scopes beneath one, where what it added to the path is taken off again; or the end of a call's scopes.
+		enum Frame {
+			case visit(generator: ScopeGenerator, depth: Int, fillOfCall: Int?, opensFill: (callIndex: Int, pathHole: SeamSignature.Hole)?)
+			case leave(pathDeclarationCount: Int, addedBuiltType: Bool, closedFillOfCall: Int?)
+			case leaveCall(generator: ScopeGenerator?)
+		}
 		var work = 0
 		defer { GenerationWork.record(work, by: .findingDeclarationsHiddenByReenteringCalls) }
-		// Each seam call's fills in the order their places are declared, here and at every seam call inside a fill, not
-		// the order of their builders' labels, so the first path met for a label, which a diagnostic names, never depends
-		// on names.
-		for case let (pathHole?, fulfiller?) in children.withFillsSortedByDeclarationLocations.map({ ($0.fillHole, $0.children.first) }) {
-			/// A scope to visit, or the end of the scopes beneath one, where the path is cut back to what it declared above it.
-			enum Frame {
-				case visit(generator: ScopeGenerator, callingType: TypeDescription?)
-				case leave(pathDeclarationCount: Int)
-			}
-			// What the scopes on the path to the current one declare: kept for the path as the walk enters and leaves each
-			// scope, never copied for each scope, so a fill nested deep is walked in the time its scopes take.
-			var pathDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			var framesToVisit = [Frame.visit(generator: fulfiller, callingType: nil)]
-			while let frame = framesToVisit.popLast() {
-				let generator: ScopeGenerator
-				let callingType: TypeDescription?
-				switch frame {
-				case let .visit(visitedGenerator, visitedCallingType):
-					generator = visitedGenerator
-					callingType = visitedCallingType
-				case let .leave(pathDeclarationCount):
-					pathDeclarations.removeLast(pathDeclarations.count - pathDeclarationCount)
-					continue
+		var openCalls = [OpenCall]()
+		// The open calls whose fills a key names, by the key: a call inside a fill hides only from fills of calls on its path.
+		var openCallIndicesByKey = [String: [Int]]()
+		// What the scopes on the path declare, and the types they build with their depths: kept for the path as the walk
+		// enters and leaves each scope, never copied for each scope.
+		var pathDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
+		var builtTypes = [(depth: Int, type: TypeDescription)]()
+		var byCall = [ObjectIdentifier: [String: FillReentryHidings]]()
+		var own = [String: FillReentryHidings]()
+		var framesToVisit = [Frame]()
+		/// Queues `children`, the children of `generator`, or of `call` where `generator` is nil, opening their call where it is
+		/// one: each call's fills in the order their places are declared, here and at every seam call inside a fill, not the
+		/// order of their builders' labels, so the first path met for a label, which a diagnostic names, never depends on names.
+		/// The first child of a fill of `fillOfCall` is that fill's root.
+		func enter(_ children: [ScopeGenerator], of generator: ScopeGenerator?, depth: Int, fillOfCall: (callIndex: Int, pathHole: SeamSignature.Hole)?) {
+			var callIndex: Int?
+			if generator == nil || generator?.seamCall != nil || generator?.publicMockCall != nil || children.contains(where: { $0.fillHole != nil }) {
+				let keys = children.compactMap(\.fillKey) + ((generator ?? call)?.fillsStoodFor ?? []).map(\.key)
+				work += keys.count
+				for key in keys {
+					openCallIndicesByKey[key, default: []].append(openCalls.count)
 				}
-				guard !generator.closesPropertyCycle else { continue }
-				for (fillKey, calledHole) in generator.enclosingFillsPassed {
-					// Taken out of the dictionary while it grows, so appending to its lists never copies them.
-					var hidden = hiddenByFillKey.removeValue(forKey: fillKey) ?? FillReentryHidings()
-					for declaration in calledHole.uncarriedDeclarations {
-						hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
+				callIndex = openCalls.count
+				openCalls.append(OpenCall(keys: keys))
+				framesToVisit.append(.leaveCall(generator: generator))
+			}
+			let fillRoot = fillOfCall.flatMap { _ in children.first }
+			framesToVisit.append(contentsOf: children.withFillsSortedByDeclarationLocations.reversed().map { child in
+				.visit(generator: child, depth: depth, fillOfCall: child.fillHole != nil ? callIndex : nil, opensFill: child === fillRoot ? fillOfCall : nil)
+			})
+		}
+		enter(children, of: nil, depth: 1, fillOfCall: nil)
+		while let frame = framesToVisit.popLast() {
+			switch frame {
+			case let .leave(pathDeclarationCount, addedBuiltType, closedFillOfCall):
+				pathDeclarations.removeLast(pathDeclarations.count - pathDeclarationCount)
+				if addedBuiltType {
+					builtTypes.removeLast()
+				}
+				if let closedFillOfCall {
+					openCalls[closedFillOfCall].fill = nil
+				}
+			case let .leaveCall(generator):
+				if let closed = openCalls.popLast() {
+					for key in closed.keys {
+						openCallIndicesByKey[key]?.removeLast()
 					}
-					if let callProperty = generator.property, let calledSeam = generator.builtInstantiable?.concreteInstantiable {
-						// The fill's root declares what is on every path, so a call that is the root itself has no scope above it.
-						if let callingType {
-							work += pathDeclarations.count
-							var labelsOfThisPath = Set<String>()
-							for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
-								hidden.pathDeclarations[declaration.property.label, default: []].append(DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
+					if let generator {
+						byCall[ObjectIdentifier(generator)] = closed.hiddenByFillKey
+					} else {
+						own = closed.hiddenByFillKey
+					}
+				}
+			case let .visit(generator, depth, fillOfCall, opensFill):
+				guard !generator.closesPropertyCycle else { continue }
+				if let (callIndex, pathHole) = opensFill {
+					openCalls[callIndex].fill = (pathHole, depth, pathDeclarations.count)
+				}
+				for (fillKey, calledHole) in generator.enclosingFillsPassed {
+					for callIndex in openCallIndicesByKey[fillKey] ?? [] {
+						guard let fill = openCalls[callIndex].fill else { continue }
+						// Taken out of the dictionary while it grows, so appending to its lists never copies them.
+						var hidden = openCalls[callIndex].hiddenByFillKey.removeValue(forKey: fillKey) ?? FillReentryHidings()
+						for declaration in calledHole.uncarriedDeclarations {
+							hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
+						}
+						if let callProperty = generator.property, let calledSeam = generator.builtInstantiable?.concreteInstantiable {
+							// The fill's root declares what is on every path, so a call that is the root itself has no scope above it.
+							if let callingType = builtTypes.last.flatMap({ $0.depth >= fill.rootDepth ? $0.type : nil }) {
+								work += pathDeclarations.count - fill.pathDeclarationCount
+								var labelsOfThisPath = Set<String>()
+								for declaration in pathDeclarations[fill.pathDeclarationCount...] where labelsOfThisPath.insert(declaration.property.label).inserted {
+									hidden.pathDeclarations[declaration.property.label, default: []].append(DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: fill.pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
+								}
+							}
+							// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
+							for field in fill.pathHole.fields where !field.isSeamParameter {
+								hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(fill.pathHole), callProperty: callProperty, calledSeam: calledSeam))
 							}
 						}
-						// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
-						for field in pathHole.fields where !field.isSeamParameter {
-							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: callProperty, calledSeam: calledSeam))
-						}
+						openCalls[callIndex].hiddenByFillKey[fillKey] = hidden
 					}
-					hiddenByFillKey[fillKey] = hidden
 				}
 				let pathDeclarationCount = pathDeclarations.count
 				pathDeclarations.append(contentsOf: declarationsBound(by: generator, includingForwardedProperties: true, reason: .other))
 				work += 1 + generator.children.count + pathDeclarations.count - pathDeclarationCount
-				let childCallingType = generator.builtInstantiable?.concreteInstantiable ?? callingType
-				framesToVisit.append(.leave(pathDeclarationCount: pathDeclarationCount))
-				framesToVisit.append(contentsOf: generator.children.withFillsSortedByDeclarationLocations.reversed().map { .visit(generator: $0, callingType: childCallingType) })
+				if let builtType = generator.builtInstantiable?.concreteInstantiable {
+					builtTypes.append((depth, builtType))
+				}
+				framesToVisit.append(.leave(pathDeclarationCount: pathDeclarationCount, addedBuiltType: generator.builtInstantiable != nil, closedFillOfCall: opensFill?.callIndex))
+				enter(generator.children, of: generator, depth: depth + 1, fillOfCall: fillOfCall.flatMap { callIndex in generator.fillHole.map { (callIndex, $0) } })
 			}
 		}
-		return hiddenByFillKey
+		return (own, byCall)
 	}
+
 }
 
 extension [ScopeGenerator] {
