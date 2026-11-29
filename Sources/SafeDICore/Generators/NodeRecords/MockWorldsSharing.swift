@@ -48,6 +48,7 @@ struct MockWorldsSharing: Sendable {
 		self.worlds = worlds
 		self.shared = shared
 		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names })
+		columns = MockWorldsColumns(shared: shared)
 		// What each world pins, from its top graph, each frontier standing for its shared subtree with what the pin columns
 		// fold beneath it once for the module.
 		let pinColumns = MockWorldsPinColumns(shared: shared.graph)
@@ -65,10 +66,13 @@ struct MockWorldsSharing: Sendable {
 			)
 		}
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
-		for world in worlds {
+		var worldByMockedType = [TypeDescription: Int]()
+		for (index, world) in worlds.enumerated() {
 			namesByMockedType[world.mockedType] = world.names
+			worldByMockedType[world.mockedType] = index
 		}
 		self.namesByMockedType = namesByMockedType
+		self.worldByMockedType = worldByMockedType
 	}
 
 	/// Every world, in the order the module lowers its mock roots.
@@ -77,6 +81,9 @@ struct MockWorldsSharing: Sendable {
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
 	let rows: MockWorldsRows
+	/// The columns of the shared graph (`MockWorldsColumns`), folded once for the module, which each world joins with its
+	/// top graph.
+	let columns: MockWorldsColumns
 	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
 	let rootTableDeclarations: [Int32]
 	/// What each world pins (`TypeFactsMockRootPins`), from its top graph and the mock worlds' pin columns
@@ -89,7 +96,15 @@ struct MockWorldsSharing: Sendable {
 		namesByMockedType[mockedType]
 	}
 
+	/// The fulfillers the declarations of `mockedType`'s world need imported, joined from its top graph and its frontiers'
+	/// columns (`MockWorldColumnsJoin.fulfillers`), `nil` for a type with no world here.
+	func fulfillers(ofMockedType mockedType: TypeDescription) -> Set<FulfillerImports.Fulfiller>? {
+		worldByMockedType[mockedType].map { MockWorldColumnsJoin(world: shared.worlds[$0], columns: columns).fulfillers }
+	}
+
 	private let namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
+	/// Each world's position in `worlds` and in the shared graph's worlds, by mocked type.
+	private let worldByMockedType: [TypeDescription: Int]
 }
 
 extension DependencyTreeGenerator {

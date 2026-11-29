@@ -38,9 +38,10 @@
 /// is a fact of the declarations a world holds together, which no subtree decides, so the column is conservative: it
 /// refuses wherever a declaration shares its cycle identity with one of any world, a superset of the world's own twins.
 ///
-/// Built only where a test compares the join with the worlds built whole (`MockWorldColumnsObservation`), on one task,
-/// after the shared graph; immutable and `Sendable`. It holds its columns and tables for as long as its owner keeps
-/// them: today, the comparison of one module's mock generation.
+/// Built by the mock worlds' pre-pass (`MockWorldsSharing`), on one task, after the shared graph; immutable and
+/// `Sendable`. Each mock root left unbuilt reads its imports from it, and a test compares every join with the worlds
+/// built whole (`MockWorldColumnsObservation`). It holds its columns and tables for as long as its owner keeps them: one
+/// module's mock generation.
 struct MockWorldsColumns: Sendable {
 	/// An uncovered dependency a subtree lists, by its position in `dependencies`.
 	struct UncoveredEntry: Sendable {
@@ -363,8 +364,10 @@ struct MockWorldColumnsJoin: Sendable {
 	}
 
 	/// The fulfillers the world's declarations need imported (`TypeFactsImports`): the top declarations' own, then each
-	/// distinct frontier set.
+	/// distinct frontier set. It visits each declaration of the top graph once, however large the subtrees its frontiers
+	/// share.
 	var fulfillers: Set<FulfillerImports.Fulfiller> {
+		GenerationWork.record(topGraph.declarationCount, by: .collectingTypesOfATree)
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		for (node, declaration) in topGraph.graph.nodes.enumerated() where sharedNodeByTopNode[node] < 0 {
 			fulfillers.formUnion(MockWorldsColumns.ownFulfillers(of: declaration))
@@ -385,8 +388,8 @@ struct MockWorldColumnsJoin: Sendable {
 }
 
 /// The comparison of every mock world's joined answers (`MockWorldColumnsJoin`) with the answers of the world built
-/// whole, handed to `comparesWorldBuiltWhole`, which only a test sets: a run that sets none folds no column. It runs
-/// where the mock worlds' pre-pass does (`MockWorldsSharing`).
+/// whole, handed to `comparesWorldBuiltWhole`, which only a test sets. It runs where the mock worlds' pre-pass does
+/// (`MockWorldsSharing`), and reads the columns the pre-pass folded.
 public enum MockWorldColumnsObservation {
 	@TaskLocal public static var comparesWorldBuiltWhole: TaskLocalFunction<@Sendable (MockWorldColumnsReport) -> Void>?
 
@@ -398,9 +401,10 @@ public enum MockWorldColumnsObservation {
 	}
 
 	/// The report over the worlds of `sharing`, each compared where `comparedRoots` holds its root's promotion. The worlds
-	/// built whole are built here, and their work is no step of the run's (`GenerationWork`); the columns' fold is.
+	/// built whole are built here, and their work is no step of the run's (`GenerationWork`); the columns' fold, which the
+	/// pre-pass made, is.
 	static func report(of sharing: MockWorldsSharing, comparedRoots: [TypeDescription: ComparedRoot]) -> MockWorldColumnsReport {
-		let columns = MockWorldsColumns(shared: sharing.shared)
+		let columns = sharing.columns
 		var differences = [String]()
 		var unionTwinRefusals = [String]()
 		var worldsCompared = 0

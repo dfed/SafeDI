@@ -68,7 +68,9 @@ struct TypeFactsImports: Sendable {
 
 /// The imports of each root the fold finds beside those the walk of its generator tree finds
 /// (`ScopeGenerator.fulfillersOfTree(buildingMock:)`), handed to `comparesWalk`, which the tests set, never the tool: the
-/// two must be equal on every test and fuzzer graph. The walk runs only where it is set, uncounted by `GenerationWork`.
+/// two must be equal on every test and fuzzer graph. A mock root left unbuilt whose imports are joined from the mock
+/// worlds' columns (`MockWorldColumnsJoin.fulfillers`) has no tree, so its join is compared with the fold over its world
+/// built whole. The walk runs only where it is set, uncounted by `GenerationWork`.
 public enum TypeFactsImportsObservation {
 	@TaskLocal public static var comparesWalk: (@Sendable (TypeFactsImportsComparison) -> Void)?
 }
@@ -77,8 +79,8 @@ public enum TypeFactsImportsObservation {
 public struct TypeFactsImportsComparison: Sendable {
 	/// The root's type.
 	public let root: String
-	/// What the generated file imports: the fold's.
+	/// What the generated file imports: the fold's, or the join's.
 	public let foldedFulfillers: Set<FulfillerImports.Fulfiller>
-	/// What the walk of the root's generator tree finds.
+	/// What the walk of the root's generator tree finds, or, beside a join, the fold over the world built whole.
 	public let walkedFulfillers: Set<FulfillerImports.Fulfiller>
 }

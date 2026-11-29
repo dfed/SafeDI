@@ -104,8 +104,9 @@ extension DependencyTreeGenerator {
 		// other module's public mock is called: the module's checks of those calls read every root's tree.
 		let leavesTreesUnbuilt = NodeRecordsObservation.laysOutMockRoots && MockRootTreeSkipObservation.leavesTreesUnbuilt && seams.foreignPublicMocks.isEmpty
 		var unbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot)]()
-		// The imports each mock root's file takes for the types its tree builds, folded over its world as soon as the mock
-		// root is accepted, so no world's table is kept until the roots are lowered.
+		// The imports each mock root's file takes for the types its tree builds, folded over its world as soon as a mock
+		// root that keeps its tree is accepted, so no world's table is kept until the roots are lowered; a root left
+		// unbuilt takes them after the mock worlds' pre-pass, below.
 		var foldedMockImportsByType = [TypeDescription: Set<FulfillerImports.Fulfiller>]()
 		// The root of each world whose mock root keeps its tree, by mocked type, which the mock worlds' pre-pass reads
 		// (`MockWorldsSharing`).
@@ -180,7 +181,6 @@ extension DependencyTreeGenerator {
 					) {
 					case let .leftUnbuilt(unbuilt):
 						let worldRoot = promoted.worldRoot
-						foldedMockImportsByType[instantiable.concreteInstantiable] = TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
 						foldedSendableConfigurationTypeNamesByType[instantiable.concreteInstantiable] = TypeFactsSendableConfigurations(
 							root: worldRoot,
 							mockedTypeIsActor: instantiable.declarationType == .actorType,
@@ -357,6 +357,23 @@ extension DependencyTreeGenerator {
 		// world built whole, before any root is lowered.
 		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let sharing {
 			observer(MockWorldColumnsObservation.report(of: sharing, comparedRoots: columnsComparedRoots))
+		}
+		// The imports each root left unbuilt takes for the types its tree builds: joined from its world's top graph and its
+		// frontiers' columns where the pre-pass ran, so that no root walks the subtrees the worlds share
+		// (`MockWorldColumnsJoin.fulfillers`); otherwise folded over its world. A test compares the join with the fold.
+		for (instantiable, _, promoted) in unbuiltMockRoots {
+			let mockedType = instantiable.concreteInstantiable
+			if let joinedFulfillers = sharing?.fulfillers(ofMockedType: mockedType) {
+				foldedMockImportsByType[mockedType] = joinedFulfillers
+				if let observer = TypeFactsImportsObservation.comparesWalk {
+					let builtWholeFulfillers = GenerationWork.$observer.withValue(nil) {
+						TypeFactsImports(root: promoted.worldRoot, buildingMock: true).fulfillers
+					}
+					observer(TypeFactsImportsComparison(root: "mock of " + mockedType.asSource, foldedFulfillers: joinedFulfillers, walkedFulfillers: builtWholeFulfillers))
+				}
+			} else {
+				foldedMockImportsByType[mockedType] = TypeFactsImports(root: promoted.worldRoot, buildingMock: true).fulfillers
+			}
 		}
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
