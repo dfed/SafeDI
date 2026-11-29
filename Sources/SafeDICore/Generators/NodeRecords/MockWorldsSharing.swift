@@ -131,7 +131,7 @@ struct MockWorldsSharing: Sendable {
 		let frontierCalls: [MockWorldsSharedGraph.FrontierCall]
 		let rows: MockWorldsRows
 		/// The row the world takes of each shared variant (`MockWorldsRows.rowOfVariantByWorld`).
-		let rowOfVariant: [Int32?]
+		let rowOfVariant: MockWorldsRows.WorldRows
 		let configurations: MockWorldsConfigurationRecords
 		/// What the world's records are declared inside, read from its top graph (`MockWorldsSharing.outerDeclarations(ofMockedType:)`).
 		let outerDeclarations: [Property]
@@ -143,7 +143,7 @@ struct MockWorldsSharing: Sendable {
 		var rowByVariant: [Int32?] {
 			var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
 			for call in frontierCalls {
-				rowByVariant[Int(call.frontierVariant)] = rowOfVariant[Int(call.sharedVariant)]
+				rowByVariant[Int(call.frontierVariant)] = rowOfVariant.row(of: call.sharedVariant)
 			}
 			return rowByVariant
 		}
@@ -205,7 +205,7 @@ struct MockWorldsSharing: Sendable {
 		// Every row the world takes, its frontier's and those they call, holds a record.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
-		var pending = sharedWorld.frontierCalls.map { rowOfVariant[Int($0.sharedVariant)] }
+		var pending = sharedWorld.frontierCalls.map { rowOfVariant.row(of: $0.sharedVariant) }
 		while let row = pending.popLast() {
 			guard let row, case .success = rows.rows[Int(row)].content else { return .reachesSharedVariantThatIsNoRow }
 			guard !isVisited[Int(row)] else { continue }

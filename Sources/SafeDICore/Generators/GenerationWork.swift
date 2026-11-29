@@ -179,6 +179,12 @@ public struct GenerationWork: Sendable {
 		/// Folding the outcomes of the mock worlds' shared graph's variants over its rounds (`TypeFactsOutcomes.Rounds`):
 		/// each variant once, in the round that reaches it first.
 		case findingSharedGraphOutcomes
+		/// Making the mock worlds' rows (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`): each slot written
+		/// of a column by variant of the shared graph, the names read apart, made once per module (three columns), and each
+		/// world's row of each variant it reaches (`MockWorldsRows.WorldRows`), as its walk writes it and as the renumbering
+		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
+		/// worlds times the variants.
+		case writingMockWorldsRowColumns
 	}
 
 	/// The step that did the work.
