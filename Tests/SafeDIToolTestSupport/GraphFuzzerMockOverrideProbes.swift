@@ -80,6 +80,9 @@ struct GraphFuzzerEveryDepthOverrideProbe: Equatable {
 	let paths: [String]
 	/// The paths of `paths` at or beneath an instantiator the probe calls, sorted.
 	var instantiatedPaths = [String]()
+	/// The paths of `paths` at or beneath a type that is built again beneath itself, sorted: the fields a lazy cycle may
+	/// build once per lap, which are judged by the instance the mock holds and not by how often their builder ran.
+	var everyLapPaths = [String]()
 	let pair: DifferentialValueProbePair
 
 	/// The fields the probe sets inside a nested configuration.
@@ -103,7 +106,11 @@ enum GraphFuzzerOverrideSentinel {
 	/// thread reads. `recording(at:_:)` and `recorded(at:_:)` append to `records` instead, with the path of the field
 	/// whose builder built the value, and `built(at:)` is what the builder of the field at a path built: `nil` when it was
 	/// not called, the value when it was called once, and every value when it was called more often. The order of the
-	/// calls is not compared, since production shows no order of construction to compare it with.
+	/// calls is not compared, since production shows no order of construction to compare it with. `built(at:holding:)`
+	/// is instead the instance the mock holds at the path when the builder built it, however often it was called: a lazy
+	/// cycle closes on one builder function, which reads the path's override on every lap. `placement(at:holding:builtOnEveryLap:)`
+	/// judges a field beneath an instantiator the probe called, inside the expression, as a word: `held` when the instance
+	/// held at the path is the one its builder built, once unless the cycle builds it on every lap.
 	static func source(typeNamePrefix: String) -> String {
 		"""
 		\(GraphFuzzerFixture.fileNameMarker)\(typeName(typeNamePrefix: typeNamePrefix)).swift
@@ -114,6 +121,29 @@ enum GraphFuzzerOverrideSentinel {
 			static func built(at path: String) -> Any? {
 				let built = records.filter { $0.0 == path }.map { $0.1 }
 				return built.count == 1 ? built[0] : built.isEmpty ? nil : built
+			}
+
+			static func isBuilt(_ held: Any?, at path: String) -> Bool {
+				guard let held else { return false }
+				let heldObject = held as AnyObject
+				return records.contains { record in record.0 == path && record.1.map { ($0 as AnyObject) === heldObject } == true }
+			}
+
+			static func built(at path: String, holding held: Any?) -> Any? {
+				isBuilt(held, at: path) ? held : built(at: path)
+			}
+
+			static func placement(at path: String, holding held: Any?, builtOnEveryLap: Bool) -> String {
+				let count = records.count { $0.0 == path }
+				return if count == 0 {
+					"never built"
+				} else if count > 1, !builtOnEveryLap {
+					"built " + String(count) + " times"
+				} else if isBuilt(held, at: path) {
+					"held"
+				} else {
+					"another instance held"
+				}
 			}
 
 			static func recording<each Argument, Value>(_ build: @escaping @Sendable (repeat each Argument) -> Value) -> @Sendable (repeat each Argument) -> Value {
@@ -345,7 +375,8 @@ extension GraphFuzzerValueOraclePlan {
 			candidates: candidates,
 			fields: GraphFuzzerMockOverrides.overrideFields(mockFile),
 			configurationFields: configurationFields,
-			place: EveryDepthOverridePlace(path: [], knownAccess: "known", featureAccess: "value", typeNamesOnPath: [mockedTypeName], isInstantiated: false),
+			// An actor's stored properties are isolated to it, so the expression reads none of an actor's.
+			place: EveryDepthOverridePlace(path: [], knownAccess: "known", featureAccess: actorTypeNames.contains(mockedTypeName) ? nil : "value", typeNamesOnPath: [mockedTypeName], isInstantiated: false, isBuiltOnEveryLap: typeNamesBuiltAgainBeneathThemselves.contains(mockedTypeName)),
 			labelsHeldByFeatureValue: ownLabels,
 			leavingConfigurationsTheirBuilders: leavingConfigurationsTheirBuilders,
 			walk: &walk,
@@ -354,24 +385,43 @@ extension GraphFuzzerValueOraclePlan {
 		guard leavingConfigurationsTheirBuilders ? walk.leftConfigurationItsBuilder : walk.fields.count >= 2 else { return nil }
 		let sentinel = GraphFuzzerOverrideSentinel.typeName(typeNamePrefix: fixture.typeNamePrefix)
 		let sortedFields = walk.fields.sorted { $0.path < $1.path }
-		let builtRecords = sortedFields.map { "(\"\($0.path)\", \(sentinel).built(at: \"\($0.path)\"))" }
-		let knownRecords = sortedFields.map { "(\"\($0.path)\", \($0.knownAccess) as Any?)" }
-		// Each instantiator on the way to a field is called once, by both expressions, before either reads a record: the
-		// describer calls instantiators only after the expression has returned. What each call returned follows the
-		// records, so that the instance the mock's instantiator hands out is the one its builder built.
+		// A field beneath an instantiator is judged inside the feature expression, by identity, and both expressions
+		// return a word for it: returning the instances would have the describer walk, for each call the probe makes, a
+		// tree as large as the mock's own, which a graph of screens that open one another cannot afford. A field built by
+		// value is returned as built, unless a cycle builds it on every lap: then the instance the mock holds at its path
+		// is returned where its builder built it, and nothing is compared where the mocked type's value does not hold it.
+		var builtRecords = [String]()
+		var knownRecords = [String]()
+		for field in sortedFields {
+			if field.isInstantiated, let featureAccess = field.featureAccess {
+				builtRecords.append("(\"\(field.path)\", \(sentinel).placement(at: \"\(field.path)\", holding: \(featureAccess) as Any?, builtOnEveryLap: \(field.isBuiltOnEveryLap)) as Any?)")
+				knownRecords.append("(\"\(field.path)\", \"held\" as Any?)")
+			} else if !field.isBuiltOnEveryLap {
+				builtRecords.append("(\"\(field.path)\", \(sentinel).built(at: \"\(field.path)\"))")
+				knownRecords.append("(\"\(field.path)\", \(field.knownAccess) as Any?)")
+			} else if let featureAccess = field.featureAccess {
+				builtRecords.append("(\"\(field.path)\", \(sentinel).built(at: \"\(field.path)\", holding: \(featureAccess) as Any?))")
+				knownRecords.append("(\"\(field.path)\", \(field.knownAccess) as Any?)")
+			}
+		}
+		// Each instantiator on the way to a field is called once, by the feature expression, before it reads a record: the
+		// describer calls instantiators only after the expression has returned.
 		let featureCalls = walk.calls.map { "let \($0.name) = \($0.featureExpression); " }.joined()
-		let knownCalls = walk.calls.map { "let \($0.name) = \($0.knownExpression); " }.joined()
-		let instantiated = walk.calls.isEmpty ? "" : ", [\(walk.calls.map { "(\"\($0.path)\", \($0.name) as Any?)" }.joined(separator: ", "))] as [(String, Any?)]"
+		// The known-right expression makes the same calls and reads nothing they return: a call builds a tree, which
+		// reads each lazily instantiated value that tree receives by value, and the describer then finds that wrapper
+		// already instantiated, on both sides or on neither.
+		let knownCalls = walk.calls.map { "let \($0.name) = \($0.knownExpression); _ = \($0.name); " }.joined()
 		return GraphFuzzerEveryDepthOverrideProbe(
 			mockedTypeName: mockedTypeName,
 			paths: sortedFields.map(\.path),
 			instantiatedPaths: sortedFields.filter(\.isInstantiated).map(\.path),
+			everyLapPaths: sortedFields.filter(\.isBuiltOnEveryLap).map(\.path),
 			pair: DifferentialValueProbePair(
 				name: leavingConfigurationsTheirBuilders
 					? "\(mockedTypeName).mock(safeDIOverrides: every leaf field, each configuration left its builder)"
 					: "\(mockedTypeName).mock(safeDIOverrides: every field at every depth)",
-				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); \(featureCalls)return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]\(instantiated)) }()",
-				knownRightExpression: "{ let known = \(knownRightConstruction); \(knownCalls)return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]\(instantiated)) }()",
+				featureExpression: "{ \(sentinel).records = []; let value = \(mockedTypeName).mock(\((mockArguments + ["safeDIOverrides: .init(\(arguments.joined(separator: ", ")))"]).joined(separator: ", "))); \(featureCalls)return (value, [\(builtRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
+				knownRightExpression: "{ let known = \(knownRightConstruction); \(knownCalls)return (known\(knownRightValuePath), [\(knownRecords.joined(separator: ", "))] as [(String, Any?)]) }()",
 			),
 		)
 	}
@@ -379,19 +429,30 @@ extension GraphFuzzerValueOraclePlan {
 	/// Where the every-depth walk stands: the path of labels to the configuration whose fields it reads, the expression
 	/// that reads the value production built there, the expression that reads the mock's, `nil` where the mocked type's
 	/// value does not hold it, the types built on the way, and whether an instantiator the probe calls is on the way.
+	/// The paths at which a pair enters one instantiator declaration.
+	private static let pathsEnteredPerInstantiatorDeclaration = 2
+
 	private struct EveryDepthOverridePlace {
 		let path: [String]
 		let knownAccess: String
 		let featureAccess: String?
 		let typeNamesOnPath: [String]
 		let isInstantiated: Bool
+		/// Whether a type on the way is built again beneath itself, so that a lazy cycle may call every builder from it
+		/// down once per lap.
+		let isBuiltOnEveryLap: Bool
 	}
 
 	/// What the every-depth walk collects: each field it sets, with the expression that reads production's instance at
 	/// its path, and each instantiator call both expressions make, parents first.
 	private struct EveryDepthOverrideWalk {
-		var fields = [(path: String, knownAccess: String, isInstantiated: Bool)]()
-		var calls = [(name: String, path: String, knownExpression: String, featureExpression: String)]()
+		var fields = [(path: String, knownAccess: String, featureAccess: String?, isInstantiated: Bool, isBuiltOnEveryLap: Bool)]()
+		var calls = [(name: String, path: String, featureExpression: String, knownExpression: String)]()
+		/// How often the walk has entered each instantiator declaration, as its owner's type and its label: a declaration
+		/// is entered at the first two paths that reach it and at no third, so that the walk grows with a graph's
+		/// declarations and not with the paths of screens that open one another, and a closure at one path that reads
+		/// the configuration of the other differs at both.
+		var entriesByInstantiatorDeclaration = [String: Int]()
 		/// Whether the walk left a configuration that holds a field it set without a builder of its own.
 		var leftConfigurationItsBuilder = false
 	}
@@ -424,13 +485,18 @@ extension GraphFuzzerValueOraclePlan {
 				labelsHeldByFeatureValue?.contains(candidate.label) == false ? nil : "\(access).\(candidate.label)"
 			}
 			if candidate.isBuiltByInstantiator {
-				guard let instantiatorAccess = featureAccess else { continue }
+				guard let instantiatorAccess = featureAccess,
+				      let ownerTypeName = place.typeNamesOnPath.last,
+				      walk.entriesByInstantiatorDeclaration["\(ownerTypeName).\(candidate.label)", default: 0] < Self.pathsEnteredPerInstantiatorDeclaration
+				else { continue }
+				walk.entriesByInstantiatorDeclaration["\(ownerTypeName).\(candidate.label)", default: 0] += 1
 				let name = "instantiated\(walk.calls.count)"
-				walk.calls.append((name: name, path: pathText, knownExpression: "\(knownAccess).instantiate(\(candidate.instantiateArgument))", featureExpression: "\(instantiatorAccess).instantiate(\(candidate.instantiateArgument))"))
+				walk.calls.append((name: name, path: pathText, featureExpression: "\(instantiatorAccess).instantiate(\(candidate.instantiateArgument))", knownExpression: "\(knownAccess).instantiate(\(candidate.instantiateArgument))"))
 				knownAccess = name
 				featureAccess = name
 			}
 			let isInstantiated = place.isInstantiated || candidate.isBuiltByInstantiator
+			let isBuiltOnEveryLap = place.isBuiltOnEveryLap || typeNamesBuiltAgainBeneathThemselves.contains(candidate.builtTypeName)
 			var nestedArguments = [String]()
 			if kind == .configuration,
 			   candidate.propertyTypeName == GraphFuzzerMockMirrorModel.unqualifiedName(of: candidate.builtTypeName),
@@ -440,7 +506,7 @@ extension GraphFuzzerValueOraclePlan {
 					candidates: everyDepthOverrideCandidatesByTypeName[candidate.builtTypeName] ?? [],
 					fields: configurationFields[candidate.builtTypeName] ?? [],
 					configurationFields: configurationFields,
-					place: EveryDepthOverridePlace(path: fieldPath, knownAccess: knownAccess, featureAccess: featureAccess, typeNamesOnPath: place.typeNamesOnPath + [candidate.builtTypeName], isInstantiated: isInstantiated),
+					place: EveryDepthOverridePlace(path: fieldPath, knownAccess: knownAccess, featureAccess: featureAccess, typeNamesOnPath: place.typeNamesOnPath + [candidate.builtTypeName], isInstantiated: isInstantiated, isBuiltOnEveryLap: isBuiltOnEveryLap),
 					labelsHeldByFeatureValue: nil,
 					leavingConfigurationsTheirBuilders: leavingConfigurationsTheirBuilders,
 					walk: &walk,
@@ -451,7 +517,7 @@ extension GraphFuzzerValueOraclePlan {
 				arguments.append("\(candidate.label): .init(\(nestedArguments.joined(separator: ", ")))")
 				continue
 			}
-			walk.fields.append((path: pathText, knownAccess: knownAccess, isInstantiated: isInstantiated))
+			walk.fields.append((path: pathText, knownAccess: knownAccess, featureAccess: featureAccess, isInstantiated: isInstantiated, isBuiltOnEveryLap: isBuiltOnEveryLap))
 			let pathLiteral = "\"\(pathText)\""
 			arguments.append("\(candidate.label): " + overrideArgument(
 				of: candidate,

@@ -1763,6 +1763,27 @@ struct GraphFuzzerValueOraclePlan {
 			}
 		}
 		self.everyDepthOverrideCandidatesByTypeName = everyDepthOverrideCandidatesByTypeName
+		// The types a walk from the type's own dependencies, of every kind, reaches the type again from.
+		var builtTypeNamesByTypeName = [String: [String]]()
+		for typeName in model.typeOrder {
+			builtTypeNamesByTypeName[typeName] = model.propertiesToGenerate(ofTypeNamed: typeName).compactMap { propertyToGenerate in
+				switch propertyToGenerate {
+				case let .instantiated(_, scopeTypeName, _):
+					scopeTypeName
+				case .aliased:
+					nil
+				}
+			}
+		}
+		typeNamesBuiltAgainBeneathThemselves = Set(model.typeOrder.filter { typeName in
+			var reached = Set<String>()
+			var pending = builtTypeNamesByTypeName[typeName] ?? []
+			while let next = pending.popLast() {
+				guard reached.insert(next).inserted else { continue }
+				pending += builtTypeNamesByTypeName[next] ?? []
+			}
+			return reached.contains(typeName)
+		})
 		overrideCandidatesByTypeName = everyDepthOverrideCandidatesByTypeName.mapValues { $0.filter { !$0.isBuiltByInstantiator } }
 		var instantiateParametersByExtensionTypeName = [String: [String]]()
 		for typeName in model.typeOrder {
@@ -1831,6 +1852,9 @@ struct GraphFuzzerValueOraclePlan {
 	let overrideCandidatesByTypeName: [String: [GraphFuzzerOverrideCandidate]]
 	/// Those, and each type's instantiators of a type that forwards nothing, which the every-depth override oracle calls.
 	let everyDepthOverrideCandidatesByTypeName: [String: [GraphFuzzerOverrideCandidate]]
+	/// The types of the graph that are built again beneath themselves, through dependencies of any kind: a lazy cycle
+	/// closes on one builder function, so a mock reads one override of such a type, and of what it builds, on every lap.
+	let typeNamesBuiltAgainBeneathThemselves: Set<String>
 	/// The parameters of each of the graph's extensions' `instantiate(…)`, each as declared, by the type it builds.
 	let instantiateParametersByExtensionTypeName: [String: [String]]
 	/// The hand-written mock of each type of the graph that returns one of the type's additional types, by the type: a
@@ -2372,6 +2396,8 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	var everyDepthOverrideNestedFieldCount = 0
 	/// Those of the fields at or beneath an instantiator the pair calls.
 	var everyDepthOverrideInstantiatedFieldCount = 0
+	/// Those of the fields a lazy cycle may build once per lap, which are judged by the instance the mock holds.
+	var everyDepthOverrideEveryLapFieldCount = 0
 	/// The pairs that set every leaf field and leave each configuration its own builder.
 	var everyDepthOverrideLeafPairCount = 0
 	/// The compared pairs of a mock of a type built twice with differing pins against production's build of it
@@ -2416,6 +2442,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 			everyDepthOverrideFieldCount += probe.paths.count
 			everyDepthOverrideNestedFieldCount += probe.nestedPaths.count
 			everyDepthOverrideInstantiatedFieldCount += probe.instantiatedPaths.count
+			everyDepthOverrideEveryLapFieldCount += probe.everyLapPaths.count
 		}
 		everyDepthOverrideLeafPairCount += valueOracle.leafOverrideProbes.count
 		if plan.pinnedPlacePair != nil {
@@ -2448,6 +2475,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields.append("everyDepthOverrideFields=\(everyDepthOverrideFieldCount)")
 		fields.append("everyDepthOverrideNestedFields=\(everyDepthOverrideNestedFieldCount)")
 		fields.append("everyDepthOverrideInstantiatedFields=\(everyDepthOverrideInstantiatedFieldCount)")
+		fields.append("everyDepthOverrideEveryLapFields=\(everyDepthOverrideEveryLapFieldCount)")
 		fields.append("everyDepthOverrideLeafPairs=\(everyDepthOverrideLeafPairCount)")
 		fields.append("pinnedPlacePairs=\(pinnedPlacePairCount)")
 		fields.append("nestedCyclePairs=\(nestedCyclePairCount)")
