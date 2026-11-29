@@ -87,16 +87,11 @@ extension TypeKeyLayout {
 	/// none where every leaf reads.
 	mutating func readLeafDescendants() -> Set<Int32> {
 		guard !leafBodies.isEmpty, let classes = prelaidRows?.classes else { return [] }
-		var rowsToWalk = Set<Int32>()
-		// A body this layout reads stands for a leaf’s whole class or for none of it.
-		for owner in membersByClass.indices.dropFirst() where membersByClass[owner].contains(where: leafBodies.contains) && !membersByClass[owner].allSatisfy(leafBodies.contains) {
-			for member in membersByClass[owner] where leafBodies.contains(member) {
-				if let row = bodies[member].record?.row {
-					rowsToWalk.insert(row)
-				}
-			}
+		// A body this layout reads stands for a leaf’s whole class or for none of it, or the world walks every row.
+		for owner in membersByClass.indices.dropFirst() where membersByClass[owner].contains(where: leafBodies.contains) {
+			guard membersByClass[owner].allSatisfy(leafBodies.contains) else { return Set(leafBodies.compactMap { bodies[$0].record?.row }) }
 		}
-		guard rowsToWalk.isEmpty else { return rowsToWalk }
+		var rowsToWalk = Set<Int32>()
 		var headersOfReadBodies = Set<String>()
 		for owner in membersByClass.indices.dropFirst() where leafSkeleton(ofClass: owner) == nil {
 			for member in membersByClass[owner] where skeletonsByBody[member] == nil {
