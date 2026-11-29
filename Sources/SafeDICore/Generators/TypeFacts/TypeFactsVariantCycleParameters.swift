@@ -64,9 +64,43 @@ struct TypeFactsVariantCycleParameters {
 		closingCallsByVariant[variant] ?? []
 	}
 
+	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
+	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
+	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them; empty for a
+	/// `nil` entry and at a place whose function takes none. One pass along the route.
+	func parameterLabelsAtEachPlace(along route: [DeclarationID?]) -> [[String]] {
+		var membersAboveByGroup = [Int32: [DeclarationID]]()
+		return route.map { declaration in
+			guard let declaration else { return [] }
+			let group = cycleGroups[Int(declaration)]
+			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []])
+			if group >= 0 {
+				membersAboveByGroup[group, default: []].append(declaration)
+			}
+			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+		}
+	}
+
+	/// The members of `declaration`'s group on `path`, outermost first, that the place of its function keeps
+	/// (`TypeFactsCycleFunctionParameters.Place.componentMembersAbove`); none for a declaration in no group. `path` may
+	/// hold the members of the group alone.
+	func placeMembers(of declaration: DeclarationID, in path: [DeclarationID]) -> [DeclarationID] {
+		TypeFactsGraph.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups)
+	}
+
+	/// The parameters the function of `place` takes, with their receivers, in the order it takes them; empty at a place
+	/// whose function takes none, or that is no place of a variant.
+	func parameters(atPlace place: TypeFactsCycleFunctionParameters.Place) -> [Parameter] {
+		parametersByPlace[place] ?? []
+	}
+
 	let parametersByVariant: [VariantID: [Parameter]]
 	let parametersAtEachPlaceByVariant: [VariantID: [[Parameter]]]
 	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
+	/// The parameters each place's function takes, for the places a variant is met at whose function takes one.
+	let parametersByPlace: [TypeFactsCycleFunctionParameters.Place: [Parameter]]
+	/// Each declaration's group (`TypeFactsCycleFunctionParameters.cycleGroups`).
+	let cycleGroups: [Int32]
 }
 
 extension TypeFactsGraph {
@@ -138,6 +172,7 @@ extension TypeFactsGraph {
 		var parametersByVariant = [VariantID: [TypeFactsVariantCycleParameters.Parameter]]()
 		var parametersAtEachPlaceByVariant = [VariantID: [[TypeFactsVariantCycleParameters.Parameter]]]()
 		var closingCallsByVariant = [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]()
+		var placeParametersByPlace = [CyclePlace: [TypeFactsVariantCycleParameters.Parameter]]()
 		if !parametersByPlace.isEmpty {
 			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
 			// the order the walk meets them; each place of a variant is visited once.
@@ -161,6 +196,7 @@ extension TypeFactsGraph {
 							placeParameters.append(TypeFactsVariantCycleParameters.Parameter(parameter: parameter, receiver: receiver))
 						}
 					}
+					placeParametersByPlace[place] = placeParameters
 					var parametersAtEachPlace = parametersAtEachPlaceByVariant[variant, default: []]
 					if !parametersAtEachPlace.contains(where: { $0.map(\.identity) == placeParameters.map(\.identity) }) {
 						parametersAtEachPlace.append(placeParameters)
@@ -180,6 +216,6 @@ extension TypeFactsGraph {
 				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
-		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant, closingCallsByVariant: closingCallsByVariant)
+		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, parametersAtEachPlaceByVariant: parametersAtEachPlaceByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups)
 	}
 }

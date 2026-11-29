@@ -144,7 +144,9 @@ struct SeamPlacesDeclarationDrafter {
 				accessCause: fieldAccess?.cause,
 				declaringType: declaringType,
 				declarationLocation: binding.declarationLocation < 0 ? nil : world.declarationLocations[Int(binding.declarationLocation)],
-				isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable,
+				// Only a seam parameter's field is received only if available (`declaration(of:)` of a parameter below), as the
+				// tree's path declarations hold it: a value renamed only if available is bound as its optional form.
+				isReceivedOnlyIfAvailable: false,
 				parameterTakingType: binding.parameterTakingType < 0 ? nil : world.typeTable[Int(binding.parameterTakingType)],
 				isSeamParameter: binding.isSeamParameter,
 			),

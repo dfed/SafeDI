@@ -40,6 +40,8 @@ struct SeamPlacesLevelAssembly {
 	/// Whether some variant's function takes different cycle parameters at different places
 	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
 	let takesDifferentCycleParametersAtSomePlace: Bool
+	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesCycleParameters.solved`).
+	let variantCycleParameters: TypeFactsVariantCycleParameters?
 }
 
 extension SeamPlacesDrafts {
@@ -465,6 +467,7 @@ extension SeamPlacesDrafts {
 			passingUpLevelByCall: passingUpLevelByCall,
 			entryLevelByCall: entryLevelByCall,
 			takesDifferentCycleParametersAtSomePlace: cycleParameters.takesDifferentParametersAtSomePlace,
+			variantCycleParameters: cycleParameters.solved,
 		)
 	}
 }
