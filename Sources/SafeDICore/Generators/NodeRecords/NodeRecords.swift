@@ -828,7 +828,7 @@ struct NodeRecords: Sendable {
 			for variant in postOrder {
 				reachesCycleVariant[Int(variant)] = cycleVariantIndex[Int(variant)] != nil || entries[Int(variant)].contains { entry in
 					switch entry {
-					case let .place(callee), let .closer(closingOn: callee):
+					case let .place(callee), let .closer(closingOn: callee, building: _):
 						reachesCycleVariant[Int(callee)]
 					}
 				}
@@ -875,7 +875,7 @@ struct NodeRecords: Sendable {
 	/// a place of its own.
 	private static func calledVariant(of entry: BodyEntry, cycleVariantIndex: [Int?]) -> Int? {
 		switch entry {
-		case let .place(callee), let .closer(closingOn: callee):
+		case let .place(callee), let .closer(closingOn: callee, building: _):
 			cycleVariantIndex[Int(callee)]
 		}
 	}

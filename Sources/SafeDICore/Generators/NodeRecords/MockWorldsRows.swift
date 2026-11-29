@@ -563,6 +563,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration)
 	}
 
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels)
+	}
+
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
