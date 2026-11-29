@@ -2493,7 +2493,7 @@ extension DependencyTreeGenerator {
 			),
 			callRoutes: shapedBuilders.callRoutes,
 			routeMembersBySite: shapedBuilders.routeMembersBySite,
-			siteIDBySitePath: holesAndPlaces.siteIDBySitePath,
+			sitePathsInWalkOrder: holesAndPlaces.sitePathsInWalkOrder,
 		)
 	}
 

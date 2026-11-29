@@ -74,6 +74,11 @@ extension NodeRecords {
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
 		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> [GeneratedCode],
 	) throws -> [GeneratedCode] {
+		// Each own site's key by its path, its position in the order the tree reaches the sites, keyed once for the walk.
+		var siteIDBySitePath = [[Property]: SeamSiteID]()
+		for (ordinal, sitePath) in seamHoles.sitePathsInWalkOrder.enumerated() where siteIDBySitePath[sitePath] == nil {
+			siteIDBySitePath[sitePath] = SeamSiteID(ordinal: Int32(ordinal))
+		}
 		var placesBySite = [SeamHolePathPlace: GeneratedCode]()
 		var holePlaceCount = 0
 		var isPlacedOnce = [Bool](repeating: false, count: world.variantCount)
@@ -111,7 +116,7 @@ extension NodeRecords {
 				stack.removeLast()
 				let isHole = kinds[Int(world.declaration(of: top.variant))] == .seamHole
 				let site: SeamSiteID? = if isHole {
-					seamHoles.siteID(at: sitePath)
+					siteIDBySitePath[sitePath]
 				} else {
 					top.firstSite
 				}

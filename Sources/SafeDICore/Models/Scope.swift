@@ -3071,7 +3071,7 @@ struct SeamHoles: Sendable {
 		seamType = nil
 		routeCasesByCall = [:]
 		sitesByPath = [:]
-		siteIDsByPath = [:]
+		sitePathsInWalkOrder = []
 		routeMembersByPath = [:]
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
@@ -3289,7 +3289,7 @@ struct SeamHoles: Sendable {
 		self.memberCallsInsideFunctionByPath = memberCallsInsideFunctionByPath
 		self.seamType = seamType
 		self.sitesByPath = sitesByPath
-		siteIDsByPath = [:]
+		sitePathsInWalkOrder = []
 		self.routeMembersByPath = routeMembersByPath
 		self.passedUpHolesBySite = passedUpHolesBySite
 		self.valuesBindingsByPath = valuesBindingsByPath
@@ -3510,11 +3510,6 @@ struct SeamHoles: Sendable {
 		sitesByPath[sitePath]
 	}
 
-	/// The own site at `sitePath`, numbered in the order the seam's tree reaches the sites, as the site walk numbers them
-	/// (`SeamSiteWalk`); `nil` when the seam's root holds none.
-	func siteID(at sitePath: [Property]) -> SeamSiteID? {
-		siteIDsByPath[sitePath]
-	}
 
 	/// The hole whose site is the property at the end of `sitePath`, which the generator at `cursor` builds: the one hole
 	/// of the site's own case, where the seam's facts graph holds the signature's own cases and places the generator and
@@ -3614,8 +3609,10 @@ struct SeamHoles: Sendable {
 
 	private let routeCasesByCall: [RouteCall: RouteCase]
 	private let sitesByPath: [[Property]: SeamSignature.Hole]
-	/// Each own site by its path, numbered in the order the seam's tree reaches them (`ScopeGenerator.SeamRoot.siteIDBySitePath`).
-	private var siteIDsByPath: [[Property]: SeamSiteID]
+	/// The path of each own site, in the order the seam's tree reaches them, as the site walk numbers them (`SeamSiteWalk`):
+	/// a site's key (`SeamSiteID`) is its position (`ScopeGenerator.SeamRoot.sitePathsInWalkOrder`). Empty when the seam's
+	/// root holds none.
+	private(set) var sitePathsInWalkOrder: [[Property]]
 	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
@@ -4049,7 +4046,7 @@ extension SeamHoles {
 	init(of seamRoot: ScopeGenerator.SeamRoot, seamType: TypeDescription) {
 		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
 		placesCursorWorld = seamRoot.placesCursorWorld
-		siteIDsByPath = seamRoot.siteIDBySitePath
+		sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
 		if placesCursorWorld?.ownCaseByKey != nil {
 			var holeCountByCase = [Int: Int]()
 			for caseIndex in seamRoot.signature.caseIndexByHole {

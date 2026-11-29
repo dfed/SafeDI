@@ -5230,10 +5230,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// (`SeamPlacesCursor`): set only on the root a pass builds its tree from, once the signature it is built from holds
 		/// a hole, and never kept past the pass.
 		var placesCursorWorld: SeamPlacesCursorWorld?
-		/// Each of the seam's own sites' key (`SeamSiteID`), by its site path, in the order the seam's tree reaches its sites
-		/// (`SeamBuilderParameters.HolesAndPlaces.siteIDBySitePath`). As `callRoutes`, only the generation of the seam's own
-		/// tree reads it, so no signature holds it and no module info file stores it.
-		var siteIDBySitePath = [[Property]: SeamSiteID]()
+		/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
+		/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
+		/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
+		var sitePathsInWalkOrder = [[Property]]()
 
 		/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 		/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it

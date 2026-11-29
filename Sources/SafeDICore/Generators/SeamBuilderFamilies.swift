@@ -1423,7 +1423,7 @@ extension DependencyTreeGenerator {
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
 			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
-			marked.siteIDBySitePath = seamRoot.siteIDBySitePath
+			marked.sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
 			return marked
 		}
 	}
