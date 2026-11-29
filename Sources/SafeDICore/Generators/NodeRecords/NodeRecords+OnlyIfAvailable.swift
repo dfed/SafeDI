@@ -48,7 +48,8 @@ extension NodeRecords {
 	/// The record of `declaration`'s place in `variant`, a node of kind `receivesOnlyIfAvailable`: a `builtByInitializer`
 	/// record whose construction is passed `nil` for each receive only if available `answers` finds unavailable there, and
 	/// the instance of each of `lazilyInstantiatedInstanceProperties`, those the variant's key says a lazy wrapper answers
-	/// (`lazilyInstantiatedInstanceProperties(of:variant:in:)`).
+	/// (`lazilyInstantiatedInstanceProperties(of:variant:in:)`), and of each wrapper a seam's root holds a parameter in that
+	/// is the nearest declaration of a receive (`OnlyIfAvailableAnswers.rootWrappersInstancesRead(by:)`).
 	static func receivesOnlyIfAvailableRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -63,7 +64,7 @@ extension NodeRecords {
 			variant: variant,
 			in: world,
 			unavailableProperties: answers.unavailableProperties(of: variant),
-			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
+			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)),
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)
@@ -472,10 +473,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 		unavailablePropertiesByVariant[Int(variant)]
 	}
 
-	/// The receives only if available of `variant` whose nearest declaration is a parameter a seam's root holds in a
-	/// `LazilyInstantiated`, whose instance the tree reads.
-	func receivesReadingRootWrappersInstance(of variant: VariantID) -> Set<Property> {
-		receivesReadingRootWrappersInstanceByVariant[Int(variant)]
+	/// The instances `variant`'s construction reads of the `LazilyInstantiated` wrappers a seam's root holds its parameters
+	/// in: one for each receive only if available of the variant whose nearest declaration is such a parameter, which the
+	/// tree passes the wrapper's instance (`lazilyInstantiatedInstanceSource(of:boundAs:)`). The variant's key does not say
+	/// so, since rule 1 keys that read alike whether the root's parameter answers it or nothing does.
+	func rootWrappersInstancesRead(by variant: VariantID) -> Set<Property> {
+		Set(receivesReadingRootWrappersInstanceByVariant[Int(variant)].map(\.asUnwrappedProperty))
 	}
 
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins

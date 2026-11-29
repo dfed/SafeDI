@@ -627,7 +627,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			""",
 		])
 		let seamReports = reports.filter { $0.root == "Vault" }
-		#expect(seamReports.map(\.refusal) == ["ownSeamRoot"])
+		#expect(seamReports.map(\.refusal) == [nil])
 		#expect(seamReports.flatMap(\.differences) == [])
 	}
 
@@ -688,7 +688,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			""",
 		])
 		let seamReports = reports.filter { $0.root == "Vault" }
-		#expect(seamReports.map(\.refusal) == ["ownSeamRoot"])
+		#expect(seamReports.map(\.refusal) == [nil])
 		#expect(seamReports.flatMap(\.differences) == [])
 	}
 
@@ -697,7 +697,8 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	mutating func generate_readsTheInstanceOfWhatTheSeamsRootIsHanded_whenOneTypeRenamesItsDeferredParameterOnlyIfAvailableBeneathTheRootAndBeneathADeclarationOfItsLabel() async throws {
 		// `Store` renames `database` only if available beneath `Vault`, whose initializer holds it in a `LazilyInstantiated`,
 		// and beneath `Cache`, which declares a `database` of its own: the tree reads the wrapper's instance at the first
-		// place and `Cache`'s value at the second, which one record of `Store` cannot write, so the world is refused as `lazy`.
+		// place and `Cache`'s value at the second. The seam's root's keys are seeded from its parameters, so the two calls
+		// key `Store` apart, a variant each, whose records write each read as the tree does.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
@@ -752,8 +753,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			""",
 		])
 		let seamReports = reports.filter { $0.root == "Vault" }
-		#expect(seamReports.map(\.refusal) == ["lazy"])
-		#expect(seamReports.map(\.everyRefusal) == [["lazy"]])
+		#expect(seamReports.map(\.refusal) == [nil])
 		#expect(seamReports.flatMap(\.differences) == [])
 	}
 
@@ -762,7 +762,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	mutating func generate_readsTheInstanceOfWhatTheSeamsRootIsHanded_whenATypeBeneathTheSeamReceivesItsDeferredParameterOnlyIfAvailable() async throws {
 		// `Vault`'s initializer holds `database` in a `LazilyInstantiated`, which `Index` receives and is the nearest
 		// declaration of `Entry`'s receive only if available. Rule 1 keys that read alike whether the root's parameter
-		// answers it or nothing does, so the receive refuses the world as `lazy`; the tree writes it meanwhile.
+		// answers it or nothing does, so the answers find the wrapper, and the record passes its instance, as the tree does.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
@@ -804,8 +804,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			""",
 		])
 		let seamReports = reports.filter { $0.root == "Vault" }
-		#expect(seamReports.map(\.refusal) == ["lazy"])
-		#expect(seamReports.map(\.everyRefusal) == [["lazy"]])
+		#expect(seamReports.map(\.refusal) == [nil])
 		#expect(seamReports.flatMap(\.differences) == [])
 	}
 
