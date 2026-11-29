@@ -6115,110 +6115,110 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	/// Seven types, each building the next three through `Instantiator`s, but `T4`, which builds them through
 	/// `SendableInstantiator`s, beneath a mocked `Hub`.
 	private static let sevenTypeCycleTypes = #"""
-		import SafeDI
+	import SafeDI
 
-		@Instantiable(generateMock: true)
-		public final class Hub: Instantiable {
-			public init(id: String, t0Builder: Instantiator<T0>) {
-				self.id = id
-				self.t0Builder = t0Builder
-			}
-
-			@Forwarded public let id: String
-			@Instantiated public let t0Builder: Instantiator<T0>
+	@Instantiable(generateMock: true)
+	public final class Hub: Instantiable {
+		public init(id: String, t0Builder: Instantiator<T0>) {
+			self.id = id
+			self.t0Builder = t0Builder
 		}
 
-		@Instantiable
-		public final class T0: Instantiable {
-			public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
-				self.t1Builder = t1Builder
-				self.t2Builder = t2Builder
-				self.t3Builder = t3Builder
-			}
+		@Forwarded public let id: String
+		@Instantiated public let t0Builder: Instantiator<T0>
+	}
 
-			@Instantiated public let t1Builder: Instantiator<T1>
-			@Instantiated public let t2Builder: Instantiator<T2>
-			@Instantiated public let t3Builder: Instantiator<T3>
+	@Instantiable
+	public final class T0: Instantiable {
+		public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
+			self.t1Builder = t1Builder
+			self.t2Builder = t2Builder
+			self.t3Builder = t3Builder
 		}
 
-		@Instantiable
-		public final class T1: Instantiable {
-			public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
-				self.t2Builder = t2Builder
-				self.t3Builder = t3Builder
-				self.t4Builder = t4Builder
-			}
+		@Instantiated public let t1Builder: Instantiator<T1>
+		@Instantiated public let t2Builder: Instantiator<T2>
+		@Instantiated public let t3Builder: Instantiator<T3>
+	}
 
-			@Instantiated public let t2Builder: Instantiator<T2>
-			@Instantiated public let t3Builder: Instantiator<T3>
-			@Instantiated public let t4Builder: Instantiator<T4>
+	@Instantiable
+	public final class T1: Instantiable {
+		public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+			self.t2Builder = t2Builder
+			self.t3Builder = t3Builder
+			self.t4Builder = t4Builder
 		}
 
-		@Instantiable
-		public final class T2: Instantiable {
-			public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>) {
-				self.t3Builder = t3Builder
-				self.t4Builder = t4Builder
-				self.t5Builder = t5Builder
-			}
+		@Instantiated public let t2Builder: Instantiator<T2>
+		@Instantiated public let t3Builder: Instantiator<T3>
+		@Instantiated public let t4Builder: Instantiator<T4>
+	}
 
-			@Instantiated public let t3Builder: Instantiator<T3>
-			@Instantiated public let t4Builder: Instantiator<T4>
-			@Instantiated public let t5Builder: Instantiator<T5>
+	@Instantiable
+	public final class T2: Instantiable {
+		public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>) {
+			self.t3Builder = t3Builder
+			self.t4Builder = t4Builder
+			self.t5Builder = t5Builder
 		}
 
-		@Instantiable
-		public final class T3: Instantiable {
-			public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t6Builder: Instantiator<T6>) {
-				self.t4Builder = t4Builder
-				self.t5Builder = t5Builder
-				self.t6Builder = t6Builder
-			}
+		@Instantiated public let t3Builder: Instantiator<T3>
+		@Instantiated public let t4Builder: Instantiator<T4>
+		@Instantiated public let t5Builder: Instantiator<T5>
+	}
 
-			@Instantiated public let t4Builder: Instantiator<T4>
-			@Instantiated public let t5Builder: Instantiator<T5>
-			@Instantiated public let t6Builder: Instantiator<T6>
+	@Instantiable
+	public final class T3: Instantiable {
+		public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t6Builder: Instantiator<T6>) {
+			self.t4Builder = t4Builder
+			self.t5Builder = t5Builder
+			self.t6Builder = t6Builder
 		}
 
-		@Instantiable
-		public final class T4: Instantiable {
-			public init(t5Builder: SendableInstantiator<T5>, t6Builder: SendableInstantiator<T6>, t0Builder: SendableInstantiator<T0>) {
-				self.t5Builder = t5Builder
-				self.t6Builder = t6Builder
-				self.t0Builder = t0Builder
-			}
+		@Instantiated public let t4Builder: Instantiator<T4>
+		@Instantiated public let t5Builder: Instantiator<T5>
+		@Instantiated public let t6Builder: Instantiator<T6>
+	}
 
-			@Instantiated public let t5Builder: SendableInstantiator<T5>
-			@Instantiated public let t6Builder: SendableInstantiator<T6>
-			@Instantiated public let t0Builder: SendableInstantiator<T0>
+	@Instantiable
+	public final class T4: Instantiable {
+		public init(t5Builder: SendableInstantiator<T5>, t6Builder: SendableInstantiator<T6>, t0Builder: SendableInstantiator<T0>) {
+			self.t5Builder = t5Builder
+			self.t6Builder = t6Builder
+			self.t0Builder = t0Builder
 		}
 
-		@Instantiable
-		public final class T5: Instantiable {
-			public init(t6Builder: Instantiator<T6>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
-				self.t6Builder = t6Builder
-				self.t0Builder = t0Builder
-				self.t1Builder = t1Builder
-			}
+		@Instantiated public let t5Builder: SendableInstantiator<T5>
+		@Instantiated public let t6Builder: SendableInstantiator<T6>
+		@Instantiated public let t0Builder: SendableInstantiator<T0>
+	}
 
-			@Instantiated public let t6Builder: Instantiator<T6>
-			@Instantiated public let t0Builder: Instantiator<T0>
-			@Instantiated public let t1Builder: Instantiator<T1>
+	@Instantiable
+	public final class T5: Instantiable {
+		public init(t6Builder: Instantiator<T6>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+			self.t6Builder = t6Builder
+			self.t0Builder = t0Builder
+			self.t1Builder = t1Builder
 		}
 
-		@Instantiable
-		public final class T6: Instantiable {
-			public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
-				self.t0Builder = t0Builder
-				self.t1Builder = t1Builder
-				self.t2Builder = t2Builder
-			}
+		@Instantiated public let t6Builder: Instantiator<T6>
+		@Instantiated public let t0Builder: Instantiator<T0>
+		@Instantiated public let t1Builder: Instantiator<T1>
+	}
 
-			@Instantiated public let t0Builder: Instantiator<T0>
-			@Instantiated public let t1Builder: Instantiator<T1>
-			@Instantiated public let t2Builder: Instantiator<T2>
+	@Instantiable
+	public final class T6: Instantiable {
+		public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
+			self.t0Builder = t0Builder
+			self.t1Builder = t1Builder
+			self.t2Builder = t2Builder
 		}
-		"""#
+
+		@Instantiated public let t0Builder: Instantiator<T0>
+		@Instantiated public let t1Builder: Instantiator<T1>
+		@Instantiated public let t2Builder: Instantiator<T2>
+	}
+	"""#
 
 	private var filesToDelete: [URL]
 }
