@@ -308,7 +308,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if pinning.isPinnedAtEveryCall {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
-						if binding.isRootWrappersInstance(readBy: dependency.property) {
+						if try binding.readsRootWrappersInstance(dependency.property) {
 							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
 						}
 						if !pinning.pins.isEmpty {
@@ -342,7 +342,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, readsRootWrappersInstance: binding.isRootWrappersInstance(readBy: fulfillingProperty))
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						renameBindingByVariant[Int(callee)] = .boundToNil
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
@@ -401,7 +401,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?) -> [Binding]? {
 		var nearest = bindings.filter { $0.state == .available || $0.property.propertyType.isInstantiator }
 		if !nearest.contains(where: { $0.state == .available }), let hidden = shadowed?.first(where: { $0.state == .available || $0.state == .hiddenAvailable }) {
-			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable, rootWrappersInstance: hidden.rootWrappersInstance))
+			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable, rootWrappersInstance: hidden.rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls))
 		}
 		return nearest.isEmpty ? nil : nearest
 	}
@@ -413,18 +413,24 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declarations that differ only in that one's is the optional form of the other's, the variant sees the optional
 	/// ones, which the same parameter carries. Each merge only adds a label or makes a declaration optional, so the
 	/// result does not depend on the order the calls are met in.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise, and
-	///   `lazy` where they see alike declarations of which only one is the wrapper a seam's root is handed, read as its
-	///   instance.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
+	///   Where they see alike declarations of which only one is the wrapper a seam's root is handed, the variant sees it
+	///   marked, so that a read of its instance is refused as `lazy` (`Binding.readsRootWrappersInstanceAtSomeCalls`).
 	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]]) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				guard existingBindings.map(\.unwrapped) == bindings.map(\.unwrapped) else {
-					// One function reads the instance of the wrapper a seam's root is handed, or a value, for every call.
-					throw existingBindings.map(\.unwrapped.declared) == bindings.map(\.unwrapped.declared) ? .lazy : .onlyIfAvailableAnsweredApart
+				guard existingBindings.map(\.unwrapped.declared) == bindings.map(\.unwrapped.declared) else { throw .onlyIfAvailableAnsweredApart }
+				merged[label] = zip(existingBindings, bindings).map { existingBinding, binding in
+					var mergedBinding = existingBinding.property.typeDescription.isOptional ? existingBinding : binding
+					// Where only one call sees the wrapper a seam's root holds, a read of its instance is one the variant's one
+					// function cannot write for both calls (`readsRootWrappersInstanceAtSomeCalls`).
+					mergedBinding.rootWrappersInstance = existingBinding.rootWrappersInstance ?? binding.rootWrappersInstance
+					mergedBinding.readsRootWrappersInstanceAtSomeCalls = existingBinding.readsRootWrappersInstanceAtSomeCalls
+						|| binding.readsRootWrappersInstanceAtSomeCalls
+						|| existingBinding.rootWrappersInstance != binding.rootWrappersInstance
+					return mergedBinding
 				}
-				merged[label] = zip(existingBindings, bindings).map { $0.property.typeDescription.isOptional ? $0 : $1 }
 			} else {
 				merged[label] = bindings
 			}
@@ -517,6 +523,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// Where the property is a parameter a seam's root holds in a `LazilyInstantiated`, or a wrapper it is handed, the
 		/// instance the tree reads through that wrapper.
 		var rootWrappersInstance: Property?
+		/// Whether the calls of a variant that see this declaration see `rootWrappersInstance` at some of them only, so that a
+		/// read of the instance, which the tree reads through the root's wrapper at those calls and as a value at the others,
+		/// is one the variant's one function cannot write.
+		var readsRootWrappersInstanceAtSomeCalls = false
 
 		/// The declaration apart from how it is read.
 		var declared: Binding {
@@ -524,13 +534,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
-		func isRootWrappersInstance(readBy property: Property) -> Bool {
-			rootWrappersInstance == property.asUnwrappedProperty
+		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
+		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
+			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
+			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
+			return readsInstance
 		}
 
 		/// The declaration of the unwrapped form of the property, built as this one is.
 		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance)
+			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls)
 		}
 	}
 
