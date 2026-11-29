@@ -166,7 +166,8 @@ extension ScopeGenerator {
 			indent: bodyIndent,
 			lines: &bindingLines,
 		)
-		// The shared bodies of the calls' fills, declared once before the tree, which captures nothing.
+		// The shared bodies of the calls' fills that two or more fills call, declared once before the tree, which captures
+		// nothing; the one fill that calls any other holds it, as a fill that shares no body does.
 		bindingLines.insert(contentsOf: walk.fillBodies.map { $0.hoisted(atIndentation: bodyIndent, isSendable: $0.isSendable, omittingRootFunctionsNamed: []).spelled() }, at: rootReceiverBindingIndex)
 		// The mocked type is passed its own dependencies by label, and the builder functions beneath bind theirs, so the root's
 		// level names apart only labels neither reads.
@@ -418,6 +419,13 @@ extension MockLowering {
 		var fillBodies = [RootFunctionRecord]()
 		/// The keys of `fillBodies`, by name.
 		var fillBodyKeysByName = [String: RootFunctionKey]()
+		/// How many fills of the tree call each shared fill body, by name, counted before the walk writes any fill
+		/// (`generateFillCodeOfCalls()`): `mock()` declares only a body two or more call, and the one fill that calls any
+		/// other holds it.
+		var fillBodyCallCountByName = [String: Int]()
+		/// The fill code of each call the tree makes that fills builders, by the call's generator, which a tree holds at
+		/// one place (`generateFillCodeOfCalls()`); held until the walk ends.
+		var fillCodesByCall = [ObjectIdentifier: [GeneratedCode]]()
 		/// The default-valued parameters of each type's hand-written mock, by concrete type, whose defaults the fields of the
 		/// type's configuration take (`MockLowering+Defaults.swift`).
 		var handWrittenMockDefaultParameters = [TypeDescription: [ScopeGenerator.DefaultParameter]]()
@@ -516,6 +524,7 @@ extension MockLowering {
 					rootBindingNames[label, default: [:]].merge(names) { _, wrapperName in wrapperName }
 				}
 				filledCallBuilders.bindingRootNames(rootBindingNames)
+				try await generateFillCodeOfCalls()
 				// The names the root's property nodes are bound under, which a rebinding of the mocked
 				// type's own receive would redeclare.
 				for (generator, bindingName) in zip(generators, bindingNames) {
