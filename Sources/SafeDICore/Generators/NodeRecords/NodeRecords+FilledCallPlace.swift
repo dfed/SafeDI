@@ -229,8 +229,16 @@ extension FilledCallRecords {
 		}
 	}
 
-	/// What the root dispatcher hands of the caller's scope: a read of each declaration the caller's arguments name.
+	/// What the call reads of the caller's scope: each declaration visible where the call declares a fill of a label the
+	/// fill's tree reads from above it (`Fill.callerDeclarations`), which the fill captures or the root dispatcher hands
+	/// it, once per label, in label order, so that a function that holds the call takes or captures each as the tree's does.
 	var callerReads: [PlaceRead] {
-		[]
+		var readsByLabel = [String: PlaceRead]()
+		for fill in fills {
+			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {
+				readsByLabel[declaration.label] = PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label))
+			}
+		}
+		return readsByLabel.sorted { $0.key < $1.key }.map(\.value)
 	}
 }

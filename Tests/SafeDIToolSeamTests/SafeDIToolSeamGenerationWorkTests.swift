@@ -182,13 +182,16 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				],
 			)
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: .moduleInfo,
-					compileVerification: holderCount == 8 ? .recordingIssues : .skipped,
-					filesToDelete: &filesToDelete,
-				)
+			// The tree's passes are the subject, which a root laid out from records of filled calls does not run.
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: modules,
+						integration: .moduleInfo,
+						compileVerification: holderCount == 8 ? .recordingIssues : .skipped,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 			continuation.finish()
 			var count = 0
