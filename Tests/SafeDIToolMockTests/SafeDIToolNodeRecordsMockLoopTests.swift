@@ -1537,25 +1537,26 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(output.mockFiles["A+SafeDIMock.swift"] == walkOutput.mockFiles["A+SafeDIMock.swift"])
 	}
 
-	/// A member promoted for an optional receive stays refused: the walk binds it non-optional, which its rebinding would annotate optional.
+	/// A member promoted for an optional receive is rebound non-optional, as the walk binds it, and passed to the optional
+	/// receive.
 	@Test
-	mutating func mock_refusesLoop_whenMemberIsPromotedForOptionalReceive() async throws {
+	mutating func mock_laysOutLoop_whenMemberIsPromotedForOptionalReceive() async throws {
 		let fixture = [
-			"""
+			"Screen.swift": """
 			@Instantiable(generateMock: true)
 			public struct Screen: Instantiable {
 			    public init(aBuilder: Instantiator<A>?) { self.aBuilder = aBuilder }
 			    @Received let aBuilder: Instantiator<A>?
 			}
 			""",
-			"""
+			"A.swift": """
 			@Instantiable
 			public struct A: Instantiable {
 			    public init(bBuilder: Instantiator<B>) { self.bBuilder = bBuilder }
 			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
-			"""
+			"B.swift": """
 			@Instantiable
 			public struct B: Instantiable {
 			    public init(aBuilder: Instantiator<A>?) { self.aBuilder = aBuilder }
@@ -1563,10 +1564,21 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["builderLoop"]])
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [DifferentialValueProbe("Screen.mock()")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// A member erased to another type is rebound through its erased wrapper, as the walk rebinds it.
