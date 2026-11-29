@@ -134,6 +134,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 	}
+
 	/// For a call's case for a builder it fills with a fulfiller that is itself a call handing up an enum of the hole type,
 	/// that enum's key, by the calling type, the call's property and the filled builder's root key: the case holds it.
 	private struct FillOfProperty: Hashable {
@@ -815,7 +816,7 @@ extension DependencyTreeGenerator {
 	/// (`SeamHoles.valuesArguments(of:readingInstancesOf:)`). Every build takes a label in one form: a parameter's form
 	/// follows from the receivers in the type's own tree, which every build shares. A build in a `@Sendable` function counts
 	/// as any other: its function binds its parameters.
-	static func cycleParametersOfAnyBuild<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [TypeDescription: [LevelCycleParameter]] {
+	static func cycleParametersOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [LevelCycleParameter]] {
 		var parametersByType = [TypeDescription: [LevelCycleParameter]]()
 		var generatorsToVisit = [root]
 		while let generator = generatorsToVisit.popLast() {
@@ -849,7 +850,7 @@ extension DependencyTreeGenerator {
 	/// the type's tree receives, and so reads inline. Where every receiver in the type's tree receives the label only if
 	/// available, the field takes the optional form: a build whose function does not rebind it can bind the label from an
 	/// optional declaration, and a wrapper converts to the optional form.
-	static func reboundPropertiesOfAnyBuild<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [TypeDescription: [Property]] {
+	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
 		var generatorsToVisit = [root]
 		while let generator = generatorsToVisit.popLast() {
@@ -884,7 +885,7 @@ extension DependencyTreeGenerator {
 	/// A receive of a form the root binds only under a name apart (`id_Badge`), with no type on a fill's path that receives
 	/// that form, leaves the fill's own receive of it unprovided: the place is passed up, and the caller's builder can capture
 	/// the value. `fields(of:)` decides the same way.
-	static func receivesBoundAgainOfAnyBuild<Node: SeamShapingNode>(inTreeRootedAt root: Node, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart) -> [TypeDescription: [Property]] {
+	static func receivesBoundAgainOfAnyBuild(inTreeRootedAt root: some SeamShapingNode, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
 		// The nearest declaration of each label above each scope, as `fields(of:)` declares them on a place's path: the root's
 		// children, then each scope's forwarded properties, its builder function's cycle parameters, the receives the mock
@@ -1161,8 +1162,8 @@ extension DependencyTreeGenerator {
 	/// of their labels, then the `reboundProperties` and `receivesBoundAgain` of any build of the type, then its children. A
 	/// case's payload holds those its type binds before the case's property. A mock's root (`bindsReceivesAgain`) declares a
 	/// child it promotes as the non-optional value it binds (`mockRootBinding(ofChild:of:)`).
-	private static func levelDeclarations<Node: SeamShapingNode>(
-		of build: Node,
+	private static func levelDeclarations(
+		of build: some SeamShapingNode,
 		isSeamRoot: Bool,
 		bindsReceivesAgain: Bool,
 		labelsNamedApart: Set<String>,
