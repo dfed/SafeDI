@@ -21,35 +21,16 @@
 /// A scope of a seam's tree as the seam's facts give it, which the shaping of the seam's builders reads in place of the
 /// tree's generator (`SeamShapingNode`), so the seam's signature is shaped without the tree.
 ///
-/// Today one node stands for each step of the seam's facts walk (`SeamSiteWalk`), and for each edge of an entered step's
-/// scope that the walk does not enter, a leaf: the routes the walk enters lead to places, calls that pass builders up and
-/// calls that re-enter a fill. Members the facts give no answer for yet are at their defaults, which the composed gate of
-/// the tests counts as their own classes (`SeamComposedBuildersComparison`).
+/// The nodes are found per route key (`SeamRouteKey`), each key's children once: every route to a key builds the same
+/// subtree, so the nodes of the steps to one key share its children, and the work is one visit of each key's edges. A
+/// child the walk of places would not enter (`SeamRouteChild.leadsOn`) is a leaf: a place, an alias, a call that passes no
+/// builder up and holds no place, a closing. Members the facts give no answer for yet are at their defaults, which the
+/// composed gate of the tests counts as their own classes (`SeamComposedBuildersComparison`).
 final class SeamFactsNode: SeamShapingNode {
-	/// The node of the seam's root, built from one walk of the seam's facts.
+	/// The node of the seam's root, its children found once per route key.
 	static func root(of view: SeamFactsView) -> SeamFactsNode {
-		var walk = SeamSiteWalk(view: view)
-		let world = view.world
-		var drafts = [Draft(step: nil, variant: view.rootVariant)]
-		while let event = walk.next() {
-			switch event {
-			case .enter:
-				guard let step = walk.route.last else { continue }
-				drafts.append(Draft(step: step, variant: step.callee))
-			case let .place(_, hole):
-				drafts[drafts.count - 1].childByEdge[hole.level.edge] = leaf(atEdge: hole.level, in: world, walk: walk)
-			case .call:
-				continue
-			case .reenteringCall:
-				drafts[drafts.count - 1].reenteredFills.append(walk.reenteredHole)
-			case .leave:
-				guard drafts.count > 1, let step = drafts.last?.step else { continue }
-				let node = drafts.removeLast().node(in: world, walk: walk)
-				// What a fill builds is the fill's only child.
-				drafts[drafts.count - 1].childByEdge[step.kind == .filled ? -1 : step.level.edge] = node
-			}
-		}
-		return drafts[0].node(in: world, walk: walk)
+		var nodes = KeyedNodes(walk: SeamSiteWalk(view: view), world: view.world)
+		return nodes.node(of: nodes.walk.rootKey, step: nil)
 	}
 
 	let children: [SeamFactsNode]
@@ -144,37 +125,20 @@ final class SeamFactsNode: SeamShapingNode {
 	/// Whether the step to this scope opens a `@Sendable` function of its own.
 	private let opensSendableFunction: Bool
 
-	/// A scope the walk entered, while its children are found.
-	private struct Draft {
-		/// The step that entered the scope, `nil` for the seam's root.
-		let step: SeamSiteWalkStep?
-		/// The variant whose edges are the scope's children.
-		let variant: VariantID
-		/// The children the walk reached, by edge index; `-1` holds what a fill builds.
-		var childByEdge = [Int32: SeamFactsNode]()
-		/// For each fill of an enclosing call the scope's call re-enters, the called seam's hole it is passed for.
-		var reenteredFills = [SeamSignature.Hole?]()
+	/// The nodes of a seam's tree by route key, each key's children found once.
+	private struct KeyedNodes {
+		var walk: SeamSiteWalk
+		let world: TypeFactsGraph
+		/// Each key's children, by edge index for a scope of its own, or the one child a fill builds.
+		var childrenByKey = [SeamRouteKey: [SeamFactsNode]]()
 
-		/// Whether the scope's own builder function is `@Sendable`, as the tree's generator says: what a fill builds is built in a
-		/// function of its own only where the filled property is a `Sendable` wrapper, since the fill's function is the call's
-		/// to say.
-		func opensSendableFunction(in walk: SeamSiteWalk) -> Bool {
-			guard let step else { return false }
-			switch step.kind {
-			case .property, .fill:
-				return step.opensSendableFunction
-			case .filled:
-				return walk.sitePathSegment(of: step).last?.propertyType.isSendable ?? false
-			}
-		}
-
-		func node(in world: TypeFactsGraph, walk: SeamSiteWalk) -> SeamFactsNode {
-			let declaration = world.declaration(of: variant)
-			let scope = world.graph.nodes[Int(declaration)].scope
+		/// The node of the scope `key`, reached by the step `step` from its parent, `nil` for the seam's root.
+		mutating func node(of key: SeamRouteKey, step: SeamSiteWalkStep.OwnPart?) -> SeamFactsNode {
+			let children = children(of: key)
 			if let step, case let .fill(_, emitsCode) = step.kind {
 				return SeamFactsNode(
-					children: childByEdge[-1].map { [$0] } ?? [],
-					childIndicesInBuildOrder: childByEdge[-1] == nil ? [] : [0],
+					children: children,
+					childIndicesInBuildOrder: children.isEmpty ? [] : [0],
 					loopByChild: [-1],
 					property: nil,
 					builtInstantiable: nil,
@@ -183,12 +147,9 @@ final class SeamFactsNode: SeamShapingNode {
 					opensSendableFunction: step.opensSendableFunction,
 				)
 			}
+			let declaration = world.declaration(of: key.variant)
+			let scope = world.graph.nodes[Int(declaration)].scope
 			let edgeFacts = world.edgeFacts(from: Int(declaration))
-			var children = [SeamFactsNode]()
-			for edge in 0..<Int32(edgeFacts.count) {
-				let level = SeamPlacesLevelID(variant: variant, edge: edge)
-				children.append(childByEdge[edge] ?? leaf(atEdge: level, in: world, walk: walk))
-			}
 			let passedUpHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 				switch argument {
 				case let .passUp(hole):
@@ -197,20 +158,55 @@ final class SeamFactsNode: SeamShapingNode {
 					nil
 				}
 			}
+			let stepInRoute = step?.step(after: nil)
 			return SeamFactsNode(
 				children: children,
 				childIndicesInBuildOrder: edgeFacts.indices.sorted { edgeFacts[$0].buildPosition < edgeFacts[$1].buildPosition }.map { $0 - edgeFacts.startIndex },
 				loopByChild: edgeFacts.map(\.loop),
-				property: step.flatMap { walk.sitePathSegment(of: $0).last },
+				property: stepInRoute.flatMap { walk.sitePathSegment(of: $0).last },
 				builtInstantiable: scope.instantiable,
-				opensSendableFunction: opensSendableFunction(in: walk),
+				opensSendableFunction: stepInRoute.map(opensSendableFunction(of:)) ?? false,
 				passedUpHoles: passedUpHoles,
 				calledBuilders: scope.calledBuilders,
 				// The call passes the enclosing fill under the key of the called seam's hole it passes it for, as a call names a fill.
-				enclosingFillsPassed: reenteredFills.compactMap { reentered in
-					reentered.map { (key: ScopeGenerator.fillKey(of: $0), calledHole: $0) }
+				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
+					reentered.hole.map { (key: ScopeGenerator.fillKey(of: $0), calledHole: $0) }
 				},
 			)
+		}
+
+		/// The children of `key`'s scope, found once per key: by edge index, a node where the walk of places enters the edge
+		/// and a leaf elsewhere; for a fill's own scope, what the fill builds where the walk enters it.
+		private mutating func children(of key: SeamRouteKey) -> [SeamFactsNode] {
+			if let known = childrenByKey[key] {
+				return known
+			}
+			let routeChildren = walk.children(of: key)
+			// A fill's own scope holds what the fill builds only where the walk enters it; any other scope one child per edge,
+			// by edge index, though `children(of:)` hands them in build order.
+			var childByEdge = [Int32: SeamFactsNode]()
+			for child in routeChildren {
+				if !child.isHole, child.leadsOn, let childKey = child.childKey {
+					childByEdge[child.edgeIndex] = node(of: childKey, step: child.step)
+				} else if key.fillEdge < 0 {
+					childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: key.variant, edge: child.edgeIndex), in: world, walk: walk)
+				}
+			}
+			let children = childByEdge.keys.sorted().compactMap { childByEdge[$0] }
+			childrenByKey[key] = children
+			return children
+		}
+
+		/// Whether the scope's own builder function is `@Sendable`, as the tree's generator says: what a fill builds is built in a
+		/// function of its own only where the filled property is a `Sendable` wrapper, since the fill's function is the call's
+		/// to say.
+		private func opensSendableFunction(of step: SeamSiteWalkStep) -> Bool {
+			switch step.kind {
+			case .property, .fill:
+				step.opensSendableFunction
+			case .filled:
+				walk.sitePathSegment(of: step).last?.propertyType.isSendable ?? false
+			}
 		}
 	}
 
