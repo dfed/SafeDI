@@ -156,12 +156,8 @@ struct SeamRouteChild: Sendable {
 
 /// One site of a seam's own tree, the key every per-site reader shares (the per-site hole contents, the shaped
 /// builders, the per-path places): the site's position among the `.place` events of the seam's walk, so the walk's order.
-struct SeamSiteID: Hashable, Comparable, Sendable {
+struct SeamSiteID: Hashable, Sendable {
 	let ordinal: Int32
-
-	static func < (lhs: Self, rhs: Self) -> Bool {
-		lhs.ordinal < rhs.ordinal
-	}
 }
 
 /// What the walk reaches, in the order the generated code reaches it.
@@ -196,7 +192,7 @@ struct SeamSiteWalk {
 		reach = Self.reachSets(of: world)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
-		frames = [Frame(key: rootKey, children: children(of: rootKey), next: 0, stepCount: 0)]
+		frames = [Frame(key: rootKey, children: children(of: rootKey), next: 0)]
 	}
 
 	/// The key of the seam's root scope.
@@ -220,8 +216,9 @@ struct SeamSiteWalk {
 			return pending
 		}
 		reenteredHole = nil
-		// Each child the walk passes by is skipped in this loop, never by calling `next()` again.
-		while let frame = frames.last {
+		// Each child the walk passes by is skipped in this loop, never by calling `next()` again. The root's frame stays: the
+		// walk is done once its children are.
+		while let frame = frames.last, frame.next < frame.children.count || frames.count > 1 {
 			guard frame.next < frame.children.count else {
 				return leave()
 			}
@@ -233,7 +230,7 @@ struct SeamSiteWalk {
 			}
 			guard let childKey = child.childKey, child.leadsOn else { continue }
 			route.append(child.step.step(after: route.last))
-			frames.append(Frame(key: childKey, children: children(of: childKey), next: 0, stepCount: route.count))
+			frames.append(Frame(key: childKey, children: children(of: childKey), next: 0))
 			return .enter
 		}
 		return nil
@@ -532,8 +529,6 @@ struct SeamSiteWalk {
 		/// The key's children in build order (`children(of:)`).
 		let children: [SeamRouteChild]
 		var next: Int
-		/// How many steps of `route` lead to this frame.
-		let stepCount: Int
 	}
 
 	/// The cycle identities on the route above a scope, which decide whether a call on it closes a cycle or builds in
@@ -590,7 +585,6 @@ struct SeamSiteWalk {
 
 	private mutating func leave() -> SeamSiteWalkEvent? {
 		let frame = frames.removeLast()
-		guard frame.stepCount > 0 else { return nil }
 		var events = [SeamSiteWalkEvent]()
 		var reenteredHoles = [(event: Int, hole: SeamSignature.Hole?)]()
 		let declaration = world.declaration(of: frame.key.variant)
