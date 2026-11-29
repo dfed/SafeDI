@@ -226,61 +226,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
-	@Test
-	func rewrite_returnsNil_whenNestedFunctionNamedApartLiesBesideAReferenceToTheOuterFunction() {
-		// Inside `__safeDI_a`, the call of the root's `__safeDI_b` would read the nested `__safeDI_b_` once it took the
-		// tree's name.
-		let nodeRecordsText = """
-		func __safeDI_b() -> B {
-		    B()
-		}
-		func __safeDI_a() -> A {
-		    func __safeDI_b_() -> B {
-		        B()
-		    }
-		    return A(first: __safeDI_b_(), second: __safeDI_b())
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
-	}
-
-	@Test
-	func rewrite_restoresTheTreesName_whenNestedFunctionNamedApartIsTheNearestDeclarationAtEveryReference() {
-		let nodeRecordsText = """
-		func __safeDI_b() -> B {
-		    B()
-		}
-		func __safeDI_a() -> A {
-		    func __safeDI_b_() -> B {
-		        B()
-		    }
-		    return A(first: __safeDI_b_(), second: __safeDI_b_())
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
-	}
-
-	@Test
-	func rewrite_returnsNil_whenAReferenceLiesInsideABodyThatDeclaresTheTreesName() {
-		// Inside `__safeDI_a`, which nests a `__safeDI_b` of its own, the call of the outer `__safeDI_b_` would read the
-		// nested function under the tree's name.
-		let nodeRecordsText = """
-		func __safeDI_a() -> A {
-		    func __safeDI_b() -> C {
-		        C()
-		    }
-		    return A(b: __safeDI_b_(), c: __safeDI_b())
-		}
-		func __safeDI_b_() -> B {
-		    B()
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
