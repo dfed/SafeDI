@@ -156,6 +156,8 @@ jobs:
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
       - name: Build SafeDITool
+        # A container step's default shell is `sh`, which has no arrays.
+        shell: bash
         run: |
           build=(swift build -c release --product SafeDITool --static-swift-stdlib)
           "${build[@]}"
@@ -205,6 +207,8 @@ jobs:
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
       - name: Build SafeDITool
+        # A container step's default shell is `sh`, which has no arrays.
+        shell: bash
         run: |
           build=(swift build -c release --product SafeDITool --static-swift-stdlib)
           "${build[@]}"
