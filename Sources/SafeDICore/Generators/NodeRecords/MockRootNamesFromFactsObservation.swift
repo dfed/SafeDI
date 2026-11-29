@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
@@ -369,7 +369,15 @@ extension MockRootNamesFromFactsReport {
 			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
 				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: [], importsFromFacts: nil)
 			}
-			let today = MockRootNamesProjection(namesOf: unbuilt, names: names)
+			// Today's names are those of the root's world built whole: where production named the root from its top graph, the
+			// world is built whole here, for the oracle alone.
+			let promotedReceived = topGraphNaming.promotedReceivedByType[world.mockedType] ?? []
+			// `nil` where that world refuses the tree names its top graph gave production.
+			let namedWhole: UnbuiltMockRoot? = switch unbuilt.namedFrom {
+			case .worldBuiltWhole: unbuilt
+			case .topGraph: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
+			}
+			let today = namedWhole.map { MockRootNamesProjection(namesOf: $0, names: $0.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames)) }
 			let importsToday = GenerationWork.$observer.withValue(nil) {
 				TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.map(\.line).sorted()
 			}
@@ -381,11 +389,13 @@ extension MockRootNamesFromFactsReport {
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
 			let topGraph = sharing.shared.worlds[index].topGraph
 			var treeNamesDeclarationVisits = 0
-			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: topGraphNaming.promotedReceivedByType[world.mockedType] ?? [], naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
+			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
 			// The clean root's imports as its file reads them, from its top graph and beneath its frontiers.
 			var sharedDeclarationsVisitedForImports = 0
 			let importsFromFacts = sharing.imports(ofCleanMockedType: world.mockedType, sharedDeclarationsVisited: &sharedDeclarationsVisitedForImports).map { $0.map(\.line).sorted() }
-			let namesDifferences = fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
+			let namesDifferences = today.map { today in
+				fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
+			} ?? ["\(mockedType): its top graph names its tree, but its world built whole refuses its tree names"]
 			return Root(
 				mockedType: mockedType,
 				keepsTreeReason: nil,
@@ -409,6 +419,25 @@ extension MockRootNamesFromFactsReport {
 		unavailablePropertyEntriesHeld = sharing.shared.unavailablePropertyEntriesHeld
 		sharedDeclarationsImportsAreFoldedFor = sharing.shared.graph.graph.nodes.count
 		sharedImportsHeld = sharing.shared.ownImports.heldCount
+	}
+
+	/// The root of `instantiable` that production named from its top graph, `root`, named again from its world built whole
+	/// (`UnbuiltMockRoot.worldBuiltWhole(of:)`), as the oracle's today, or `nil` where that world refuses its tree names.
+	private static func namedFromWorldBuiltWhole(of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> UnbuiltMockRoot? {
+		GenerationWork.$observer.withValue(nil) {
+			var declarationVisits = 0
+			var noNameListReader: MockWorldsTreeNameListReader?
+			return UnbuiltMockRoot.named(
+				instantiable,
+				worldRoot: root.worldRoot,
+				spelledAs: promotedReceived,
+				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope)),
+				flatParameterMockDefaults: naming.flatParameterMockDefaults,
+				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
+				declarationVisits: &declarationVisits,
+				nameListReader: &noNameListReader,
+			)
+		}
 	}
 
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean

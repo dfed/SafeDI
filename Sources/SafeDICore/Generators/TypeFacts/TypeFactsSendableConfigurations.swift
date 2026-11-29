@@ -40,7 +40,22 @@
 /// A fill is no child: the tree's walk leaves them out. It holds the names, for as long as its owner keeps it.
 struct TypeFactsSendableConfigurations: Sendable {
 	init(root: ConstructionScope, mockedTypeIsActor: Bool) {
-		typeNames = Self.fold(root: root, mockedTypeIsActor: mockedTypeIsActor, isShared: { _ in false }).typeNames
+		typeNames = Self.fold(
+			root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false),
+			mockedTypeIsActor: mockedTypeIsActor,
+			children: Self.instantiatedChildren(of:),
+			isShared: { _ in false },
+		).typeNames
+	}
+
+	/// The declarations `declaration` builds as instantiated children, the edges the fold follows: no fill, alias or
+	/// received value, which the tree's walk leaves out.
+	private static func instantiatedChildren(of declaration: TypeFactsDeclaration) -> [TypeFactsDeclaration] {
+		var targets = [TypeFactsDeclaration]()
+		for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
+			targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
+		}
+		return targets
 	}
 
 	/// The concrete types, as spelled, whose configuration takes the `Sendable` form.
@@ -52,19 +67,15 @@ struct TypeFactsSendableConfigurations: Sendable {
 		fileprivate let parentContext: Context
 	}
 
-	/// Folds the world rooted at `root` as `init(root:mockedTypeIsActor:)` does, but for each declaration `isShared` holds,
-	/// which it neither folds nor descends beneath: it returns each such declaration once per context it is built in, in
-	/// the order the fold reaches them, for the module's fold of the shared declarations
+	/// Folds the declarations `children` reaches from `root` as `init(root:mockedTypeIsActor:)` does, but for each
+	/// declaration `isShared` holds, which it neither folds nor descends beneath: it returns each such declaration once per
+	/// context it is built in, in the order the fold reaches them, for the module's fold of the shared declarations
 	/// (`typeNames(ofSharedDeclarationsAt:sharedDeclarationFolds:)`).
-	private static func fold(root: ConstructionScope, mockedTypeIsActor: Bool, isShared: (TypeFactsDeclaration) -> Bool) -> (typeNames: Set<String>, frontiers: [Frontier]) {
-		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
+	private static func fold(root: TypeFactsDeclaration, mockedTypeIsActor: Bool, children: (TypeFactsDeclaration) -> [TypeFactsDeclaration], isShared: (TypeFactsDeclaration) -> Bool) -> (typeNames: Set<String>, frontiers: [Frontier]) {
+		let graph = OrderedGraph(root: root) { declaration in
 			// A shared declaration is a leaf: the module folds its subtree once for every world.
 			guard !isShared(declaration) else { return [] }
-			var targets = [TypeFactsDeclaration]()
-			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
-				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-			}
-			return targets
+			return children(declaration)
 		}
 		// Each declaration's cycle key, numbered in first-reach order; the root, built as no property, has none (-1).
 		var cycleKeyIndices = [CycleKey: Int32]()
@@ -273,9 +284,9 @@ struct TypeFactsSendableConfigurations: Sendable {
 }
 
 extension TypeFactsSendableConfigurations {
-	/// The concrete types whose configuration the mocks of the worlds at `worlds` of `table` read in a `Sendable` scope,
-	/// each world given by its position in the table and whether its mocked type is an actor, folded in two steps, with no
-	/// world folded whole: each world's fold of its own declarations (`MockWorldsTable.topDeclarations(ofWorld:)`), which
+	/// The concrete types whose configuration the mocks of the worlds at `worlds` of `shared` read in a `Sendable` scope,
+	/// each world given by its position in `shared.worlds` and whether its mocked type is an actor, folded in two steps,
+	/// with no world folded whole: each world's fold of its own declarations over its top graph, which
 	/// returns the shared declarations it reaches with the context each is built in there, and then one fold of the
 	/// shared declarations beneath them over their instantiated children, each at most once per context for the whole
 	/// module (`typeNames(ofSharedDeclarationsAt:sharedDeclarationFolds:)`). The first step is bounded by what each root
@@ -283,14 +294,28 @@ extension TypeFactsSendableConfigurations {
 	/// (`init(root:mockedTypeIsActor:)`), since a declaration's answer follows from its context and its own subtree alone
 	/// where its key is on no cycle of keys, as no shared declaration's is. `sharedDeclarationFolds` counts the second
 	/// step's folds.
-	static func typeNames(ofWorlds worlds: [(index: Int, mockedTypeIsActor: Bool)], of table: MockWorldsTable, sharedDeclarationFolds: inout Int) -> Set<String> {
+	static func typeNames(ofWorlds worlds: [(index: Int, mockedTypeIsActor: Bool)], of shared: MockWorldsSharedGraph, sharedDeclarationFolds: inout Int) -> Set<String> {
 		var typeNames = Set<String>()
 		var frontiers = [Frontier]()
 		for (index, mockedTypeIsActor) in worlds {
-			let top = Set(table.topDeclarations(ofWorld: index))
-			let folded = fold(root: table.declaration(ofID: table.rootDeclaration(ofWorld: index)).scope, mockedTypeIsActor: mockedTypeIsActor) { declaration in
-				table.declarationID(of: declaration).map { !top.contains($0) } ?? false
+			// The world's top graph, which the module built, holds its own declarations and, as leaves, its frontiers; its
+			// edges to each declaration's instantiated children are the edges the fold follows.
+			let topGraph = shared.worlds[index].topGraph
+			var isFrontier = [Bool](repeating: false, count: topGraph.graph.nodes.count)
+			for (topNode, _) in shared.worlds[index].frontierNodes {
+				isFrontier[Int(topNode)] = true
 			}
+			let folded = fold(
+				root: topGraph.graph.nodes[Int(topGraph.rootDeclaration)],
+				mockedTypeIsActor: mockedTypeIsActor,
+				children: { declaration in
+					let instantiated = Set(instantiatedChildren(of: declaration))
+					return topGraph.graph.index(of: declaration).map { node in
+						topGraph.graph.targets(from: node).map { topGraph.graph.nodes[$0] }.filter(instantiated.contains)
+					} ?? []
+				},
+				isShared: { declaration in topGraph.graph.index(of: declaration).map { isFrontier[$0] } ?? false },
+			)
 			typeNames.formUnion(folded.typeNames)
 			frontiers += folded.frontiers
 		}
@@ -304,13 +329,7 @@ extension TypeFactsSendableConfigurations {
 	/// keys (`fold(root:mockedTypeIsActor:isShared:)`), so each is folded as its own place, its builder function
 	/// `@Sendable` only for its own wrapper. The graph dies with the call.
 	private static func typeNames(ofSharedDeclarationsAt frontiers: [Frontier], sharedDeclarationFolds: inout Int) -> Set<String> {
-		let graph = OrderedGraph(roots: frontiers.map(\.declaration)) { declaration in
-			var targets = [TypeFactsDeclaration]()
-			for case let .instantiated(property, child, erasedToConcreteExistential, propertyID) in declaration.scope.propertiesToGenerate {
-				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
-			}
-			return targets
-		}
+		let graph = OrderedGraph(roots: frontiers.map(\.declaration), edges: instantiatedChildren(of:))
 		var folding = Folding(graph: graph, builtProperties: graph.nodes.compactMap(\.property), firstBuiltNode: 0, cycleKeyByNode: [])
 		var declarationsToFold = frontiers.compactMap { frontier in
 			graph.index(of: frontier.declaration).map { (node: $0, parentContext: frontier.parentContext) }
