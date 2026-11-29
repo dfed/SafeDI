@@ -71,8 +71,6 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		var writer = BinaryWriter()
 		writer.write("File.swift")
 		writer.write(Int.min)
-		writer.write(3)
-		writer.write(5)
 		let encoded = writer.encoded
 
 		let location = try encoded.withUnsafeBytes { bytes in
@@ -82,8 +80,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			return location
 		}
 
-		#expect(location == Dependency.DeclarationLocation(filePath: "File.swift", order: -4_611_686_018_427_387_903, placement: .here(line: 3, column: 5)))
-		#expect(location.order == -4_611_686_018_427_387_903)
+		#expect(location == Dependency.DeclarationLocation(filePath: "File.swift", order: Int.min))
+		#expect(location.order == Int.min)
+		#expect(location.position == nil)
 	}
 
 	@Test
@@ -484,10 +483,44 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
+	func placeGraphLevel_writesNoByteForItsLists_whenEveryListIsEmpty() throws {
+		// Beside its flags, a level that holds no list writes its key and the index of its declarations alone.
+		let level = try SeamSignature.Places.Level.sample(isDistinct: false)
+		var levelWriter = BinaryWriter()
+		levelWriter.write(level)
+		var keyWriter = BinaryWriter()
+		keyWriter.write(level.key)
+
+		#expect(level.fillBaseStack.isEmpty && level.pathSegment.isEmpty && level.pathTypes.isEmpty && level.parents.isEmpty && level.declaredSegmentByParent.isEmpty)
+		#expect(levelWriter.bytes.count == keyWriter.bytes.count + 2)
+	}
+
+	@Test
 	func binaryFileReadError_explains_whenBodyHoldsFieldFlagNoFieldReads() {
 		let error = BinaryFileReadError(kind: .moduleInfo, reason: .malformedBody(.unreadFieldFlags(offset: 7)))
 
 		#expect(error.description == "The module info file’s body holds a field flag at byte 7 that no field reads.")
+	}
+
+	@Test
+	func binaryReader_throws_whenRangeWithoutLinesAndColumnsIsReadOutsideItsDeclaration() throws {
+		// A module info file writes every range of its own entry without its lines and columns, which the reader of
+		// the declaration it belongs to rebuilds; a range read alone has no declaration to rebuild it from.
+		var writer = BinaryWriter()
+		writer.locationRanks = LocationRanks(ranking: [])
+		writer.write(Dependency.SourceRange(startLine: 3, startColumn: 5, endLine: 3, endColumn: 9))
+		let bytes = writer.encoded
+
+		#expect(throws: BinaryDecodingError.rangeWithoutOwner(offset: bytes.count - writer.bytes.count)) {
+			let _: Dependency.SourceRange = try read(bytes)
+		}
+	}
+
+	@Test
+	func binaryFileReadError_explains_whenBodyHoldsRangeWithoutOwner() {
+		let error = BinaryFileReadError(kind: .moduleInfo, reason: .malformedBody(.rangeWithoutOwner(offset: 7)))
+
+		#expect(error.description == "The module info file’s body holds a source range without its lines and columns at byte 7, outside every declaration whose location it could belong to.")
 	}
 
 	@Test
@@ -620,7 +653,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
-	func moduleInfoDataWritingSeamSignaturesWithoutPositions_writesWhatModuleInfoDataWritesOfTheSignaturesWithoutPositions_whenTheSignaturesCarryPositions() throws {
+	func moduleInfoData_writesTheSignaturesWithoutPositions_whenTheSignaturesCarryPositions() throws {
 		// A run writes the signatures it computed, which carry their declarations' positions, without making their
 		// copies without positions: the bytes must be those the copies wrote.
 		// A distinct sample holds a value in each optional field it declares, so its hole and receiver carry positions.
@@ -633,6 +666,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		signatureWriter.write([SeamSignature.Builder]())
 		signatureWriter.write([SeamSignature.ScopeEnum]())
 		signatureWriter.write(Set<TypeDescription>())
+		// A place graph whose levels' declarations and cycle re-entries carry positions too, and the case of no hole.
+		try signatureWriter.write(SeamSignature.Places.sample(isDistinct: true))
+		signatureWriter.write([Int]())
 		let signature: SeamSignature = try read(signatureWriter.encoded)
 		let signatures = try [StoredSeamSignature(seamType: TypeDescription.sample(isDistinct: true), signature: signature), StoredSeamSignature.sample(isDistinct: false)]
 		func file(holding seamSignatures: [StoredSeamSignature]) -> ModuleInfoFile {
@@ -655,10 +691,10 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		// The body `moduleInfoData` wrote of copies of these signatures with every position `nil`, captured when SafeDITool
 		// still made those copies, and captured again when format version 3 moved the signatures into an encoding of their
 		// own; the public mock plans that follow the signatures were added by hand, as were the two fields a cycle re-entry
-		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags, and the encoding's length went from 235 to 228. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. The comparison leaves out the header, whose schema fingerprint every layout change moves.
+		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). The bytes each signature ends with, its place graph and the case of each hole, were captured when the graph joined the signature: nothing before them changed but the encoding's length. They were captured again when the graph came to hold each list of declarations once: the encoding's length and the graph's own bytes alone changed. When a level and a case came to write an empty list as a flag alone, the graph lost ten counts of zero, the level's six empty lists and the case's four, and the encoding's length went from 256 to 246, and the cycle re-entry declaration's two fields made it 248. When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. With both, the encoding's length is 240. The comparison leaves out the header, whose schema fingerprint every layout change moves.
 		let bodyWithoutPositions: [UInt8] = [
 			0x02, 0x06, 0x4D, 0x6F, 0x64, 0x75, 0x6C, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xE5, 0x01, 0x03, 0x00, 0x08,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x01, 0x03, 0x00, 0x08,
 			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x11, 0x5F, 0x5F, 0x73, 0x61, 0x66, 0x65, 0x44,
 			0x49, 0x5F, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
 			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01,
@@ -673,17 +709,24 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x03, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00,
 			0x02, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
 			0x02, 0x02, 0x00, 0x02, 0x02, 0x01, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+			0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
 			0x02, 0x00,
 			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
 			0x00, 0x00, 0x02, 0x00, 0x00,
+			// No conditions the module's files were walked under: a file no run of `generate` wrote.
+			0x00,
 			// The empty view.
 			0x00, 0x00, 0x00,
 		]
 		// A module info file's header is its first 30 bytes.
 		let headerLength = 30
-		// The samples carry positions, so writing them as they are writes other bytes.
-		#expect(try Array(file(holding: signatures).moduleInfoData.dropFirst(headerLength)) != bodyWithoutPositions)
-		#expect(try Array(file(holding: signatures).moduleInfoDataWritingSeamSignaturesWithoutPositions.dropFirst(headerLength)) == bodyWithoutPositions)
+		// The samples carry positions, so an encoding that writes them writes other bytes.
+		var writerWithPositions = BinaryWriter()
+		writerWithPositions.write(signatures)
+		var writerWithoutPositions = BinaryWriter()
+		writerWithoutPositions.writingPositionsAsAbsent { $0.write(signatures) }
+		#expect(writerWithPositions.encoded != writerWithoutPositions.encoded)
+		#expect(try Array(file(holding: signatures).moduleInfoData.dropFirst(headerLength)) == bodyWithoutPositions)
 	}
 
 	@Test
@@ -745,6 +788,18 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		SeamSignature.ScopeEnum.Case.self,
 		SeamSignature.ScopeEnum.Case.Kind.self,
 		SeamSignature.Builder.self,
+		SeamSignature.Places.self,
+		SeamSignature.Places.Level.self,
+		SeamSignature.Places.LevelKey.self,
+		SeamSignature.Places.Declaration.self,
+		SeamSignature.Places.ChildFacts.self,
+		SeamSignature.Places.Buildability.self,
+		SeamSignature.Places.FillFieldHiding.self,
+		SeamSignature.Places.SendableFunctionOpened.self,
+		SeamSignature.Places.StackEntry.self,
+		SeamSignature.Places.Case.self,
+		SeamSignature.Places.Case.Access.self,
+		SeamSignature.Places.CalledCase.self,
 		TypeAccessProof.Cause.self,
 		TypeAccessProof.Prover.self,
 		TypeAccessProof.MemberKind.self,
@@ -1246,6 +1301,97 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func moduleInfoData_writesIdenticalBody_whenTwoRunsDifferOnlyInLinesAndColumns() async throws {
+		// A `.safedi` stores each location as its file and its rank there, and rebuilds each range from its declaration,
+		// so moving every declaration of a file down and to the right, in the same order, changes no byte of its body. One
+		// file holds more than twenty locations, so a rank written in another order than the file's, or a line or a
+		// column written at all, moves the bytes.
+		let ledgerSource = """
+		@Instantiable
+		public final class Ledger: Instantiable {
+		    public init(alpha: Alpha, beta: Beta, gamma: Gamma, delta: Delta) {
+		        self.alpha = alpha
+		        self.beta = beta
+		        self.gamma = gamma
+		        self.delta = delta
+		    }
+
+		    @Instantiated let alpha: Alpha
+		    @Instantiated let beta: Beta
+		    @Instantiated let gamma: Gamma
+		    @Instantiated let delta: Delta
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Alpha: Instantiable {
+		    public init(beta: Beta) {
+		        self.beta = beta
+		    }
+
+		    @Received let beta: Beta
+		}
+
+		@Instantiable
+		public final class Beta: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Gamma: Instantiable {
+		    public init(beta: Beta, epsilon: Epsilon) {
+		        self.beta = beta
+		        self.epsilon = epsilon
+		    }
+
+		    @Received let beta: Beta
+		    @Instantiated let epsilon: Epsilon
+		}
+
+		@Instantiable
+		public final class Delta: Instantiable {
+		    public init(gamma: Gamma) {
+		        self.gamma = gamma
+		    }
+
+		    @Received let gamma: Gamma
+		}
+
+		@Instantiable
+		public final class Epsilon: Instantiable {
+		    public init() {}
+		}
+		"""
+		func moduleInfo(of source: String) async throws -> (text: String, file: ModuleInfoFile) {
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: [ModuleFixture(name: "Ledgers", packageName: "Shop", swiftFileContent: [source])],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+			let path = try #require(output.modules["Ledgers"]?.moduleInfoOutputPath)
+			let data = try #require(FileManager.default.contents(atPath: path))
+			return try (#require(GraphFuzzerLineShift.moduleInfoTexts(of: output.modules)["Ledgers"]), ModuleInfoFile.reading(moduleInfoData: data, readingView: false))
+		}
+		let shiftedSource = GraphFuzzerLineShift.shifted(ledgerSource)
+		#expect(shiftedSource != ledgerSource)
+
+		let (text, file) = try await moduleInfo(of: ledgerSource)
+		let (shiftedText, shiftedFile) = try await moduleInfo(of: shiftedSource)
+
+		// Each run writes its fixtures under a directory of its own, whose path the texts spell alike and whose checksum
+		// they leave out (`GraphFuzzerLineShift.moduleInfoText(_:fixtureRoot:)`), so the files compare byte for byte. The
+		// comparison reports where the bytes first differ rather than printing them.
+		let bytes = text.unicodeScalars.map(\.value)
+		let shiftedBytes = shiftedText.unicodeScalars.map(\.value)
+		#expect(bytes.count == shiftedBytes.count)
+		#expect(zip(bytes, shiftedBytes).enumerated().first { $0.element.0 != $0.element.1 }?.offset == nil)
+		#expect(file.locationCountsByFilePath.count == 1)
+		#expect(try #require(file.locationCountsByFilePath.values.first) >= 20)
+		#expect(Array(file.locationCountsByFilePath.values) == Array(shiftedFile.locationCountsByFilePath.values))
+		#expect(file.instantiables.allSatisfy { $0.declarationLocation != nil && $0.declarationLocation?.position == nil })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dump_printsEverythingModuleInfoFileHoldsAsJSON() async throws {
 		let upstream = try await executeSafeDIToolTest(
 			swiftFileContent: [Self.upstreamServiceSource],
@@ -1408,7 +1554,16 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Kitchen", "--package-name", "Restaurant"],
 		)
 
-		#expect(try reflectedDescription(of: output.writtenModuleInfo) == reflectedDescription(of: output.generateOutput.module))
+		// A module info file records each location as its file and its rank there, so its declarations read back
+		// without their lines and columns; every other fact reads back as generate held it.
+		let written = try output.writtenModuleInfo
+		let generated = output.generateOutput.module
+		#expect(written.moduleName == "Kitchen")
+		#expect(written.moduleName == generated.moduleName)
+		#expect(written.packageName == generated.packageName)
+		#expect(written.dependencyModuleNames == generated.dependencyModuleNames)
+		#expect(written.instantiables.compactMap(\.moduleName) == ["Kitchen", "Kitchen"])
+		#expect(reflectedDescription(of: written.instantiables.map { $0.withoutPositions() }) == reflectedDescription(of: generated.instantiables.map { $0.withoutPositions() }))
 	}
 
 	@Test
@@ -1704,6 +1859,40 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Feature", "--package-name", "Shop"],
 		)
 		return try ModuleInfoFile(moduleInfoData: Data(contentsOf: URL(fileURLWithPath: output.writtenModuleInfoOutputPath))).publicMockPlans
+	}
+
+	/// A module whose seam instantiates `placeCount` values no type of the module fulfills, all on the seam's own type, so
+	/// that each place's level lists the values bound before it and those bound after it.
+	private static func seamSource(placeCount: Int) -> String {
+		var source = (0..<placeCount).map { "public protocol Api\($0) {}" }.joined(separator: "\n")
+		source += "\n\n@Instantiable(generateDependencyTree: true)\npublic struct Home: Instantiable {\n    public init("
+		source += (0..<placeCount).map { "api\($0): any Api\($0)" }.joined(separator: ", ")
+		source += ") {}\n\n"
+		source += (0..<placeCount).map { "    @Instantiated let api\($0): any Api\($0)" }.joined(separator: "\n")
+		source += "\n}"
+		return source
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func seamSignatures(ofModuleWithPlaceCount placeCount: Int) async throws -> ModuleSeamSignatures {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.seamSource(placeCount: placeCount)],
+			buildCombinedOutput: true,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Feature", "--package-name", "Shop"],
+		)
+		return try ModuleInfoFile(moduleInfoData: Data(contentsOf: URL(fileURLWithPath: output.writtenModuleInfoOutputPath))).seamSignatures
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_storesSeamSignatureThatGrowsWithItsPlaces_whenEachPlaceOfOneTypeListsEveryOtherPlace() async throws {
+		// Each of N places of one type lists its N - 1 siblings, as fields or as declarations bound after it, in its hole and
+		// in the level of the place graph that leads to it: neither may be written once per place in full.
+		let twentyPlaces = try await seamSignatures(ofModuleWithPlaceCount: 20).encoding(writingPositionsAsAbsent: true).count
+		let fortyPlaces = try await seamSignatures(ofModuleWithPlaceCount: 40).encoding(writingPositionsAsAbsent: true).count
+
+		#expect(fortyPlaces * 2 < twentyPlaces * 5, "\(twentyPlaces) bytes at twenty places, \(fortyPlaces) at forty")
 	}
 
 	@Test
@@ -2795,7 +2984,12 @@ private func writeFieldSamples<Member: BinarySchemaMember>(
 		var flags = BinaryFieldFlags()
 		let fieldsStart = writer.startFields()
 		for field in fields {
-			if let flaggedType = field.type as? any BinaryFlaggedSample.Type {
+			if field.isAbsentWhenEmpty {
+				guard let listType = field.type as? any BinaryAbsentWhenEmptySample.Type else {
+					throw MissingSampleError(typeName: String(reflecting: field.type))
+				}
+				try listType.writeAbsentWhenEmptySample(isDistinct: isDistinct(field), to: &writer, flags: &flags)
+			} else if let flaggedType = field.type as? any BinaryFlaggedSample.Type {
 				try flaggedType.writeFlaggedSample(isDistinct: isDistinct(field), to: &writer, flags: &flags)
 			} else {
 				try writeSample(of: field.type, isDistinct: isDistinct(field), to: &writer)
@@ -2823,6 +3017,17 @@ extension Bool: BinaryFlaggedSample {
 extension Optional: BinaryFlaggedSample where Wrapped: BinarySample {
 	fileprivate static func writeFlaggedSample(isDistinct: Bool, to writer: inout BinaryWriter, flags: inout BinaryFieldFlags) throws {
 		try writer.writeOptional(sample(isDistinct: isDistinct), flaggedIn: &flags)
+	}
+}
+
+/// A list a struct that writes field flags writes as a flag alone when it is empty.
+private protocol BinaryAbsentWhenEmptySample {
+	static func writeAbsentWhenEmptySample(isDistinct: Bool, to writer: inout BinaryWriter, flags: inout BinaryFieldFlags) throws
+}
+
+extension Array: BinaryAbsentWhenEmptySample where Element: BinarySample {
+	fileprivate static func writeAbsentWhenEmptySample(isDistinct: Bool, to writer: inout BinaryWriter, flags: inout BinaryFieldFlags) throws {
+		try writer.writeAbsentWhenEmpty(sample(isDistinct: isDistinct), flaggedIn: &flags)
 	}
 }
 
@@ -3025,6 +3230,18 @@ extension SeamSignature.ScopeEnum.Values: BinarySample {}
 extension SeamSignature.ScopeEnum.Case: BinarySample {}
 extension SeamSignature.ScopeEnum.Case.Kind: BinarySample {}
 extension SeamSignature.Builder: BinarySample {}
+extension SeamSignature.Places: BinarySample {}
+extension SeamSignature.Places.Level: BinarySample {}
+extension SeamSignature.Places.LevelKey: BinarySample {}
+extension SeamSignature.Places.Declaration: BinarySample {}
+extension SeamSignature.Places.ChildFacts: BinarySample {}
+extension SeamSignature.Places.Buildability: BinarySample {}
+extension SeamSignature.Places.FillFieldHiding: BinarySample {}
+extension SeamSignature.Places.SendableFunctionOpened: BinarySample {}
+extension SeamSignature.Places.StackEntry: BinarySample {}
+extension SeamSignature.Places.Case: BinarySample {}
+extension SeamSignature.Places.Case.Access: BinarySample {}
+extension SeamSignature.Places.CalledCase: BinarySample {}
 extension TypeAccessProof.Cause: BinarySample {}
 extension TypeAccessProof.Prover: BinarySample {}
 extension TypeAccessProof.MemberKind: BinarySample {}

@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The parameters a variant's function takes for what its subtree reads from above, read from the facts alone
-/// (`TypeFactsWorld.parameters(of:)`, `TypeFactsWorld.parameterType(of:_:)`).
+/// (`TypeFactsWorld.parameters(of:arrivals:in:)`, `TypeFactsWorld.parameterType(of:_:)`).
 struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 	// MARK: Initialization
 

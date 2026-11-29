@@ -130,14 +130,28 @@ public struct QueryGraph: AsyncParsableCommand {
 				}
 			}
 		}
+		let diagnostics = resolutionDiagnostics + treeDiagnostics
+		// A module info file records no line, so each location read from one is located in its file, read again, as
+		// `generate` locates its diagnostics.
+		var locator = QueryNeeds.diagnosticLocator(of: parsedModules, activeCompilationConditions: activeCompilationConditions)
+		var linesByUnlocatedLocation = [Dependency.DeclarationLocation: Int]()
+		let locations = instantiables.flatMap { instantiable in
+			[instantiable.declarationLocation].compactMap(\.self) + instantiable.dependencies.compactMap(\.declarationLocation)
+		} + diagnostics.compactMap(\.location)
+		for location in locations where location.position == nil {
+			if let line = locator.locating(location).position?.line {
+				linesByUnlocatedLocation[location] = line
+			}
+		}
 		return QueryGraphReport(
 			includedModules: parsedModules.map(\.includedModule),
 			instantiables: instantiables,
 			resolvedMap: resolvedMap,
-			resolutionDiagnostics: resolutionDiagnostics + treeDiagnostics,
+			resolutionDiagnostics: diagnostics,
 			supplies: supplies,
 			unfulfilledDependencies: Set(unfulfilledDependencies),
 			attributionsByFilePath: attributionsByFilePath,
+			linesByUnlocatedLocation: linesByUnlocatedLocation,
 		)
 	}
 
@@ -152,12 +166,6 @@ public struct QueryGraph: AsyncParsableCommand {
 			importStatements: [],
 			mockImportStatements: [],
 			typeDescriptionToFulfillingInstantiableMap: productionMap,
-			// No code is generated, so no alias declaration is referenced.
-			aliasDeclarationReferences: AliasDeclarationReferences(
-				declarationFilePaths: [],
-				compilerFilePaths: nil,
-				commentFilePath: { $0 },
-			),
 			compilesGeneratedMocks: false,
 			unfulfilledReceiveLocations: unfulfilledReceiveLocations,
 		)
@@ -175,6 +183,7 @@ public struct QueryGraphReport: Encodable, Equatable, Sendable {
 		supplies: ReceivedValueSupplies?,
 		unfulfilledDependencies: Set<UnfulfilledDependency>,
 		attributionsByFilePath: [String: FileAttribution],
+		linesByUnlocatedLocation: [Dependency.DeclarationLocation: Int],
 	) {
 		modules = includedModules.map { GraphModule(name: $0.name, paths: $0.paths) }
 		completeness = if resolvedMap == nil {
@@ -198,6 +207,10 @@ public struct QueryGraphReport: Encodable, Equatable, Sendable {
 		}
 		func attribution(of filePath: String?) -> String? {
 			filePath.map { FileAttribution.attribution(ofFileAt: $0, in: attributionsByFilePath).filePath }
+		}
+		/// The line of `location`, as read from its file or, for one a module info file recorded, from its file read again.
+		func line(of location: Dependency.DeclarationLocation?) -> Int? {
+			location.flatMap { $0.position?.line ?? linesByUnlocatedLocation[$0] }
 		}
 		// The trees are built from the production declarations, which, once SafeDI resolved them, are each the only
 		// declaration of its concrete type.
@@ -263,12 +276,13 @@ public struct QueryGraphReport: Encodable, Equatable, Sendable {
 					fulfilledBy: fulfilledBy,
 					provenance: isReached ? provenanceByReceive[GraphDependency.Receive(type: instantiable.concreteInstantiable, label: dependency.property.label)] ?? [] : nil,
 					filePath: attribution(of: dependency.declarationLocation?.filePath),
+					line: line(of: dependency.declarationLocation),
 				)
 			}
 		}
 
 		errors = resolutionDiagnostics.map { diagnostic in
-			GraphError(message: diagnostic.message, filePath: attribution(of: diagnostic.location?.filePath), line: diagnostic.location?.lineAndColumn?.line)
+			GraphError(message: diagnostic.message, filePath: attribution(of: diagnostic.location?.filePath), line: line(of: diagnostic.location))
 		}
 		declarations = productionInstantiables.map { instantiable in
 			let declarationID = id(of: instantiable)
@@ -277,7 +291,7 @@ public struct QueryGraphReport: Encodable, Equatable, Sendable {
 				typeName: instantiable.concreteInstantiable.asSource,
 				module: instantiable.moduleName,
 				filePath: attribution(of: instantiable.declarationLocation?.filePath ?? instantiable.sourceFilePath),
-				line: instantiable.declarationLocation?.lineAndColumn?.line,
+				line: line(of: instantiable.declarationLocation),
 				declarationKind: GraphDeclaration.DeclarationKind(instantiable.declarationType),
 				fulfills: instantiable.instantiableTypes.map(\.asSource),
 				isRoot: instantiable.isRoot,
@@ -456,13 +470,13 @@ public struct GraphDeclaration: Encodable, Equatable, Sendable {
 
 /// A dependency a declaration declares.
 public struct GraphDependency: Encodable, Equatable, Sendable {
-	init(_ dependency: Dependency, isUnfulfilled: Bool, fulfilledBy: String?, provenance: Set<Provenance>?, filePath: String?) {
+	init(_ dependency: Dependency, isUnfulfilled: Bool, fulfilledBy: String?, provenance: Set<Provenance>?, filePath: String?, line: Int?) {
 		label = dependency.property.label
 		self.isUnfulfilled = isUnfulfilled ? true : nil
 		type = dependency.property.typeDescription.asSource
 		wrapper = dependency.property.typeDescription.propertyType.wrapperTypeName
 		self.filePath = filePath
-		line = dependency.declarationLocation?.lineAndColumn?.line
+		self.line = line
 		switch dependency.source {
 		case let .instantiated(fulfillingTypeDescription, erasedToConcreteExistential):
 			source = .instantiated

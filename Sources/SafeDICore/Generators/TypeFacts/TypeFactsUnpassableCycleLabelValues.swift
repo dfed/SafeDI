@@ -19,23 +19,27 @@
 // SOFTWARE.
 
 extension TypeFactsGraph {
-	/// The labels no one parameter can pass (`unpassableCycleLabelSolution()`) as the diagnostic reports each
-	/// (`UnpassableCycleLabel`), each once, in the order the fold finds them: the type the function builds, the first
-	/// receive of the label in the function's body, the forms the body receives, and the declaration between the function
-	/// and a call that closes a cycle on it that precedes the others in source order.
+	/// The labels no one parameter can pass (`TypeFactsCycleFunctionParameters.unpassableLabels`, of `solved`, this
+	/// world's `cycleFunctionParameters(in:)`) as the diagnostic reports each (`UnpassableCycleLabel`), each once, in the
+	/// order the fold finds them: the type the function builds, the first receive of the label in the function's body, the
+	/// forms the body receives, and the declaration between the function and a call that closes a cycle on it that
+	/// precedes the others in source order.
 	///
 	/// Walked only where the fold finds a label, so a world that holds none walks nothing more.
-	func unpassableCycleLabelValues() -> [UnpassableCycleLabel] {
-		let solution = unpassableCycleLabelSolution()
+	func unpassableCycleLabelValues(of solved: TypeFactsCycleFunctionParameters) -> [UnpassableCycleLabel] {
+		var parameterLabels = [CyclePlace: Set<String>]()
+		for (place, parameters) in solved.places {
+			parameterLabels[place] = Set(parameters.map(\.property.label))
+		}
 		var values = [UnpassableCycleLabel]()
 		var seen = Set<UnpassableCycleLabel>()
-		for placeLabel in solution.labels {
-			guard let receiver = firstReceive(of: placeLabel.label, at: placeLabel.place, parameterLabels: solution.parameterLabels, walking: []) else { continue }
+		for unpassableLabel in solved.unpassableLabels {
+			guard let receiver = firstReceive(of: unpassableLabel.label, at: unpassableLabel.place, parameterLabels: parameterLabels, cycleGroups: solved.cycleGroups, walking: []) else { continue }
 			let value = UnpassableCycleLabel(
-				builtType: graph.nodes[Int(placeLabel.place.declaration)].scope.instantiable.concreteInstantiable,
+				builtType: graph.nodes[Int(unpassableLabel.place.declaration)].scope.instantiable.concreteInstantiable,
 				receiver: receiver,
-				forms: placeLabel.forms,
-				redeclaration: placeLabel.redeclaration,
+				forms: unpassableLabel.forms,
+				redeclaration: unpassableLabel.redeclaration,
 			)
 			if seen.insert(value).inserted {
 				values.append(value)
@@ -46,14 +50,17 @@ extension TypeFactsGraph {
 
 	/// The first receive of `label` a walk of the body of the function at `place` meets, as
 	/// `ScopeGenerator.inOrderTheBodyFirstReceives` meets it: the function's own type's receives, then each declaration it
-	/// builds depth first, each type's receives before its children's, in declaration order, each declaration once. A call
-	/// that closes a cycle on another function receives that function's parameters, at that function's first receive of
-	/// each, reached through the call; a call that closes a cycle on this function receives what this walk meets.
-	/// `nil` where the walk meets no receive of the label.
+	/// builds depth first, each type's receives before its children's, in declaration order, each declaration once. The
+	/// body ends at each call that closes a cycle (`closesCycle(_:on:)`) and skips each it re-enters a fill at
+	/// (`reentersFill(_:in:closesOn:)`), as `cycleFunctionParameters(in:)` walks it. A call that closes a cycle on another
+	/// function receives that function's parameters, at that function's first receive of each, reached through the call;
+	/// a call that closes a cycle on this function receives what this walk meets. `nil` where the walk meets no receive of
+	/// the label.
 	private func firstReceive(
 		of label: String,
 		at place: CyclePlace,
 		parameterLabels: [CyclePlace: Set<String>],
+		cycleGroups: [Int32],
 		walking: Set<CyclePlace>,
 	) -> CycleParameter.Receiver? {
 		let walking = walking.union([place])
@@ -72,11 +79,11 @@ extension TypeFactsGraph {
 				return receiver
 			}
 			let pathBeneath = path + [declaration]
-			for child in edges(from: declaration) {
-				if let position = pathBeneath.firstIndex(of: child) {
-					let closedOn = CyclePlace(declaration: child, componentMembersAbove: componentMembers(of: child, in: Array(pathBeneath[..<position])))
-					if closedOn.declaration != place.declaration, !walking.contains(closedOn), parameterLabels[closedOn]?.contains(label) == true,
-					   let receiver = firstReceive(of: label, at: closedOn, parameterLabels: parameterLabels, walking: walking)
+			for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closesCycle(child, on: $0) }) {
+				if let position = pathBeneath.firstIndex(where: { closesCycle(child, on: $0) }) {
+					let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: Self.componentMembers(of: pathBeneath[position], in: pathBeneath[..<position], cycleGroups: cycleGroups))
+					if !closesCycle(child, on: place.declaration), !walking.contains(closedOn), parameterLabels[closedOn]?.contains(label) == true,
+					   let receiver = firstReceive(of: label, at: closedOn, parameterLabels: parameterLabels, cycleGroups: cycleGroups, walking: walking)
 					{
 						return CycleParameter.Receiver(property: receiver.property, declarationLocation: receiver.declarationLocation, chain: chain + receiver.chain)
 					}
@@ -87,11 +94,5 @@ extension TypeFactsGraph {
 			return nil
 		}
 		return walk(place.declaration, path: place.componentMembersAbove, chain: [])
-	}
-
-	/// The members of `declaration`'s component on `path`, outermost first; none for a declaration on no cycle.
-	private func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
-		guard isOnCycle(declaration) else { return [] }
-		return path.filter { isOnCycle($0) && component(of: $0) == component(of: declaration) }
 	}
 }

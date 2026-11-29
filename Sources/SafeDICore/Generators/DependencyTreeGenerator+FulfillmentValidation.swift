@@ -200,7 +200,7 @@ extension DependencyTreeGenerator {
 	/// same error. A hole this module does not fill has no scope, and its tree ends there.
 	///
 	/// The seam's tree is built inline, and its labels read from it (`ScopeGenerator.unpassableCycleLabelsInTree`). The
-	/// per-type facts find the same labels (`TypeFactsGraph.unpassableCycleLabelValues()`), but their fold walks every
+	/// per-type facts find the same labels (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), but their fold walks every
 	/// path through a cycle, so only a test computes them, to compare the two (`UnpassableCycleLabelObservation.factsObserver`).
 	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) throws -> [UnpassableCycleLabel] {
 		let factsObserver = UnpassableCycleLabelObservation.factsObserver
@@ -221,12 +221,8 @@ extension DependencyTreeGenerator {
 			)
 			labels.append(contentsOf: generator.unpassableCycleLabelsInTree)
 			if let factsObserver {
-				let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
-				factsObserver(
-					"\(scope.instantiable.concreteInstantiable.asSource) inline in \(seams.currentModule.moduleName ?? "nil")",
-					Set(world.unpassableCycleLabelValues().map(\.observedDescription)).sorted(),
-					Set(generator.unpassableCycleLabelsInTree.map(\.observedDescription)).sorted(),
-				)
+				TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
+					.compareCycleFunctionParameters(of: "\(scope.instantiable.concreteInstantiable.asSource) inline in \(seams.currentModule.moduleName ?? "nil")", with: generator, observer: factsObserver.function)
 			}
 		}
 		return labels

@@ -291,9 +291,36 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			workByLength.append(work)
 		}
-		// Linear: two visits per feature, since a walk orders only the labels its caller takes and crosses the chain of
-		// features, which receive nothing, in one step to the one that receives.
-		#expect(workByLength == [30, 78])
+		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
+		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
+		// a cycle, which has no cycle facts to ask with.
+		#expect(workByLength == [20, 44])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_ordersNoCycleParametersAndHasNoCycleFacts_whenTreeHoldsNoCycle() async throws {
+		// A hub whose paths double at each layer holds no cycle, so its world has no cycle facts, and nothing can ask it the
+		// order of a function's parameters: the step counts no work, however many paths the tree has. The lifelike root,
+		// whose screens open each other, has them, so the check is not of a world that never makes them.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: Self.hubFixture(layerCount: 8), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var orderingSteps = 0
+		for await counted in stream where counted.step == .orderingCycleParameters {
+			orderingSteps += 1
+		}
+		#expect(orderingSteps == 0)
+		#expect(try await report(ofRoot: "Root", in: Self.hubFixture(layerCount: 8)).graph.cycleFacts == nil)
+		#expect(try await report(ofRoot: "Root", in: Self.lifelikeFixture).graph.cycleFacts != nil)
 	}
 
 	private var filesToDelete: [URL]
