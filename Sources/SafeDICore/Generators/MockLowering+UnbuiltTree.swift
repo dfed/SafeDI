@@ -211,11 +211,7 @@ struct UnbuiltMockRoot: Sendable {
 	static func holdsErasedInstantiatorForwardingOtherProperties(in shared: MockWorldsSharedGraph, declaredTypeNames: DeclaredTypeNames) -> Bool {
 		(0..<Int32(shared.graph.declarationCount)).contains { forwardsOtherProperties($0, in: shared.graph, declaredTypeNames: declaredTypeNames) }
 			|| shared.worlds.contains { world in
-				var isFrontier = [Bool](repeating: false, count: world.topGraph.declarationCount)
-				for (topNode, _) in world.frontierNodes {
-					isFrontier[Int(topNode)] = true
-				}
-				return (0..<Int32(world.topGraph.declarationCount)).contains { !isFrontier[Int($0)] && forwardsOtherProperties($0, in: world.topGraph, declaredTypeNames: declaredTypeNames) }
+				(0..<Int32(world.topGraph.declarationCount)).contains { !world.isFrontier[Int($0)] && forwardsOtherProperties($0, in: world.topGraph, declaredTypeNames: declaredTypeNames) }
 			}
 	}
 

@@ -294,7 +294,7 @@ struct MockWorldsSharedGraph: Sendable {
 			topByWorld.append(Set(table.topDeclarations(ofWorld: world)))
 		}
 		var seedInputs = TypeFactsGraph.SeedInputs()
-		let rowsGraph = TypeFactsGraph(walk: TypeFactsWalk(roots: roots, frontierRows: { _ in nil }), forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [], frontierRows: { _ in nil }, seedInputs: &seedInputs)
+		let rowsGraph = TypeFactsGraph(walk: TypeFactsWalk(roots: roots, frontierRows: { _ in nil }), forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [], seedInputs: &seedInputs)
 		// What a root's tree names read beneath each shared declaration, in one pass over the rows' graph, for every world.
 		var treeNamesDeclarationVisits = 0
 		let (treeNamesBeneath, treeNameLists) = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
@@ -344,16 +344,17 @@ struct MockWorldsSharedGraph: Sendable {
 			let (isFrontier, calls) = frontierAndCalls
 			let frontierCalls = calls.map { FrontierCall(caller: $0.caller, edgeIndex: $0.edgeIndex, frontierVariant: $0.callee, sharedVariant: graph.variants.seedVariants[$0.seed]) }
 			let parents = Self.parentsOfSharedDeclarations(topGraph: builtTopGraph, isFrontier: isFrontier, shared: graph, table: table, top: top)
-			let frontierNodes: [(topNode: Int32, sharedNode: Int32)] = isFrontier.indices.compactMap { node in
+			let frontiers: [(topNode: Int32, sharedNode: Int32)] = isFrontier.indices.compactMap { node in
 				guard isFrontier[node], let sharedNode = graph.graph.index(of: builtTopGraph.graph.nodes[node]) else { return nil }
 				return (Int32(node), Int32(sharedNode))
 			}
 			let topDeclarationByTableID = Self.topDeclarationsByTableID(of: builtTopGraph, table: table, top: top)
 			var topGraph = builtTopGraph
-			Self.answerParentsAcrossSharedGraph(in: &topGraph, frontierNodes: frontierNodes, parents: parents, shared: graph, topDeclarationByTableID: topDeclarationByTableID)
+			Self.answerParentsAcrossSharedGraph(in: &topGraph, frontiers: frontiers, parents: parents, shared: graph, topDeclarationByTableID: topDeclarationByTableID)
 			return World(
 				topGraph: topGraph,
-				frontierNodes: frontierNodes,
+				frontiers: frontiers,
+				isFrontier: isFrontier,
 				frontierCalls: frontierCalls,
 				parentsByDeclaration: parents.shared,
 				parentsOfTopDeclarationsBeneathShared: parents.topBeneathShared,
@@ -472,14 +473,14 @@ struct MockWorldsSharedGraph: Sendable {
 	/// it; a declaration whose parents are all top keeps the top graph's answers.
 	private static func answerParentsAcrossSharedGraph(
 		in topGraph: inout TypeFactsGraph,
-		frontierNodes: [(topNode: Int32, sharedNode: Int32)],
+		frontiers: [(topNode: Int32, sharedNode: Int32)],
 		parents: (shared: [(declaration: Int32, parents: [Parent])], topBeneathShared: [Int32: [Parent]]),
 		shared: TypeFactsGraph,
 		topDeclarationByTableID: [Int32: DeclarationID],
 	) {
 		var parentsByTopNode = [(topNode: Int32, parents: [Parent])]()
 		let sharedParentsByDeclaration = Dictionary(parents.shared, uniquingKeysWith: { first, _ in first })
-		for (topNode, sharedNode) in frontierNodes {
+		for (topNode, sharedNode) in frontiers {
 			guard let frontierParents = sharedParentsByDeclaration[sharedNode], frontierParents.contains(where: \.isShared) else { continue }
 			parentsByTopNode.append((topNode, frontierParents))
 		}
@@ -544,8 +545,13 @@ struct MockWorldsSharedGraph: Sendable {
 	struct World: Sendable {
 		/// The world's own graph, whose frontier's variants are its calls into the shared graph.
 		let topGraph: TypeFactsGraph
-		/// Each frontier of the top graph, a leaf there, with its node in the shared graph, in the top graph's node order.
-		let frontierNodes: [(topNode: Int32, sharedNode: Int32)]
+		/// Each frontier of the top graph, a leaf there, with its node in the shared graph, in the top graph's node order,
+		/// which is the order the world's walk first reaches its declarations: every reader of a world's frontiers reads them
+		/// here or from `isFrontier`. A frontier's parents are its edges' sources in `topGraph`, and the world's calls through
+		/// those edges are `frontierCalls`.
+		let frontiers: [(topNode: Int32, sharedNode: Int32)]
+		/// Whether each node of `topGraph` is a frontier, by node, computed once with the top graph.
+		let isFrontier: [Bool]
 		/// The world's calls into the shared graph, in its variants' order, each variant's in edge order.
 		let frontierCalls: [FrontierCall]
 		/// Each shared declaration the world reaches, by its position in the shared graph, in the order the world first

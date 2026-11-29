@@ -167,7 +167,7 @@ public struct GenerationWork: Sendable {
 		/// Finding what a mock world pins (`TypeFactsMockRootPins`) over its top graph, where the mock worlds' pre-pass runs:
 		/// each node each walk visits, a frontier standing for its shared subtree with the sets its pin column holds.
 		case findingMockRootPins
-		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
+		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
 	}

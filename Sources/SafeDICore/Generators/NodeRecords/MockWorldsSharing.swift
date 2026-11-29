@@ -166,17 +166,14 @@ struct MockWorldsSharing: Sendable {
 	func imports(ofCleanMockedType mockedType: TypeDescription, sharedDeclarationsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
 		let sharedWorld = shared.worlds[index]
-		var isFrontier = [Bool](repeating: false, count: sharedWorld.topGraph.graph.nodes.count)
-		for frontier in sharedWorld.frontierNodes {
-			isFrontier[Int(frontier.topNode)] = true
-		}
+		let isFrontier = sharedWorld.isFrontier
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() where !isFrontier[node] {
 			fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
 		}
 		let graph = shared.graph.graph
 		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
-		var pending = sharedWorld.frontierNodes.map(\.sharedNode)
+		var pending = sharedWorld.frontiers.map(\.sharedNode)
 		while let node = pending.popLast() {
 			guard !isVisited[Int(node)] else { continue }
 			isVisited[Int(node)] = true

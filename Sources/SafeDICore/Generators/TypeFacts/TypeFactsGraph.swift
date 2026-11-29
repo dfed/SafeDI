@@ -145,18 +145,18 @@ struct TypeFactsGraph: Sendable {
 	/// those of its subtree in the shared graph, by value, which no declaration of its own hides again, since they already
 	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
 	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
-		self.init(walk: TypeFactsWalk(roots: roots, frontierRows: frontierRows), forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, frontierRows: frontierRows)
+		self.init(walk: TypeFactsWalk(roots: roots, frontierRows: frontierRows), forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds)
 	}
 
 	/// - Parameters:
 	///   - walk: The walk of the world's declarations, which a caller that asked its cycle shape first hands on.
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), seeds: [Seed]? = nil, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), seeds: [Seed]? = nil) {
 		var discarded = SeedInputs()
-		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, frontierRows: frontierRows, seedInputs: &discarded)
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, seedInputs: &discarded)
 	}
 
 	/// - Parameter seedInputs: Set to what `seeded(with:inputs:)` reads of this build.
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows?, seedInputs: inout SeedInputs) {
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, seedInputs: inout SeedInputs) {
 		let graph = walk.graph
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		let edgeEntries = walk.edgeEntries
@@ -166,7 +166,8 @@ struct TypeFactsGraph: Sendable {
 		let sendabilityCalls = walk.sendabilityCalls
 		var fillKeys = walk.fillKeys
 		let nodes = graph.nodes
-		let frontiers = nodes.map(frontierRows)
+		// Each node's frontier rows, from the walk's one call of the frontier closure per node.
+		let frontiers = walk.frontiers
 		var properties = TypeFactsInterner<Property>()
 		var types = TypeFactsInterner<TypeDescription>()
 		var labels = TypeFactsInterner<String>()
@@ -2667,11 +2668,15 @@ struct TypeFactsWalk {
 		// (`TypeFactsFillSendability`), their keys by dense IDs.
 		var sendabilityCalls = [TypeFactsFillSendability.Call]()
 		var fillKeys = TypeFactsInterner<String>()
+		// Each node's frontier rows, from the one call of `frontierRows` per node, in node order.
+		var frontiers = [TypeFactsGraph.FrontierRows?]()
 		// The walk asks for a node's edges once, in node order, so this counts the nodes.
 		var nodeIndex: Int32 = -1
 		let graph = OrderedGraph(roots: roots) { declaration in
 			nodeIndex += 1
-			guard frontierRows(declaration) == nil else { return [] }
+			let frontier = frontierRows(declaration)
+			frontiers.append(frontier)
+			guard frontier == nil else { return [] }
 			let edges = declaration.edges
 			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
 			for edge in edges {
@@ -2695,6 +2700,7 @@ struct TypeFactsWalk {
 		self.fillsOfCalls = fillsOfCalls
 		self.sendabilityCalls = sendabilityCalls
 		self.fillKeys = fillKeys
+		self.frontiers = frontiers
 	}
 
 	/// What a world's cycles are, as the per-type plan of cycles reads them (`NodeRecords.cycleVariants`).
@@ -2741,4 +2747,7 @@ struct TypeFactsWalk {
 	let fillsOfCalls: [FillsOfCall]
 	let sendabilityCalls: [TypeFactsFillSendability.Call]
 	let fillKeys: TypeFactsInterner<String>
+	/// Each node's rows where it is a frontier of a mock world's top graph (a leaf whose subtree is the mock worlds' shared
+	/// graph's), else `nil`, in node order: the frontier closure is called once per node, here.
+	let frontiers: [TypeFactsGraph.FrontierRows?]
 }

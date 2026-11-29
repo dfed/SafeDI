@@ -301,10 +301,7 @@ extension TypeFactsSendableConfigurations {
 			// The world's top graph, which the module built, holds its own declarations and, as leaves, its frontiers; its
 			// edges to each declaration's instantiated children are the edges the fold follows.
 			let topGraph = shared.worlds[index].topGraph
-			var isFrontier = [Bool](repeating: false, count: topGraph.graph.nodes.count)
-			for (topNode, _) in shared.worlds[index].frontierNodes {
-				isFrontier[Int(topNode)] = true
-			}
+			let isFrontier = shared.worlds[index].isFrontier
 			let folded = fold(
 				root: topGraph.graph.nodes[Int(topGraph.rootDeclaration)],
 				mockedTypeIsActor: mockedTypeIsActor,

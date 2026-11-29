@@ -76,15 +76,13 @@ struct MockWorldsActorScan: Sendable {
 	/// finds it in the world built whole: its top graph's own declarations, then the bits of each of its frontiers.
 	func readsSendableFieldBeneathActor(ofWorld world: MockWorldsSharedGraph.World) -> Bool {
 		let topGraph = world.topGraph
-		var isFrontier = [Bool](repeating: false, count: topGraph.declarationCount)
 		var actor = false
 		var sendableField = false
-		for (topNode, sharedNode) in world.frontierNodes {
-			isFrontier[Int(topNode)] = true
+		for (_, sharedNode) in world.frontiers {
 			actor = actor || actorBeneath[Int(sharedNode)]
 			sendableField = sendableField || sendableFieldBeneath[Int(sharedNode)]
 		}
-		for declaration in 0..<Int32(topGraph.declarationCount) where !isFrontier[Int(declaration)] {
+		for declaration in 0..<Int32(topGraph.declarationCount) where !world.isFrontier[Int(declaration)] {
 			actor = actor || NodeRecords.isActorBuiltWithInitializer(declaration, in: topGraph)
 			sendableField = sendableField || declaration != topGraph.rootDeclaration && Self.hasSendableField(declaration, in: topGraph, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		}
