@@ -18,19 +18,20 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What a world of per-type facts reads of one scope record, by the generator's IDs, interned once when the record is
-/// frozen (`FrozenScopeMap`), so that no world built from the record hashes a property, a type, a label, a module's name
-/// or a declaration location again (`TypeFactsWorldIDs`). Held by the record for as long as its table lives.
-struct TypeFactsRecordIDs: Sendable {
-	init(freezing scope: Scope, interningIn space: ConstructionInternerSpace) {
+/// What a world of per-type facts reads of one scope record, by value: made once per world for each record the world
+/// reaches (`TypeFactsGraph.init(walk:…)`), never when the record is frozen, so that a table no world is built from,
+/// such as a seam signature pass's, interns nothing for the facts, and the world gives each value its own ID
+/// (`TypeFactsWorldIDs`) where it reads it. Held by the world's build alone, and gone with it.
+struct TypeFactsRecordFacts {
+	init(of scope: ConstructionScope) {
 		let instantiable = scope.instantiable
 		var dependencyByLabel = [String: Dependency]()
 		for dependency in instantiable.dependencies where dependencyByLabel[dependency.property.label] == nil {
 			dependencyByLabel[dependency.property.label] = dependency
 		}
 		// The location of the first dependency of `label`, which a world's binding of the label names.
-		func location(ofLabel label: String) -> LocationID? {
-			dependencyByLabel[label]?.declarationLocation.map { space.intern(location: $0) }
+		func location(ofLabel label: String) -> Dependency.DeclarationLocation? {
+			dependencyByLabel[label]?.declarationLocation
 		}
 		var createdLabels = Set<String>()
 		for dependency in instantiable.dependencies {
@@ -41,23 +42,16 @@ struct TypeFactsRecordIDs: Sendable {
 				break
 			}
 		}
-		var dependencyProperties = [PropertyID]()
-		var aliasFulfillingProperties = [PropertyID?]()
 		var aliasFulfillingLabelIsCreated = [Bool]()
-		var dependencyLocations = [LocationID?]()
+		var dependencyLocations = [Dependency.DeclarationLocation?]()
 		for dependency in instantiable.dependencies {
-			dependencyProperties.append(space.intern(dependency.property))
 			dependencyLocations.append(location(ofLabel: dependency.property.label))
 			if case let .aliased(fulfillingProperty, _, _) = dependency.source {
-				aliasFulfillingProperties.append(space.intern(fulfillingProperty))
 				aliasFulfillingLabelIsCreated.append(createdLabels.contains(fulfillingProperty.label))
 			} else {
-				aliasFulfillingProperties.append(nil)
 				aliasFulfillingLabelIsCreated.append(false)
 			}
 		}
-		self.dependencyProperties = dependencyProperties
-		self.aliasFulfillingProperties = aliasFulfillingProperties
 		self.aliasFulfillingLabelIsCreated = aliasFulfillingLabelIsCreated
 		self.dependencyLocations = dependencyLocations
 		// A world's root is handed its forwarded properties by no scope above it, so they hide nothing its tree receives
@@ -67,8 +61,8 @@ struct TypeFactsRecordIDs: Sendable {
 		for dependency in instantiable.dependencies where dependency.source == .forwarded {
 			declaredBeneathRoot.insert(dependency.property)
 		}
-		self.declaredAtRoot = declaredAtRoot.sorted().map { space.intern($0) }
-		self.declaredBeneathRoot = declaredBeneathRoot.sorted().map { space.intern($0) }
+		self.declaredAtRoot = declaredAtRoot.sorted()
+		self.declaredBeneathRoot = declaredBeneathRoot.sorted()
 		// An alias whose forms a declaration of its own scope provides reads that declaration, and receives nothing.
 		var aliasIsDeclaredAtRoot = [Bool]()
 		var aliasIsDeclaredBeneathRoot = [Bool]()
@@ -84,75 +78,43 @@ struct TypeFactsRecordIDs: Sendable {
 		}
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
-		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope).map { space.intern($0) }
-		requiredThroughAlias = (scope.seamCall?.requiredThroughAliasProperties.sorted() ?? []).map { space.intern($0) }
-		var entryProperties = [PropertyID]()
-		var entryAliasFulfillingProperties = [PropertyID?]()
-		var entryLocations = [LocationID?]()
-		for propertyToGenerate in scope.propertiesToGenerate {
+		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
+		var entryLocations = [Dependency.DeclarationLocation?]()
+		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
-			case let .instantiated(property, _, _), let .hole(property, _, _):
-				entryProperties.append(space.intern(property))
-				entryAliasFulfillingProperties.append(nil)
-				entryLocations.append(location(ofLabel: property.label))
-			case let .aliased(property, fulfillingProperty, _, _, _):
-				entryProperties.append(space.intern(property))
-				entryAliasFulfillingProperties.append(space.intern(fulfillingProperty))
+			case let .instantiated(property, _, _, _), let .hole(property, _), let .aliased(property, _, _, _, _):
 				entryLocations.append(location(ofLabel: property.label))
 			}
 		}
-		self.entryProperties = entryProperties
-		self.entryAliasFulfillingProperties = entryAliasFulfillingProperties
 		self.entryLocations = entryLocations
-		notGeneratedProperties = scope.instantiatedDependenciesNotGenerated.map { space.intern($0.property) }
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
-		moduleName = instantiable.moduleName.map { space.intern(label: $0) }
-		declaredPropertyForms = scope.sortedDeclaredPropertyForms.map { property, forms in
-			(space.intern(property), forms.sorted().map(\.asSource).joined(separator: ", "))
-		}
 	}
 
-	/// Each dependency's property, in the order the instantiable declares them.
-	let dependencyProperties: [PropertyID]
-	/// Each dependency's fulfilling property where it is an alias, else `nil`, in the same order.
-	let aliasFulfillingProperties: [PropertyID?]
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
-	/// renames, in the same order.
+	/// renames, in the order the instantiable declares them.
 	let aliasFulfillingLabelIsCreated: [Bool]
 	/// The location of the first dependency of each dependency's label, in the same order.
-	let dependencyLocations: [LocationID?]
+	let dependencyLocations: [Dependency.DeclarationLocation?]
 	/// What the scope declares, sorted, where it is a world's root: its declarations and the instances of the wrappers
 	/// it is forwarded.
-	let declaredAtRoot: [PropertyID]
+	let declaredAtRoot: [Property]
 	/// What the scope declares, sorted, beneath a world's root: those, and every property it is forwarded.
-	let declaredBeneathRoot: [PropertyID]
+	let declaredBeneathRoot: [Property]
 	/// Whether each dependency is an alias whose forms the scope declares, at a world's root and beneath it.
 	let aliasIsDeclaredAtRoot: [Bool]
 	let aliasIsDeclaredBeneathRoot: [Bool]
 	/// The names the scope's own construction declares `@escaping`, sorted.
-	let ownTypesDeclaredEscaping: [TypeID]
-	/// The pass-throughs a seam call's tree requires through an alias received only if available, sorted.
-	let requiredThroughAlias: [PropertyID]
-	/// The property of each of the scope's properties to generate, in their order.
-	let entryProperties: [PropertyID]
-	/// The fulfilling property of each property to generate that is an alias, else `nil`, in the same order.
-	let entryAliasFulfillingProperties: [PropertyID?]
-	/// The location of the first dependency of each property to generate's label, in the same order.
-	let entryLocations: [LocationID?]
-	/// The property of each `@Instantiated` dependency no scope builds, in `instantiatedDependenciesNotGenerated` order.
-	let notGeneratedProperties: [PropertyID]
-	/// The location of the first dependency of each one's label, in the same order.
-	let notGeneratedLocations: [LocationID?]
-	/// The name of the instantiable's module, as a label.
-	let moduleName: LabelID?
-	/// Each of `Scope.sortedDeclaredPropertyForms`, in its order: the property's ID, and the text of the forms it provides,
-	/// sorted, which a world's variants key their answers by.
-	let declaredPropertyForms: [(property: PropertyID, forms: String)]
+	let ownTypesDeclaredEscaping: [TypeDescription]
+	/// The location of the first dependency of each property to generate's label, in their order.
+	let entryLocations: [Dependency.DeclarationLocation?]
+	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in
+	/// `instantiatedDependenciesNotGenerated` order.
+	let notGeneratedLocations: [Dependency.DeclarationLocation?]
 
 	/// The names a scope's own construction declares `@escaping`: its initializer's and its mock's, the fulfilling
 	/// property of a non-erasing alias whose property's name they declare so, and those of the seam or public mock it calls,
 	/// as `ScopeGenerator`'s `typesDeclaredEscaping` reads them before its children's, in a fixed order.
-	private static func ownTypesDeclaredEscaping(of scope: Scope) -> [TypeDescription] {
+	private static func ownTypesDeclaredEscaping(of scope: ConstructionScope) -> [TypeDescription] {
 		let instantiable = scope.instantiable
 		var typesDeclaredEscaping = Set(instantiable.initializer?.typesDeclaredEscaping ?? [])
 		typesDeclaredEscaping.formUnion(instantiable.mockInitializer?.typesDeclaredEscaping ?? [])
@@ -175,8 +137,8 @@ struct TypeFactsRecordIDs: Sendable {
 /// which compares them as `==` does: the world reads the IDs its records hold and hashes no value. The values are the
 /// generator's, each the first spelling of its class the world met, as a world that interned the values kept it.
 ///
-/// A value no record holds an ID of (one a fill's memo or struct bindings derive) is looked up by value, which builds a
-/// lookup of the world's values on first use, so only a world that reads such a value hashes any
+/// A value no record holds an ID of (a dependency's, a leaf's, a form's, one a fill's memo or struct bindings derive) is
+/// looked up by value, which builds a lookup of the world's values on first use
 /// (`GenerationWork.Step.hashingWorldValues` counts each value hashed). Everything here is the world's own and dies with
 /// the world's build, but the values the graph keeps.
 struct TypeFactsWorldIDs: Sendable {
@@ -203,14 +165,19 @@ struct TypeFactsWorldIDs: Sendable {
 		id(of: interner.labelID(of: property))
 	}
 
-	/// The world's ID of the module named `name`, a label of the generator's interner.
-	mutating func moduleID(of name: LabelID) -> Int32 {
-		modules.id(ofClass: interner.classID(of: name).raw, global: name.raw, hashed: &valuesHashed) { interner.label(name) }
+	/// The world's ID of the module named `name`.
+	mutating func moduleID(ofName name: String) -> Int32 {
+		modules.id(ofValue: name, hashed: &valuesHashed)
 	}
 
 	/// The world's ID of `location`.
-	mutating func id(of location: LocationID) -> Int32 {
-		locations.id(ofClass: location.raw, global: location.raw, hashed: &valuesHashed) { interner.location(location) }
+	mutating func id(of location: Dependency.DeclarationLocation) -> Int32 {
+		locations.id(ofValue: location, hashed: &valuesHashed)
+	}
+
+	/// The world's ID of `property`'s label, which no record holds an ID of.
+	mutating func labelID(of property: Property) -> Int32 {
+		id(ofLabel: property.label)
 	}
 
 	/// The world's ID of `property`, which no record holds an ID of.
@@ -229,6 +196,41 @@ struct TypeFactsWorldIDs: Sendable {
 		labels.id(ofValue: label, hashed: &valuesHashed)
 	}
 
+	/// The world's ID of the property `declaration` is built as, or of a leaf's own property, which no record holds an ID of;
+	/// `nil` for a world's root.
+	mutating func id(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
+		if let propertyID = declaration.propertyID {
+			id(of: propertyID)
+		} else if let property = declaration.property {
+			id(of: property)
+		} else {
+			nil
+		}
+	}
+
+	/// `id(ofPropertyOf:)`, when the world has given it one.
+	mutating func existingID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
+		if let propertyID = declaration.propertyID {
+			existingID(of: propertyID)
+		} else if let property = declaration.property {
+			existingID(of: property)
+		} else {
+			nil
+		}
+	}
+
+	/// The world's ID of the label of the property `declaration` is built as, or of a leaf's own property, when the world
+	/// has given it one.
+	mutating func existingLabelID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
+		if let propertyID = declaration.propertyID {
+			existingLabelID(of: propertyID)
+		} else if let property = declaration.property {
+			existingID(ofLabel: property.label)
+		} else {
+			nil
+		}
+	}
+
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
 		properties.existingID(ofValue: property, hashed: &valuesHashed)
@@ -240,19 +242,14 @@ struct TypeFactsWorldIDs: Sendable {
 	}
 
 	/// The world's ID of `property`, when the world has given it one.
-	func existingID(of property: PropertyID) -> Int32? {
-		properties.existingID(ofClass: interner.classID(of: property).raw)
+	mutating func existingID(of property: PropertyID) -> Int32? {
+		properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) }
 	}
 
 	/// The world's ID of `property`'s label, when the world has given it one.
-	func existingLabelID(of property: PropertyID) -> Int32? {
-		labels.existingID(ofClass: interner.classID(of: interner.labelID(of: property)).raw)
-	}
-
-	/// The generator's ID of the property the world's `property` names, or `nil` where it was given by value.
-	func globalID(ofProperty property: Int32) -> PropertyID? {
-		let global = properties.globalIDs[Int(property)]
-		return global < 0 ? nil : interner.propertyID(raw: global)
+	mutating func existingLabelID(of property: PropertyID) -> Int32? {
+		let label = interner.labelID(of: property)
+		return labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
 	}
 
 	private(set) var properties = TypeFactsClassInterner<Property>()
@@ -289,6 +286,17 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 
 	func existingID(ofClass classID: Int32) -> Int32? {
 		idByClass[classID]
+	}
+
+	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID
+	/// by value is found by value, and its class then remembered.
+	mutating func existingID(ofClass classID: Int32, hashed: inout Int, _ value: () -> Value) -> Int32? {
+		if let id = idByClass[classID] {
+			return id
+		}
+		guard !values.isEmpty, let id = existingID(ofValue: value(), hashed: &hashed) else { return nil }
+		idByClass[classID] = id
+		return id
 	}
 
 	mutating func id(ofValue value: Value, hashed: inout Int) -> Int32 {

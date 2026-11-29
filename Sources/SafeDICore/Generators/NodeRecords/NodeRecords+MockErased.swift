@@ -39,13 +39,15 @@ extension NodeRecords {
 		// field its own construction reads; a closure that overrides the node itself returns the property's.
 		record.alternatives = record.alternatives.map { alternative in
 			guard case .memberRead(ReservedName.configurationBuilderPropertyName, _) = alternative.closure else { return alternative }
-			return ConstructionAlternative(
+			var erased = ConstructionAlternative(
 				closure: alternative.closure,
 				bindingName: alternative.bindingName,
 				requiresAbsent: alternative.requiresAbsent,
 				use: alternative.use,
 				resultWrapper: record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			)
+			erased.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+			return erased
 		}
 		return record
 	}
