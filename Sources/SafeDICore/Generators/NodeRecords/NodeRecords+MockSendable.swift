@@ -131,8 +131,7 @@ extension NodeRecords {
 	/// of the mock worlds' shared graph answers it for the world it is made for.
 	static func readsOverridesCapturedBySendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots?) -> Bool {
 		// Only a world with a cycle has slots, and the mock worlds share nothing a cycle reaches.
-		guard !(slots.map { slots in world.parents(of: declaration).first.map { takesMockEnteredPlaces($0.parent, in: slots) } ?? false } ?? false) else { return false }
-		guard !isSharedChildOfSendableFunction(declaration, in: world) else { return false }
+		guard !(slots.map { slots in world.parents(of: declaration).first.map { takesMockEnteredPlaces($0.parent, in: slots) } ?? false } ?? false), !isSharedChildOfSendableFunction(declaration, in: world) else { return false }
 		return world.firstParentCapturesOverridesLocal(declaration)
 	}
 
