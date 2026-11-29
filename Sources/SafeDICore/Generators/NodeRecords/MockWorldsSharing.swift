@@ -49,10 +49,76 @@ struct MockWorldsSharing: Sendable {
 		self.shared = shared
 		rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: worlds.map { $0.names?.rootBindings ?? [] })
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
-		for world in worlds {
+		var indexByMockedType = [TypeDescription: Int]()
+		for (index, world) in worlds.enumerated() {
 			namesByMockedType[world.mockedType] = world.names
+			indexByMockedType[world.mockedType] = index
 		}
 		self.namesByMockedType = namesByMockedType
+		self.indexByMockedType = indexByMockedType
+	}
+
+	/// What a clean world's lowering reads of the pre-pass (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`):
+	/// the world's top graph, its calls into the shared graph, the module's rows and the row the world takes of each shared
+	/// variant. It holds the top graph and refers to the module's rows, for as long as the root's lowering keeps it.
+	struct CleanWorld: Sendable {
+		/// The world's top graph (`MockWorldsSharedGraph.World.topGraph`), its names those of no root yet: the lowering
+		/// gives it the root's.
+		let topGraph: TypeFactsGraph
+		let frontierCalls: [MockWorldsSharedGraph.FrontierCall]
+		let rows: MockWorldsRows
+		/// The row the world takes of each shared variant (`MockWorldsRows.rowOfVariantByWorld`).
+		let rowOfVariant: [Int32?]
+
+		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
+		var rowByVariant: [Int32?] {
+			var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
+			for call in frontierCalls {
+				rowByVariant[Int(call.frontierVariant)] = rowOfVariant[Int(call.sharedVariant)]
+			}
+			return rowByVariant
+		}
+	}
+
+	/// The world of `mockedType`'s root where the pre-pass decides it clean (`reasonWorldIsBuiltWhole(ofWorld:)` is `nil`),
+	/// else `nil`: its lowering lays it out from its top graph and its rows, and builds no world whole.
+	func cleanWorld(ofMockedType mockedType: TypeDescription) -> CleanWorld? {
+		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
+		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index])
+	}
+
+	/// Why the world at `index` is built whole, read from the pre-pass alone, or `nil` where it is clean: what its own graph
+	/// holds first, a hole and then a cycle through its root, since either keeps the table from sharing anything of the
+	/// world whatever names it has (`MockWorldsTable`), a hole before a root that keeps its tree by ruling; then a root that
+	/// keeps its tree and its world does not name, which holds no names to take rows with; then the table's reason
+	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; and last a shared
+	/// variant the world reaches that has no row, the world's own rows and those they call. A refusal of node records at a
+	/// declaration beneath the world's frontier is a row's (`MockWorldsRows.NoRowReason.refused`), so it is the last reason;
+	/// one at a declaration of the world's own is the clean records' (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// whose lowering then builds the world whole.
+	func reasonWorldIsBuiltWhole(ofWorld index: Int) -> MockWorldSharingReport.BuiltWholeReason? {
+		let sharedWorld = shared.worlds[index]
+		let topGraph = sharedWorld.topGraph
+		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.kind(of: $0) == .hole }) else { return .rootReachesHole }
+		// The root's own declaration is on no cycle of its graph: a cycle through the root runs through a declaration that
+		// builds the root's type again.
+		let rootType = topGraph.scope(of: topGraph.rootDeclaration).instantiable.concreteInstantiable
+		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.isOnCycle($0) && topGraph.scope(of: $0).instantiable.concreteInstantiable == rootType }) else { return .rootOnCycle }
+		guard worlds[index].names != nil else { return .rootKeepsTree }
+		if let reason = sharedWorld.builtWholeReason {
+			return reason
+		}
+		// Every row the world takes, its frontier's and those they call, holds a record.
+		let rowOfVariant = rows.rowOfVariantByWorld[index]
+		var isVisited = [Bool](repeating: false, count: rows.rows.count)
+		var pending = sharedWorld.frontierCalls.map { rowOfVariant[Int($0.sharedVariant)] }
+		while let row = pending.popLast() {
+			guard let row, case .success = rows.rows[Int(row)].content else { return .reachesSharedVariantThatIsNoRow }
+			guard !isVisited[Int(row)] else { continue }
+			isVisited[Int(row)] = true
+			pending += rows.rows[Int(row)].callees.map(Optional.some)
+		}
+		return nil
 	}
 
 	/// Every world, in the order the module lowers its mock roots.
@@ -71,6 +137,7 @@ struct MockWorldsSharing: Sendable {
 	}
 
 	private let namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
+	private let indexByMockedType: [TypeDescription: Int]
 }
 
 extension DependencyTreeGenerator {
