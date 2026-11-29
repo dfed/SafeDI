@@ -175,6 +175,12 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Making the mock worlds' rows (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`): each slot written
+		/// of a column by variant of the shared graph, the names read apart, made once per module (three columns), and each
+		/// world's row of each variant it reaches (`MockWorldsRows.WorldRows`), as its walk writes it and as the renumbering
+		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
+		/// worlds times the variants.
+		case writingMockWorldsRowColumns
 	}
 
 	/// The step that did the work.

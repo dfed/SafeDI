@@ -241,6 +241,35 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var slotsByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			slotsByK[k] = try await rowColumnSlotsWritten(swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		// The shared graph holds the chain's `k` links, a variant each, and each of the `k` worlds reaches every one. The names
+		// read apart are made once for every row, three columns of the shared graph's variants: 3k. Each world writes its
+		// row of each variant it reaches as its walk makes it and again as the rows are renumbered, 2k per world, so 2k * k:
+		// what the worlds reach, which on this chain is every variant (`…WhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn`
+		// tells the two apart). Making the names read apart per row, as before, would write the rows times the variants, 3k * k.
+		#expect(slotsByK == [4: 3 * 4 + 2 * 4 * 4, 8: 3 * 8 + 2 * 8 * 8, 16: 3 * 16 + 2 * 16 * 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesRowColumnsGrowingWithWhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn() async throws {
+		var slotsByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			slotsByK[k] = try await rowColumnSlotsWritten(swiftFileContent: Self.pairsSharingChains(k: k))
+		}
+		// The shared graph holds each pair's `Link` and `Tail`, k variants in all, and each world reaches its pair's two. The
+		// names read apart are made once for every row: 3k. Each world writes its row of the two variants it reaches, as its
+		// walk makes it and again as the rows are renumbered, 4 per world, so 4k: linear in the roots. A column of every
+		// variant per world would write 2k per world instead, 2k * k, the worlds times the variants.
+		#expect(slotsByK == [4: 3 * 4 + 4 * 4, 8: 3 * 8 + 4 * 8, 16: 3 * 16 + 4 * 16])
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -3554,6 +3583,43 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		work.sharedDeclarationsReadForNames = report.sharedDeclarationsReadForNames
 		work.sharedDeclarationsVisitedForImports = report.sharedDeclarationsVisitedForImports
 		return work
+	}
+
+	/// The slots of columns by variant the mock worlds' rows' making writes (`GenerationWork.Step.writingMockWorldsRowColumns`),
+	/// generating the mocks of `swiftFileContent` with mock roots laid out from their records and sharing on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func rowColumnSlotsWritten(swiftFileContent: [String]) async throws -> Int {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var slots = 0
+		for await counted in stream where counted.step == .writingMockWorldsRowColumns {
+			slots += counted.elementCount
+		}
+		return slots
+	}
+
+	/// `k` mock roots, `Screen0` to `Screen<k-1>`, in pairs: the two roots of pair `j` each build `hub: Hub<j>`, whose
+	/// chain, `Link<j>` then `Tail<j>`, the pair's two worlds share and no other world reaches.
+	private static func pairsSharingChains(k: Int) -> [String] {
+		var fixture = (0..<k).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let hub: Hub\(root / 2)"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		for pair in 0..<(k / 2) {
+			fixture.append(seamFixtureType(named: "Hub\(pair)", declarations: ["@Instantiated let link: Link\(pair)"]))
+			fixture.append(seamFixtureType(named: "Link\(pair)", declarations: ["@Instantiated let tail: Tail\(pair)"]))
+			fixture.append(seamFixtureType(named: "Tail\(pair)", declarations: []))
+		}
+		return fixture
 	}
 
 	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each building `shared: Shared`, whose chain of `k` links, `Link1` to

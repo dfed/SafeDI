@@ -35,7 +35,7 @@ extension MockWorldsSharing {
 			let rowOfVariant = rows.rowOfVariantByWorld[index]
 			var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
 			for call in sharedWorld.frontierCalls {
-				rowByVariant[Int(call.frontierVariant)] = rowOfVariant[Int(call.sharedVariant)]
+				rowByVariant[Int(call.frontierVariant)] = rowOfVariant.row(of: call.sharedVariant)
 			}
 			let frontier = FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, mockRootNames: names)
 			for call in sharedWorld.frontierCalls {

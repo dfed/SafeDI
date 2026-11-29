@@ -116,7 +116,7 @@ extension MockWorldsSharing {
 			let property = graph.property(of: declaration)
 			// Every world that takes the row reaches its declaration only through the world's root.
 			let isEveryParentTheRoot = rows.rowOfVariantByWorld.indices.allSatisfy { world in
-				rows.rowOfVariantByWorld[world][Int(row.sharedVariant)] != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
+				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
 			}
 			return MockWorldSharingReport.Row(
 				declaration: declarationNumbers[declaration] ?? Int(declaration),
@@ -179,7 +179,7 @@ extension MockWorldsSharing {
 			let name = builtWhole.mockedType
 			var rowByVariant = [Int32?](repeating: nil, count: cleanWorld.topGraph.variantCount)
 			for call in shared.worlds[index].frontierCalls {
-				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index][Int(call.sharedVariant)]
+				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index].row(of: call.sharedVariant)
 			}
 			guard let surface = cleanWorld.records.mockConfigurationSurface(in: cleanWorld.topGraph, rowByVariant: rowByVariant, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { differences.append("\(name): the clean world’s configuration records are refused"); itemsByWorld.append([]); continue }
 			itemsByWorld.append(surface.items)
