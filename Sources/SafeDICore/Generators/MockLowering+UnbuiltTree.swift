@@ -260,7 +260,7 @@ extension ScopeGenerator {
 	/// (`lowerMockRootWithTree(of:context:worldRoot:)`) where node records lay it out, every input read from its world and
 	/// its signature, and `names`, the root's complete names (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`). A refusal is
 	/// reported to no test, since the walk of the tree built after asks node records again.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext) -> MockLowering.Result? {
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames, context: MockContext, rowLayout: CleanWorldRowLayout? = nil) -> MockLowering.Result? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`).
 		if instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
 			return MockLowering.Result(code: mockWithoutTree(of: instantiable, context: context))
@@ -291,6 +291,7 @@ extension ScopeGenerator {
 			outerDeclarations: MockLowering.outerDeclarations(of: signature),
 			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			reportsRefusal: false,
+			rowLayout: rowLayout,
 		) else { return nil }
 		var bindingLines = overridesBoundBeforeNodes.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"

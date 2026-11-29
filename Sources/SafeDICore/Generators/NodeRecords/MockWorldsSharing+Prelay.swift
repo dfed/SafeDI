@@ -50,3 +50,32 @@ extension MockWorldsSharing {
 		return inputs
 	}
 }
+
+extension MockWorldsSharing {
+	/// The records of world `index` made clean with `names`, the names its root's lowering reads, its frontier reading the
+	/// rows, declared inside `outerDeclarations`; `nil`
+	/// where the world is built whole: its top graph holds a hole, its root's type is on a cycle, its root keeps its tree,
+	/// the shared graph builds it whole, a row it takes holds no record, or its clean records refuse. A stand-in, until the
+	/// clean decision made before lowering replaces it, for the records the sharing report makes
+	/// (`report(worldsBuiltWhole:handWrittenMockDefaultParameters:)`).
+	func cleanWorldRecords(ofWorld index: Int, names: MockRootNames, outerDeclarations: [Property]) -> NodeRecords? {
+		let sharedWorld = shared.worlds[index]
+		var topGraph = sharedWorld.topGraph
+		guard sharedWorld.builtWholeReason == nil, !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.kind(of: $0) == .hole }) else { return nil }
+		let rootType = topGraph.scope(of: topGraph.rootDeclaration).instantiable.concreteInstantiable
+		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.isOnCycle($0) && topGraph.scope(of: $0).instantiable.concreteInstantiable == rootType }) else { return nil }
+		let rowOfVariant = rows.rowOfVariantByWorld[index]
+		var isVisited = [Bool](repeating: false, count: rows.rows.count)
+		var pending = sharedWorld.frontierCalls.map { rowOfVariant[Int($0.sharedVariant)] }
+		while let row = pending.popLast() {
+			guard let row, case .success = rows.rows[Int(row)].content else { return nil }
+			guard !isVisited[Int(row)] else { continue }
+			isVisited[Int(row)] = true
+			pending += rows.rows[Int(row)].callees.map(Optional.some)
+		}
+		topGraph.mockRootNames = names
+		let cleanWorld = topGraph
+		guard case let .success(records) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, outerDeclarations: outerDeclarations) }) else { return nil }
+		return records
+	}
+}

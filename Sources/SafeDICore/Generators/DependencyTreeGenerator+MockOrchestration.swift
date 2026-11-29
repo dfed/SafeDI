@@ -387,6 +387,14 @@ extension DependencyTreeGenerator {
 			cycleEdges: mockContext.cycleEdges,
 			sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames,
 		)
+		// The module's pass of rows, before any root is lowered, which each clean world's lowering reads in place of laying
+		// its rows out (`CleanWorldRowLayout`).
+		let prelaidRows = sharing.flatMap { TypeKeyBody.modulePassOfRows($0.prelaidRowInputs()) }
+		var sharingWorldByMockedType = [TypeDescription: Int]()
+		for (index, world) in (sharing?.worlds ?? []).enumerated() {
+			sharingWorldByMockedType[world.mockedType] = index
+		}
+		let rowLayoutWorlds = sharingWorldByMockedType
 		let worldsBuiltWhole = AsyncStream.makeStream(of: (mockedType: TypeDescription, builtWhole: MockWorldBuiltWhole).self)
 		let builtWholeContinuation = worldsBuiltWhole.continuation
 		let recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>? = if rowsObserver == nil, sharingObserver == nil || sharing == nil {
@@ -398,7 +406,10 @@ extension DependencyTreeGenerator {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
 				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
-				return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)
+				let rowLayout = sharing.flatMap { sharing in
+					prelaidRows.flatMap { prelaid in rowLayoutWorlds[instantiable.concreteInstantiable].map { CleanWorldRowLayout(sharing: sharing, world: $0, prelaid: prelaid) } }
+				}
+				return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext, rowLayout: rowLayout)
 			}
 		}
 		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
