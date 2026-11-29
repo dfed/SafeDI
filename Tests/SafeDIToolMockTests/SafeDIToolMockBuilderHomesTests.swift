@@ -1697,6 +1697,96 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesEachRowBeneathHomeOncePerRoot_whenRootsEachCallOneHomeOverChainOfRows() async throws {
+		// Listed debt (`GenerationWork.Step.claimingNamesBeneathHomes`): each mock root that calls `Feature`'s home still
+		// names every row it leaves to the home: `Feature`'s and each link's that builds the next, `linkCount` rows. So the
+		// work is the roots times the rows, and grows with each.
+		var counts = [Int]()
+		for (rootCount, linkCount) in [(2, 2), (4, 2), (2, 4), (4, 4)] {
+			try await counts.append(namesClaimedBeneathHomes(rootCount: rootCount, linkCount: linkCount))
+		}
+		#expect(counts == [4, 8, 8, 16])
+	}
+
+	/// The names the module's mock roots claim beneath the homes they call (`GenerationWork.Step.claimingNamesBeneathHomes`),
+	/// for `rootCount` mock roots that each build a `Screen`, which builds a homed `Feature` over a chain of `linkCount`
+	/// types that each build the next, the last receiving the root's `token`.
+	private mutating func namesClaimedBeneathHomes(rootCount: Int, linkCount: Int) async throws -> Int {
+		var fixture = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root\(index): Instantiable {
+			    public init(token: Token, screen: Screen) {
+			        self.token = token
+			        self.screen = screen
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let screen: Screen
+			}
+			"""
+		}
+		fixture.append("""
+		@Instantiable
+		public struct Screen: Instantiable {
+		    public init(feature: Feature) {
+		        self.feature = feature
+		    }
+
+		    @Instantiated let feature: Feature
+		}
+		""")
+		fixture.append("""
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(token: Token, link0: Link0) {
+		        self.token = token
+		        self.link0 = link0
+		    }
+
+		    @Received let token: Token
+		    @Instantiated let link0: Link0
+		}
+		""")
+		for link in 0..<linkCount {
+			let dependency = link + 1 < linkCount ? "link\(link + 1): Link\(link + 1)" : "token: Token"
+			let label = String(dependency.prefix { $0 != ":" })
+			let attribute = link + 1 < linkCount ? "@Instantiated" : "@Received"
+			fixture.append("""
+			@Instantiable
+			public struct Link\(link): Instantiable {
+			    public init(\(dependency)) {
+			        self.\(label) = \(label)
+			    }
+
+			    \(attribute) let \(dependency)
+			}
+			""")
+		}
+		fixture.append("""
+		@Instantiable
+		public struct Token: Instantiable, Sendable {
+		    public init() {}
+		}
+		""")
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+			}
+		}
+		continuation.finish()
+		var count = 0
+		for await counted in stream where counted.step == .claimingNamesBeneathHomes {
+			count += counted.elementCount
+		}
+		return count
+	}
+
 	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
 		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {

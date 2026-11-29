@@ -73,7 +73,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolCallingMockInlineHoleBuilderTests` counts it on a public mock that holds many places.
 		// Finding the facts producers owe each declaration grows with a world's declarations, not with a seam's places:
 		// `SafeDIToolTypeFactsStorageTests` counts it on a chain of declarations.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts])
+		// Naming the rows beneath homes runs only where a test writes homes: `SafeDIToolMockBuilderHomesTests` counts it on
+		// mock roots that each call one home over a chain of rows.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()

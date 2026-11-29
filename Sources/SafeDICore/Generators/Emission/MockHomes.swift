@@ -322,6 +322,7 @@ struct MockHomes: Sendable {
 		for index in references.indices where !isKept[index] {
 			leftOut.insert(NameSlots.rowReference(index))
 		}
+		GenerationWork.record(leftOut.count, by: .claimingNamesBeneathHomes)
 		var lines = [String]()
 		var lineStart = laidText.utf8.startIndex
 		let utf8 = laidText.utf8

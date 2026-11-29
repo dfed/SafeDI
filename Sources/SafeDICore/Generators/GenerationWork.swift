@@ -167,6 +167,11 @@ public struct GenerationWork: Sendable {
 		/// Finding what a mock world pins (`TypeFactsMockRootPins`) over its top graph, where the mock worlds' pre-pass runs:
 		/// each node each walk visits, a frontier standing for its shared subtree with the sets its pin column holds.
 		case findingMockRootPins
+		/// Naming, in each mock root's world that calls homes, the rows beneath a home the world no longer declares
+		/// (`MockHomes.world(laidText:references:mockAttributes:texts:)`): each such row. Listed debt: a world still lays out
+		/// and names every row beneath the homes it calls, so the work grows with the mock roots times those rows, and is
+		/// counted so that the change that stops it can show the work gone.
+		case claimingNamesBeneathHomes
 	}
 
 	/// The step that did the work.
