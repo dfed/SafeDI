@@ -211,7 +211,11 @@ extension TypeKeyBody {
 			statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid, rowsReadAsLeaves: rowsReadAsLeaves)
 		}
 		let readAsLeaves = read(rowsReadAsLeaves: Set(prelaid.skeletons.keys))
-		let readsRowsAsLeaves: Bool = if case .failure(.leafDescendantMeetsReadClass) = readAsLeaves { false } else { true }
+		let readsRowsAsLeaves = if case .failure(.leafDescendantMeetsReadClass) = readAsLeaves {
+			false
+		} else {
+			true
+		}
 		guard case let .success(laid) = readsRowsAsLeaves ? readAsLeaves : read(rowsReadAsLeaves: []) else { return nil }
 		return NameSlots.replacingRowReferences(in: GeneratedCode.lines(leadingStatements + laid.statements).spelled(), references: laid.references, texts: prelaid.texts).map { ($0, readsRowsAsLeaves && !laid.references.isEmpty) }
 	}
