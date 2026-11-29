@@ -42,13 +42,23 @@ struct TypeFactsImports: Sendable {
 				targets.append(TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false))
 			}
 			for case let .fill(hole, child, fillContext) in declaration.scope.holeArguments {
-				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true))
+				targets.append(TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true))
 			}
 			return targets
 		}
+		self.init(declarations: graph.nodes)
+	}
+
+	/// The imports of the root a world's walk is of, read from the declarations it already ordered: its leaves, an alias
+	/// or a hole, build no type, and every other declaration is one the walk above orders too.
+	init(walk: TypeFactsWalk) {
+		self.init(declarations: walk.graph.nodes.filter { $0.key.leaf == .none })
+	}
+
+	private init(declarations: [TypeFactsDeclaration]) {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		// The root is built as no property, so it has no fact of its own: it alone reaches the `continue`.
-		for declaration in graph.nodes {
+		for declaration in declarations {
 			guard let property = declaration.property else { continue }
 			fulfillers.formUnion(FulfillerImports.Fulfiller.fulfillers(
 				building: declaration.scope.instantiable,
@@ -57,7 +67,7 @@ struct TypeFactsImports: Sendable {
 			))
 		}
 		self.fulfillers = fulfillers
-		GenerationWork.record(graph.nodes.count, by: .collectingTypesOfATree)
+		GenerationWork.record(declarations.count, by: .collectingTypesOfATree)
 	}
 
 	/// The modules the root's file needs imported for the types its tree builds, each with the type it is needed for.

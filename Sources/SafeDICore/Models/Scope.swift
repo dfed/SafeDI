@@ -827,7 +827,7 @@ extension ScopeRecord {
 				))
 				// A judgement tree's places are no places of the world's: the fill they judge is recorded once, where its call
 				// passes it.
-				placeIndices.append(fillJudgementTreesUnderConstruction == 0 ? typeFactsPlaces?.start(TypeFactsDeclaration(scope: fill.scope, property: fill.fill.hole.property, propertyID: fill.context.propertyID, erasedToConcreteExistential: false, isFill: true), parent: placeIndices[index]) : nil)
+				placeIndices.append(fillJudgementTreesUnderConstruction == 0 ? typeFactsPlaces?.start(TypeFactsDeclaration(scope: fill.scope, property: fill.fill.hole.property, propertyID: fill.context.propertyID, erasedToConcreteExistential: fill.fill.hole.erasedToConcreteExistential, isFill: true), parent: placeIndices[index]) : nil)
 			} else if let fill = scopeGeneratorsUnderConstruction[index].fillJudgementTreeToBuild() {
 				// The scope is a fill, which the call beneath it on the stack passes: that call builds the fill's tree again.
 				try scopeGeneratorsUnderConstruction.append(scopeGeneratorsUnderConstruction[index - 1].fillUnderConstruction(

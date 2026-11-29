@@ -355,7 +355,7 @@ extension DependencyTreeGenerator {
 						if orderVariantsByBody[calledBody] == nil {
 							orderVariantsByBody[calledBody] = calledOrderVariant
 						}
-						let labelsInOrderReceived = [context.property.label] + parameterLabels(ofFunctionAt: calledOrderVariant)
+						let labelsInOrderReceived = [context.property.label] + parameterLabels(ofFunctionAt: calledOrderVariant, among: bodies[calledBody].labels)
 						var positionsByLabel = [String: Int]()
 						for (position, label) in bodies[calledBody].labels.enumerated() {
 							positionsByLabel[label] = position
@@ -605,12 +605,16 @@ extension DependencyTreeGenerator {
 		}
 
 		/// The labels the function of the variant `variant` takes as parameters after its own, in the order it takes them: the
-		/// facts' order of its declaration (`TypeFactsWorld.parameterOrder(of:)`), which is the tree's
+		/// facts' order of its declaration (`TypeFactsWorld.parameterOrder(of:among:in:)`), which is the tree's
 		/// (`ScopeGenerator.inOrderTheBodyFirstReceives`) and which the cycle function parameters check compares in every
 		/// test. Every plan reads it, whether or not the facts key its bodies, so no order a plan writes is its own.
-		private func parameterLabels(ofFunctionAt variant: Int?) -> [String] {
-			guard let orderFacts, let variant else { return [] }
-			return orderFacts.parameterOrder(of: orderFacts.variants.node(of: variant)).map { orderFacts.labelTexts[Int($0)] }
+		/// The labels among `labels` that the function at `variant` takes, in the order its body first receives each: only
+		/// those are ordered, so the walk stops once it has met them.
+		private func parameterLabels(ofFunctionAt variant: Int?, among labels: [String]) -> [String] {
+			guard let orderFacts, let cycleFacts = orderFacts.cycleFacts, let variant, !labels.isEmpty else { return [] }
+			let labelIDs = GenerationWork.taking(orderFacts.labelIDsByText, by: .orderingCycleParameters)
+			let wanted = Set(labels.compactMap { labelIDs.existingID(of: $0) })
+			return orderFacts.parameterOrder(of: orderFacts.variants.node(of: variant), among: wanted, in: cycleFacts).map { orderFacts.labelTexts[Int($0)] }
 		}
 
 		/// The labels `scope`'s tree reads from above it, sorted: hiding is by label, so a read is answered by the nearest
