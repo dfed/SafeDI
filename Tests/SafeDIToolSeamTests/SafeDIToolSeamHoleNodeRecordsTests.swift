@@ -79,9 +79,19 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenItReachesAHoleAlongTwoPathsAndHoldsACycle() async throws {
-		// The walk of a world with a cycle shares each variant's place, so it makes no place per path.
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenItIsReachedAlongTwoPathsBesideACycle() async throws {
+		// `cycling`'s tree closes a cycle through `Child` and `Grand`, which no route to `Panel`'s hole meets.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second", "@Instantiated let cycling: Cycling"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsWorld_whenARouteToAHoleReachedAlongTwoPathsMeetsACycle() async throws {
+		// `CycleHead`, on the cycle through `CycleTail`, builds `Panel`, whose hole `api` `head`'s call and the call that
+		// closes the cycle on `CycleHead` each reach: `CycleHead`'s function is one place for both paths.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let head: CycleHead"])
 		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
 	}
 
@@ -235,6 +245,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "Cycling", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "Looping", declarations: ["@Instantiated let api: any Api", "@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "Child", declarations: ["@Instantiated let grandBuilder: Instantiator<Grand>"]),
+				seamFixtureType(named: "CycleHead", declarations: ["@Instantiated let panel: Panel", "@Instantiated let tailBuilder: Instantiator<CycleTail>"]),
+				seamFixtureType(named: "CycleTail", declarations: ["@Instantiated let headBuilder: Instantiator<CycleHead>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
 				seamFixtureType(named: "LazyPanel", declarations: ["@Instantiated let api: LazilyInstantiated<any Api>"]),

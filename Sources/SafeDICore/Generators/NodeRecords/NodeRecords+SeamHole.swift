@@ -24,8 +24,8 @@ extension NodeRecords {
 	/// cycle-closing scope beneath that sibling can rename the hole's builder function apart
 	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. One the tree
 	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), which the walk
-	/// refuses only in a world with a cycle or where a path to the hole passes a wrapper (`holeOnSeveralPaths`). A hole is never a member of a loop of builders: it
-	/// receives nothing.
+	/// refuses only where a route to the hole meets a cycle or a path to it passes a wrapper (`holeOnSeveralPaths`). A hole
+	/// is never a member of a loop of builders: it receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
 		var refusals = [NodeRecordRefusal]()
@@ -232,12 +232,13 @@ extension NodeRecords {
 }
 
 extension NodeRecords {
-	/// The label of each hole of `world` that its root reaches along more than one route of calls, sorted: empty wherever
-	/// node records accept the world, which refuses a hole on several paths (`NodeRecordRefusal.holeOnSeveralPaths`). A
-	/// hole's leaf reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could
-	/// stand for routes whose places hand its fill different forms; a single route is what lets the hole's one record stand
-	/// for its place. A test checks it of every world node records accept (`NodeRecordsObservation`).
-	static func holesReachedOnSeveralRoutes(in world: some NodeRecordSources) -> [String] {
+	/// The label of each hole of `world` that its root reaches along more than one route of calls, but those in
+	/// `placedPerPath`, sorted: empty wherever node records accept the world, which places a hole on several paths once for
+	/// each path (`placesOfHolesOnSeveralPaths`) or refuses it (`NodeRecordRefusal.holeOnSeveralPaths`). A hole's leaf
+	/// reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could stand for routes
+	/// whose places hand its fill different forms; a single route, or a place for each, is what lets the hole's records
+	/// stand for its places. A test checks it of every world node records accept (`NodeRecordsObservation`).
+	static func holesReachedOnSeveralRoutes(in world: some NodeRecordSources, placedPerPath: Set<DeclarationID>) -> [String] {
 		// Each variant's count of calls into it, and one caller: a variant is reached on one route where it and every
 		// variant above it is called once.
 		var callCounts = [Int](repeating: 0, count: world.variantCount)
@@ -250,7 +251,7 @@ extension NodeRecords {
 		}
 		let root = world.rootVariant(0)
 		return (0..<VariantID(world.variantCount)).filter { variant in
-			guard world.kind(of: world.declaration(of: variant)) == .hole else { return false }
+			guard world.kind(of: world.declaration(of: variant)) == .hole, !placedPerPath.contains(world.declaration(of: variant)) else { return false }
 			// At most one step a variant: a cycle of variants each called once is reached from no root.
 			var node = variant
 			for _ in 0..<world.variantCount where node != root && node >= 0 && callCounts[Int(node)] == 1 {
