@@ -250,10 +250,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// The shared graph holds the chain's `k` links, a variant each, and each of the `k` worlds reaches every one. The names
 		// read apart are made once for every row, three columns of the shared graph's variants: 3k. Each world writes its
-		// row of each variant as its walk makes it and again as the rows are renumbered: until a world holds only the
-		// variants it reaches, each is a column of every variant, 2k per world, so 2k * k, which this chain cannot tell
-		// from what each world reaches (`…WhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn` can). A column made
-		// per row would add the rows times the variants, k * k more.
+		// row of each variant it reaches as its walk makes it and again as the rows are renumbered, 2k per world, so 2k * k:
+		// what the worlds reach, which on this chain is every variant (`…WhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn`
+		// tells the two apart). Making the names read apart per row, as before, would write the rows times the variants, 3k * k.
 		#expect(slotsByK == [4: 3 * 4 + 2 * 4 * 4, 8: 3 * 8 + 2 * 8 * 8, 16: 3 * 16 + 2 * 16 * 16])
 	}
 
@@ -265,10 +264,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			slotsByK[k] = try await rowColumnSlotsWritten(swiftFileContent: Self.pairsSharingChains(k: k))
 		}
 		// The shared graph holds each pair's `Link` and `Tail`, k variants in all, and each world reaches its pair's two. The
-		// names read apart are made once for every row: 3k. Known debt, which a world holding only the variants it reaches
-		// removes: each world writes its row of every variant of the shared graph, as its walk makes it and again as the rows
-		// are renumbered, 2k per world, so 2k * k, the worlds times the variants.
-		#expect(slotsByK == [4: 3 * 4 + 2 * 4 * 4, 8: 3 * 8 + 2 * 8 * 8, 16: 3 * 16 + 2 * 16 * 16])
+		// names read apart are made once for every row: 3k. Each world writes its row of the two variants it reaches, as its
+		// walk makes it and again as the rows are renumbered, 4 per world, so 4k: linear in the roots. A column of every
+		// variant per world would write 2k per world instead, 2k * k, the worlds times the variants.
+		#expect(slotsByK == [4: 3 * 4 + 4 * 4, 8: 3 * 8 + 4 * 8, 16: 3 * 16 + 4 * 16])
 	}
 
 	@Test(arguments: [2, 4, 8])
