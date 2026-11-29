@@ -182,12 +182,12 @@ struct MockWorldParents: Sendable {
 	private func parents(ofNode node: WalkNode) -> [WalkNode] {
 		switch node {
 		case let .shared(declaration):
-			return walkNodes(of: parents(of: declaration))
+			walkNodes(of: parents(of: declaration))
 		case let .top(declaration):
 			if let index = shared.graph.index(of: topGraph.graph.nodes[Int(declaration)]), let worldParents = parentsByDeclaration[DeclarationID(index)] {
-				return walkNodes(of: worldParents)
+				walkNodes(of: worldParents)
 			} else {
-				return topGraph.parents(of: declaration).map { WalkNode.top($0.parent) }
+				topGraph.parents(of: declaration).map { WalkNode.top($0.parent) }
 			}
 		}
 	}
