@@ -165,15 +165,21 @@ def test_name(record):
 
 def changed_outputs(base, head):
     """(test, output name, base text, head text, head's home claims) for every output the change alters, in key
-    order."""
+    order. An output's claims carry the homes every head output of its test declares, which a claim's home is read
+    from (`HomeClaims`)."""
+    texts_by_test = collections.defaultdict(list)
+    for key in sorted(head):
+        if head[key].get("kind") == "generation":
+            texts_by_test[head[key].get("testName", "")].append(head[key]["content"])
     changes = []
     for key in sorted(head):
         record = head[key]
         if record.get("kind") == "generation":
             old = base.get(key)
             if old is not None and old["content"] != record["content"]:
-                changes.append((test_name(record), record["outputName"], old["content"], record["content"],
-                                record.get("homeClaims")))
+                worlds = record.get("homeClaims")
+                claims = None if worlds is None else HomeClaims(worlds, declared_homes(texts_by_test[record.get("testName", "")]))
+                changes.append((test_name(record), record["outputName"], old["content"], record["content"], claims))
         elif record.get("kind") == "assertion":
             changes.append((test_name(record), "diagnostics", record["expected"], record["actual"], None))
     return changes
@@ -380,34 +386,57 @@ def calls_restored(text, names, captured_count):
             position = argument.end()
 
 
-def restored_homes(text, worlds):
+class HomeClaims:
+    """What the head recorded of one output's `mock()`s (`worlds`, one per `mock()`), and `declared`, every home the
+    test's head outputs declare, by (extended type, home name): its whole declaration's lines, as emitted."""
+
+    def __init__(self, worlds, declared):
+        self.worlds = worlds
+        self.declared = declared
+
+
+def declared_homes(texts):
+    """Every home `texts` declare, by (extended type, home name): the lines of its declaration, header to `    }`."""
+    homes = {}
+    for text in texts:
+        lines, extension, index = text.split("\n"), None, 0
+        while index < len(lines):
+            match = re.match(r"(?:\S+ )*extension (\S+) \{$", lines[index])
+            if match:
+                extension = match.group(1)
+            match = HOME_HEADER.match(lines[index])
+            if match:
+                end = index + 1
+                while end < len(lines) and lines[end] != "    }":
+                    end += 1
+                homes[(extension, match.group(1))] = lines[index:end + 1]
+                index = end
+            index += 1
+    return homes
+
+
+def restored_homes(text, claims):
     """`text` with every home put back as the local functions of each `mock()` that reaches it (see `restoreHomes`);
-    `text` itself where the claims do not fit it."""
+    `text` itself where the claims do not fit it: also where a claim's home is declared by no output of the test, or
+    a claim carries a declaration other than the one an output emits."""
     try:
-        return _restored_homes(text, worlds)
+        return _restored_homes(text, claims)
     except (ValueError, KeyError, StopIteration, IndexError):
         return text
 
 
-def _restored_homes(text, worlds):
+def _restored_homes(text, claims):
     lines = text.split("\n")
-    homes, extension, kept = {}, None, []
-    index = 0
+    kept, index = [], 0
     while index < len(lines):
-        line = lines[index]
-        match = re.match(r"(?:\S+ )*extension (\S+) \{$", line)
-        if match:
-            extension = match.group(1)
-        match = HOME_HEADER.match(line)
-        if match:
-            end = index + 1
-            while lines[end] != "    }":
-                end += 1
-            homes[(extension, match.group(1))] = (match.group(2), lines[index + 1:end])
-            index = end + 1
+        if HOME_HEADER.match(lines[index]):
+            while lines[index] != "    }":
+                index += 1
+            index += 1
             continue
-        kept.append(line)
+        kept.append(lines[index])
         index += 1
+    worlds = claims.worlds
     worlds = iter(worlds)
     result, index = [], 0
     while index < len(kept):
@@ -437,12 +466,11 @@ def _restored_homes(text, worlds):
         functions = {item[1]: item[2] for item in items if item[0] == "function"}
         restored = {}
         for name, claim in world["homes"].items():
-            if "declaration" in claim:
-                # A home another output declares travels with the claim.
-                declaration = claim["declaration"].split("\n")
-                parameters, home_body = HOME_HEADER.match(declaration[0]).group(2), declaration[1:-1]
-            else:
-                parameters, home_body = homes[(claim["type"], claim["home"])]
+            # The home is read from the output that declares it, never from the claim, which only names it.
+            declaration = claims.declared[(claim["type"], claim["home"])]
+            if "declaration" in claim and claim["declaration"] != "\n".join(declaration):
+                raise ValueError("a claim's declaration is not the one its output emits")
+            parameters, home_body = HOME_HEADER.match(declaration[0]).group(2), declaration[1:-1]
             home_text = calls_restored("\n".join(home_body), iter(claim["calls"]), captured_count)
             renamed = claim["renamed"]
             home_text = LOCAL_NAME.sub(lambda match: renamed[match.group(1)] + (match.group(2) or "")
@@ -815,6 +843,8 @@ def self_test(directory):
     with open(path, "w", encoding="utf-8") as file:
         json.dump({"entries": [{"id": "homes", "steps": [{"restoreHomes": True}]}]}, file)
     homes_entries = load_approved(path)
+    worlds = claims
+    claims = HomeClaims(worlds, declared_homes([homed]))
     check("restoring homes from claims gives the laid-out text", restored_homes(homed, claims) == laid_out)
     check("a home put back is accepted", judge(laid_out, homed, homes_entries, claims)[0])
     check("a home is not accepted without the entry", not judge(laid_out, homed, [], claims)[0])
@@ -822,10 +852,16 @@ def self_test(directory):
     home_elsewhere = homed[:homed.index("\n\n#if DEBUG")]
     declaration = "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
                   "        return B(x: x)\n    }"
-    carried = [{"order": [["R", "__safeDI_b"], ["S"]], "prefix": 1, "calls": ["__safeDI_b"], "homes": {"__safeDI_b": dict(
-        claims[0]["homes"]["__safeDI_b"], declaration=declaration)}}]
-    check("a home another output declares is put back from its claim", restored_homes(home_elsewhere, carried) == laid_out)
-    wrong = [dict(claims[0], calls=["__safeDI_c"])]
+    carried_worlds = [{"order": [["R", "__safeDI_b"], ["S"]], "prefix": 1, "calls": ["__safeDI_b"], "homes": {"__safeDI_b": dict(
+        worlds[0]["homes"]["__safeDI_b"], declaration=declaration)}}]
+    other_output = homed[homed.index("#if DEBUG"):]
+    carried = HomeClaims(carried_worlds, declared_homes([home_elsewhere, other_output]))
+    check("a home another output declares is put back from that output", restored_homes(home_elsewhere, carried) == laid_out)
+    undeclared = HomeClaims(carried_worlds, declared_homes([home_elsewhere]))
+    check("a claim whose home no output declares fails", restored_homes(home_elsewhere, undeclared) == home_elsewhere)
+    altered = HomeClaims(carried_worlds, declared_homes([home_elsewhere, other_output.replace("return B(x: x)", "return B(x: X())")]))
+    check("a claim whose declaration differs from the emitted one fails", restored_homes(home_elsewhere, altered) == home_elsewhere)
+    wrong = HomeClaims([dict(worlds[0], calls=["__safeDI_c"])], claims.declared)
     check("a home put back under another name differs", not judge(laid_out, homed, homes_entries, wrong)[0])
     try:
         bad = os.path.join(directory, "bad.json")
