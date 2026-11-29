@@ -144,11 +144,12 @@ struct MockWorldParents: Sendable {
 	/// (`MockWorldSharingReport.BuiltWholeReason.answersOnlyIfAvailableLabelApart`).
 	private(set) var answersALabelApart: Bool
 
-	/// Whether, at any of `declarations`, shared declarations the world reaches, the world's calls answer a label apart
-	/// (`answersALabelApart`): each label read only if available by a declaration of the world, its top graph's or one of
-	/// `declarations`, folded as `isAnsweredApart(_:label:table:)` folds it; and for a label a rename only if available is
-	/// fulfilled by, also one call that sees a declaration of it beside one that sees none, which the world built whole
-	/// refuses too. Each label's walk is kept in one table, so each node is walked once per label.
+	/// Whether, at any of `declarations`, shared declarations the world reaches, or at a declaration it keeps top that one
+	/// of them builds, the world's calls answer a label apart (`answersALabelApart`): each label read only if available by
+	/// a declaration of the world, its top graph's or one of `declarations`, folded as `isAnsweredApart(_:label:table:)`
+	/// folds it; and for a label a rename only if available is fulfilled by, also one call that sees a declaration of it
+	/// beside one that sees none, which the world built whole refuses too. Each label's walk is kept in one table, so each
+	/// node is walked once per label.
 	private func callsAnswerALabelApart(atAnyOf declarations: [DeclarationID]) -> Bool {
 		var labels = Set<String>()
 		var renamedLabels = Set<String>()
@@ -172,10 +173,17 @@ struct MockWorldParents: Sendable {
 		for declaration in declarations {
 			collectLabels(of: declaration, in: shared)
 		}
+		// A declaration the world keeps top that a shared one builds is reached by the world's calls through both graphs,
+		// which the world built whole folds into one variant, as it folds a shared declaration's.
+		var nodes = declarations.map(WalkNode.shared)
+		for declaration in 0..<Int32(topGraph.declarationCount) {
+			if let index = shared.graph.index(of: topGraph.graph.nodes[Int(declaration)]), parentsByDeclaration[DeclarationID(index)] != nil {
+				nodes.append(.top(declaration))
+			}
+		}
 		var table = [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]()
 		for label in labels.sorted() {
-			for declaration in declarations {
-				let node = WalkNode.shared(declaration)
+			for node in nodes {
 				if isAnsweredApart(node, label: label, table: &table) {
 					return true
 				}
