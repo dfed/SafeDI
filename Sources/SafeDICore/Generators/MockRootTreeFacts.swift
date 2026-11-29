@@ -39,13 +39,32 @@ enum MockRootTreeFacts: Sendable {
 		/// The facts of the mock of `instantiable`, folded over its world, rooted at `worldRoot`; its `Sendable`
 		/// configuration types only where `foldsSendableConfigurations`, which is false where the module folds every root's
 		/// at once over the mock worlds' shared graph and reads none of one root's own.
-		init(worldRoot: ConstructionScope, of instantiable: Instantiable, foldsSendableConfigurations: Bool) {
-			fulfillers = TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
+		/// - Parameter join: The world's join with the mock worlds' columns (`MockWorldColumnsJoin`), where the module
+		///   shares its mock worlds and the root is left unbuilt, from which the imports are joined, so that no root walks
+		///   the subtrees the worlds share; where a test compares imports, the join is compared with the fold over the
+		///   world built whole. `nil` folds them over the world (`TypeFactsImports`).
+		init(worldRoot: ConstructionScope, of instantiable: Instantiable, join: MockWorldColumnsJoin?, foldsSendableConfigurations: Bool) {
+			fulfillers = Self.fulfillers(worldRoot: worldRoot, of: instantiable, join: join)
 			sendableConfigurationTypeNames = foldsSendableConfigurations ? TypeFactsSendableConfigurations(root: worldRoot, mockedTypeIsActor: instantiable.declarationType == .actorType).typeNames : []
 		}
 
 		/// The modules the mock imports for the types its world builds, each with the type it is needed for.
 		let fulfillers: Set<FulfillerImports.Fulfiller>
+
+		private static func fulfillers(worldRoot: ConstructionScope, of instantiable: Instantiable, join: MockWorldColumnsJoin?) -> Set<FulfillerImports.Fulfiller> {
+			guard let join else {
+				return TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
+			}
+			let joinedFulfillers = join.fulfillers
+			if let observer = TypeFactsImportsObservation.comparesWalk {
+				let builtWholeFulfillers = GenerationWork.$observer.withValue(nil) {
+					TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
+				}
+				observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: joinedFulfillers, walkedFulfillers: builtWholeFulfillers))
+			}
+			return joinedFulfillers
+		}
+
 		/// The concrete types whose configuration the mock reads in a `Sendable` scope; empty where the module folds them
 		/// over the mock worlds' shared graph.
 		let sendableConfigurationTypeNames: Set<String>
@@ -55,7 +74,7 @@ enum MockRootTreeFacts: Sendable {
 	/// `Sendable` configuration types only where `foldsSendableConfigurations` (`Folded`).
 	init(worldRoot: ConstructionScope, of instantiable: Instantiable, foldsWorld: Bool, foldsSendableConfigurations: Bool) {
 		self = if foldsWorld {
-			.folded(Folded(worldRoot: worldRoot, of: instantiable, foldsSendableConfigurations: foldsSendableConfigurations))
+			.folded(Folded(worldRoot: worldRoot, of: instantiable, join: nil, foldsSendableConfigurations: foldsSendableConfigurations))
 		} else {
 			.readFromTree(worldRoot: TypeFactsImportsObservation.comparesWalk != nil || TypeFactsSendableConfigurationsObservation.comparesWalk != nil ? worldRoot : nil)
 		}

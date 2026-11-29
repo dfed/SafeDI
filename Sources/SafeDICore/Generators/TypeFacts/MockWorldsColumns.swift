@@ -410,8 +410,10 @@ struct MockWorldColumnsJoin: Sendable {
 	}
 
 	/// The fulfillers the world's declarations need imported (`TypeFactsImports`): the top declarations' own, then each
-	/// distinct frontier set.
+	/// distinct frontier set. It visits each declaration of the top graph once, however large the subtrees its frontiers
+	/// share.
 	var fulfillers: Set<FulfillerImports.Fulfiller> {
+		GenerationWork.record(topGraph.declarationCount, by: .collectingTypesOfATree)
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		for (node, declaration) in topGraph.graph.nodes.enumerated() where sharedNodeByTopNode[node] < 0 {
 			fulfillers.formUnion(MockWorldsColumns.ownFulfillers(of: declaration))

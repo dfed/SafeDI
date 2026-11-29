@@ -83,8 +83,9 @@ public struct GenerationWork: Sendable {
 		/// n² times.
 		case checkingReadsAtEveryMember
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
-		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
-		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
+		/// (`TypeFactsImports`), or, for a mock root left unbuilt where the module shares its mock worlds, each declaration
+		/// of its world's top graph (`MockWorldColumnsJoin.fulfillers`); for the imports of a mock's file
+		/// (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
 		/// for every place of it, and a walk visits a generator once, so neither counts the places that share them; entered
 		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
 		/// path.

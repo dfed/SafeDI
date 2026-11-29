@@ -113,7 +113,9 @@ extension DependencyTreeGenerator {
 		// tree reads, by mocked type: folded over its world as soon as the mock root is accepted where node records lay it
 		// out, and read from its tree otherwise (`MockRootTreeFacts`).
 		var treeFactsByMockedType = [TypeDescription: MockRootTreeFacts]()
-		// A root left with no tree folds them over its world, whatever the switch says.
+		// A root left with no tree folds them over its world, whatever the switch says, its imports joined from its world's
+		// columns where the module shares its mock worlds (`MockRootTreeFacts.Folded`); a root its records refuse reads
+		// them as a tree's facts once its tree is built.
 		var foldedFactsOfUnbuiltRoots = [TypeDescription: MockRootTreeFacts.Folded]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
@@ -239,6 +241,7 @@ extension DependencyTreeGenerator {
 			}
 			do {
 				if leavesTreesUnbuilt {
+					let join = worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable)
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
 						worldAnswers: Self.worldAnswers(
@@ -250,10 +253,10 @@ extension DependencyTreeGenerator {
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						foreignPublicMockTypes: foreignPublicMockTypes,
-						join: worldsGraph?.join(ofMockedType: instantiable.concreteInstantiable),
+						join: join,
 					) {
 					case let .leftUnbuilt(unbuilt):
-						foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable, foldsSendableConfigurations: worldsGraph == nil)
+						foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable, join: join, foldsSendableConfigurations: worldsGraph == nil)
 						if worldsGraph != nil {
 							sendableConfigurationWorldsByType[instantiable.concreteInstantiable] = (root: promoted.worldRoot, mockedTypeIsActor: instantiable.declarationType == .actorType)
 						}
@@ -504,6 +507,7 @@ extension DependencyTreeGenerator {
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
 			} else {
 				try await mockRoots.append((instantiable: instantiable, scopeGenerator: buildMockRootTree(of: promoted, worldsGraph: worldsGraph, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo).generator))
+				treeFactsByMockedType[instantiable.concreteInstantiable] = foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable].map(MockRootTreeFacts.folded)
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.builtAfterRecordsRefused))
 			}
 		}
