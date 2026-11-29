@@ -63,12 +63,21 @@ public enum SeamPlacesWalkedOnceChecks {
 					differing.append("\(path): stack")
 				}
 				let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: opensSendableFunction, places: siteWalk.factsPlaces)
-				// Until the per-variant cycle fold lands, a graph that holds a cycle parameter reached along several routes lists
-				// cycle parameters per variant (`factsHoldCycleParameterReachedAlongSeveralRoutes`).
-				if !siteWalk.factsHoldCycleParameterReachedAlongSeveralRoutes, answers.fields.map({ json($0) }) != hole.fields.map({ json($0) }) {
+				// Until the per-variant cycle fold lands, a graph where a variant's function takes different cycle parameters at
+				// different places lists one variant's at every route (`factsTakeDifferentCycleParametersAtSomePlace`).
+				if !siteWalk.factsTakeDifferentCycleParametersAtSomePlace, answers.fields.map({ json($0) }) != hole.fields.map({ json($0) }) {
 					let factsFields = answers.fields.map { json($0) }
 					let treeFields = hole.fields.map { json($0) }
 					let first = factsFields.indices.first { $0 >= treeFields.count || factsFields[$0] != treeFields[$0] } ?? factsFields.count
+					func describe(_ route: SeamSignature.Places.Route, in places: SeamSignature.Places) -> String {
+						route.levels.map { level in
+							let key = places.levels[level].key
+							let declared = places.declarationsBeforeAnyNextProperty(ofLevel: level).map { "\($0.field.property.label)@\($0.field.declaringType.asSource)" }
+							return "\(key.builtType?.asSource ?? "fill").\(key.nextProperty?.label ?? "-")\(declared)"
+						}.joined(separator: " / ")
+					}
+					let treeRoute = observation.siteHoles.firstIndex { $0.innerSeamType == nil && spelled($0.sitePath) == path }.map { observation.routeBySite[$0] }
+					differing.append("\(path): facts route \(describe(route, in: siteWalk.factsPlaces)); tree route \(treeRoute.map { describe($0, in: observation.places) } ?? "none")")
 					differing.append("\(path): fields \(answers.fields.map(\.property.label)), per site \(hole.fields.map(\.property.label)); first differing facts \(factsFields.dropFirst(first).first ?? "none"), tree \(treeFields.dropFirst(first).first ?? "none")")
 				}
 			}
