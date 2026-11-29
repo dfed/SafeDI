@@ -17,7 +17,8 @@ written again before each nested copy of the function it stands before).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
-function that declares it in the walk) and 17 (a local only the records read) read one too. Not rewritten, so
+function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
+ruled 11-29 18:30Z) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
 members are declared one after another. 20 (cycle kind, form c) removes the places list's declaration and the calls that
@@ -998,6 +999,7 @@ def e5(text,walk):
     lines=text.split('\n')
     walk_lines=walk.split('\n')
     walk_at_root=set(l for l in walk_lines if UNAVAILABLE.match(l) and l.startswith('        l'))
+    lines=placed_as_the_walk_places(lines,walk_lines,walk_at_root)
     bound=set()
     for i in range(len(lines)-1,-1,-1):
         binding=UNAVAILABLE.match(lines[i])
@@ -1040,6 +1042,25 @@ def e5(text,walk):
             i+=1
     return '\n'.join(lines)
 UNAVAILABLE=re.compile(r'^ +let (\w+): (.+\?) = safeDIOverrides\.(\w+)$')
+def placed_as_the_walk_places(lines,walk_lines,walk_at_root):
+    """entry 5 as ruled 11-29 18:30Z: a dependency nothing fulfills that both texts bind in mock()'s body may be bound
+    at another point there, where no line between the two points reads its name: the records' binding moves to
+    just after the line the walk binds it after. A binding the walk does not hold once, a line before it that the
+    records do not hold once, or a read of the name between the two points leaves the texts as they are."""
+    for line in sorted(walk_at_root):
+        name=UNAVAILABLE.match(line).group(1)
+        if lines.count(line)!=1 or walk_lines.count(line)!=1: continue
+        k=walk_lines.index(line)
+        old=lines.index(line)
+        rest=lines[:old]+lines[old+1:]
+        if rest.count(walk_lines[k-1])!=1: continue
+        new=rest.index(walk_lines[k-1])+1
+        if new==old: continue
+        between=rest[min(old,new):max(old,new)]
+        read=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?!\w)')
+        if any(read.search(l) for l in between): continue
+        lines=rest[:new]+[line]+rest[new:]
+    return lines
 TWO_VARIANTS_APPROVED=True
 def e21(text,walk):
     # entry 21: the walk names a nested function apart by its type (__safeDI_x_Type) where the records'
