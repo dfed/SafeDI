@@ -164,6 +164,9 @@ struct SeamSiteWalk {
 		let opensSendableFunction: Bool
 		/// Its own case in the graph, `nil` where none was assembled.
 		let caseIndex: Int?
+		/// The labels each level of its route takes as cycle parameters at its place
+		/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`).
+		let cycleParameterLabelsAtPosition: [[String]]?
 		/// What its hole holds, read off the graph along its route; `nil` where the route or the case was not assembled.
 		let contents: HoleContents?
 	}
@@ -269,9 +272,10 @@ struct SeamSiteWalk {
 				let key = SeamPlacesCaseAssembly.OwnKey(declaration: world.declaration(of: hole.level.variant), edge: hole.level.edge, isSendable: hole.isInSendableFunction)
 				let route = places.route(of: walk, to: hole)
 				let caseIndex = places.ownCaseByKey[key]
+				let cycleParameterLabelsAtPosition = places.cycleParameterLabelsAtPosition(of: walk, to: hole)
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
-						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places)
+						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
 						return HoleContents(
 							declaredPathToOwner: query.declaredPathToOwner(along: route),
 							typesToOwner: query.typesToOwner(along: route),
@@ -283,7 +287,7 @@ struct SeamSiteWalk {
 						)
 					}
 				}
-				let placed = PlacedSite(site: site, path: walk.sitePath(to: hole), route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, contents: contents)
+				let placed = PlacedSite(site: site, path: walk.sitePath(to: hole), route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents)
 				sites.append((placed, contents, fillContexts(along: walk.route)))
 			case .enter, .leave:
 				break
@@ -330,6 +334,7 @@ struct SeamSiteWalk {
 				route: placed.route,
 				opensSendableFunction: placed.opensSendableFunction,
 				caseIndex: placed.caseIndex,
+				cycleParameterLabelsAtPosition: placed.cycleParameterLabelsAtPosition,
 				contents: HoleContents(
 					declaredPathToOwner: contents.declaredPathToOwner,
 					typesToOwner: contents.typesToOwner,

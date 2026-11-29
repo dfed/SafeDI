@@ -43,7 +43,7 @@ public enum SeamPlacesWalkedOnceChecks {
 				holeByPath[spelled(hole.sitePath)] = hole
 			}
 			var differing = [String]()
-			for (path, (route, contents)) in zip(facts, zip(siteWalk.factsRoutes, siteWalk.factsHoleContents)) {
+			for (path, (route, (contents, cycleParameterLabelsAtPosition))) in zip(facts, zip(siteWalk.factsRoutes, zip(siteWalk.factsHoleContents, siteWalk.factsCycleParameterLabelsAtPosition))) {
 				guard let hole = holeByPath[path] else { continue }
 				guard let route, let contents else {
 					differing.append("\(path): unassembled")
@@ -58,9 +58,6 @@ public enum SeamPlacesWalkedOnceChecks {
 				if contents.stack.map({ "\($0.property.asSource)@\($0.concreteType.asSource)" }) != zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map({ "\($0.asSource)@\($1.asSource)" }) {
 					differing.append("\(path): stack")
 				}
-				// Until the per-variant cycle fold lands, a graph where a variant's function takes different cycle parameters at
-				// different places lists one variant's at every route (`factsTakeDifferentCycleParametersAtSomePlace`).
-				guard !siteWalk.factsTakeDifferentCycleParametersAtSomePlace else { continue }
 				if contents.fields.map({ json($0) }) != hole.fields.map({ json($0) }) {
 					let factsFields = contents.fields.map { json($0) }
 					let treeFields = hole.fields.map { json($0) }
@@ -73,7 +70,7 @@ public enum SeamPlacesWalkedOnceChecks {
 						}.joined(separator: " / ")
 					}
 					let treeRoute = observation.siteHoles.firstIndex { $0.innerSeamType == nil && spelled($0.sitePath) == path }.map { observation.routeBySite[$0] }
-					differing.append("\(path): facts route \(describe(route, in: siteWalk.factsPlaces)); tree route \(treeRoute.map { describe($0, in: observation.places) } ?? "none")")
+					differing.append("\(path): facts route \(describe(route, in: siteWalk.factsPlaces)), cycle parameters taken \(cycleParameterLabelsAtPosition.map { "\($0)" } ?? "as listed"); tree route \(treeRoute.map { describe($0, in: observation.places) } ?? "none")")
 					differing.append("\(path): fields \(contents.fields.map(\.property.label)), per site \(hole.fields.map(\.property.label)); first differing facts \(factsFields.dropFirst(first).first ?? "none"), tree \(treeFields.dropFirst(first).first ?? "none")")
 				}
 				// The site's own uncarried declarations come first in the hole, but for a declaration bound from the caller's
