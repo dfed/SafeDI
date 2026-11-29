@@ -125,14 +125,42 @@ struct ContextStack: Sendable {
 	/// which the same scope put on the stack just outside it. Never one of the outermost entries no scope closes on
 	/// (`closingNoCycleOnItsEntries`).
 	func entryClosedOn(byPropertyID propertyID: PropertyID, concreteTypeID: TypeID, interner: ConstructionInterner) -> (entry: Entry, index: Int)? {
-		let key = ClosedOnIndex.key(
-			validatedPropertyClass: interner.classID(of: interner.asValidatedForDependencyCycles(propertyID)),
-			concreteTypeClass: interner.classID(of: concreteTypeID),
-		)
+		let validatedPropertyClass = interner.classID(of: interner.asValidatedForDependencyCycles(propertyID))
+		let concreteTypeClass = interner.classID(of: concreteTypeID)
+		guard count > Self.entriesWalkedWithoutIndex else {
+			return Self.entryClosedOn(walkingFrom: innermost, validatedPropertyClass: validatedPropertyClass, concreteTypeClass: concreteTypeClass, outermostEntryCountClosingNoCycle: outermostEntryCountClosingNoCycle)
+		}
 		// The innermost entry of the key, or none: an entry no scope closes on hides no entry inside it, which would be
 		// the innermost.
+		let key = ClosedOnIndex.key(validatedPropertyClass: validatedPropertyClass, concreteTypeClass: concreteTypeClass)
 		guard let closedOn = closedOnIndex.closedOn(byKey: key), closedOn.foundEntryCount > outermostEntryCountClosingNoCycle else { return nil }
 		return (closedOn.entry, closedOn.index)
+	}
+
+	/// How deep a stack `entryClosedOn` walks rather than looks up: a stack this deep or shallower keeps no index, so a
+	/// push onto it costs one node, and a run whose stacks are shallow pays nothing for the index. The push that makes a
+	/// stack deeper indexes every entry it holds, once, and each push onto that stack after it one entry. A lookup walks
+	/// at most this many entries.
+	private static let entriesWalkedWithoutIndex = 32
+
+	/// What `entryClosedOn` answers from the entries `node` and those outside it hold, walking them innermost first.
+	private static func entryClosedOn(
+		walkingFrom node: Node?,
+		validatedPropertyClass: PropertyClassID,
+		concreteTypeClass: TypeClassID,
+		outermostEntryCountClosingNoCycle: Int,
+	) -> (entry: Entry, index: Int)? {
+		var node = node
+		while let current = node, current.count > outermostEntryCountClosingNoCycle, current.entry.validatedPropertyClass != validatedPropertyClass || current.entry.concreteTypeClass != concreteTypeClass {
+			node = current.outer
+		}
+		guard let found = node, found.count > outermostEntryCountClosingNoCycle else { return nil }
+		// An entry and its instance are pushed together, so a scope that repeats the instance closes on the declaration
+		// outside it, which closes cycles too.
+		guard found.entry.isInstanceOfEntryOutside, let outer = found.outer else {
+			return (found.entry, found.count - 1)
+		}
+		return (outer.entry, outer.count - 1)
 	}
 
 	private var entriesInnermostFirst: [Entry] {
@@ -146,15 +174,38 @@ struct ContextStack: Sendable {
 	}
 
 	private mutating func pushEntry(_ entry: Entry) {
-		let outer = innermost
-		innermost = Node(entry: entry, outer: outer)
-		let count = outer.map { $0.count + 1 } ?? 1
+		let node = Node(entry: entry, outer: innermost)
+		innermost = node
+		guard node.count > Self.entriesWalkedWithoutIndex else { return }
+		if node.count == Self.entriesWalkedWithoutIndex + 1 {
+			// Outermost first, so that each key holds its innermost entry's answer.
+			for indexedNode in nodesInnermostFirst.reversed() {
+				index(indexedNode)
+			}
+		} else {
+			index(node)
+		}
+	}
+
+	private var nodesInnermostFirst: [Node] {
+		var nodes = [Node]()
+		var node = innermost
+		while let current = node {
+			nodes.append(current)
+			node = current.outer
+		}
+		return nodes
+	}
+
+	/// Sets what `entryClosedOn` answers for the key of `node`'s entry.
+	private mutating func index(_ node: Node) {
+		let entry = node.entry
 		// An entry and its instance are pushed together, so a scope that repeats the instance closes on the declaration
 		// outside it, which closes cycles too.
-		let closedOn = if entry.isInstanceOfEntryOutside, let outer {
-			ClosedOnIndex.ClosedOn(entry: outer.entry, index: outer.count - 1, foundEntryCount: count)
+		let closedOn = if entry.isInstanceOfEntryOutside, let outer = node.outer {
+			ClosedOnIndex.ClosedOn(entry: outer.entry, index: outer.count - 1, foundEntryCount: node.count)
 		} else {
-			ClosedOnIndex.ClosedOn(entry: entry, index: count - 1, foundEntryCount: count)
+			ClosedOnIndex.ClosedOn(entry: entry, index: node.count - 1, foundEntryCount: node.count)
 		}
 		closedOnIndex = closedOnIndex.setting(
 			ClosedOnIndex.key(validatedPropertyClass: entry.validatedPropertyClass, concreteTypeClass: entry.concreteTypeClass),
@@ -199,9 +250,10 @@ struct ContextStack: Sendable {
 	}
 
 	private var innermost: Node?
-	/// What `entryClosedOn` answers for each key an entry has, the innermost entry's, so that a lookup walks no entry: a
-	/// place at depth d asks once for each closed-on read its log holds, which a walk of the stack made d times that.
-	/// Stacks pushed onto this one share it as they share its nodes.
+	/// What `entryClosedOn` answers for each key an entry has, the innermost entry's, on a stack deeper than
+	/// `entriesWalkedWithoutIndex`, so that a lookup there walks no entry: a place at depth d asks once for each closed-on
+	/// read its log holds, which a walk of the stack made d times that. Stacks pushed onto this one share it as they share
+	/// its nodes. Empty on a stack no deeper than that, which a lookup walks.
 	private var closedOnIndex = ClosedOnIndex()
 	/// How many of the outermost entries no scope closes a cycle on (`closingNoCycleOnItsEntries`): none, nearly always.
 	private var outermostEntryCountClosingNoCycle = 0
