@@ -1704,7 +1704,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		""",
 		"""
 		@Instantiable
-		public struct Logger: Instantiable {
+		public final class Logger: Instantiable {
 		    public init(ticker: Ticker) {
 		        self.ticker = ticker
 		    }
