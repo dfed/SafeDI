@@ -6866,7 +6866,9 @@ struct SafeDIToolGraphFuzzerTests {
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { _, bodiesOfPlan, _, twinValues in
 			planContinuation.yield((bodiesOfPlan.count, !twinValues.isEmpty))
 		}) {
-			try await longRun()
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
+				try await longRun()
+			}
 		}
 		planContinuation.finish()
 		var (cyclicRootCount, twinRootCount, bodyCount) = (0, 0, 0)
@@ -10024,14 +10026,16 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
 	/// every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
-	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`); `issues` unchanged otherwise.
+	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`; or `GraphFuzzerLongRunConfiguration.laysOutMockRoots`); `issues` unchanged
+	/// otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
 		addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
 	}
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape added for `seeds`, where the run lays out every mock root.
 	private static func addingLaidOutMockShapes(seeds: [UInt64], to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		guard NodeRecordsChecks.laysOutMockRoots else { return issues }
+		// The lists are `static let`s, read once, maybe before the long run binds its switch, so the switch is read here too.
+		guard NodeRecordsChecks.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots else { return issues }
 		return GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: seeds, to: issues)
 	}
 
@@ -10458,6 +10462,14 @@ struct GraphFuzzerLongRunConfiguration {
 	/// how many have a `Delta` depending on `Gamma`, whose two integrations combine declarations in different orders;
 	/// `cpu …` with what each `GraphFuzzerPhase` cost (`GraphFuzzerPhaseAccount`); and `completed …` at the end.
 	let reportPath: String?
+
+	/// Whether the long run lays out every mock root from node records (`NodeRecordsObservation.laysOutMockRoots` bound to
+	/// `true` around the whole run): `SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS` is set to anything but the empty string.
+	/// The mock gate's slice sets it on a commit whose tests name it, in place of editing the switch's default in the
+	/// sources, so that it can run the tests Verify built.
+	static var laysOutMockRoots: Bool {
+		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS"] ?? "").isEmpty
+	}
 
 	/// The process's settings: `configuration(inEnvironment:)` of its environment.
 	static var current: GraphFuzzerLongRunConfiguration? {
