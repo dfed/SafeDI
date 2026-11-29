@@ -38,7 +38,7 @@ Formatting changes from `./CLI/lint.sh` go in a commit of their own, after the c
 
 ### CI
 
-The rules for CI itself are in `.claude/rules/ci.md`, which loads when you read a workflow or a file under `.github/`: which runner a job uses, macOS steps, managing runs, timeouts, containers, `verify.yml`, the coverage gate, stand-ins for required checks. Read it before proposing a CI change from another file. `gh workflow run verify.yml --ref <branch> -f filter=<swift test filter>` runs the Linux test job's build for one branch.
+The rules for CI itself are in `.claude/rules/ci.md`, which loads when you read a workflow or a file under `.github/`: which runner a job uses, macOS steps, managing runs, timeouts, containers, `verify.yml`, the coverage gate, stand-ins for required checks. Read it before proposing a CI change from another file. `gh workflow run verify.yml --ref <branch> -f filter=<swift test filter>` runs the Linux test job's build for one branch. `-f switches='SAFEDI_NAME'` sets an environment switch the tests read (`.github/scripts/apply-test-switches.sh`).
 
 ## Architecture
 
@@ -68,6 +68,7 @@ Validation is split between the macro and the plugin based on available context:
 
 - **Reject nonsense shapes.** A shape only a confused user would write gets an error, never generator support. "Reject" covers nothing else: every valid combination of existing features, at every position and across a module boundary, is in scope, and a shape an adopter asked for is required. A discouraged shape (one label declared again along one root-to-leaf branch; siblings may share a label) is rejected only where SafeDI would generate code that does not compile or that misleads.
 - **The macro prevents; the plugin trusts.** A shape decidable from one declaration gets a macro diagnostic (the rename check under "Plugin validation" stays in the plugin by ruling), and the tool never re-checks what the macro rejects. Where it relies on a macro check to keep from trapping, it reports a plain error instead, as "Never a trap on what the macro rejects" in `.claude/rules/validation-boundaries.md` describes. A project upgrades SafeDI in every module at once, so no check or compatibility code serves a module an older SafeDI compiled.
+- **Isolation is what the user spells.** SafeDI never infers isolation and adds no setting for it: a generated declaration takes `mockAttributes` or `generatedInitializerAttributes` as written, and a declaration in a type's own extension takes the type's isolation however the type gets it. A design that meets an isolation problem starts from that spelling, and what it does not cover is under "Isolation comes from the spelling" in `.claude/rules/generator-design.md`.
 
 The rest of this section (macro validation, plugin warnings, plugin validation, deprecations, and "Never a trap on what the macro rejects") is in `.claude/rules/validation-boundaries.md`.
 
@@ -171,6 +172,7 @@ If your session started outside the worktree you are editing, scoped rules and n
 | `generateDependencyTree: true` (seams) | `.claude/rules/seams.md`, `seam-access-proof.md`, `seam-generation.md`, `seam-builder-structs.md`, `seam-carriers.md`, `seam-holes.md`, `seam-hole-fills.md`, `seam-signature-passes.md` |
 | a seam's or public mock's design: the contract, retention, hand-written builders | `.claude/rules/seam-and-mock-contract.md` |
 | a generator's design: type spelling, cost, captures, parallel work, runtime safety | `.claude/rules/generator-design.md` |
+| a tree's plan by declaration (`Generators/CycleTree`) | `.claude/rules/cycle-tree-per-type.md` |
 | the construction memo; a decision made while code is emitted | `.claude/rules/construction-memo.md`, `construction-memo-calls.md`, `emission-decisions.md` |
 | a source rule, `SourceRuleTests`, a waiver | `.claude/rules/source-rules.md` |
 | a change's tests, before writing them | `.claude/rules/test-design.md` |

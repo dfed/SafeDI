@@ -1363,6 +1363,31 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	case holeLevelOfNineValues
 	/// The same, with 12 values.
 	case holeLevelOfTwelveValues
+	/// `HoleCallTab`, a type of the roots' module that calls the seam the root calls and fills its builder, which the root
+	/// builds through an instantiator and beneath `HoleCallShelf`, so that a root laid out by type key builds it, call and
+	/// fills, in one function both paths call.
+	case holeSeamCallReachedOnTwoPaths
+	/// `HoleKeptWidgetImpl`, a type of the roots' module, fills a place of `HoleKeptInner`, which `HoleKeptShell` builds in a
+	/// `SendableInstantiator`, reading the root's `holeKeptToken`, so its fill is `@Sendable` and stays in its call, and builds
+	/// `HoleKeptPart`, whose place `HoleKeptGearImpl` fills reading nothing, so that fill's dispatcher is declared at the
+	/// root's top, `@Sendable`.
+	case holeSendableFillKeptInItsCallCallsSeamItFills
+	/// `HolePaneSeam`, a seam whose places `HolePaneUserImpl` fills reading `holePaneSession`, which one route's level carries
+	/// (`HolePaneHome`) and the other's does not (`HolePaneSettings`), so the call's root dispatcher hands the fill the
+	/// caller's value. `HolePaneScreenA` and `HolePaneScreenB`, beside the roots, each declare the value and make the call, and
+	/// the root declares it too, so a dispatcher declared at the root's top would hand every fill the root's value.
+	case holeRootDispatcherHandsCallersValue
+	/// `HoleShareSeam`, a seam that binds `holeShareFirst` and `holeShareSecond`, two values of one type, before its place of
+	/// `HoleShareApi`, which `HoleShareLive` fills from the roots' module reading both and building `HoleSharePart`. The root
+	/// calls the seam, and `HoleShareScreen`, beneath `HoleShareShelf`, calls it again, so the two calls' fills build one
+	/// tree, which the root declares once and each call's adapter calls with its own seam's values.
+	case holeFillBodySharedByCallsAtTwoDepths
+	/// The same, with a second place of `HoleShareApi` on `HoleShareRow`, a type the seam builds after its own place: two
+	/// cases at two levels of one seam whose fills share the body.
+	case holeFillBodySharedByPlacesAtTwoLevels
+	/// The same, with `HoleShareRow` declaring `holeShareSecond` again before its place, so the two levels' adapters hand
+	/// the shared body other values under one label.
+	case holeFillBodySharedReadsValueLevelBindsAgain
 	/// One of those values `package` on a `public` seam: narrower than the carrier's members, so it travels in a run struct.
 	case holeLevelWithPackageValueOnPublicSeam
 	/// Every one of those values `package` on a `package` seam: as visible as the carrier's members, so they stay positional.
@@ -2147,11 +2172,73 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 		rawValue.hasPrefix("holeScreen")
 	}
 
+	/// Twins over a shared screen beneath a seam (`addingTwinsOverSharedScreen`), one case per `TwinShape`, whose count in
+	/// accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`).
+	case twinsOverSharedScreen
+	case twinsOverSharedScreenValueFirst
+	case twinsOverSharedScreenWrapperFirst
+	case twinsOverSharedScreenSendableWrapper
+	case twinsOverSharedScreenScreenReceivesOnlyIfAvailable
+	case twinsOverSharedScreenScreenBuildsPanel
+	case twinsOverSharedScreenFirstThroughInstantiator
+	case twinsOverSharedScreenTopOpensSecond
+	case twinsOverSharedScreenInSeam
+	case twinsOverSharedScreenThemeInSameForm
+	case twinsOverSharedScreenThemeInMixedForms
+	case twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder
+
+	/// The feature of the seam corpus that `shape` is.
+	static func twinsOverSharedScreen(_ shape: TwinShape) -> GraphFuzzerSeamDrawFeature {
+		switch shape {
+		case .drawn: .twinsOverSharedScreen
+		case .valueFirst: .twinsOverSharedScreenValueFirst
+		case .wrapperFirst: .twinsOverSharedScreenWrapperFirst
+		case .sendableWrapper: .twinsOverSharedScreenSendableWrapper
+		case .screenReceivesOnlyIfAvailable: .twinsOverSharedScreenScreenReceivesOnlyIfAvailable
+		case .screenBuildsPanel: .twinsOverSharedScreenScreenBuildsPanel
+		case .firstThroughInstantiator: .twinsOverSharedScreenFirstThroughInstantiator
+		case .topOpensSecond: .twinsOverSharedScreenTopOpensSecond
+		case .inSeam: .twinsOverSharedScreenInSeam
+		case .themeInSameForm: .twinsOverSharedScreenThemeInSameForm
+		case .themeInMixedForms: .twinsOverSharedScreenThemeInMixedForms
+		case .themeInMixedFormsInsideSendableBuilder: .twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder
+		}
+	}
+
+	/// Whether `addingTwinsOverSharedScreen` draws this shape.
+	var isTwinShape: Bool {
+		rawValue.hasPrefix("twinsOverSharedScreen")
+	}
+
 	/// Whether `addingHoleShapes` draws this case of two routes whose fill reads a value one route binds lazily and the
 	/// caller holds by value, whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least
 	/// ten each.
 	var isLazyRouteShape: Bool {
 		rawValue.hasPrefix("holeLazyRoute")
+	}
+
+	/// Whether `addingHoleShapes` draws this type that calls the seam on two paths of a root, whose count in accepted graphs
+	/// the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isSeamCallReachedOnTwoPathsShape: Bool {
+		self == .holeSeamCallReachedOnTwoPaths
+	}
+
+	/// Whether `addingHoleShapes` draws this `@Sendable` fill that stays in its call and calls a seam it fills itself, whose
+	/// count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isSendableFillKeptInItsCallShape: Bool {
+		self == .holeSendableFillKeptInItsCallCallsSeamItFills
+	}
+
+	/// Whether `addingHoleShapes` draws this call whose root dispatcher hands a fill the caller's value, whose count in accepted
+	/// graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isRootDispatcherHandingCallersValueShape: Bool {
+		self == .holeRootDispatcherHandsCallersValue
+	}
+
+	/// Whether `addingHoleShapes` draws this fill body that calls of a seam, or places at two levels of it, share, whose count
+	/// in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten.
+	var isSharedFillBodyShape: Bool {
+		[.holeFillBodySharedByCallsAtTwoDepths, .holeFillBodySharedByPlacesAtTwoLevels, .holeFillBodySharedReadsValueLevelBindsAgain].contains(self)
 	}
 
 	static func < (lhs: GraphFuzzerSeamDrawFeature, rhs: GraphFuzzerSeamDrawFeature) -> Bool {
@@ -2969,11 +3056,15 @@ enum GraphFuzzerGenerator {
 			guardedMockParameterRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.guardedMockParameterRandomSeedMask)
 			differingPinsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.differingPinsRandomSeedMask)
 			wrapperKindsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsRandomSeedMask)
+			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsWorkerRandomSeedMask)
 			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorArgumentRandomSeedMask)
 			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
+			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
+			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
+			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
 			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
@@ -3061,6 +3152,10 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingDependencyInstantiatedOnlyIfAvailable(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingTypeBuiltAgainThroughSecondLazyCycle(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingScreensLaidOutFromPerTypePlan(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingTwinsOverSharedScreen(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingReadersOfRenamedLazyInstance(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
@@ -3545,6 +3640,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingLabelReceivedAsBothWrapperKinds`' choices: whether a graph gains `WrapKindsHost`'s tree, and
 		/// every shape of that tree.
 		private var wrapperKindsRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only whether `addingLabelReceivedAsBothWrapperKinds` gives `WrapKindsHost` the builder of
+		/// `WrapKindsWorker`, a by-value reader of the label inside a `@Sendable` builder function.
+		private var wrapperKindsWorkerRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingActorArgumentShapes`' choices: whether a graph gains `ActorStore`'s tree, and every shape of
 		/// that tree.
 		private var actorArgumentRandom: GraphFuzzerRandomNumberGenerator
@@ -3560,6 +3658,14 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
+		/// shape of that tree.
+		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only whether `addingScreensLaidOutFromPerTypePlan`'s tree gains `PlanJob`, and where.
+		private var perTypePlanJobRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingTwinsOverSharedScreen`'s choices: whether a graph gains `TwinRoot`'s tree, and every shape of
+		/// that tree.
+		private var twinRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingReadersOfRenamedLazyInstance`'s choices: whether a graph gains `RenamedLazyTop`'s tree, and
 		/// every shape of that tree.
 		private var renamedLazyReaderRandom: GraphFuzzerRandomNumberGenerator
@@ -5978,6 +6084,12 @@ enum GraphFuzzerGenerator {
 			let crossPackageRoll = holeRolls.crossPackage.integer(in: 0...9)
 			let drawsNarrowerField = holeRolls.narrowerField.percentChance(15)
 			let drawsWideLevel = holeRolls.wideLevel.percentChance(40)
+			let drawsSeamCallOnTwoPaths = holeRolls.seamCallOnTwoPaths.percentChance(40)
+			let drawsKeptSendableFill = holeRolls.keptSendableFill.percentChance(40) && sendability != .nonSendable
+			let drawsPaneCalls = holeRolls.paneCalls.percentChance(40)
+			let drawsSharedFillBody = holeRolls.sharedFillBody.percentChance(40)
+			let sharedFillBodyRowHoldsPlace = holeRolls.sharedFillBody.percentChance(50)
+			let sharedFillBodyRowDeclaresValueAgain = holeRolls.sharedFillBody.percentChance(50)
 			let wideLevelValueCount = holeRolls.wideLevel.element(of: [7, 8, 9, 12])
 			let wideLevelNarrowsOneValue = holeRolls.wideLevel.percentChance(50)
 			let wideLevelNarrowedIndex = holeRolls.wideLevel.integer(in: 0...(wideLevelValueCount - 1))
@@ -6234,6 +6346,135 @@ enum GraphFuzzerGenerator {
 				wideImpl.fillsHole = true
 				wideSeamDeclarations.append(wideImpl)
 				wideRootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeWideSeam", type: wideSeam.name))
+			}
+			// A `@Sendable` fill that stays in its call and calls a seam it fills itself: `HoleKeptShell`, a seam the root
+			// builds, builds `HoleKeptInner`, a seam, in a `SendableInstantiator`, so it takes the builder of
+			// `HoleKeptInner`'s place `@Sendable`, and the root's fill of it is `@Sendable`. `HoleKeptWidgetImpl` fills the
+			// place reading the root's `holeKeptToken`, so the fill captures the caller's value and stays in its call, and
+			// builds `HoleKeptPart`, a seam whose place `HoleKeptGearImpl` fills reading nothing, so that fill's dispatcher is
+			// declared once, at the root's top, where the `@Sendable` fill calls it from outside: it must be `@Sendable` too.
+			var keptSeamDeclarations = [TypeDeclaration]()
+			var keptRootProperties = [PropertyDeclaration]()
+			if drawsKeptSendableFill {
+				let gearName = name("HoleKeptGear")
+				let widgetName = name("HoleKeptWidget")
+				let token = instantiable("HoleKeptToken", module: .seamModule)
+				var part = instantiable("HoleKeptPart", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptGear", type: "any \(gearName)")])
+				part.instantiableArguments = ["generateDependencyTree: true"]
+				part.additionalDeclarations.append("public protocol \(gearName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var inner = instantiable("HoleKeptInner", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptWidget", type: "any \(widgetName)")])
+				inner.instantiableArguments = ["generateDependencyTree: true"]
+				inner.additionalDeclarations.append("public protocol \(widgetName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var shell = instantiable("HoleKeptShell", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptInnerBuilder", type: "SendableInstantiator<\(inner.name)>")])
+				shell.instantiableArguments = ["generateDependencyTree: true"]
+				var widgetImpl = instantiable("HoleKeptWidgetImpl", module: fillerModule, properties: [
+					PropertyDeclaration(attribute: "@Received", label: "holeKeptToken", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptPart", type: part.name),
+				])
+				widgetImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(widgetName).self]"]
+				widgetImpl.additionalConformances.append(widgetName)
+				widgetImpl.fillsHole = true
+				var gearImpl = instantiable("HoleKeptGearImpl", module: fillerModule)
+				gearImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(gearName).self]"]
+				gearImpl.additionalConformances.append(gearName)
+				gearImpl.fillsHole = true
+				keptSeamDeclarations = [token, part, inner, shell, widgetImpl, gearImpl]
+				keptRootProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptToken", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeKeptShell", type: shell.name),
+				]
+			}
+			// A root dispatcher that hands a fill the caller's value: `HolePaneSeam` builds `HolePaneSettings`, whose
+			// `HolePaneAvatar` builds the place `holePaneUser`, and `HolePaneHome`, which declares `holePaneSession` and builds
+			// another `HolePaneAvatar`. `HolePaneUserImpl` fills the place reading `holePaneSession`, which the route through
+			// `HolePaneHome` carries and the route through `HolePaneSettings` does not, so the call's root dispatcher hands the
+			// fill the caller's value. `HolePaneScreenA` and `HolePaneScreenB`, beside the roots, each declare `holePaneSession`
+			// and make the call, and the root declares it too: the dispatcher captures the screen's value and stays in its call,
+			// and the value comparator checks that each fill reads its own screen's.
+			var paneDeclarations = [TypeDeclaration]()
+			var paneRootProperties = [PropertyDeclaration]()
+			if drawsPaneCalls {
+				let userName = name("HolePaneUser")
+				let session = instantiable("HolePaneSession", module: .seamModule)
+				var avatar = instantiable("HolePaneAvatar", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holePaneUser", type: "any \(userName)")])
+				avatar.additionalDeclarations.append("public protocol \(userName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				let settings = instantiable("HolePaneSettings", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holePaneAvatar", type: avatar.name)])
+				let home = instantiable("HolePaneHome", module: .seamModule, properties: [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSession", type: session.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneAvatar", type: avatar.name),
+				])
+				var paneSeam = instantiable("HolePaneSeam", module: .seamModule, properties: [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSettings", type: settings.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneHome", type: home.name),
+				])
+				paneSeam.instantiableArguments = ["generateDependencyTree: true"]
+				var userImpl = instantiable("HolePaneUserImpl", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Received", label: "holePaneSession", type: session.name)])
+				userImpl.instantiableArguments = ["fulfillingAdditionalTypes: [\(userName).self]"]
+				userImpl.additionalConformances.append(userName)
+				userImpl.fillsHole = true
+				let screenProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSession", type: session.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSeam", type: paneSeam.name),
+				]
+				let screenA = instantiable("HolePaneScreenA", module: fillerModule, properties: screenProperties)
+				let screenB = instantiable("HolePaneScreenB", module: fillerModule, properties: screenProperties)
+				paneDeclarations = [session, avatar, settings, home, paneSeam, userImpl, screenA, screenB]
+				paneRootProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneSession", type: session.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneScreenA", type: screenA.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holePaneScreenB", type: screenB.name),
+				]
+			}
+			// A fill body shared by calls at two depths: `HoleShareSeam` binds `holeShareFirst` and `holeShareSecond`, two
+			// `HoleShareToken`s, before its place of `HoleShareApi`, which `HoleShareLive` fills from the roots' module reading
+			// both and building `HoleSharePart`. The root calls the seam, and `HoleShareScreen`, which the root builds beneath
+			// `HoleShareShelf`, calls it again: both calls' fills build one tree, so the root declares its body once and each
+			// call's adapter hands it that call's values. Half the time `HoleShareRow`, which the seam builds after its own
+			// place, holds a second place, a case of another level whose fill shares the body too, and half of those declare
+			// `holeShareSecond` again before it, so the two levels hand the body other values under one label. No instantiator
+			// holds a call or a place, so no `@Sendable` function keeps a body in its fill. The value comparator checks that
+			// each fill reads its own level's tokens, which an adapter handing the body its reads in another order fails.
+			var shareDeclarations = [TypeDeclaration]()
+			var shareRootProperties = [PropertyDeclaration]()
+			if drawsSharedFillBody {
+				let apiName = name("HoleShareApi")
+				let token = instantiable("HoleShareToken", module: .seamModule)
+				var shareSeamProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareFirst", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSecond", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareApi", type: "any \(apiName)"),
+				]
+				var shareSeamDeclarations = [token]
+				if sharedFillBodyRowHoldsPlace {
+					var rowProperties = [PropertyDeclaration]()
+					if sharedFillBodyRowDeclaresValueAgain {
+						rowProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSecond", type: token.name))
+					}
+					rowProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeShareApi", type: "any \(apiName)"))
+					let row = instantiable("HoleShareRow", module: .seamModule, properties: rowProperties)
+					shareSeamDeclarations.append(row)
+					shareSeamProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeShareRow", type: row.name))
+				}
+				var shareSeam = instantiable("HoleShareSeam", module: .seamModule, properties: shareSeamProperties)
+				shareSeam.instantiableArguments = ["generateDependencyTree: true"]
+				shareSeam.additionalDeclarations.append("public protocol \(apiName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+				var part = instantiable("HoleSharePart", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Received", label: "holeShareSecond", type: token.name)])
+				part.fillsHole = true
+				var live = instantiable("HoleShareLive", module: fillerModule, properties: [
+					PropertyDeclaration(attribute: "@Received", label: "holeShareFirst", type: token.name),
+					PropertyDeclaration(attribute: "@Received", label: "holeShareSecond", type: token.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeSharePart", type: part.name),
+				])
+				live.instantiableArguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+				live.additionalConformances.append(apiName)
+				live.fillsHole = true
+				let screen = instantiable("HoleShareScreen", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSeam", type: shareSeam.name)])
+				let shelf = instantiable("HoleShareShelf", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeShareScreen", type: screen.name)])
+				shareDeclarations = shareSeamDeclarations + [shareSeam, part, live, screen, shelf]
+				shareRootProperties = [
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareSeam", type: shareSeam.name),
+					PropertyDeclaration(attribute: "@Instantiated", label: "holeShareShelf", type: shelf.name),
+				]
 			}
 			var impl = instantiable("HoleImpl", module: fillerModule)
 			impl.instantiableArguments = ["fulfillingAdditionalTypes: [\(serviceName).self]"]
@@ -7196,6 +7437,21 @@ enum GraphFuzzerGenerator {
 			rootProperties.append(rootCall)
 			rootProperties += nestedRootProperties
 			rootProperties += wideRootProperties
+			rootProperties += keptRootProperties
+			rootProperties += paneRootProperties
+			rootProperties += shareRootProperties
+			// A second path to a call of the seam: `HoleCallTab`, beside the roots, makes the root's call again, and the root
+			// builds it through an instantiator and beneath `HoleCallShelf`, which builds it so too. Its fills read what the
+			// root's own do, all declared before it, so a root laid out by type key builds `HoleCallTab`, with its call and
+			// fills, in one function both paths call, and the value comparator calls both instantiators.
+			if drawsSeamCallOnTwoPaths {
+				let tab = instantiable("HoleCallTab", module: fillerModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "holeCallSeam", type: rootCall.type)])
+				let tabBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "holeCallTabBuilder", type: "\(instantiators[0])<\(tab.name)>")
+				let shelf = instantiable("HoleCallShelf", module: fillerModule, properties: [tabBuilder])
+				rootProperties.append(tabBuilder)
+				rootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "holeCallShelf", type: shelf.name))
+				callerDeclarations += [tab, shelf]
+			}
 			if fillsFromOtherPackage {
 				var otherRoot = instantiable("HoleOtherRoot", module: .otherPackageCaller, properties: rootProperties)
 				otherRoot.instantiableArguments = ["isRoot: true"]
@@ -7203,7 +7459,7 @@ enum GraphFuzzerGenerator {
 			} else {
 				declarations[0].properties += rootProperties
 			}
-			return declarations + [seam] + seamModuleDeclarations + [impl] + callerDeclarations + wideSeamDeclarations
+			return declarations + [seam] + seamModuleDeclarations + [impl] + callerDeclarations + wideSeamDeclarations + keptSeamDeclarations + paneDeclarations + shareDeclarations
 		}
 
 		/// The generators of `addingHoleShapes`' further rolls, one apiece, each seeded from the graph's seed.
@@ -7241,6 +7497,10 @@ enum GraphFuzzerGenerator {
 				screenPlace = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6553637265)
 				valueOutsideSendableFunction = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6553746174)
 				lazyRouteSecondForm = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C654C527366)
+				seamCallOnTwoPaths = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6554775061)
+				keptSendableFill = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C654B657074)
+				paneCalls = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6550616E65)
+				sharedFillBody = GraphFuzzerRandomNumberGenerator(seed: seed ^ 0x686F6C6546426479)
 			}
 
 			var crossPackage: GraphFuzzerRandomNumberGenerator
@@ -7301,6 +7561,24 @@ enum GraphFuzzerGenerator {
 			/// A second place of the lazy route's hole type whose fill takes `holeRouteToken` by value where the first's takes
 			/// the wrapper (`holeLazyRouteSecondFormPlace`).
 			var lazyRouteSecondForm: GraphFuzzerRandomNumberGenerator
+			/// A type of the roots' module that calls the seam, reached on two paths of the root
+			/// (`holeSeamCallReachedOnTwoPaths`).
+			var seamCallOnTwoPaths: GraphFuzzerRandomNumberGenerator
+			/// A `@Sendable` fill that stays in its call and calls a seam it fills itself
+			/// (`holeSendableFillKeptInItsCallCallsSeamItFills`). With the fill's body left out of `.sendableFunction`
+			/// (`ScopeGenerator.fillFunction`), seed 19 of the `generateDependencyTree` corpus does not compile: Swift 6.2
+			/// rejects the plain dispatcher the root declares, which the `@Sendable` fill captures.
+			var keptSendableFill: GraphFuzzerRandomNumberGenerator
+			/// Two calls of a seam, each beneath a type that declares the value the fill reads, whose root dispatcher hands the
+			/// fill the caller's value (`holeRootDispatcherHandsCallersValue`). With the dispatcher judged by its text, so a
+			/// caller's value spelled by its label looks like none (`FillDispatcher.handsCallerDeclarations` before the walk),
+			/// seeds 19 and 21 of the `generateDependencyTree` corpus build other values than the visible build: the root
+			/// declares the dispatcher at its top, which hands each fill the root's `holePaneSession`, not its screen's.
+			var paneCalls: GraphFuzzerRandomNumberGenerator
+			/// A fill body two calls of a seam share, and the places at two levels of it that share it too
+			/// (`holeFillBodySharedByCallsAtTwoDepths`, `holeFillBodySharedByPlacesAtTwoLevels`,
+			/// `holeFillBodySharedReadsValueLevelBindsAgain`).
+			var sharedFillBody: GraphFuzzerRandomNumberGenerator
 		}
 
 		private static let holeRandomSeedMask: UInt64 = 0x686F6C655F726E64
@@ -8208,6 +8486,11 @@ enum GraphFuzzerGenerator {
 		/// is the oracle. Where the leaf's receive is only if available, the pinner's wrapper provides the source's instance,
 		/// so the mock promotes no wrapper of the leaf's kind and passes the leaf `nil` where the pinner pins it, as
 		/// production does: a mock that promoted it fails the mirror model's count (seeds 9, 175 and 195).
+		/// Where the leaf requires its wrapper, half the time, on a stream of its own (`wrapperKindsWorkerRandom`), the host
+		/// also instantiates `wrapKindsWorkerBuilder: SendableInstantiator<WrapKindsWorker>`, whose `WrapKindsWorker`
+		/// receives the label by value inside that `@Sendable` builder function, where the mock must read the instance
+		/// through the `SendableLazilyInstantiated` it promotes: 2.4.2 read it through whichever kind its order met first, so
+		/// its mock read the `LazilyInstantiated` there, which does not compile (seed 0), or its tree check rejected the graph.
 		/// `wrapperKindsRandom` draws only for this pass, after every other, and only in the base corpus.
 		private mutating func addingLabelReceivedAsBothWrapperKinds(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
 			guard features.isEmpty, wrapperKindsRandom.percentChance(16), sendability == .mixed else { return declarations }
@@ -8250,11 +8533,18 @@ enum GraphFuzzerGenerator {
 				pinnerProperties.append(source)
 			}
 			append(pinnerName, pinnerProperties)
-			append("\(prefix)WrapKindsHost", generatesMock: true, sourceComesFirst ? [source, pinner] : [pinner, source])
+			var hostProperties = sourceComesFirst ? [source, pinner] : [pinner, source]
+			if leafRequiresWrapper, wrapperKindsWorkerRandom.percentChance(50) {
+				let workerName = "\(prefix)WrapKindsWorker"
+				append(workerName, [PropertyDeclaration(attribute: "@Received", label: "wrapKindsToken", type: tokenName)])
+				hostProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "wrapKindsWorkerBuilder", type: "SendableInstantiator<\(workerName)>"))
+			}
+			append("\(prefix)WrapKindsHost", generatesMock: true, hostProperties)
 			return declarations
 		}
 
 		private static let wrapperKindsRandomSeedMask: UInt64 = 0x7772704B696E6473
+		private static let wrapperKindsWorkerRandomSeedMask: UInt64 = 0x77726B576F726B72
 
 		// MARK: An actor's argument holding a lazy builder
 
@@ -8456,6 +8746,240 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let nestedCycleRandomSeedMask: UInt64 = 0x6E657374437963
+
+		// MARK: Screens laid out from the per-type plan
+
+		/// Adds, to one base corpus graph in twenty, `PlanRoot`'s tree: screens that open one another, in the shape the tool lays out from a root's per-type plan rather than per path
+		/// (`DependencyTreeGenerator.shapeOutsidePerTypePlan(inTreeOf:cache:)` finds nothing in it), which the corpus's other
+		/// draws almost never are. `PlanRoot` instantiates one or two services by value and opens `PlanScreen0` through an
+		/// instantiator. Three to five screens open the next one around a ring through instantiators, and now and then
+		/// another screen too, so every screen is in one cycle. `PlanScreen0` instantiates one or two models, which the other
+		/// screens now and then receive, a value their own cycle declares again each time it builds `PlanScreen0`; a screen
+		/// now and then receives a service only the root declares, and forwards a value of its own (`planId<i>`), which its
+		/// opener's instantiator is called with. A screen now and then builds `PlanPane<i>` by value, which opens a screen
+		/// through an instantiator, a member of the cycle built by value; and one graph in three, one screen builds
+		/// `PlanDetail` by value, which builds `PlanPart`, a tree outside the cycle built once. Each type's properties are in
+		/// an order of their own, and the draw keeps at most `maximumScreenBuildersBeyondRing` builders beyond the ring's,
+		/// a screen's own or a pane's. In a graph of `Sendable` types the screens open one another through
+		/// `SendableInstantiator`s, the only instantiators such a type can store. In a graph whose wrappers may be
+		/// `Sendable`, six in ten of these graphs have one screen build `PlanJob` through a `SendableInstantiator`, whose
+		/// `@Sendable` builder function the plan's code declares: in a
+		/// graph of `Sendable` types `PlanJob` receives a service only the root declares, which that function captures, and
+		/// otherwise nothing, since no other type of the draw is `Sendable` there. The draw holds none of what keeps a root on
+		/// today's tree: no seam, rename, optional, value received only if available, received instantiator, lazy wrapper,
+		/// erasure, function type, label held in two forms, tree outside the cycles built twice, label a screen receives that
+		/// another type of the root's tree declares outside its cycle, or wrapper that is not `Sendable` a `@Sendable`
+		/// function could capture. `perTypePlanRandom` draws only for this pass, after every other, and only in the base
+		/// corpus, whose value oracle compares `PlanRoot()` with its mock; `perTypePlanJobRandom` draws only `PlanJob`, so
+		/// that the draw's other graphs are drawn as before.
+		private mutating func addingScreensLaidOutFromPerTypePlan(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `PlanRoot`'s tree holds no wrapper that is not `Sendable` where a `@Sendable` function could capture it, whatever
+			// the graph's other types hold.
+			guard features.isEmpty,
+			      perTypePlanRandom.percentChance(5)
+			else { return declarations }
+			var declarations = declarations
+			func append(_ name: String, isRoot: Bool = false, _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, perTypePlanRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+				))
+			}
+			// A graph whose types all conform to `Sendable` stores only `Sendable` wrappers, so its screens open one another
+			// through `SendableInstantiator`s.
+			let screenInstantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
+			func screenBuilder(_ screen: Int) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "planScreen\(screen)Builder", type: "\(screenInstantiator)<\(prefix)PlanScreen\(screen)>")
+			}
+			let screenCount = perTypePlanRandom.integer(in: 3...5)
+			let serviceCount = perTypePlanRandom.integer(in: 1...2)
+			let modelCount = perTypePlanRandom.integer(in: 1...2)
+			let services = (0..<serviceCount).map { PropertyDeclaration(attribute: "@Instantiated", label: "planService\($0)", type: "\(prefix)PlanService\($0)") }
+			let models = (0..<modelCount).map { PropertyDeclaration(attribute: "@Instantiated", label: "planModel\($0)", type: "\(prefix)PlanModel\($0)") }
+			for index in 0..<serviceCount {
+				append("PlanService\(index)", [])
+			}
+			for index in 0..<modelCount {
+				append("PlanModel\(index)", [])
+			}
+			let detailScreen = perTypePlanRandom.percentChance(33) ? perTypePlanRandom.integer(in: 0...(screenCount - 1)) : nil
+			// The builders beyond the ring's, a screen's own or a pane's, each drawn as before and kept only while fewer
+			// than `maximumScreenBuildersBeyondRing` are, so that the graphs within it draw as they did.
+			var screenBuildersBeyondRingCount = 0
+			for screen in 0..<screenCount {
+				var properties = [screenBuilder((screen + 1) % screenCount)]
+				for other in 0..<screenCount where other != screen && other != (screen + 1) % screenCount && perTypePlanRandom.percentChance(20) && screenBuildersBeyondRingCount < Self.maximumScreenBuildersBeyondRing {
+					screenBuildersBeyondRingCount += 1
+					properties.append(screenBuilder(other))
+				}
+				if screen == 0 {
+					properties += models
+				} else {
+					properties += models.filter { _ in perTypePlanRandom.percentChance(50) }.map {
+						PropertyDeclaration(attribute: "@Received", label: $0.label, type: $0.type)
+					}
+					if perTypePlanRandom.percentChance(30) {
+						properties.append(PropertyDeclaration(attribute: "@Forwarded", label: "planId\(screen)", type: "Int"))
+					}
+				}
+				properties += services.filter { _ in perTypePlanRandom.percentChance(40) }.map {
+					PropertyDeclaration(attribute: "@Received", label: $0.label, type: $0.type)
+				}
+				if screen != 0, perTypePlanRandom.percentChance(30) {
+					let paneScreen = perTypePlanRandom.integer(in: 0...(screenCount - 1))
+					let paneReceivesModel = perTypePlanRandom.percentChance(50)
+					if screenBuildersBeyondRingCount < Self.maximumScreenBuildersBeyondRing {
+						screenBuildersBeyondRingCount += 1
+						properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "planPane\(screen)", type: "\(prefix)PlanPane\(screen)"))
+						var paneProperties = [screenBuilder(paneScreen)]
+						if paneReceivesModel {
+							paneProperties.append(PropertyDeclaration(attribute: "@Received", label: models[0].label, type: models[0].type))
+						}
+						append("PlanPane\(screen)", paneProperties)
+					}
+				}
+				if detailScreen == screen {
+					properties.append(PropertyDeclaration(attribute: "@Instantiated", label: "planDetail", type: "\(prefix)PlanDetail"))
+				}
+				append("PlanScreen\(screen)", properties)
+			}
+			if detailScreen != nil {
+				append("PlanDetail", [
+					PropertyDeclaration(attribute: "@Instantiated", label: "planPart", type: "\(prefix)PlanPart"),
+					PropertyDeclaration(attribute: "@Received", label: models[0].label, type: models[0].type),
+				])
+				append("PlanPart", [PropertyDeclaration(attribute: "@Received", label: services[0].label, type: services[0].type)])
+			}
+			append("PlanRoot", isRoot: true, services + [screenBuilder(0)])
+			// Drawn after every other choice, from a stream of its own and without the shuffle above, so that every graph
+			// without it is drawn as before.
+			if sendability != .nonSendable, perTypePlanJobRandom.percentChance(60) {
+				let jobScreen = perTypePlanJobRandom.integer(in: 0...(screenCount - 1))
+				if let index = declarations.firstIndex(where: { $0.name == "\(prefix)PlanScreen\(jobScreen)" }) {
+					let jobBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "planJobBuilder", type: "SendableInstantiator<\(prefix)PlanJob>")
+					declarations[index].properties.insert(jobBuilder, at: perTypePlanJobRandom.integer(in: 0...declarations[index].properties.count))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)PlanJob",
+					instantiableArguments: [],
+					// Only a graph of `Sendable` types declares a `Sendable` service the job's function can capture.
+					properties: sendability == .sendable ? [PropertyDeclaration(attribute: "@Received", label: services[0].label, type: services[0].type)] : [],
+					declaresHelperTypes: false,
+					additionalConformances: sendability == .mixed ? ["@unchecked Sendable"] : [],
+				))
+			}
+			return declarations
+		}
+
+		/// How many builders beyond the ring's `addingScreensLaidOutFromPerTypePlan` draws at most. The value comparator
+		/// calls each builder twice and follows one until it is twice on a path, so its traversals of the ring grow
+		/// exponentially with these builders: with two, a ring of five screens and `PlanJob` take at most 4,382 of a probe's
+		/// 10,000 (`DifferentialValueLimits.traversalsPerProbe`), and with three, without `PlanJob`, as many as 42,056.
+		private static let maximumScreenBuildersBeyondRing = 2
+
+		private static let perTypePlanRandomSeedMask: UInt64 = 0x506C616E547970
+		private static let perTypePlanJobRandomSeedMask: UInt64 = 0x506C616E4A6F62
+
+		// MARK: Twins over a shared screen
+
+		/// Adds `TwinRoot`'s tree, in which one label is declared as a value by one parent and as a lazy wrapper by another,
+		/// above a screen both parents build, on a cycle: twins (`PerTypePlan.twins`, `CallPlaceShadow.twinValues`), the
+		/// shape `TwinIdentityChecks` judges, which the corpora drew in no root before. `TwinRoot` builds `TwinFirst` by
+		/// value or through an instantiator, and now and then opens `TwinSecond` too. `TwinFirst` declares `twinModel` in
+		/// one form and `TwinSecond` in the other (`LazilyInstantiated`, or `SendableLazilyInstantiated` where the graph's
+		/// wrappers may be `Sendable`), the value first on the path or the wrapper first, and each builds `TwinScreen`,
+		/// which receives `twinModel` by value, required or only if available, and now and then builds `TwinPanel`, which
+		/// receives it too. `TwinModel` opens `TwinSecond` through an instantiator, so the cycle closes on `TwinSecond`'s
+		/// declaration of the model, whichever twin a path built first. Each type's properties are in an order of their
+		/// own. In the seam corpus `TwinRoot` builds `TwinSeam`, a seam whose own tree holds the twins, and in the base
+		/// corpus the root holds them. `twinRandom` draws only for this pass, after every other, so that every graph without
+		/// the tree is drawn as before; the public mock corpus draws the same tree beneath a public mock
+		/// (`GraphFuzzerPublicMockDraw`'s twins).
+		private mutating func addingTwinsOverSharedScreen(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			let drawsSeam = features.contains(.generateDependencyTree)
+			guard twinRandom.percentChance(drawsSeam ? 10 : 4) else { return declarations }
+			var declarations = declarations
+			// A graph of `Sendable` types stores only `Sendable` wrappers; a mixed graph draws the wrapper kind per graph.
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: twinRandom.percentChance(50)
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, isRoot: Bool = false, arguments: [String] = [], leading: [PropertyDeclaration] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, twinRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: (isRoot ? ["isRoot: true"] : []) + arguments,
+					properties: leading + properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			let lazyWrapper = isSendable ? "SendableLazilyInstantiated" : "LazilyInstantiated"
+			let modelName = "\(prefix)TwinModel"
+			let valueModel = PropertyDeclaration(attribute: "@Instantiated", label: "twinModel", type: modelName)
+			let lazyModel = PropertyDeclaration(attribute: "@Instantiated", label: "twinModel", type: "\(lazyWrapper)<\(modelName)>")
+			let valueFirst = twinRandom.percentChance(50)
+			let screen = PropertyDeclaration(attribute: "@Instantiated", label: "twinScreen", type: "\(prefix)TwinScreen")
+			let secondBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "twinSecondBuilder", type: "\(instantiator)<\(prefix)TwinSecond>")
+			let screenReceive = twinRandom.percentChance(70)
+				? PropertyDeclaration(attribute: "@Received", label: "twinModel", type: modelName)
+				: PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "twinModel", type: modelName + "?")
+			let buildsPanel = twinRandom.percentChance(40)
+			let firstBuiltThroughInstantiator = twinRandom.percentChance(50)
+			let rootOpensSecond = twinRandom.percentChance(40)
+			// Two rolls of their own: four graphs in ten give both parents a declaration of `twinTheme` in one form, by value,
+			// which `TwinModel`, the twins' type, receives, so each twin reads its own parent's theme; of the rest, four in
+			// ten declare it by value on `TwinFirst` and as the lazy wrapper on `TwinSecond`, so the twins read it in two
+			// forms. Where the lazy twin is a `SendableLazilyInstantiated`, one graph in five draws the one form and the rest
+			// the two forms, so that enough graphs read a label in two forms inside a `@Sendable` builder.
+			let themeInSameForm = twinRandom.percentChance(isSendable ? 20 : 40)
+			let themeInMixedForms = twinRandom.percentChance(isSendable ? 100 : 40) && !themeInSameForm
+			let readsTheme = themeInSameForm || themeInMixedForms
+			let themeName = "\(prefix)TwinTheme"
+			let valueTheme = PropertyDeclaration(attribute: "@Instantiated", label: "twinTheme", type: themeName)
+			let firstTheme = readsTheme ? [valueTheme] : []
+			let secondTheme = themeInMixedForms
+				? [PropertyDeclaration(attribute: "@Instantiated", label: "twinTheme", type: "\(lazyWrapper)<\(themeName)>")]
+				: firstTheme
+			append("TwinFirst", leading: firstTheme, [valueFirst ? valueModel : lazyModel, screen])
+			append("TwinSecond", leading: secondTheme, [valueFirst ? lazyModel : valueModel, screen])
+			append("TwinModel", [secondBuilder] + (readsTheme ? [PropertyDeclaration(attribute: "@Received", label: "twinTheme", type: themeName)] : []))
+			if readsTheme {
+				append("TwinTheme", [])
+			}
+			append("TwinScreen", [screenReceive] + (buildsPanel ? [PropertyDeclaration(attribute: "@Instantiated", label: "twinPanel", type: "\(prefix)TwinPanel")] : []))
+			if buildsPanel {
+				append("TwinPanel", [PropertyDeclaration(attribute: "@Received", label: "twinModel", type: modelName)])
+			}
+			var treeProperties = [firstBuiltThroughInstantiator
+				? PropertyDeclaration(attribute: "@Instantiated", label: "twinFirstBuilder", type: "\(instantiator)<\(prefix)TwinFirst>")
+				: PropertyDeclaration(attribute: "@Instantiated", label: "twinFirst", type: "\(prefix)TwinFirst")]
+			if rootOpensSecond {
+				treeProperties.append(secondBuilder)
+			}
+			if drawsSeam {
+				append("TwinSeam", arguments: ["generateDependencyTree: true"], treeProperties)
+				append("TwinRoot", isRoot: true, [PropertyDeclaration(attribute: "@Instantiated", label: "twinSeam", type: "\(prefix)TwinSeam")])
+			} else {
+				append("TwinRoot", isRoot: true, treeProperties)
+			}
+			return declarations
+		}
+
+		private static let twinRandomSeedMask: UInt64 = 0x5477696E53686172
 
 		// MARK: Readers of a renamed lazy instance
 
@@ -10139,16 +10663,15 @@ enum GraphFuzzerGenerator {
 
 		// MARK: Places of one case beneath several parents
 
-		/// Adds a seam whose one case nested by type has a place beneath each of several parents, so that the call judges
-		/// the places after the first with fills that emit no code, of which one stands for every place that hands its fill
-		/// the same values (`seam-hole-fills.md`): `SameCaseHome`, a seam of the seam's module, builds `SameCaseFirst` to
+		/// Adds a seam whose one case nested by type has a place beneath each of several parents, which the call fills with
+		/// one fill for the case and judges on every route of its place graph (`seam-hole-fills.md`): `SameCaseHome`, a seam of the seam's module, builds `SameCaseFirst` to
 		/// `SameCaseThird`, and half the time `SameCaseFourth`, which each build `SameCasePanel`, the holder of a place of
 		/// `SameCaseApi`; `SameCaseLive` fills it from the roots' module reading `sameCaseToken`, required or only if
 		/// available, which `SameCaseRoot` declares above the seam and each parent, on a roll of its own, declares again
 		/// before its panel. A place beneath a parent that declares it hands its fill that parent's token, and one beneath
 		/// a parent that does not hands it none, so its fill reads the root's, or nothing where the root declares none
-		/// and the read is only if available: the two kinds are judged by fills of their own, which
-		/// `GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure` counts.
+		/// and the read is only if available: the call is handed the case's first place alone and builds one fill for every
+		/// kind, which `GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure` counts.
 		///
 		/// `placesOfOneCaseRandom` draws only for this pass, which runs after every other pass and only in a graph another
 		/// pass split, so that every graph in one module, and every other draw of a graph it draws in, draws as before.
@@ -11445,6 +11968,19 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// A type declared with `generateDependencyTree: true`, whose tree SafeDI generates in an initializer of its own
 	/// that every tree reaching it calls. Drawn only with the `generateDependencyTree` generator feature on; what its
 	/// initializer takes is a `GraphFuzzerSeamOutputFeature`, read from the generated code.
+	/// Twins over a shared screen in a root's own tree (`addingTwinsOverSharedScreen`), one case per `TwinShape` the base
+	/// corpus draws.
+	case twinsOverSharedScreen
+	case twinsOverSharedScreenValueFirst
+	case twinsOverSharedScreenWrapperFirst
+	case twinsOverSharedScreenSendableWrapper
+	case twinsOverSharedScreenScreenReceivesOnlyIfAvailable
+	case twinsOverSharedScreenScreenBuildsPanel
+	case twinsOverSharedScreenFirstThroughInstantiator
+	case twinsOverSharedScreenTopOpensSecond
+	case twinsOverSharedScreenThemeInSameForm
+	case twinsOverSharedScreenThemeInMixedForms
+	case twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder
 	case generateDependencyTree
 
 	/// The features only a graph drawn with the `generateDependencyTree` generator feature has.
@@ -11453,6 +11989,24 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// The features a graph drawn without any generator feature can have, which the smoke batch must exercise.
 	static var baseCases: [GraphFuzzerFeature] {
 		allCases.filter { !seamCases.contains($0) }
+	}
+
+	/// The feature of the base corpus that `shape` is, where a root's own tree holds the twins.
+	static func twinsOverSharedScreen(_ shape: TwinShape) -> GraphFuzzerFeature? {
+		switch shape {
+		case .drawn: .twinsOverSharedScreen
+		case .valueFirst: .twinsOverSharedScreenValueFirst
+		case .wrapperFirst: .twinsOverSharedScreenWrapperFirst
+		case .sendableWrapper: .twinsOverSharedScreenSendableWrapper
+		case .screenReceivesOnlyIfAvailable: .twinsOverSharedScreenScreenReceivesOnlyIfAvailable
+		case .screenBuildsPanel: .twinsOverSharedScreenScreenBuildsPanel
+		case .firstThroughInstantiator: .twinsOverSharedScreenFirstThroughInstantiator
+		case .topOpensSecond: .twinsOverSharedScreenTopOpensSecond
+		case .themeInSameForm: .twinsOverSharedScreenThemeInSameForm
+		case .themeInMixedForms: .twinsOverSharedScreenThemeInMixedForms
+		case .themeInMixedFormsInsideSendableBuilder: .twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder
+		case .inSeam: nil
+		}
 	}
 
 	static func < (lhs: GraphFuzzerFeature, rhs: GraphFuzzerFeature) -> Bool {
@@ -12107,6 +12661,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		if !mockOnlyExtendedTypeNames.intersection(productionTypeNames).isDisjoint(with: receivedTypes) {
 			features.insert(.mockOnlyExtensionOfReceivedType)
 		}
+		let twinShapes = TwinShape.shapes(of: fixture)
+		if !twinShapes.contains(.inSeam) {
+			features.formUnion(twinShapes.compactMap(GraphFuzzerFeature.twinsOverSharedScreen))
+		}
 		return features
 	}
 
@@ -12724,6 +13282,7 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 				}
 			}
 		}
+		features.formUnion(TwinShape.shapes(of: fixture).map(GraphFuzzerSeamDrawFeature.twinsOverSharedScreen))
 		return features
 	}
 
@@ -12888,18 +13447,14 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// Each type's properties, in declaration order, and the types declared with `generateMock: true`, by name, read from
 	/// every file of `fixture`.
 	/// What `SameCaseHome`'s call builds to fill its places in a graph that draws `addingPlacesOfOneCaseShapes`' tree, or
-	/// `nil` in any other graph: the fill of the first place, which generates code, and of the places after it one fill
-	/// for those beneath a parent that declares `sameCaseToken` and one for those beneath a parent that does not, each of
-	/// which stands for the later places of its kind.
+	/// `nil` in any other graph: one fill, of the case's first place, which the call alone is handed, and which stands for
+	/// no other place, whatever kinds of places beneath the parents the case holds. Its place graph hands each route its
+	/// values, which the value oracles compare, and the graph judge judges each route.
 	static func fillsOfPlacesOfOneCase(in fixture: GraphFuzzerFixture) -> (calledType: String, builtFillCount: Int, placeStoodForCount: Int)? {
 		let prefix = fixture.typeNamePrefix
 		let (propertiesByType, _) = declaredProperties(of: fixture)
 		guard propertiesByType[prefix + "SameCaseLive"] != nil else { return nil }
-		let parentsDeclaringToken = ["First", "Second", "Third", "Fourth"].compactMap { propertiesByType[prefix + "SameCase" + $0] }.map { properties in
-			properties.contains { $0.label == "sameCaseToken" }
-		}
-		let kindsAfterFirstPlace = Set(parentsDeclaringToken.dropFirst()).count
-		return (prefix + "SameCaseHome", 1 + kindsAfterFirstPlace, parentsDeclaringToken.count - 1 - kindsAfterFirstPlace)
+		return (prefix + "SameCaseHome", 1, 0)
 	}
 
 	private static func declaredProperties(of fixture: GraphFuzzerFixture) -> (propertiesByType: [String: [(attribute: String, label: String, type: String)]], mockedTypeNames: Set<String>) {
@@ -13169,6 +13724,24 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		}
 		if fixture.swiftFileContent.contains(where: { $0.contains("package final class \(prefix)HoleAnalytics: ") }) {
 			features.insert(.holeNarrowerField)
+		}
+		if declares("HoleCallShelf") {
+			features.insert(.holeSeamCallReachedOnTwoPaths)
+		}
+		if declares("HoleKeptWidgetImpl") {
+			features.insert(.holeSendableFillKeptInItsCallCallsSeamItFills)
+		}
+		if declares("HolePaneUserImpl") {
+			features.insert(.holeRootDispatcherHandsCallersValue)
+		}
+		if declares("HoleShareLive") {
+			features.insert(.holeFillBodySharedByCallsAtTwoDepths)
+			if declares("HoleShareRow") {
+				features.insert(.holeFillBodySharedByPlacesAtTwoLevels)
+				if properties(of: "HoleShareRow").contains(where: { $0.label == "holeShareSecond" }) {
+					features.insert(.holeFillBodySharedReadsValueLevelBindsAgain)
+				}
+			}
 		}
 		let wideValueCount = properties(of: "HoleWideSeam").count { $0.label.hasPrefix("holeWide") && $0.label != "holeWideService" }
 		switch wideValueCount {
@@ -14840,9 +15413,9 @@ struct GraphFuzzerFailure: Equatable {
 		/// the levels a scope enum would nest by type would depend on the path.
 		case placeLevelsDifferBetweenBuildsOfType = "two builds of one type in a seam's tree bind other values before the same property"
 		case rootFunctionTextDiffersForOneKey = "two root functions of one root with one key have different text"
-		/// A seam call judged the places of one case with other fills than one for each kind of place
+		/// A seam call built other fills for the places of one case than the one fill of the case
 		/// (`GraphFuzzerToolRuns.placesJudgedByAnotherPlacesFillFailure`). No known issue lists it.
-		case placesJudgedByAnotherPlacesFill = "a seam call judges places of one case by another fill than one per kind of place"
+		case placesJudgedByAnotherPlacesFill = "a seam call builds other fills for the places of one case than one fill"
 		/// A place's path in a seam's tree repeats a declaration (`GraphFuzzerPlaceFacts.chainRepeats`): a scope value's
 		/// chain would repeat one, which a build that closes a cycle, being the first build, never makes.
 		case placeChainRepeatsDeclaration = "a place's path in a seam's tree repeats a declaration"
@@ -15871,10 +16444,10 @@ struct GraphFuzzerToolRuns {
 
 	/// The failure of an accepted graph that draws `addingPlacesOfOneCaseShapes`' tree whose call of `SameCaseHome` built
 	/// other fills in the first run than the draw's own count (`GraphFuzzerFeature.fillsOfPlacesOfOneCase(in:)`), or `nil`:
-	/// a fill that generates no code judges only the places that hand their fills the values its own place does, and
-	/// every such place after the first. Which fill judges a place reaches no output where the fills' judgments agree,
-	/// so the two runs' comparison does not show a fill standing for a place of another kind; this count does. With
-	/// `Scope.FillVariant` leaving out the fields a fill's tree receives, seeds 26 and 38 of the seam corpus fail.
+	/// the call is handed one place per case and builds the one fill of its case, which stands for no other place. A
+	/// call handed every place again builds a fill per kind of place, which no output shows while the fills' judgments
+	/// agree; this count does. With `SeamSignature.placesHandedToCallers` handing every place, the 11 accepted draws of
+	/// this tree among the seam smoke seeds fail, seeds 68 and 1890 among them.
 	var placesJudgedByAnotherPlacesFillFailure: GraphFuzzerFailure? {
 		guard case .accepted = firstOutcome, let expected = GraphFuzzerFeature.fillsOfPlacesOfOneCase(in: fixture) else { return nil }
 		let fills = fillsOfCalls.last { $0.calledType == expected.calledType }
@@ -16536,11 +17109,18 @@ enum GraphFuzzerOracle {
 	/// - Parameter concurrentToolRuns: How many seeds' graphs the tool runs at once. The results are in the order of
 	///   `seeds` whatever it is. A long run passes 1: its batches already run side by side, and with one seed running
 	///   per batch the last seed a batch recorded is the one a crash interrupted.
+	/// - Parameter comparesLastSettlingPassOnly: Whether the place graph of each seam is compared with its per-site walk
+	///   only on the last pass that settles its signature (`collectingPlaceLevelDisagreements`), as the long run asks. A
+	///   seam is computed again on every pass, five or six times a seam on seed 614, and comparing each ran the seam
+	///   coverage shards past their step's limit. The smoke seeds and the seam suite compare every pass, which is where a
+	///   case whose chain ends at a place of another pass (`SeamPlacesOracle.Report.passedUpCasesOfAnotherPass`,
+	///   `passedUpReasonsOfAnotherPass`) stays proven.
 	static func results(
 		forSeeds seeds: [UInt64],
 		features: Set<GraphFuzzerGeneratorFeature> = [],
 		isolatingValueGraphsOf isolatedSeeds: Set<UInt64> = [],
 		concurrentToolRuns: Int = ProcessInfo.processInfo.activeProcessorCount,
+		comparesLastSettlingPassOnly: Bool = false,
 		willRunSeed: @escaping @Sendable (UInt64) -> Void = { _ in },
 	) async throws -> [GraphFuzzerResult] {
 		await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -16549,7 +17129,7 @@ enum GraphFuzzerOracle {
 		let toolRuns = try await valuesInOrder(of: seeds, concurrent: concurrentToolRuns) { seed in
 			try await GraphFuzzerPhaseAccount.measuring(.toolRuns) {
 				willRunSeed(seed)
-				return try await self.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features))
+				return try await self.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features), comparesLastSettlingPassOnly: comparesLastSettlingPassOnly)
 			}
 		}
 		return try await results(of: toolRuns, isolatingValueGraphsOf: isolatedSeeds)
@@ -17428,11 +18008,13 @@ enum GraphFuzzerOracle {
 
 	/// Runs the tool twice over `fixture`, once over it renamed by each of `renamings`, and, when it declares no seam and
 	/// no public mock, split across modules by `GraphFuzzerPartition` and renamed by each of `multiModuleRenamings`, once
-	/// through each multi-module integration.
+	/// through each multi-module integration. The place graph is compared on the first run only, on its last settling pass
+	/// where it `comparesLastSettlingPassOnly` (`results(forSeeds:features:isolatingValueGraphsOf:concurrentToolRuns:comparesLastSettlingPassOnly:willRunSeed:)`).
 	static func toolRuns(
 		of fixture: GraphFuzzerFixture,
 		renamings: [GraphFuzzerRenaming] = GraphFuzzerRenaming.all,
 		multiModuleRenamings: [GraphFuzzerRenaming?] = multiModuleRenamings,
+		comparesLastSettlingPassOnly: Bool = false,
 	) async throws -> GraphFuzzerToolRuns {
 		var renamedOutcomes = [(renaming: GraphFuzzerRenaming, outcome: GraphFuzzerToolOutcome)]()
 		for renaming in renamings {
@@ -17462,12 +18044,12 @@ enum GraphFuzzerOracle {
 		// first run skipped one is run again with no skip, which must give the same outcome (`cleanSubtreeSkipFailure`).
 		let (skippedSubtrees, skippedSubtreesContinuation) = AsyncStream.makeStream(of: Void.self)
 		// Every root's root functions with one key must have one text (`rootFunctionKeyFailure`).
-		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill per kind of place
+		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill for its case
 		// (`placesJudgedByAnotherPlacesFillFailure`).
 		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
 		let (((firstRun, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
 			try await collectingPlaceFacts(during: {
-				try await collectingPlaceLevelDisagreements(during: {
+				try await collectingPlaceLevelDisagreements(comparesLastSettlingPassOnly: comparesLastSettlingPassOnly, during: {
 					try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
 						if case .skippedCleanSubtree = observation {
 							skippedSubtreesContinuation.yield()
@@ -17714,6 +18296,8 @@ enum GraphFuzzerOracle {
 				activeCompilationConditions: fixture.activeCompilationConditions,
 				// The fuzzer's graphs are no test's expectations, so a record run never writes them.
 				recordDirectory: nil,
+				// The graph's first run compares the place graph (`collectingPlaceLevelDisagreements`).
+				placeGraphComparison: .none,
 			)
 			let normalize = try normalizer(fixtureDirectory: fixtureDirectory(of: fileNames ?? fixture.fileNames, in: output.fixtures, seed: fixture.seed).path)
 			return GraphFuzzerToolRun(outcome: .accepted(
@@ -17764,7 +18348,7 @@ enum GraphFuzzerOracle {
 		}
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
-			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
 			let normalize = normalizer(fixtureDirectory: output.fixtureRoot.path)
 			var generatedFiles = [String: String]()
 			var warnings = [String]()
