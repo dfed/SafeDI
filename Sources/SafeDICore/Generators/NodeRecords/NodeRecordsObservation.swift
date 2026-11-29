@@ -105,12 +105,16 @@ public enum NodeRecordsObservation {
 	static func differences(between treeBody: [GeneratedCode], and nodeRecordsBody: [GeneratedCode]) -> (differences: [String], treePlaceCount: Int) {
 		var differences = [String]()
 		var treePlaceCount = 0
+		// The tree writes a loop member wrapped through a `_received` function as text with no record (`ScopeGenerator`'s
+		// loop rebindings), where node records hold the places the engine lays out: the member's, which declares only its
+		// function, then the `_received` function's (`NodeRecords.receivedFunctionPlace`). Those places are left to the layout's bytes, which the tests
+		// that lay out records compare with the tree's.
 		var pending = [(tree: treeBody, nodeRecords: nodeRecordsBody, path: "root")]
 		while let (treeCodes, nodeRecordsCodes, path) = pending.popLast() {
 			// A hole's place, and a place on the route to one, is a sequence of places: the payloads bound before it, each
 			// a place written as text, then the place itself. Each is compared as a statement of its own.
 			let tree = treeCodes.flatMap(statements(of:))
-			let nodeRecords = nodeRecordsCodes.flatMap(statements(of:))
+			let nodeRecords = Self.foldingReceivedFunctionMembers(nodeRecordsCodes.flatMap(statements(of:)))
 			guard tree.count == nodeRecords.count else {
 				differences.append("\(path): the tree builds \(tree.count) statements, node records \(nodeRecords.count)")
 				continue
@@ -131,6 +135,9 @@ public enum NodeRecordsObservation {
 				// The tree keeps a call that fills a place as its text (`ScopeGenerator.seamCallRecord`), where node records
 				// hold the call the engine spells: the root's text, which the engine lays out from it, is compared instead.
 				guard !fillsAPlace(nodeRecordsRecord) else { continue }
+				if case let .place(treePlan) = treeInner.node, treePlan.record == nil, Self.isReceivedFunctionPlace(nodeRecordsRecord) {
+					continue
+				}
 				guard case let .place(treePlan) = treeInner.node, let treeRecord = treePlan.record else {
 					differences.append("\(placePath): the tree writes no place’s record")
 					continue
@@ -199,6 +206,38 @@ public enum NodeRecordsObservation {
 			enclosing.append((indentation, name))
 		}
 		return functions
+	}
+
+	/// `statements`, with each member's place that declares only its function and is followed by the place of its
+	/// `_received` function left out: the tree writes the two as one statement.
+	private static func foldingReceivedFunctionMembers(_ statements: [GeneratedCode]) -> [GeneratedCode] {
+		var folded = [GeneratedCode]()
+		for (index, statement) in statements.enumerated() {
+			if index + 1 < statements.count,
+			   case let .built(built)? = record(of: statement),
+			   built.declaresOnlyItsFunction,
+			   case let .alias(alias)? = record(of: statements[index + 1]),
+			   alias.function != nil
+			{
+				continue
+			} else {
+				folded.append(statement)
+			}
+		}
+		return folded
+	}
+
+	/// The record of the place `code` is, under its indentation.
+	private static func record(of code: GeneratedCode) -> PlaceRecord? {
+		guard case let .place(plan) = unindented(code).code.node else { return nil }
+		return plan.record
+	}
+
+	/// Whether `record` is a `_received` function's place. No call that closes a cycle calls such a function, and no place
+	/// the tree writes as text holds one.
+	private static func isReceivedFunctionPlace(_ record: PlaceRecord) -> Bool {
+		guard case let .alias(alias) = record else { return false }
+		return alias.function != nil
 	}
 
 	/// Whether `record` is a call that fills a place, whose record only node records make (`ScopeGenerator.seamCallRecord`).
