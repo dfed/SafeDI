@@ -27,7 +27,30 @@ extension NodeRecords {
 		guard let fieldSources = mockChildFieldSources(of: bodyEntries[Int(world.rootVariant)], requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
 		      let configurations = mockConfigurationRecords(in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
-		return MockLowering.RootSurface(
+		return mockRootSurface(in: world, overridesFields: fieldSources.map(\.overridesField), configurations: configurations)
+	}
+
+	/// What a mock root whose world the pre-pass decided clean declares of its nodes beside their statements, from the
+	/// records of `topGraph`, the clean world's top graph read with the root's names, and the rows' configuration entries
+	/// (`mockConfigurationSurface(in:rowByVariant:configurations:handWrittenMockDefaultParameters:)`): `nil` where a record
+	/// does not say it yet.
+	func mockRootSurface(inCleanWorld topGraph: TypeFactsGraph, _ cleanWorld: MockWorldsSharing.CleanWorld, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockLowering.RootSurface? {
+		// PER-WORLD EXPANSION, TO BE REPLACED: the root's configuration records are its surface's items with every row's
+		// entry expanded whole, as the world built whole lists them, from entries made for this root alone. The module's
+		// shared list (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`), each entry expanded once in
+		// root order, needs one `MockWorldsConfigurationRecords` filled by every clean root in mocked-type order, which the
+		// roots' concurrent lowering does not give yet.
+		var configurations = MockWorldsConfigurationRecords(rows: cleanWorld.rows)
+		guard let surface = mockConfigurationSurface(in: topGraph, rowByVariant: cleanWorld.rowByVariant, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+		var expanded = [Bool](repeating: false, count: configurations.entries.count)
+		return mockRootSurface(in: topGraph, overridesFields: surface.overridesFields, configurations: configurations.records(expanding: surface.items, expanded: &expanded, skipsExpanded: false))
+	}
+
+	/// The surface of a mock root whose world is `world`, its `SafeDIOverrides` members `overridesFields` and its
+	/// configuration records `configurations`: whether its root's body builds anything, and whether a place of it builds a
+	/// property.
+	private func mockRootSurface(in world: some NodeRecordSources, overridesFields: [MockLowering.OverridesField], configurations: [MockLowering.ConfigurationRecord]) -> MockLowering.RootSurface {
+		MockLowering.RootSurface(
 			hasNodes: !bodyEntries[Int(world.rootVariant)].isEmpty,
 			buildsPropertyNode: bodyEntries[Int(world.rootVariant)].contains { entry in
 				switch entry {
@@ -35,7 +58,7 @@ extension NodeRecords {
 				case .closer: true
 				}
 			},
-			overridesFields: fieldSources.map(\.overridesField),
+			overridesFields: overridesFields,
 			configurations: configurations,
 		)
 	}

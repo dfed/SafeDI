@@ -55,23 +55,38 @@ struct FrontierRowRecords: Sendable {
 			}
 			let overrides = NodeRecords.mockOverridesOfChildren(of: world.declaration(of: row.sharedVariant), in: world, slots: nil)
 			// Each callee placed as the walk places a child (`makePlace`): a built record resolved with the overrides its
-			// placing body hands it, and a rename or a place written as text as written, or no place where `mock()` binds it
-			// before its nodes.
-			let children = row.callees.compactMap { callee in
-				expanded[callee].map { child -> GeneratedCode in
-					let place: GeneratedCode = switch child {
-					case let .built(childBuilt):
-						.place(PlacePlan(code: .empty, record: .built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))))
-					case let .alias(aliasRecord):
-						NodeRecords.isBoundBeforeMockNodes(world.declaration(of: rows.rows[Int(callee)].sharedVariant), in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
-					case .closer:
-						.place(PlacePlan(code: .empty, record: child))
-					}
-					return .indented(place, by: ScopeGenerator.standardIndent)
+			// placing body hands it, after the place that binds its override to a local where it is built in a `@Sendable`
+			// function, and a rename or a place written as text as written, or no place where `mock()` binds it before its
+			// nodes. No callee is a member of a loop of builders, whose binding its level holds: the table shares no
+			// declaration that may take part in one (`MockWorldsTable.loopDeclarations(of:nodesByComponent:)`).
+			var children = [GeneratedCode]()
+			for callee in row.callees {
+				guard let child = expanded[callee] else { continue }
+				let calleeDeclaration = world.declaration(of: rows.rows[Int(callee)].sharedVariant)
+				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child, in: world, slots: nil)
+				// No row holds a closer: the table shares no declaration on or reaching a cycle.
+				let place: GeneratedCode = if case let .alias(aliasRecord) = child {
+					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
+				} else {
+					.place(PlacePlan(code: .empty, record: {
+						if case let .built(childBuilt) = child {
+							.built(childBuilt.resolvingHandedToChildrenByPlacingBody(to: overrides))
+						} else {
+							child
+						}
+					}()))
 				}
+				let boundPlace: GeneratedCode = binding.map { .sequence([.place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))), place]) } ?? place
+				children.append(.indented(boundPlace, by: ScopeGenerator.standardIndent))
 			}
 			built.children = children
-			built.row = rowID
+			// Whether `mock()` binds a rename before its nodes is a fact of the world's names, which the row's identity does
+			// not hold yet, so a row that calls one is spelled by each world that takes it.
+			let callsRename = row.callees.contains { callee in
+				guard case .alias = expanded[callee] else { return false }
+				return true
+			}
+			built.row = callsRename ? nil : rowID
 			expanded[rowID] = .built(built)
 		}
 		expandedRecords = expanded
