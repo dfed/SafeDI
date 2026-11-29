@@ -429,7 +429,7 @@ struct SeamPlacesBuilder {
 }
 
 /// The distinct elements added, in the order first added.
-struct UnionOfDistinct<Element: Hashable> {
+private struct UnionOfDistinct<Element: Hashable> {
 	private(set) var elements = [Element]()
 	private var seen = Set<Element>()
 

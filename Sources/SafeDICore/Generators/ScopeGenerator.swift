@@ -1792,20 +1792,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// label no level holds on any route keeps its deferred parameter's field, which the fill reads from the caller's
 	/// scope directly. Forms of one label that differ in more than optionality are left to `validateFills`
 	/// (`FillFinding.Kind.fieldFormsDifferBetweenPlaces`), which `irreconcilableFields(of:)` finds.
-	/// What one fill binds for every place of `places`, the places of one case nested by type in builder order, of a call
-	/// whose called seam's graphs `calledBuilders` hold. The call holds one place per case of the called seam's place graph,
-	/// and reads what every route to the case hands from the graph (`SeamSignature.placesHandedToCallers`), a place the call
-	/// passes up from the graph of the seam whose tree holds it (`CalledBuilders.holdingCase(ofSite:in:)`), never from the
-	/// place, whose lists are its first route's only (`caseFields(ofResolvedCases:hole:)`). A call whose graph was not built,
-	/// whose `placesQuery` is `nil`, or whose run does not hold the graph of a seam on the way to a place it passes up, reads
-	/// its places (`caseFields(of:)`).
-	static func caseFields(of places: [SeamSignature.Hole], calledBuilders: CalledBuilders?, placesQuery: SeamSignature.Places.Query?) -> CaseFields {
-		guard let calledBuilders, let placesQuery, let firstPlace = places.first, let holdingCases = calledBuilders.holdingCases(ofSites: places.map(\.site), in: placesQuery) else {
-			return caseFields(of: places)
-		}
-		return caseFields(ofResolvedCases: holdingCases, hole: firstPlace)
-	}
-
 	static func caseFields(of places: [SeamSignature.Hole]) -> CaseFields {
 		var caseFields = CaseFields()
 		guard let firstPlace = places.first else { return caseFields }
@@ -2707,7 +2693,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				guard let scopeEnum = enumsByKey[key] else { return nil }
 				let cases = scopeEnum.cases.compactMap { enumCase -> Case? in
 					switch enumCase.kind {
-					case let .place(_, sites):
+					case let .place(sites):
 						let rootKey = decidesPerRoute ? family.flatMap { rootKey(ofFamily: $0, holeType: key.holeType) } : nil
 						let sitesOnRoutes = rootKey.map { CalledBuilders.sites(Set(sites), onRoutesOf: $0, holeBySite: holesBySite) } ?? Set(sites)
 						// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
@@ -2892,7 +2878,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 							dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 							dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, count: enumCase.values?.fields.count ?? 0)
 							// A place's site path ends at its property.
-							if case let .place(_, sites) = enumCase.kind {
+							if case let .place(sites) = enumCase.kind {
 								dispatcherCase.returnsWrapperBuilder = sites.first?.path.last?.propertyType.isAnyInstantiator ?? false
 							}
 							return dispatcherCase
@@ -10251,7 +10237,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			for enumCase in ([scopeEnum] + nestedEnums).flatMap(\.cases) {
 				namedTypes += enumCase.values?.fields.filter { $0.access == .public }.map(\.property.typeDescription) ?? []
 				switch enumCase.kind {
-				case let .place(_, sites):
+				case let .place(sites):
 					if namesForwardedTypes, let forwardedType = sites.first.flatMap({ holesBySite[$0] })?.forwardedType {
 						namedTypes.append(forwardedType)
 					}
@@ -10432,7 +10418,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				var places = [PlaceSpelling: Property]()
 				for enumCase in scopeEnum.cases {
 					switch enumCase.kind {
-					case let .place(_, sites):
+					case let .place(sites):
 						// Every place of a case spells alike: its spelling is its property's, which one owner level fixes for every
 						// place of a case of the place graph, and one case of the enum for every site it lists.
 						if let place = sites.first?.path.last {
