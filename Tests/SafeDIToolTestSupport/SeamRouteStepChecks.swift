@@ -32,3 +32,25 @@ extension SeamPlaceLevels {
 		}
 	}
 }
+
+extension SeamPlaceLevels {
+	/// Each own place of a case whose names from its case (`SeamSignature.Places.CaseNames`) differ from the names its own
+	/// site gives it: every name a builder settles, and where the scope enums carry the place but for its route. Holds while
+	/// a place of no case is named from its site, and lets every place of a case take its case's names.
+	var caseNameMismatches: [String] {
+		caseNamesComparisons.compactMap { comparison in
+			let byCase = Self.caseNameParts(of: comparison.namedByCase)
+			let bySite = Self.caseNameParts(of: comparison.namedBySite)
+			guard byCase != bySite else { return nil }
+			return "The place \(comparison.sitePath.map(\.label).joined(separator: ".")) of \(seamType.asSource) is named \(byCase) by its case and \(bySite) by its site"
+		}
+	}
+
+	private static func caseNameParts(of hole: SeamSignature.Hole) -> String {
+		let narrowerTierLabels = hole.narrowerTierBuilderLabels.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }
+		let enumPlace = hole.enumPlace.map { enumPlace in
+			"\(enumPlace.rootEnumTypeName ?? "-").\(enumPlace.enumTypeName).\(enumPlace.caseName) values \(enumPlace.valuesTypeName ?? "-") member \(enumPlace.memberValuesTypeName ?? "-") sendable \(enumPlace.isBuiltBySendableBuilder) fields \(enumPlace.values)"
+		} ?? "none"
+		return "[label \(hole.builderLabel) narrower \(narrowerTierLabels) internal \(hole.internalName) isSendable \(hole.isSendable) wrapper \(hole.wrapperFunctionName ?? "-") scope type \(hole.scopeTypeName) enum place \(enumPlace)]"
+	}
+}
