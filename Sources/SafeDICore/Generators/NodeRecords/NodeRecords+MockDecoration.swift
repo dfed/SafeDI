@@ -111,7 +111,7 @@ extension NodeRecords {
 	/// fields of its configuration its construction reads; the receives the node binds again before its children), and
 	/// then sets the override's fields (`mockConstructionRecord`). An erased node's override returns the property's type
 	/// (`mockErasedDecoration(of:)`). The local a `@Sendable` function reads its override from is a place before the node's,
-	/// which the walk of the records puts there (`mockOverridesBindingPlace(of:record:in:slots:)`).
+	/// which the walk of the records puts there (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
 	static func mockDecoratedRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -120,6 +120,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
+		hasConfigurationByDeclaration: [Bool]?,
 		wrapperArgumentNames: [Property: String],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -132,6 +133,7 @@ extension NodeRecords {
 			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 			receivesBoundAgain: receivesBoundAgain,
 			enteredSlots: enteredSlots,
+			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 			wrapperArgumentNames: wrapperArgumentNames,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,

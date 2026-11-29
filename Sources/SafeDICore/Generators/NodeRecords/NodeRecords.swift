@@ -38,7 +38,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// handed the places the world's cycles enter (`NodeRecords+MockCycle.swift`).
 	case mockActor
 	/// A mock root's node whose override is not its parent's field under the node's own label: two children of one node
-	/// share a label, which a mock root names apart.
+	/// share a label, which a mock root names apart. Also a call of another module's public mock whose overrides one
+	/// parent's configuration holds as they are and another's, `@Sendable`-typed, as a `@Sendable` closure.
 	case mockOverrideNotParentField
 	/// A mock root binds a value that is no node of its world before its tree, or names one apart: a parameter of
 	/// `mock()`, an override of a value its tree receives only if available, a builder, a wrapper around an instance.
@@ -229,8 +230,23 @@ protocol NodeRecordCallSources {
 
 /// The declarations whose bodies build a declaration: what the mock kinds, the loops and a seam's hole read of where a
 /// node is built.
+///
+/// Three questions a record's making asks of a declaration's parents are requirements, since a world whose parents of a
+/// declaration are not its graph's answers them otherwise: a row of the mock worlds' shared graph, where the
+/// declaration a world calls first has no parent and a shared declaration's parents differ by world, answers them for
+/// the world it is made for and logs each answer (`MockWorldsRowWorld`, `MockWorldParents`). Every other world answers
+/// them from `parents(of:)`.
 protocol NodeRecordParentFacts {
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
+	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
+	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
+	func isSentToActor(_ declaration: DeclarationID) -> Bool
+	/// Whether exactly one body builds `declaration`.
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool
+	/// Whether the first parent of `declaration` is a node other than the root that is built in a `@Sendable` function
+	/// of its own and captures the local its override is read into (`NodeRecords.capturesOverridesLocal(_:in:)`), as
+	/// `NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)` asks.
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -279,6 +295,19 @@ extension NodeRecordSources {
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
+	}
+
+	func isSentToActor(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
+	}
+
+	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
+		parents(of: declaration).count == 1
+	}
+
+	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
+		guard let parent = parents(of: declaration).first?.parent, parent != rootDeclaration else { return false }
+		return NodeRecords.isBuiltInSendableFunction(parent, in: self) && NodeRecords.capturesOverridesLocal(parent, in: self)
 	}
 }
 
@@ -438,10 +467,20 @@ struct NodeRecords: Sendable {
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
 		}
+		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
+		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
+		var mockConfigurationPresenceStepCount = 0
+		let hasConfigurationByDeclaration: [Bool]? = if let enteredSlots {
+			enteredSlots.hasConfigurationByDeclaration
+		} else if world.isMockWorld, !world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty {
+			MockEnteredSlots.isReachedAlongKeptEdgesByDeclaration(in: world, walkStepCount: &mockConfigurationPresenceStepCount)
+		} else {
+			nil
+		}
 		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
-			rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world),
+			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
@@ -468,6 +507,7 @@ struct NodeRecords: Sendable {
 			enteredSlots: enteredSlots,
 			refusesFilledCalls: seamTree != nil || holdsCycle || !hasOneVariantPerDeclaration,
 			autoclosureCallByLabel: autoclosureCallByLabel,
+			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 		)
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
@@ -531,7 +571,7 @@ struct NodeRecords: Sendable {
 			}
 			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
 			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:)`).
-			let binding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots).map { binding in
+			let binding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map { binding in
 				GeneratedCode.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
@@ -1213,6 +1253,8 @@ extension NodeRecords {
 		let refusesFilledCalls: Bool
 		/// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel: [String: String]
+		/// By declaration, whether it has a configuration to read its overrides from; `nil` where every declaration has one.
+		let hasConfigurationByDeclaration: [Bool]?
 
 		/// The record of `variant`, a node of `kind`, made of `children`, its children's places, and the types its function
 		/// spells `@escaping`. `instanceProperties` are what a receive by value reads as a wrapper's instance, which every
@@ -1284,7 +1326,7 @@ extension NodeRecords {
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
-					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], typesDeclaredEscaping: escaping, children: children))
+					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], typesDeclaredEscaping: escaping, children: children))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:

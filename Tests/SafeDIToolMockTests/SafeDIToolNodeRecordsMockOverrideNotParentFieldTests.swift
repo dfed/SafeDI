@@ -819,7 +819,10 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		// `Holder`’s required `token: Instantiator<Token>` pins the `Leaf` beneath it, which reads no `Token`, so the walk
 		// builds `holder` before the `token_Token` the root promotes for `Source`’s `Reader`. The world orders the root’s
 		// children by every receive, `Leaf`’s only-if-available one included, and would build `token_Token` first, which
-		// would reorder `mock()`’s overrides, so the world is refused, and the walk writes it.
+		// would reorder `mock()`’s overrides, so the world is refused, and the walk writes it. The refusal reported first is
+		// `Leaf`’s: the pins read from the root-level receives pass the `Leaf` beneath `Holder` `nil` and hand the one
+		// beneath `Source` `token_Token`, which one function cannot serve, as in
+		// `mock_keepsTheWalksStatements_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration`.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
@@ -889,7 +892,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}

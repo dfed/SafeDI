@@ -76,6 +76,8 @@ extension NodeRecords {
 	/// function does, as the walk's does.
 	/// - Parameter enteredSlots: The slots of the places the world's cycles enter, and which nodes take them; `nil` for a
 	///   world with no cycle.
+	/// - Parameter hasConfigurationByDeclaration: By declaration, whether it has a configuration to read its overrides
+	///   from; `nil` where every declaration has one.
 	static func mockConstructionRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -84,6 +86,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
+		hasConfigurationByDeclaration: [Bool]?,
 		wrapperArgumentNames: [Property: String],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -101,7 +104,7 @@ extension NodeRecords {
 		// A node reached only beneath an edge the configurations leave out has no configuration: the walk builds it with
 		// no override, and passes only the defaults it reads from a configuration built afresh
 		// (`mockFieldArgumentsReadAfresh(of:among:in:)`); the others it leaves to the initializer's own.
-		let hasConfiguration = enteredSlots.map { $0.hasConfigurationByDeclaration[Int(declaration)] } ?? true
+		let hasConfiguration = hasConfigurationByDeclaration?[Int(declaration)] ?? true
 		let fieldArgumentsPassed = hasConfiguration ? fieldArguments : mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 		// A node the mock builds for an optional property it promotes, a constant or an instantiator, is bound as the unwrapped
 		// type it makes, as every node the mock builds is bound non-optional; the optional receiver takes it through optional
@@ -240,7 +243,7 @@ extension NodeRecords {
 		let field = mockConfigurationField(named: label)
 		guard hasFunction else { return (field, []) }
 		// A `@Sendable` function can neither capture the overrides nor be handed them: its value is read into a local before
-		// it (`mockOverridesBindingPlace(of:record:in:slots:)`), which the function captures where the root's body declares both,
+		// it (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), which the function captures where the root's body declares both,
 		// and is handed elsewhere. A wrapper an actor is sent reads its value so too, since its closure is sent with it.
 		guard !isSendable, !isWrapperSentToActor(declaration, in: world) else { return mockSendableOverrideSlot(of: declaration, labeled: label, typed: type, in: world) }
 		// A function a `@Sendable` function calls captures the local that function captures, as the walk's reads do

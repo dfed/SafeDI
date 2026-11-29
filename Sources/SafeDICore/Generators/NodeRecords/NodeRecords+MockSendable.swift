@@ -37,7 +37,7 @@
 ///
 /// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is
 /// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's
-/// (`mockOverridesBindingPlace(of:record:in:slots:)`).
+/// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
 extension NodeRecords {
 	/// The refusals of stage 1 a mock root's node built in a `@Sendable` function of its own discharges: `sendable`.
 	static func mockSendableDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
@@ -63,9 +63,9 @@ extension NodeRecords {
 		guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, in: world) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
-		guard world.parents(of: declaration).count == 1 else { return [.sendable] }
+		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
-			guard world.parents(of: child).count == 1,
+			guard world.hasExactlyOneParent(child),
 			      world.edges(from: child).isEmpty,
 			      !isBuiltInSendableFunction(child, in: world),
 			      !isWrapperSentToActor(child, in: world)
@@ -119,16 +119,19 @@ extension NodeRecords {
 	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function
 	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
 	/// is built in a function the root's body declares once, before the local, so it is handed the local.
-	private static func capturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func capturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		!isWrapperSentToActor(declaration, in: world) && world.isBuiltByRootAlone(declaration)
 	}
 
 	/// Whether a node of a mock root's world is a child of a node built in a `@Sendable` function that captures the local
 	/// its override is read into (`capturesOverridesLocal(_:in:)`) and takes no places `slots` enter: its own function,
 	/// declared in the root's body and called inside the `@Sendable` one, captures that local too, and is handed nothing.
+	/// The node's first parent is the world's to answer (`NodeRecordParentFacts.firstParentCapturesOverridesLocal(_:)`): a
+	/// row of the mock worlds' shared graph answers it for the world it is made for.
 	static func readsOverridesCapturedBySendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
-		guard let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, !(slots.map { takesMockEnteredPlaces(parent, in: $0) } ?? false) else { return false }
-		return isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world)
+		// Only a world with a cycle has slots, and the mock worlds share nothing a cycle reaches.
+		guard !(slots.map { slots in world.parents(of: declaration).first.map { takesMockEnteredPlaces($0.parent, in: slots) } ?? false } ?? false) else { return false }
+		return world.firstParentCapturesOverridesLocal(declaration)
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
@@ -160,10 +163,10 @@ extension NodeRecords {
 	/// The place that binds `record`'s override before its `@Sendable` function, where `record` is the record of a mock
 	/// root's node built in one (`mockOverrideSlot(of:labeled:typed:in:hasFunction:handsOverridesToChildren:isSendable:)`),
 	/// and `nil` for any other record: the field of its parent's overrides under its label, built in place.
-	static func mockOverridesBindingPlace(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> BuiltPlaceRecord? {
+	static func mockOverridesBindingPlace(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, hasConfigurationByDeclaration: [Bool]?) -> BuiltPlaceRecord? {
 		// A function that takes the places entered is handed its configuration with them, which a body that takes none binds
 		// to the local itself (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
-		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), slots.map({ $0.hasConfigurationByDeclaration[Int(declaration)] && !takesMockEnteredPlaces(declaration, in: $0) }) ?? true else { return nil }
+		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
@@ -234,7 +237,7 @@ extension NodeRecords {
 	static func isWrapperSentToActor(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .instantiator, .erasedInstantiator, .lazy:
-			world.parents(of: declaration).contains { isActorBuiltWithInitializer($0.parent, in: world) }
+			world.isSentToActor(declaration)
 		case .constant, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
 			false
 		}

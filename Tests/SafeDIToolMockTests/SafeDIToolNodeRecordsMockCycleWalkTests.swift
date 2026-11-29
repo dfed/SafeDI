@@ -1099,6 +1099,269 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// The value cell of approved difference 35: `T3` receives by value the `session` that `Root` and `T0` each declare
+	/// as a `LazilyInstantiated` wrapper. The walk reads the wrapper's `.instance` where it calls `T3`'s function; the
+	/// type-key layout hands that function the wrapper and reads `.instance` in the statements that build `T3`, as
+	/// production does. The counting probe shows each wrapper's builder runs exactly as often and as late as the walk's:
+	/// not when `T3`'s function is handed the wrapper, only when a `T3` is built, and once per wrapper.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable, Marked {
+				    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {
+				        self.session = session
+				        self.t3Builder = t3Builder
+				    }
+				    @Instantiated let session: LazilyInstantiated<Session>
+				    @Instantiated let t3Builder: Instantiator<T3>
+				    public var marker = ""
+				}
+				""",
+				"T3.swift": """
+				@Instantiable
+				public final class T3: Instantiable, Marked {
+				    public init(session: Session, t0Builder: Instantiator<T0>) {
+				        self.session = session
+				        self.t0Builder = t0Builder
+				    }
+				    @Received let session: Session
+				    @Instantiated let t0Builder: Instantiator<T0>
+				    public var marker = ""
+				}
+				""",
+				"T0.swift": """
+				@Instantiable
+				public final class T0: Instantiable, Marked {
+				    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {
+				        self.session = session
+				        self.t3Builder = t3Builder
+				    }
+				    @Instantiated let session: LazilyInstantiated<Session>
+				    @Instantiated let t3Builder: Instantiator<T3>
+				    public var marker = ""
+				}
+				""",
+				"Session.swift": """
+				nonisolated(unsafe) public var sessionsBuilt = 0
+
+				@Instantiable
+				public final class Session: Instantiable, Marked {
+				    public init() { sessionsBuilt += 1 }
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("Root.mock().t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"),
+				// How many sessions are built after each step: making the mock and its `T0` builds none, each wrapper's first
+				// `T3` builds one, and a second `T3` beneath the same wrapper builds none.
+				DifferentialValueProbe(name: "sessions built", expression: """
+				{ () -> [Int] in
+				    let start = sessionsBuilt
+				    let root = Root.mock()
+				    let afterMock = sessionsBuilt - start
+				    let t3 = root.t3Builder.instantiate()
+				    let afterT3 = sessionsBuilt - start
+				    let t0 = t3.t0Builder.instantiate()
+				    let afterT0 = sessionsBuilt - start
+				    _ = t0.t3Builder.instantiate()
+				    let afterInnerT3 = sessionsBuilt - start
+				    _ = t0.t3Builder.instantiate()
+				    let afterSecondInnerT3 = sessionsBuilt - start
+				    _ = root.t3Builder.instantiate()
+				    let afterSecondT3 = sessionsBuilt - start
+				    return [afterMock, afterT3, afterT0, afterInnerT3, afterSecondInnerT3, afterSecondT3]
+				}()
+				"""),
+				DifferentialValueProbe(name: "overridden.t3Builder.instantiate().session", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") })).t3Builder.instantiate().session"#),
+				DifferentialValueProbe(name: "overridden.t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().session", expression: #"Root.mock(safeDIOverrides: .init(t3Builder: .init(t0Builder: .init(session: { marked(Session(), "t3.t0.session") })))).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().session"#),
+			],
+			markers: ["session", "t3.t0.session"],
+		)
+	}
+
+	/// Approved difference 35's creation order: where `T3`'s function builds a sibling eagerly before its node, the
+	/// type-key layout reads the wrapper's `.instance` in the statement that builds `T3`, after the sibling, as production
+	/// does, while the walk reads it where it calls the function, before the sibling. The values are equal; only the order
+	/// in which the two initializers run differs, and the layout's order is production's.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEagerSiblingBeforeReadingNearestLazyWrapperAsProductionDoes_whenFunctionReceivesItsLabelByValue() async throws {
+		var fixtureFiles = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable, Marked {
+			    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {
+			        self.session = session
+			        self.t3Builder = t3Builder
+			    }
+			    @Instantiated let session: LazilyInstantiated<Session>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    public var marker = ""
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable, Marked {
+			    public init(log: Log, session: Session, t0Builder: Instantiator<T0>) {
+			        self.log = log
+			        self.session = session
+			        self.t0Builder = t0Builder
+			    }
+			    @Instantiated let log: Log
+			    @Received let session: Session
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    public var marker = ""
+			}
+			""",
+			"T0.swift": """
+			@Instantiable
+			public final class T0: Instantiable, Marked {
+			    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {
+			        self.session = session
+			        self.t3Builder = t3Builder
+			    }
+			    @Instantiated let session: LazilyInstantiated<Session>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    public var marker = ""
+			}
+			""",
+			"Session.swift": """
+			nonisolated(unsafe) public var creationOrder = [String]()
+
+			@Instantiable
+			public final class Session: Instantiable, Marked {
+			    public init() { creationOrder.append("Session") }
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public final class Log: Instantiable, Marked {
+			    public init() { creationOrder.append("Log") }
+			    public var marker = ""
+			}
+			""",
+		]
+		fixtureFiles["Marked.swift"] = Self.markedFile
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// The order in which building each root's first two `T3`s runs the initializers: the first beneath the root's
+		// wrapper, the second beneath `T0`'s.
+		func creationOrder(of root: String) -> String {
+			"""
+			{ () -> [String] in
+			    let root = \(root)
+			    creationOrder = []
+			    _ = root.t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()
+			    return creationOrder
+			}()
+			"""
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.t3Builder.instantiate().session", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") })).t3Builder.instantiate().session"#),
+				DifferentialValueProbe(name: "production creation order", expression: creationOrder(of: "Root()")),
+				DifferentialValueProbe(name: "mock creation order", expression: creationOrder(of: "Root.mock()")),
+				DifferentialValueProbe(name: "mock creation order is production's", expression: "\(creationOrder(of: "Root.mock()")) == \(creationOrder(of: "Root()"))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		// Production builds `Log` before reading the wrapper, and so does the laid-out mock; the walk reads the wrapper
+		// first.
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "0"], feature: #"0: String "Log""#, knownRight: #"0: String "Session""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "1"], feature: #"1: String "Session""#, knownRight: #"1: String "Log""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "2"], feature: #"2: String "Log""#, knownRight: #"2: String "Session""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "3"], feature: #"3: String "Session""#, knownRight: #"3: String "Log""#),
+			DifferentialValueDifference(probe: "mock creation order is production's", path: ["Bool false"], feature: "Bool true", knownRight: "Bool false"),
+		], "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"session\""), "\(comparison.featureDescription)")
+	}
+
+	/// `ShareService` builds `ShareTicker`, whose `shareApi` its hand-written mock fulfills: by type a cycle, whose edge
+	/// from `ShareTicker` to `ShareService` the module's configurations leave out, so `ShareTicker`'s configuration has no
+	/// field for `shareApi`; by declaration none, since the hand-written mock builds nothing. The laid-out mock builds
+	/// `shareApi` with no override, as the walk does, and reads no field the configuration lacks.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenHandWrittenMockFulfillsPropertyAlongEdgeConfigurationsLeaveOutInWorldWithNoCycle() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"ShareHolder.swift": """
+				@Instantiable(generateMock: true)
+				public final class ShareHolder: Instantiable, Marked {
+				    public init(anyShareApi: AnyShareApi) {
+				        self.anyShareApi = anyShareApi
+				    }
+				    @Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true) let anyShareApi: AnyShareApi
+				    public var marker = ""
+				}
+				""",
+				"ShareService.swift": """
+				public protocol ShareApi {}
+
+				@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+				public final class ShareService: Instantiable, ShareApi, Marked {
+				    public init(shareTickerBuilder: Instantiator<ShareTicker>, shareName: String = "share") {
+				        self.shareTickerBuilder = shareTickerBuilder
+				        self.shareName = shareName
+				    }
+				    @Instantiated let shareTickerBuilder: Instantiator<ShareTicker>
+				    let shareName: String
+				    public var marker = ""
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+				extension ShareService {
+				    public static func mock(shareName: String = "share", shareMood: String? = "calm") -> ShareApi {
+				        ShareStub(shareName: shareName, shareMood: shareMood)
+				    }
+				}
+
+				public struct ShareStub: ShareApi {
+				    let shareName: String
+				    let shareMood: String?
+				}
+
+				public struct AnyShareApi: ShareApi {
+				    public init(_ value: any ShareApi) {
+				        self.value = value
+				    }
+				    public let value: any ShareApi
+				}
+				""",
+				"ShareTicker.swift": """
+				@Instantiable
+				public final class ShareTicker: Instantiable, Marked {
+				    public init(shareApi: ShareApi) {
+				        self.shareApi = shareApi
+				    }
+				    @Instantiated let shareApi: ShareApi
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("(ShareHolder.mock().anyShareApi.value as! ShareService).shareTickerBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden service", expression: #"(ShareHolder.mock(safeDIOverrides: .init(anyShareApi: .init(shareName: "named", { marked(ShareService(shareTickerBuilder: $0, shareName: $1), "service") }))).anyShareApi.value as! ShareService)"#),
+			],
+			markers: ["service"],
+		)
+	}
+
 	/// The mock's own overrides are not `Sendable`, since they hold a value it receives only if available, and the root's
 	/// body enters the cycle at `A`, which a `@Sendable` function builds: the body binds `A`'s configuration to a local
 	/// before that function, which captures the local and not the overrides.
