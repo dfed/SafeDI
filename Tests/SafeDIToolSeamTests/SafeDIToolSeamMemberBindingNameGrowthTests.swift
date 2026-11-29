@@ -82,6 +82,30 @@ struct SafeDIToolSeamMemberBindingNameGrowthTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_appendsUnderscoreToBuiltTypeSuffix_whenAnotherLevelsBaseNameTakesIt() async throws {
+		// `Hub` builds `Leaf` under `child` and `Twig` under `child_Leaf`, and `Branch` builds `Leaf` under `child` again,
+		// through an instantiator: a level of its own, whose base name `Hub`'s `child` takes first and whose suffixed name
+		// `Hub`'s `child_Leaf` takes too.
+		let feature = [
+			"public protocol Tracker: AnyObject {}",
+			seamFixtureType(named: "Leaf", declarations: ["@Instantiated public let tracker: any Tracker"]),
+			seamFixtureType(named: "Twig", declarations: ["@Instantiated public let tracker: any Tracker"]),
+			seamFixtureType(named: "Branch", declarations: ["@Instantiated public let child: Instantiator<Leaf>"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let child: Leaf", "@Instantiated public let child_Leaf: Twig", "@Instantiated public let branch: Branch"]),
+		]
+		let liveTracker = seamFixtureType(named: "LiveTracker", isFinalClass: true, declarations: [], conformances: ", Tracker")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])\n")
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveTracker, root].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.memberBindingNames(in: output) == ["__safeDI_trackerBuilder_child", "__safeDI_trackerBuilder_child_Leaf", "__safeDI_trackerBuilder_child_Leaf_", "__safeDI_trackerBuilder_branch"])
+	}
+
 	// MARK: Private
 
 	private static let labels = ["nextBuilder", "otherBuilder", "thirdBuilder"]
