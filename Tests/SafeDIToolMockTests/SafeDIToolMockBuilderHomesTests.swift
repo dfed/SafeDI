@@ -380,10 +380,8 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		    @Instantiated let leaf: Leaf
 		}
 		""")
-		#expect(rows == [
-			"0 feature: Feature: local, no generated internal mock",
-			"1 leaf: Leaf: local, no function",
-		])
+		// A world that reaches a public mock's twin shares nothing, so it has no rows to home.
+		#expect(rows == [])
 	}
 
 	@Test
