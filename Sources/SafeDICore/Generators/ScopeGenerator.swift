@@ -3082,6 +3082,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	nonisolated static func reads(_ field: Property, among receivedProperties: Set<Property>) -> Bool {
 		receivedProperties.contains(field)
 			|| receivedProperties.contains(field.asOptionalProperty)
+			// An alias only if available that names its fulfilling type unwrapped (`ofType: X.self`) receives the field
+			// unwrapped.
+			|| receivedProperties.contains(field.asUnwrappedProperty)
 			|| field.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { receivedProperties.contains($0) || receivedProperties.contains($0.asOptionalProperty) } == true
 	}
 
