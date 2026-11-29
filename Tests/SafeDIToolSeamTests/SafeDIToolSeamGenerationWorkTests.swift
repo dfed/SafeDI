@@ -77,8 +77,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// mock roots that each call one home over a chain of rows. Folding the pin columns of the declarations mock roots
 		// share, and finding each mock world's pins through them, run only where mock worlds are shared, which no seam shape
 		// here turns on: `SafeDIToolMockWorldSharingTests` counts both in
-		// `generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded`.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs])
+		// `generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded`. Writing the mock worlds' rows'
+		// columns by variant runs there too: the same suite counts it in
+		// `generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks`.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .writingMockWorldsRowColumns])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()

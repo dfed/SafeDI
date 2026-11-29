@@ -517,7 +517,7 @@ extension MockRootNamesFromFactsReport {
 		let rowOfVariant = sharing.rows.rowOfVariantByWorld[index]
 		var rowsRead = Set<Int32>()
 		for call in sharedWorld.frontierCalls {
-			guard let row = rowOfVariant[Int(call.sharedVariant)], rowsRead.insert(row).inserted else { continue }
+			guard let row = rowOfVariant.row(of: call.sharedVariant), rowsRead.insert(row).inserted else { continue }
 			let hiddenLabels = rootLabels.union(topGraph.edges(from: topGraph.declaration(of: call.caller)).compactMap { topGraph.property(of: $0)?.label })
 			properties.formUnion(sharing.rows.rows[Int(row)].reads.filter { !hiddenLabels.contains($0.label) }.map(spelling(of:)))
 		}

@@ -110,10 +110,10 @@ extension NodeRecords {
 	///   - rows: The module's rows.
 	///   - rowOfVariant: The row the world takes of each shared variant (`MockWorldsRows.rowOfVariantByWorld`).
 	///   - outerDeclarations: What the mock root's body is declared inside, as its lowering hands its world built whole.
-	init(cleanWorld topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: [Int32?], outerDeclarations: [Property]) throws {
+	init(cleanWorld topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, outerDeclarations: [Property]) throws {
 		var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
 		for call in frontierCalls {
-			rowByVariant[Int(call.frontierVariant)] = rowOfVariant[Int(call.sharedVariant)]
+			rowByVariant[Int(call.frontierVariant)] = rowOfVariant.row(of: call.sharedVariant)
 		}
 		try self.init(world: topGraph, seamTree: nil, seamHoles: nil, outerDeclarations: outerDeclarations, declaredTypeNames: nil, frontierRows: FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, mockRootNames: topGraph.mockRootNames))
 	}
