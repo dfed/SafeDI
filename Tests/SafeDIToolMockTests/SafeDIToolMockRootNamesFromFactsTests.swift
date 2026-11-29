@@ -1080,6 +1080,22 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesNoRootFromFacts_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensWhoseSectionHoldsClockTwins,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Each world built whole refuses its root's names on the twins `x` and lazy `x`, so each root keeps its tree, and the
+		// table shares neither twin nor what reaches them, so no top graph could name the root otherwise.
+		#expect(report.namesFromTopGraph == ["AlphaScreen: not named from facts (treeNames)", "BetaScreen: not named from facts (treeNames)"])
+		#expect(report.roots.map(\.differences) == [[], []])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsCycleInTopGraph_whenSubtreeTwoRootsShareHoldsCycleHidingUncoveredDependency() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -1909,6 +1925,69 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		}
 		return declarations.joined(separator: "\n\n")
 	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panel`, whose `section` builds `x: Clock` and `holder`, which builds
+	/// `x` again as a `LazilyInstantiated<Clock>`: twins beneath what would be each world's frontier, `section`.
+	private static let screensWhoseSectionHoldsClockTwins = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(x: Clock, holder: Holder) {
+		        self.x = x
+		        self.holder = holder
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(x: LazilyInstantiated<Clock>) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: LazilyInstantiated<Clock>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Clock: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	/// `AlphaScreen` and `BetaScreen` of `Feature`, each building `panel`, whose `section` builds `holder`, which builds
 	/// `worker` as `any Working`, fulfilled by `CoreWorker` of `Core`.

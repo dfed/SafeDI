@@ -32,6 +32,11 @@
 /// it reaches, itself included:
 /// - lies on a cycle of the union of the worlds, or beneath one: a cycle's entered slots and twins are decided over the
 ///   world's paths, so nothing a cycle reaches is shared either, decided over every world at once;
+/// - has a twin in the union of the worlds, one label held as a value and as a lazy wrapper of it with no cycle between
+///   them (`TypeFactsGraph.cycleIdentitiesAndTwins(count:declaration:)`): a root's tree closes a cycle on the other twin,
+///   so its world's names refuse it (`MockTreeNamesFromWorld.Refusal.twin`), which a top graph sees only where both twins
+///   are its own. This is wider than needed, two twins in two worlds are kept out too, but it is one pass the table
+///   already makes, with no pass per world;
 /// - may take part in a loop of builders, or read what a member's rebinding answers
 ///   (`loopDeclarations(of:nodesByComponent:)`), whose made-again calls and levels are decided over the loop's parents; a
 ///   declaration merely beneath a member, which reads nothing a member rebinds, stays shareable;
@@ -146,6 +151,11 @@ struct MockWorldsTable: Sendable {
 					}
 				}
 			}
+		}
+		// Twins, by the definition a world's graph refuses its root's names on.
+		let twins = TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count) { nodes[$0].declaration }.twins
+		for node in nodes.indices where twins[node] >= 0 {
+			isExcluded[node] = true
 		}
 		let receivedOnlyIfAvailableLabels = onlyIfAvailableLabels.reduce(into: Set<String>()) { $0.formUnion($1) }
 		let pinnableLabels = requiredLabels.intersection(receivedOnlyIfAvailableLabels)

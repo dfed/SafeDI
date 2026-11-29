@@ -179,6 +179,8 @@ enum MockTreeNamesFromWorld {
 			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration))
 			childrenByDeclaration[Int(declaration)] = declarationChildren
 			for child in declarationChildren.built where !isReached[Int(child.declaration)] {
+				// A mock world's top graph holds both twins of every pair its world holds: the mock worlds' table shares no twin of
+				// the union of the worlds, nor anything that reaches one (`MockWorldsTable`), so no twin is beneath a frontier.
 				guard world.twins[Int(child.declaration)] < 0 else { return .refused(.twin) }
 				isReached[Int(child.declaration)] = true
 				pending.append(child.declaration)

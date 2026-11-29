@@ -98,19 +98,20 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		}
 		// `store` reads `theme` from above, which `AlphaScreen` and `GammaScreen` declare by value and `BetaScreen` lazily:
 		// their calls of `store` hand it two keys, so the shared graph holds two variants of it, the first of which both
-		// worlds that declare `theme` by value call.
+		// worlds that declare `theme` by value call. The two `theme`s are twins of the union of the worlds, though no one world
+		// holds both, so neither is shareable (`MockWorldsTable`); each is a root's child, in its top graph either way.
 		#expect(reports == [
 			MockWorldsTableReport(
 				declarationCount: 7,
 				sharedDeclarationCount: 1,
 				sharedVariantCount: 2,
 				sharedVariantCounts: [2],
-				shareableDeclarations: ["1: theme: Theme", "2: panel: Panel", "3: store: Store", "5: theme: LazilyInstantiated<Theme>"],
+				shareableDeclarations: ["2: panel: Panel", "3: store: Store"],
 				differences: [],
 				worlds: [
-					.init(mockedType: "AlphaScreen", rootDeclaration: 0, declarationCount: 4, shareableDeclarationCount: 3, topDeclarationCount: 3, frontierDeclarationCount: 1, sharedVariantsCalled: [0], sharedDeclarationParents: ["0 ← top 2"]),
-					.init(mockedType: "BetaScreen", rootDeclaration: 4, declarationCount: 4, shareableDeclarationCount: 3, topDeclarationCount: 3, frontierDeclarationCount: 1, sharedVariantsCalled: [1], sharedDeclarationParents: ["0 ← top 2"]),
-					.init(mockedType: "GammaScreen", rootDeclaration: 6, declarationCount: 4, shareableDeclarationCount: 3, topDeclarationCount: 3, frontierDeclarationCount: 1, sharedVariantsCalled: [0], sharedDeclarationParents: ["0 ← top 2"]),
+					.init(mockedType: "AlphaScreen", rootDeclaration: 0, declarationCount: 4, shareableDeclarationCount: 2, topDeclarationCount: 3, frontierDeclarationCount: 1, sharedVariantsCalled: [0], sharedDeclarationParents: ["0 ← top 2"]),
+					.init(mockedType: "BetaScreen", rootDeclaration: 4, declarationCount: 4, shareableDeclarationCount: 2, topDeclarationCount: 3, frontierDeclarationCount: 1, sharedVariantsCalled: [1], sharedDeclarationParents: ["0 ← top 2"]),
+					.init(mockedType: "GammaScreen", rootDeclaration: 6, declarationCount: 4, shareableDeclarationCount: 2, topDeclarationCount: 3, frontierDeclarationCount: 1, sharedVariantsCalled: [0], sharedDeclarationParents: ["0 ← top 2"]),
 				],
 			),
 		])
@@ -185,6 +186,81 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 				],
 			),
 		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesTwinsAndWhatReachesThemUnshareable_whenSharedSubtreeHoldsLabelAsValueAndLazyWrapper() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensWhoseSectionHoldsClock(holderLabel: "x"),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `section` builds `x` as a `Clock` and `holder` builds `x` as a `LazilyInstantiated<Clock>`: twins, one cycle
+		// identity, with no cycle between them. Neither is shareable, nor is anything that reaches them, `section` and
+		// `holder`, so each world keeps the twins in its own graph and calls nothing shared.
+		#expect(reports == [
+			MockWorldsTableReport(
+				declarationCount: 7,
+				sharedDeclarationCount: 0,
+				sharedVariantCount: 0,
+				sharedVariantCounts: [],
+				shareableDeclarations: [],
+				differences: [],
+				worlds: [
+					.init(mockedType: "AlphaScreen", rootDeclaration: 0, declarationCount: 6, shareableDeclarationCount: 0, topDeclarationCount: 6, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
+					.init(mockedType: "BetaScreen", rootDeclaration: 6, declarationCount: 6, shareableDeclarationCount: 0, topDeclarationCount: 6, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
+				],
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesTwinAndWhatReachesItUnshareable_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensBuildingClockBesidePanelWhoseHolderBuildsItLazily,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Each screen builds `x` as a `Clock` beside `panel`, whose `holder`, two levels beneath, builds `x` as a
+		// `LazilyInstantiated<Clock>`: twins, one a root's own and one in the subtree the screens would share. Shared, the
+		// lazy `x` would sit beneath each world's frontier `panel`, where its top graph, holding the other twin, could not see
+		// it. So neither twin is shareable, nor is anything that reaches the lazy one, and each world keeps both in its own
+		// graph.
+		#expect(reports == [
+			MockWorldsTableReport(
+				declarationCount: 7,
+				sharedDeclarationCount: 0,
+				sharedVariantCount: 0,
+				sharedVariantCounts: [],
+				shareableDeclarations: [],
+				differences: [],
+				worlds: [
+					.init(mockedType: "AlphaScreen", rootDeclaration: 0, declarationCount: 6, shareableDeclarationCount: 0, topDeclarationCount: 6, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
+					.init(mockedType: "BetaScreen", rootDeclaration: 6, declarationCount: 6, shareableDeclarationCount: 0, topDeclarationCount: 6, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
+				],
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesSubtreeHoldingValueAndLazyWrapperOfOneType_whenTheirLabelsDiffer() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.screensWhoseSectionHoldsClock(holderLabel: "y"),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `holder` builds `y`, so no two declarations share a cycle identity, and `section`'s subtree is shared.
+		#expect(reports.map(\.shareableDeclarations) == [["1: panel: Panel", "2: section: Section", "3: x: Clock", "4: holder: Holder", "5: y: LazilyInstantiated<Clock>"]])
+		#expect(reports.map { $0.worlds.map(\.frontierDeclarationCount) } == [[1, 1]])
 	}
 
 	@Test
@@ -939,6 +1015,30 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `AlphaScreen` and `BetaScreen`, each building `x: Clock` and `panel`, whose `section` builds `holder`, which builds `x`
+	/// again as a `LazilyInstantiated<Clock>`.
+	private static let screensBuildingClockBesidePanelWhoseHolderBuildsItLazily = [
+		type("AlphaScreen", mocked: true, instantiating: [("x", "Clock"), ("panel", "Panel")]),
+		type("BetaScreen", mocked: true, instantiating: [("x", "Clock"), ("panel", "Panel")]),
+		type("Panel", instantiating: [("section", "Section")]),
+		type("Section", instantiating: [("holder", "Holder")]),
+		type("Holder", instantiating: [("x", "LazilyInstantiated<Clock>")]),
+		type("Clock"),
+	]
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panel`, whose `section` builds `x: Clock` and `holder`, which builds a
+	/// `LazilyInstantiated<Clock>` labeled `holderLabel`.
+	private static func screensWhoseSectionHoldsClock(holderLabel: String) -> [String] {
+		[
+			type("AlphaScreen", mocked: true, instantiating: [("panel", "Panel")]),
+			type("BetaScreen", mocked: true, instantiating: [("panel", "Panel")]),
+			type("Panel", instantiating: [("section", "Section")]),
+			type("Section", instantiating: [("x", "Clock"), ("holder", "Holder")]),
+			type("Holder", instantiating: [(holderLabel, "LazilyInstantiated<Clock>")]),
+			type("Clock"),
+		]
+	}
 
 	/// The source of an `@Instantiable` struct `name` that instantiates, receives and receives only if available the given
 	/// labels and types, with a mock generated where `mocked` holds.
