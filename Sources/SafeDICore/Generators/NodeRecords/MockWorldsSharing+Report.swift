@@ -117,6 +117,7 @@ extension MockWorldsSharing {
 			configurationEntryCount: configurations.entries.count,
 			configurationDifferences: configurationDifferences,
 			worldsLaidOutAgainWholeCount: prelaidRowsComparison.laidOutAgainWholeCount,
+			worldsReadingRowsAsLeavesCount: prelaidRowsComparison.readingRowsAsLeavesCount,
 			cleanWorldsLoweredCount: cleanTypes.count,
 			cleanWorldFallbackCount: lowerings.count { $0.lowering.path == .worldBuiltWholeAfterCleanWorldRefused },
 			worldsBuiltWholeForCleanRootsCount: cleanTypes.count(where: typesBuiltWholeByLowering.contains),
