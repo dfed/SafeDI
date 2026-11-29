@@ -54,15 +54,18 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		answers: OnlyIfAvailableAnswers,
+		cycleParameterLabels: Set<String> = [],
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws -> BuiltPlaceRecord {
+		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which each call
+		// passes as it sees it.
 		try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,
 			in: world,
-			unavailableProperties: answers.unavailableProperties(of: variant),
+			unavailableProperties: answers.unavailableProperties(of: variant).filter { !cycleParameterLabels.contains($0.label) },
 			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
@@ -124,6 +127,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
+		followedLabels = labels
 		guard !labels.isEmpty else {
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 			self.renameBindingByVariant = renameBindingByVariant
@@ -357,15 +361,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let isMockRootsOwn: Bool
 	}
 
-	/// Whether `variant`'s tree reads each of `labels` from above, and its function takes every such read as a parameter
-	/// (`TypeFactsOutcome.parameter`).
+	/// Whether `variant`'s function takes every read of its tree of one of `labels` from above as a parameter
+	/// (`TypeFactsOutcome.parameter`). A label its tree does not read from above, which a place of its tree declares
+	/// before any read, is nothing its calls pass.
 	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		var labelsTaken = Set<String>()
-		for (read, outcome) in zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)) where labels.contains(world.text(ofLabel: world.read(read).label)) {
-			guard outcome == .parameter else { return false }
-			labelsTaken.insert(world.text(ofLabel: world.read(read).label))
+		zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).allSatisfy { read, outcome in
+			!labels.contains(world.text(ofLabel: world.read(read).label)) || outcome == .parameter
 		}
-		return labelsTaken == labels
 	}
 
 	/// How a rename only if available is bound where its scope is built.
@@ -470,6 +472,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		variantsPinningReceiveByVariant = []
+		// A row's world is a mock's, where node records refuse every node on a cycle (`kindAndRefusals`), so no call into a
+		// cycle's function passes `nil` for what it does not see.
+		followedLabels = []
 	}
 
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.
@@ -494,6 +499,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// The labels some receive only if available reads, a rename's fulfilling label among them: the only labels a call
+	/// can pass `nil` for.
+	let followedLabels: Set<String>
 	/// By variant.
 	private let unavailablePropertiesByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
