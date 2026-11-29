@@ -120,7 +120,8 @@ enum TypeKeyBody {
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
 		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
-		guard layout.readLeafDescendants() else { return .failure(.leafDescendantMeetsReadClass) }
+		let rowsToWalk = layout.readLeafDescendants()
+		guard rowsToWalk.isEmpty else { return .failure(.leafDescendantMeetsReadClass(rowsToWalk: rowsToWalk)) }
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()

@@ -215,20 +215,22 @@ extension TypeKeyBody {
 
 	/// The text `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` returns,
 	/// and whether the world read its rows as leaves: it reads each row as a leaf, which claims the names of the rows the
-	/// row reaches without reading them, unless a row it reaches meets a class the world read itself, where it walks each
-	/// row's skeleton instead.
+	/// row reaches without reading them, unless a row it reaches meets a class the world read itself, where it walks that
+	/// row's skeleton instead, and the skeletons of the rows between.
 	static func spelledWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> (text: String, readsRowsAsLeaves: Bool)? {
 		func read(rowsReadAsLeaves: Set<Int32>) -> Result<(statements: [GeneratedCode], references: [RowReference]), TypeKeyRefusal> {
 			statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid, rowsReadAsLeaves: rowsReadAsLeaves)
 		}
-		let readAsLeaves = read(rowsReadAsLeaves: Set(prelaid.skeletons.keys))
-		let readsRowsAsLeaves = if case .failure(.leafDescendantMeetsReadClass) = readAsLeaves {
-			false
-		} else {
-			true
+		// A row whose leaf meets a class the world reads is walked by its skeleton, with the rows between, and every other row
+		// is still read as a leaf: each read that refuses walks more rows, so the reads end.
+		var rowsReadAsLeaves = Set(prelaid.skeletons.keys)
+		var readRows = read(rowsReadAsLeaves: rowsReadAsLeaves)
+		while case let .failure(.leafDescendantMeetsReadClass(rowsToWalk)) = readRows {
+			rowsReadAsLeaves = rowsReadAsLeaves.isDisjoint(with: rowsToWalk) ? [] : rowsReadAsLeaves.subtracting(rowsToWalk)
+			readRows = read(rowsReadAsLeaves: rowsReadAsLeaves)
 		}
-		guard case let .success(laid) = readsRowsAsLeaves ? readAsLeaves : read(rowsReadAsLeaves: []) else { return nil }
-		return NameSlots.replacingRowReferences(in: GeneratedCode.lines(leadingStatements + laid.statements).spelled(), references: laid.references, texts: prelaid.texts).map { ($0, readsRowsAsLeaves && !laid.references.isEmpty) }
+		guard case let .success(laid) = readRows else { return nil }
+		return NameSlots.replacingRowReferences(in: GeneratedCode.lines(leadingStatements + laid.statements).spelled(), references: laid.references, texts: prelaid.texts).map { ($0, !rowsReadAsLeaves.isEmpty && !laid.references.isEmpty) }
 	}
 
 	/// Each world read from `prelaid`, the module's pass of rows, compared with the world built whole: how many worlds
