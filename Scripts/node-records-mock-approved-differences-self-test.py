@@ -63,6 +63,31 @@ def bound_again_in(function, line):
     return edit
 
 
+def closure_parameter_rebinds(text):
+    """fixture 35 with the type between binding its wrapper under another name and the closing call written in a
+    closure whose parameter has the label; the walk's function captures the label (no parameter), so the two
+    texts are the same once the records' argument is dropped as a capture, which is what must be refused"""
+    def all_of(text, *pairs):
+        for old, new in pairs:
+            text = once(old, new)(text)
+        return text
+    if 'final class __safeDI_Place' in text:  # the records' text
+        return all_of(text,
+            ('            let session = LazilyInstantiated<Session> {\n                __safeDI_session(safeDIOverrides: __safeDI_entered.configuration.session)',
+             '            let own = LazilyInstantiated<Session> {\n                __safeDI_session(safeDIOverrides: __safeDI_entered.configuration.session)'),
+            ('            let t3Builder = Instantiator<T3> {\n                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))',
+             '            let t3Builder = Instantiator<T3> { session in\n                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))'),
+            ('{ safeDIBuilder(session, t3Builder) } else { T0(session: session, t3Builder: t3Builder) }', '{ safeDIBuilder(own, t3Builder) } else { T0(session: own, t3Builder: t3Builder) }'))
+    return all_of(text,
+        ('        func __safeDI_t3Builder(session: Session) -> T3 {', '        func __safeDI_t3Builder() -> T3 {'),
+        ('                func __safeDI_session() -> Session {', '                func __safeDI_own() -> Session {'),
+        ('                let session = LazilyInstantiated<Session>(__safeDI_session)', '                let own = LazilyInstantiated<Session>(__safeDI_own)'),
+        ('                let t3Builder = Instantiator<T3> {\n                    __safeDI_t3Builder(session: session.instance)\n                }', '                let t3Builder = Instantiator<T3> { session in\n                    __safeDI_t3Builder()\n                }'),
+        ('{ safeDIBuilder(session, t3Builder) } else { T0(session: session, t3Builder: t3Builder) }', '{ safeDIBuilder(own, t3Builder) } else { T0(session: own, t3Builder: t3Builder) }'),
+        ('{ safeDIBuilder(session, t0Builder) } else { T3(session: session, t0Builder: t0Builder) }', '{ safeDIBuilder(session.instance, t0Builder) } else { T3(session: session.instance, t0Builder: t0Builder) }'),
+        ('        let t3Builder = Instantiator<T3> {\n            __safeDI_t3Builder(session: session.instance)\n        }', '        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)'))
+
+
 CASES = [
     ('16', 'a member hands another member its own configuration under the wrong label',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,',
@@ -265,6 +290,8 @@ CASES = [
          once('        let t3Builder = Instantiator<T3> {\n            __safeDI_t3Builder(session: session.instance)\n        }', '        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)')(
          once('{ safeDIBuilder(session, t0Builder) } else { T3(session: session, t0Builder: t0Builder) }', '{ safeDIBuilder(session.instance, t0Builder) } else { T3(session: session.instance, t0Builder: t0Builder) }')(
          once('        func __safeDI_t3Builder(session: Session) -> T3 {', '        func __safeDI_t3Builder() -> T3 {')(text)))), 'walk'),
+    ('35', 'a closure’s parameter binds the label again before the call that closes on the function, in both texts',
+     closure_parameter_rebinds, 'both'),
     ('11-scopes', 'a body calls the function the records name for the other body',
      last('                __safeDI_r0_(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n', '                __safeDI_r0__(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n')),
     ('11-scopes', 'the walk’s second body uses a function of another name',
