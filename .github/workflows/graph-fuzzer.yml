@@ -79,6 +79,10 @@ on:
         description: Instead of the fuzzing above, check that every graph of the base, seam and public mock corpora that SafeDI 2.3.0 accepts still compiles and builds the same values. The inputs above are ignored.
         type: boolean
         default: false
+      switches:
+        description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.
+        required: false
+        default: ''
       targeted:
         description: Instead of the fuzzing above, run the targeted fuzzer of a switch (.github/scripts/switch-attack/gate.sh) over the tools of two commits, `on_commit` and `off_commit`. The inputs above are ignored.
         type: boolean
@@ -128,6 +132,11 @@ on:
         description: The artifact of the caller's run that holds the test bundle, a `<name>.tar.gz` of what "Build for Coverage on Linux" packages.
         type: string
         required: true
+      switches:
+        description: The caller's `switches` input, for the shards' tests.
+        type: string
+        required: false
+        default: ''
 
 permissions: {}
 
@@ -179,6 +188,11 @@ jobs:
       # Release, as the Linux test job builds, so the tool's thousands of runs are fast.
       - name: Build
         run: swift build -c release -Xswiftc -enable-testing --traits sourceBuild --build-tests
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       - name: Run Graph Fuzzer
         run: |
           SAFEDI_GRAPH_FUZZER_FEATURES="$FEATURES" \
@@ -277,11 +291,15 @@ jobs:
   # are off: they compile generated strings and change no count of a line
   # under Sources. A failing suite still writes its profile, and the report
   # says it failed; a crashed one writes none, and the report then makes no
-  # split.
+  # split. Not in a run verify.yml calls: its seven "Verify Tests on Linux"
+  # jobs run the same suite from the same bundle and keep their profiles, and
+  # this one job, the suite on one runner, was the longest of such a run (47.1
+  # to 90.0 minutes, the step's limit, in Verify runs 46159435648 and
+  # 46144486212, where the slowest of the seven took 36.0).
   coverage-unit-suite:
     name: Run the Unit Suite for Coverage on Linux
     needs: coverage-build
-    if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
+    if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     # Above the suite step's limit by more than the job's other steps take.
@@ -304,6 +322,11 @@ jobs:
         run: |
           tar -xzf "$TEST_BUNDLE.tar.gz"
           mkdir -p "$RUNNER_TEMP/unit-suite-profiles" unit-suite
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       - name: Run Unit Suite
         id: suite
         # About twice the measured duration. The step took 24m05s on the
@@ -366,22 +389,31 @@ jobs:
           - {corpus: base, features: '', starting-seed: 1250, iterations: 1250}
           - {corpus: base, features: '', starting-seed: 2500, iterations: 1250}
           - {corpus: base, features: '', starting-seed: 3750, iterations: 1250}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 125, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 250, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 375, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 500, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 625, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 750, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 875, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1000, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1125, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1250, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1375, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1500, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1625, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1750, iterations: 125}
-          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1875, iterations: 125}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 80, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 160, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 240, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 320, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 400, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 480, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 560, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 640, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 720, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 800, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 880, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 960, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1040, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1120, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1200, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1280, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1360, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1440, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1520, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1600, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1680, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1760, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1840, iterations: 80}
+          - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 1920, iterations: 80}
           - {corpus: generateMockPublic, features: generateMockPublic, starting-seed: 0, iterations: 500}
           - {corpus: generateMockPublic, features: generateMockPublic, starting-seed: 500, iterations: 500}
     defaults:
@@ -403,6 +435,11 @@ jobs:
         run: |
           tar -xzf "$TEST_BUNDLE.tar.gz"
           mkdir -p graph-fuzzer "$RUNNER_TEMP/graph-fuzzer-profiles"
+      # After the checkout, whose script it runs, and before the tests.
+      - name: Apply Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh
       # Only the fuzzer's own process writes to the profile folder: every
       # process it starts gets an LLVM_PROFILE_FILE of its own in the test's
       # temporary directory. A shard's fuzzer has taken up to 14.1 minutes over
@@ -411,7 +448,10 @@ jobs:
       # each took 14.4 to 23.8 minutes (Verify runs 45850201388 and
       # 45801718822; 20.7 in 45815169776); the step's limit is twice 23.8 and
       # under the job's, so a shard that runs out of time still uploads what
-      # it has.
+      # it has. Those were the seam corpus's shards of 125 seeds, which on
+      # branches whose graphs cost more reached the limit (20.6 to 48.0
+      # minutes in Verify run 46144486212); of 80 seeds they are not measured
+      # yet, and the limit follows the first measurement.
       - name: Run Graph Fuzzer
         timeout-minutes: 48
         env:
@@ -446,10 +486,13 @@ jobs:
 
   # Advisory: it fails only when it cannot report. It names a shard that left
   # no profile or no report; EXPECTED_SHARDS names coverage-fuzz's matrix.
+  # Not in a run verify.yml calls, which makes the report itself, from its
+  # test jobs' profiles ("Report Changed Lines No Fuzzer Graph Executed on
+  # Linux" there; keep its steps in step with these).
   coverage-report:
     name: Report Changed Lines No Fuzzer Graph Executed on Linux
     needs: [coverage-build, coverage-unit-suite, coverage-fuzz]
-    if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
+    if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     timeout-minutes: 15
@@ -488,7 +531,7 @@ jobs:
         env:
           BASE: ${{ inputs.base }}
           # coverage-fuzz's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-125 generateDependencyTree-250 generateDependencyTree-375 generateDependencyTree-500 generateDependencyTree-625 generateDependencyTree-750 generateDependencyTree-875 generateDependencyTree-1000 generateDependencyTree-1125 generateDependencyTree-1250 generateDependencyTree-1375 generateDependencyTree-1500 generateDependencyTree-1625 generateDependencyTree-1750 generateDependencyTree-1875 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf "$TEST_BUNDLE.tar.gz"

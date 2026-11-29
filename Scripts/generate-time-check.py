@@ -76,6 +76,12 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   E32-inline-mocks     E32-inline with `generateMock: true` on `Home` and on each of the thirty-two screens.
   C1500-mock-chain     a root with `generateMock: true` whose `Instantiator` builds feature 0, which builds feature
                        1, and so on for 1,500 features, each receiving `Service`: one tree 1,500 levels deep.
+  A300-app             one module shaped as a large app's: a root that instantiates sixty values and holds an
+                       `Instantiator` of feature 0; three hundred features in a tree, each instantiating three
+                       values and holding `Instantiator`s of its three children and of about twenty of three
+                       thousand leaves, drawn from a fixed seed, so most leaves are reached from several features;
+                       each leaf instantiates a model of its own. 2.4.4's first gate head took 4.4 times 2.4.3's
+                       time here, from work per function that grew with the declarations walked.
   CH1500-chain         C1500-mock-chain's chain under the module's root, without a mock.
   RG600-ring           a root above a ring of 600 screens, each receiving `Service` and holding an `Instantiator`
                        of the next, the last one's of the first.
@@ -898,6 +904,26 @@ def shape_leaves_reached_twice(depth, leaves=10, values=60):
     return [("App", [], source)]
 
 
+def shape_large_app(features, leaves, fan=3, values=3, leaves_per_feature=20, seed=3):
+    """One module: a root that instantiates sixty values and holds an `Instantiator` of feature 0, `features` features
+    in a tree of `fan` children each, each instantiating `values` values and holding `Instantiator`s of its children
+    and of `leaves_per_feature` of `leaves` leaves drawn from `seed`, and each leaf instantiating a model of its own."""
+    generator = random.Random(seed)
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Value", [])
+    root = [("@Instantiated", f"rootValue{index}", "Value") for index in range(60)]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root + [("@Instantiated", "feature0Builder", "Instantiator<Feature0>")])
+    for feature in range(features):
+        properties = [("@Instantiated", f"feature{feature}Value{index}", "Value") for index in range(values)]
+        children = range(feature * fan + 1, min(feature * fan + fan + 1, features))
+        properties += [("@Instantiated", f"feature{child}Builder", f"Instantiator<Feature{child}>") for child in children]
+        properties += [("@Instantiated", f"leaf{leaf}Builder", f"Instantiator<Leaf{leaf}>") for leaf in sorted(generator.sample(range(leaves), leaves_per_feature))]
+        source += declaration("@Instantiable", f"Feature{feature}", properties)
+    for leaf in range(leaves):
+        source += declaration("@Instantiable", f"Leaf{leaf}", [("@Instantiated", "model", f"Model{leaf}")])
+        source += declaration("@Instantiable", f"Model{leaf}", [])
+    return [("App", [], source)]
+
+
 def shape_chain_of_declarations(depth):
     """One module: a root that instantiates the first of a chain of `depth` screens, each instantiating the next, so
     the last screen has every other one above it."""
@@ -1048,6 +1074,27 @@ def shape_feature_labels_over_shared_tree(labels, features=60, shared=1000):
     return [("App", [], source)]
 
 
+def shape_screens_opening_screen_above(layers, width=2):
+    """One module: a root over `layers` layers of `width` screens, each screen instantiating every screen of the next
+    layer, and each screen below the first holding an `Instantiator` of the first screen of the layer above, as a screen
+    that can open its parent's flow again. The last layer's screens each instantiate a leaf that holds a
+    `SendableInstantiator` and an `Instantiator` of a value, so the module names a builder that is `Sendable` and a
+    wrapper that is not, and every tree is walked for what its `@Sendable` functions capture. The links up make the
+    root's tree build a screen's subtree again beneath the screens below it, sharing their generators, so a walk that
+    enters a shared generator once for each path to it grows by a factor of five with each layer."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable", "Value", [], conformances="Instantiable, Sendable")
+    source += declaration("@Instantiable", "Leaf", [("@Instantiated", "valueBuilder", "SendableInstantiator<Value>"), ("@Instantiated", "otherValueBuilder", "Instantiator<Value>")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "leaf", "Leaf")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            source += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    return [("App", [], source)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -1160,6 +1207,7 @@ SHAPES = {
     "S16": lambda: shape_s(16, seed=1, mocks=False),
     "E32-inline-mocks": lambda: shape_e(32, seam=False, variant="mocks"),
     "C1500-mock-chain": lambda: shape_c(1500),
+    "A300-app": lambda: shape_large_app(300, 3000),
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
     "ORD400-ordinary": lambda: shape_ordinary(400),
@@ -1230,6 +1278,9 @@ GROWTH_ROWS = {
     # where a builder call closes depends on the set of members above it.
     # The roadmap's row 4 (seams: one stored graph per seam, a passed-up place a reference) removes these limits.
     "TA-all-to-all-tangle": (lambda members: shape_all_to_all_tangle(members), 4, {"time": 27.0, "memory": 4.7, "size": 47.0, "code": 83.0}),
+    # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
+    # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
+    "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
     "O-only-if-available-at-every-screen": (lambda layers: shape_census(layers, "only-if-available"), 6, {}),
     "R-received-instantiator-at-every-screen": (lambda layers: shape_census(layers, "received-instantiator"), 6, {}),
     "N-rename-at-every-screen": (lambda layers: shape_census(layers, "rename"), 8, {}),
@@ -1260,11 +1311,12 @@ GROWTH_ROWS = {
     # names grow by a digit); its limits are a doubling's, as DC's are.
     "CH-chain-of-instantiators": (lambda features: shape_c(features, mock=False), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # RG took 0.592 s and 1.973 s (3.33; at 400 and 800 screens 2.36), 63.3 MB and 87.5 MB (1.38), and 2.04 times the
-    # `.safedi` and code. Its time grows with the square of the ring: the fulfillment check's walk of each scope's
-    # subtree (`cleanSubtreeKey` in `validatePropertiesAreFulfillable`) runs once per screen over every screen after
-    # it, 500,500 entries at 1,000 screens and 2,001,000 at 2,000. Its time limit is that reading plus 15%, which the
-    # change that walks the ring once deletes.
-    "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 3.8, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # `.safedi` and code, on the 2.4.3 release: the fold of what each node's subtree reads from above it
+    # (`ReadsFromAbove`, which the node records' layout runs per world) took a pass over the whole ring per screen. Folded
+    # from a worklist, a member again only when a member it builds gains a read, it took 0.535 s and 1.122 s (2.10)
+    # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
+    # doubling's, as CH's are.
+    "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # LC's graph is twice as large at the larger size, a chain 6,400 and 12,800 features long inside a lazy cycle's
     # function, so its limits are that doubling's with room. A tool that rebuilt a map of every label in the module to

@@ -120,6 +120,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		seamAndFillFields.fillPlainMemoRoutesOfSendableWrapperReads = fill?.plainMemoRoutesOfSendableWrapperReads ?? [:]
 		seamAndFillFields.fillMemoOriginsByLabel = fill?.memoOriginsByLabel ?? [:]
 		seamAndFillFields.fillFields = fill?.fields ?? []
+		seamAndFillFields.fillBoundFields = fill.map { fill in fill.fields.filter { fill.boundLabels.contains($0.property.label) } } ?? []
 		seamAndFillFields.fillCarrierUse = fill?.carrierUse
 		seamAndFillFields.fillJudgementTree = fill?.judgementTree
 		seamAndFillFields.fillCaseHoles = fill?.caseHoles ?? []
@@ -1662,6 +1663,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"referencedFillNamesByKey": .copied,
 			"publicMockLevelReentries": .copied,
 			"fillStructBoundLabels": .copied,
+			"fillBoundFields": .copied,
 			"fillDeferredLabelsHiddenByReenteringCalls": .copied,
 			"fillDeferredLabelsReadInsideSendableFunction": .copied,
 			"fillSendableWrapperReads": .copied,
@@ -5291,6 +5293,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var referencedFillNamesByKey: [String: String] = [:]
 		var publicMockLevelReentries: [String: PublicMockLevelFunctions.Reentry] = [:]
 		var fillStructBoundLabels: Set<String> = []
+		/// A fill's fields it binds from its hole's struct, in field order, which `ScopeGenerator.fillBoundFields` reads:
+		/// found once when the fill is made, since every site of the fill reads them. One array per fill generator, held as
+		/// long as the generator.
+		var fillBoundFields: [SeamSignature.Hole.Field] = []
 		var fillDeferredLabelsHiddenByReenteringCalls: [String: Set<String>] = [:]
 		var fillDeferredLabelsReadInsideSendableFunction: [String: Set<String>] = [:]
 		var fillSendableWrapperReads: [String: [String: Property]] = [:]
@@ -5763,7 +5769,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	nonisolated var fillBoundFields: [SeamSignature.Hole.Field] {
-		fillFields.filter { fillStructBoundLabels.contains($0.property.label) }
+		seamAndFillFieldsStorage?.fields.fillBoundFields ?? []
 	}
 
 	/// For a fill of a place whose case is nested by type, the fields it binds that its tree reads, or that a site inside it
@@ -7707,7 +7713,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			)
 			observer(SeamCallRecordObservation(
 				text: text,
-				readNames: (record.arguments + fillReads).filter { $0.source != .nil }.map(\.label) + passedOn.map(\.structName),
+				// A fill the root declares (`rootFunctionNames`) makes its reads outside the call's text, which then does not
+				// show what the call's fills read.
+				readNames: fillsAPlace && !rootFunctionNames.isEmpty ? nil : (record.arguments + fillReads).filter { $0.source != .nil }.map(\.label) + passedOn.map(\.structName),
 				boundNames: [property.label] + (declaredFunctionName.map { [$0] } ?? []) + keptFunctionNames,
 				keptFunctionNames: keptFunctionNames,
 				spelledFromRecord: fillsAPlace ? [] : (record.leadingStatement.map { [$0.spelled] } ?? []) + passedOn.map { "\($0.label): \($0.read.member.spelled(on: $0.structName, caseName: $0.read.caseName))" },
@@ -10485,7 +10493,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 			let builderType = TypeDescription.nested(name: Dependency.wrapperBuilderTypeName, parentType: hole.property.typeDescription.unwrapped, generics: [])
 			guard !sharesBody else {
-				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: fillMemberParameterFields.map(\.property.label), returnType: builderType.asSource, body: sharedBody(outerDeclarations: fillMemberParameterFields.map(\.property), trailing: []), isSendable: isSendable)
+				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: fillMemberParameterFields.map(\.property.label), returnType: builderType.asSource, body: sharedBody(outerDeclarations: fillMemberParameterFields.map(\.property), trailing: []), inPlaceBody: body, isSendable: isSendable)
 			}
 			observe(["\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(builderType.asSource) {"], form: .wrapperBuilder(parameters: fillMemberParameterFields, innerScopeLabels: innerScopeLabels))
 			return Self.fillFunction(declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(builderType.asSource) {", body: body, isSendable: isSendable)
@@ -10499,7 +10507,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			let payloadFields = fillMemberParameterFields(takingPayloadFields: true)
 			let parameters = payloadFields.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 			guard !sharesBody else {
-				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: payloadFields.map(\.property.label), returnType: hole.builtType.asSource, body: sharedBody(outerDeclarations: payloadFields.map(\.property), trailing: returnStatement), isSendable: isSendable)
+				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: payloadFields.map(\.property.label), returnType: hole.builtType.asSource, body: sharedBody(outerDeclarations: payloadFields.map(\.property), trailing: returnStatement), inPlaceBody: body, isSendable: isSendable)
 			}
 			observe(["\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(hole.builtType.asSource) {"], form: .payloadFields(parameters: payloadFields))
 			return Self.fillFunction(declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(hole.builtType.asSource) {", body: body, isSendable: isSendable)
@@ -10544,6 +10552,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let parameterFieldParameters = fillParameterFields.map { "\($0.property.label.spelledAsArgumentLabel): \($0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 		parameters += parameterFieldParameters
+		let bindings = boundFields.map { GeneratedCode.text("\(indent)let \($0.field.property.label) = \($0.read)") }
 		guard !sharesBody else {
 			// The function the fill calls takes each field the fill binds, in the order the fill reads them, so each is read
 			// where it was bound, then what the fill takes beside its struct.
@@ -10558,10 +10567,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					outerDeclarations: boundFields.map { Property(label: $0.field.property.label, typeDescription: $0.field.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []).strippingEscaping) } + fillParameterFields.map { Property(label: $0.property.label, typeDescription: $0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []).strippingEscaping) },
 					trailing: returnStatement,
 				),
+				inPlaceBody: bindings + body,
 				isSendable: isSendable,
 			)
 		}
-		let bindings = boundFields.map { GeneratedCode.text("\(indent)let \($0.field.property.label) = \($0.read)") }
 		let form: FillSignature.Form = if let fillCarrierUse, takesValuesAsArguments {
 			.carrierUse(fillCarrierUse)
 		} else if takesValuesAsArguments {
@@ -10579,7 +10588,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// the functions it calls by name (`sharesFillBody(handedParameterFields:)`), so every fill whose body writes the same text
 	/// calls one function, which the root declares once (`RootFunctionHoisting`); where it does not, the fill's function
 	/// declares it, as it declared its body before. The arguments are read in the order the fill bound its fields, so each
-	/// value is read, and created, where it was.
+	/// value is read, and created, where it was. Where only one fill of the root calls the function, the root declares none
+	/// and the fill's function holds `inPlaceBody`, its statements as a fill that shares no body writes them.
 	nonisolated private func sharedFillBodyFunction(
 		named name: String,
 		parameters: [String],
@@ -10588,6 +10598,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		argumentLabels: [String]? = nil,
 		returnType: String,
 		body: FillBodyLayout,
+		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 	) -> GeneratedCode {
 		let indent = Self.standardIndent
@@ -10604,6 +10615,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// where its call declares it.
 		hash.combine(GeneratedCodeText.withoutIntegrationSpellings(statementsText))
 		let bodyName = ReservedName.fillBodyFunctionName(hash: hash.hexadecimal)
+		let labels = argumentLabels ?? arguments
+		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
 		let bodyRecord = RootFunctionRecord(
 			key: RootFunctionKey(
 				calledSeam: nil,
@@ -10617,15 +10630,22 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				text: prefix + signatureAfterName + "\n" + statementsText,
 			),
 			name: bodyName,
-			declaration: .fillBody(FillBodyFunction(declaration: "\(prefix)func \(bodyName)\(signatureAfterName)", body: body, isSendable: isSendable), inPlaceIndentation: indent),
+			declaration: .fillBody(
+				FillBodyFunction(
+					declaration: "\(prefix)func \(bodyName)\(signatureAfterName)",
+					body: body,
+					isSendable: isSendable,
+					call: .text("\(indent)return \(bodyName)(\(argumentList))"),
+					inPlace: .lines(inPlaceBody),
+				),
+				inPlaceIndentation: indent,
+			),
 			isSendable: isSendable,
 			calls: referencedFillNamesByKey.values.sorted(),
 		)
-		let labels = argumentLabels ?? arguments
-		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
 		return Self.fillFunction(
 			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
-			body: [.rootFunction(bodyRecord), .text("\(indent)return \(bodyName)(\(argumentList))")],
+			body: [.rootFunction(bodyRecord)],
 			isSendable: isSendable,
 		)
 	}
