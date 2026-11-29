@@ -238,6 +238,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Instantiator` of `Reopener`, which instantiates `Cycle` again, so the chain is inside
                                the function a lazy cycle closes on. Its larger graph is twice its smaller one, so its
                                limits are that doubling's.
+  LSH-seam-layered-screens-opening-screen-above-hole-at-leaves
+                               module `Feature`: a seam over layers of two screens, each instantiating both screens of
+                               the next layer and each below the first holding an `Instantiator` of the first screen
+                               of the layer above; each last-layer screen's leaf instantiates `any Api`, which only
+                               module `App` fulfills, so every leaf is a place of the seam's hole, reached again
+                               beneath every link up.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -1095,6 +1101,26 @@ def shape_screens_opening_screen_above(layers, width=2):
     return [("App", [], source)]
 
 
+def shape_seam_screens_opening_screen_above(layers, width=2):
+    """Module `Feature`: `Home`, a seam, over `layers` layers of `width` screens, each screen instantiating every
+    screen of the next layer, and each screen below the first holding an `Instantiator` of the first screen of the layer
+    above, as `shape_screens_opening_screen_above` lays them out; each last-layer screen instantiates a leaf that
+    instantiates `any Api`, which no type of the module fulfills, so every leaf is a place of the seam's hole, and the
+    links up make every place reachable again beneath the screens below it. Module `App`: the root and the only `Api`."""
+    feature = "import SafeDI\n\npublic protocol Api: AnyObject {}\n\n"
+    feature += declaration("@Instantiable", "Leaf", [("@Instantiated", "api", "any Api")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "leaf", "Leaf")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            feature += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Home", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [], conformances="Instantiable, Api")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "home", "Home")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -1281,6 +1307,15 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
+    # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
+    # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
+    # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six
+    # layers: the 2.4.3 release 0.14 s, 0.36 s, 2.8 s, 104 s; 41 MB, 58 MB, 181 MB, 1.07 GB; 103 KB, 801 KB, 7.8 MB,
+    # 121 MB. A tool with each seam's places assembled from its facts 0.15 s, 0.49 s, 3.1 s, 18 s (130 s at seven);
+    # 50 MB, 67 MB, 161 MB, 670 MB; 76 KB, 471 KB, 3.1 MB, 25 MB; `.safedi` 32,350 and 1,011,140 bytes at three and
+    # five (31.3), all code 79,025 and 3,078,308 bytes (39.0). Each limit is that tool's with room; the change that lays
+    # the seam's own root out from one function per screen deletes them and moves the row to more layers.
+    "LSH-seam-layered-screens-opening-screen-above-hole-at-leaves": (lambda layers: shape_seam_screens_opening_screen_above(layers), 3, {"time": 26.0, "memory": 4.5, "size": 38.0, "code": 47.0}),
     "O-only-if-available-at-every-screen": (lambda layers: shape_census(layers, "only-if-available"), 6, {}),
     "R-received-instantiator-at-every-screen": (lambda layers: shape_census(layers, "received-instantiator"), 6, {}),
     "N-rename-at-every-screen": (lambda layers: shape_census(layers, "rename"), 8, {}),
