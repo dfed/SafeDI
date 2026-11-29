@@ -809,9 +809,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	mutating func generate_annotatesEachRenameAsDeclared_whenLoopTypeIsBuiltBesideRequiredAndOnlyIfAvailableRenames() async throws {
 		// `A` is built in two loops, one beside a required rename of `bBuilder` and one beside a rename only if available,
 		// so its two bodies differ only in the rename they rebind. `A`'s node has a variant per loop, which differ only in
-		// what they make again and which the records accept, but `B` is one variant whose two calls see different renames of
-		// `bBuilder`, which the records refuse (`OnlyIfAvailableAnswers`). The tree lays out both bodies by type key, each
-		// with its own rename's annotation.
+		// what they make again, and the records write a record per variant, so each body is laid out from its own record,
+		// with its own rename's annotation, as the tree lays them out by type key.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let strict: Strict", "@Instantiated let lenient: Lenient"]),
@@ -860,7 +859,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["nodeHasSeveralVariants"])
+		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
