@@ -55,7 +55,9 @@ extension NodeRecords {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable) }
 			let builder = family.flatMap { world.mockRootNames.filledCallBuilder(of: $0) }
 			filledBuilderValues[label] = builder?.structValue(fillsStruct: rootCall) ?? rootCall
-			overrideFills[label] = records.overrideFillsByLabel[label].map { MockOverrideFill(fill: $0, builder: builder) }
+			if let builder, let fill = records.overrideFillsByLabel[label] {
+				overrideFills[label] = MockOverrideFill(fill: fill, builder: builder)
+			}
 		}
 		var record = try publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: [], enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, children: [], filledBuilderValues: filledBuilderValues, overrideFills: overrideFills, isSpelledInPlace: true)
 		let calledType = record.concreteType

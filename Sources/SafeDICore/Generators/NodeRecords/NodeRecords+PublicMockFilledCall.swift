@@ -130,9 +130,6 @@ struct PublicMockFilledCallRecords: Sendable {
 		/// The labels of the values the fill takes, each of which the function hands it what the call passes the called
 		/// mock's parameter of that label.
 		let parameterLabels: [String]
-		/// Whether the fill returns its wrapper's builder, and whether its place forwards nothing.
-		let returnsWrapperBuilder: Bool
-		let forwardsNothing: Bool
 	}
 
 	/// The records of `call`, reached as `variant`.
@@ -274,14 +271,10 @@ struct PublicMockFilledCallRecords: Sendable {
 		}
 		var overrideFillsByLabel = [String: OverrideFill]()
 		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
-			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload,
-			   let facts = allFacts.first(where: { $0.key == target.key })
-			{
+			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload {
 				overrideFillsByLabel[label(ofBuilderTakenAs: closure.label)] = OverrideFill(
 					functionName: target.name,
-					parameterLabels: (memberParameterFieldsByKey[facts.key] ?? []).map(\.property.label),
-					returnsWrapperBuilder: facts.takesPayloadFields,
-					forwardsNothing: facts.hole.forwardedType == nil,
+					parameterLabels: (memberParameterFieldsByKey[target.key] ?? []).map(\.property.label),
 				)
 			}
 		}
