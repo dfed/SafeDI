@@ -94,6 +94,12 @@ public enum SeamPlacesWalkedOnceChecks {
 				if contents.declarationsHiddenByFields.map({ json($0) }) != hole.declarationsHiddenByFields.map({ json($0) }) {
 					differing.append("\(path): hidden by fields")
 				}
+				if contents.cycleReentryDeclarations.map({ json($0) }) != hole.cycleReentryDeclarations.map({ json($0) }) {
+					func spelled(_ reentries: [SeamSignature.Hole.CycleReentryDeclaration]) -> [String] {
+						reentries.map { "\($0.declaringType.asSource).\($0.property.label) closing on \($0.closedOnProperty.label)" }
+					}
+					differing.append("\(path): cycle re-entries \(spelled(contents.cycleReentryDeclarations)), per site \(spelled(hole.cycleReentryDeclarations))")
+				}
 			}
 			reportFactsOracle(of: observation, siteWalk: siteWalk, holeByPath: holeByPath)
 			guard !differing.isEmpty else { return [] }
