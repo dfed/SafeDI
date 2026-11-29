@@ -75,6 +75,7 @@ struct TypeFactsCycleFunctionParameters {
 		let label: String
 		let declaration: CycleParameter.Redeclaration?
 	}
+
 	/// For each declaration, the group of declarations whose functions can close on one another: its strongly connected
 	/// component joined with those of the other declarations of its cycle identity (`TypeFactsWorld.cycle(of:)`), or -1
 	/// for a declaration on no cycle that has no such twin. A place's `componentMembersAbove` are of its group.
