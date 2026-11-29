@@ -224,6 +224,11 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
+		/// Folding the parameters of each variant's function in a world where a cycle member is built two ways
+		/// (`NodeRecords`' `twoWaysParameters(of:)`): each visit of the per-variant cache, and, the first time a variant is
+		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
+		/// calls ask for it.
+		case foldingTwoWaysParameters
 	}
 
 	/// The step that did the work.
