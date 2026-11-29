@@ -363,7 +363,7 @@ extension DependencyTreeGenerator {
 				let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
 				return zip(worlds, graphs.shared.worlds).map { world, sharedWorld in
 					guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return false }
-					return ScopeGenerator.mayBeOneCallOfOwnHome(unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+					return MockLowering.mayBeOneCallOfOwnHome(unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 				}
 			}()
 		} else {

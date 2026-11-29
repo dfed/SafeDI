@@ -144,14 +144,16 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(counts == [2, 4, 8, 1, 1, 1])
 	}
 
-	/// A module that writes no home, as a life-like one measured with layout, sharing and homes on does: every candidate is
-	/// added in the round after the first, so every world is walked once, as before any world was left out.
+	/// A module that writes no home, as a life-like one measured with layout, sharing and homes on does: its one type built
+	/// beneath the roots is built inside a `@Sendable` function, so its configuration takes the `Sendable` form and its root
+	/// is no candidate (`MockLowering.mayBeOneCallOfOwnHome(_:of:names:sendableConfigurationTypeNames:)`); every world is
+	/// laid out in one round and walked once, as the pre-pass walked them before any world was left out.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_walksEveryWorldOnceInTwoRounds_whenModuleWritesNoHome() async throws {
+	mutating func generate_walksEveryWorldOnceInOneRound_whenModuleWritesNoHome() async throws {
 		let fixture = Self.rootsFixture(rootCount: 4, featureType: "SendableInstantiator<Feature>")
 		let (output, report) = try await layout(of: fixture)
-		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Root0", "Root1", "Root2", "Root3"], ["Feature"]], differences: []))
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root0", "Root1", "Root2", "Root3"]], differences: []))
 		#expect(!output.mockFiles.values.contains { $0.contains("__safeDI_mockBuilder") })
 		#expect(try await worldsWalked(in: fixture) == 5)
 	}
@@ -169,13 +171,14 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	}
 
 	/// The world laid out in the second round builds the first round's variant inside a `@Sendable` function: another
-	/// variant, since a variant's family is part of its key, so no mark of the first round's moves, nor any home.
+	/// variant, since a variant's family is part of its key, so no mark of the first round's moves, nor any home. That
+	/// variant's type takes the `Sendable` form of configuration, so its own root is no candidate and is laid out first.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsFirstRoundsHomes_whenLaterWorldBuildsVariantInSendableFunction() async throws {
 		let fixture = Self.laterWorldFixture(featureType: "SendableInstantiator<Feature>")
 		let (output, report) = try await layout(of: fixture)
-		#expect(report == MockWorldsLayoutReport(worldsLeftOut: ["Feature"], rounds: [["Root"], ["Panel"]], differences: []))
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"], ["Panel"]], differences: []))
 		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}

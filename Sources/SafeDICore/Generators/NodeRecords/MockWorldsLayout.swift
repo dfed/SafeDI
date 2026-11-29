@@ -21,7 +21,7 @@
 extension MockWorldsSharing {
 	/// Which worlds take rows (`MockWorldsRows`), by world: every world in `start`, every world that is no candidate, and
 	/// each candidate left without its own home. A candidate is a world whose root is one call of its own type's home
-	/// wherever the module gives that type one it may call (`ScopeGenerator.mayBeOneCallOfOwnHome(_:of:names:sendableConfigurationTypeNames:)`),
+	/// wherever the module gives that type one it may call (`MockLowering.mayBeOneCallOfOwnHome(_:of:names:sendableConfigurationTypeNames:)`),
 	/// so its world needs no rows of its own. `adding` walks the worlds it is handed, once each, into `state`, and
 	/// `ownHomes` says, of the candidates still left out, which have their own home under the worlds walked so far. Each
 	/// round adds every candidate left without one, all together in world order, until a round adds none.
@@ -48,7 +48,7 @@ extension MockWorldsSharing {
 
 	/// Of `leftOut`, worlds of `worlds`, whether each has its own home under `rows`: its mocked type has exactly one row the
 	/// module's homes decide a home for (`homeDecisions(rows:shared:indexByMockedType:isDeclaredInModule:)`, the count
-	/// `MockHomes` keeps a home by), its root may call that home (`ScopeGenerator.mayCallOwnHome(capturing:homeAttributes:of:)`),
+	/// `MockHomes` keeps a home by), its root may call that home (`MockLowering.mayCallOwnHome(capturing:homeAttributes:of:)`),
 	/// and the home's row gives the root's surface (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`). Whether the
 	/// pass of rows spells the home's text is not asked here: `MockHomes` decides it over the final rows, and a root whose
 	/// home it does not spell is lowered from its world built whole (`cleanWorld(ofMockedType:homes:)`).
@@ -62,8 +62,8 @@ extension MockWorldsSharing {
 		}
 		let configurations = MockWorldsConfigurationRecords(rows: rows)
 		return leftOut.map { world in
-			guard let instantiable = worlds[world].level?.instantiable, let homeRows = homeRowsByType[instantiable.concreteInstantiable], homeRows.count == 1, case let .home(home) = decisions[Int(homeRows[0])] else { return false }
-			return ScopeGenerator.mayCallOwnHome(capturing: home.capturedParameters.count, homeAttributes: home.mockAttributes, of: instantiable) && configurations.ownHomeSurface(ofRow: homeRows[0]) != nil
+			guard let instantiable = worlds[world].level?.instantiable, let homeRows = homeRowsByType[instantiable.concreteInstantiable], homeRows.count == 1, let homeRow = homeRows.first, case let .home(home) = decisions[Int(homeRow)] else { return false }
+			return MockLowering.mayCallOwnHome(capturing: home.capturedParameters.count, homeAttributes: home.mockAttributes, of: instantiable) && configurations.ownHomeSurface(ofRow: homeRow) != nil
 		}
 	}
 
@@ -134,7 +134,7 @@ extension MockWorldsSharing {
 	}
 }
 
-extension ScopeGenerator {
+extension MockLowering {
 	/// Whether the mock of `instantiable`, whose tree `root` leaves unbuilt and which is named `names`, is one call of its
 	/// own type's home wherever the module's rows give that type a home it may call (`mayCallOwnHome(capturing:homeAttributes:of:)`) and its
 	/// world's actor scan reads no field of a configuration of the `Sendable` form beneath an actor: its `mock()` takes and
@@ -151,7 +151,7 @@ extension ScopeGenerator {
 		else { return false }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
 		guard MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil).isEmpty else { return false }
-		let bindings = MockLowering.rootBindings(of: names.levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: "\(standardIndent)\(standardIndent)")
+		let bindings = MockLowering.rootBindings(of: names.levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: "\(ScopeGenerator.standardIndent)\(ScopeGenerator.standardIndent)")
 		return MockLowering.bindsOnlyNodes(besideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true), bindings: bindings) && bindings.receiverBindingLines.isEmpty
 	}
 

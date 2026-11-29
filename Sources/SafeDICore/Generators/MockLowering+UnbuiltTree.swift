@@ -478,7 +478,7 @@ extension ScopeGenerator {
 		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
 		// root's body, so the call builds what that body would, in the same order, from the same overrides' members.
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
-		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], mayCallOwnHome(capturing: home.capturedLabels.count, homeAttributes: home.mockAttributes, of: instantiable), mayBeOneCallOfOwnHome(root, of: instantiable, names: names, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) {
+		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], MockLowering.mayCallOwnHome(capturing: home.capturedLabels.count, homeAttributes: home.mockAttributes, of: instantiable), MockLowering.mayBeOneCallOfOwnHome(root, of: instantiable, names: names, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) {
 			home
 		} else {
 			nil
