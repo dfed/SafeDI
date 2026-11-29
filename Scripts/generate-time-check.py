@@ -92,6 +92,13 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
+  RT20-roots-over-tree one module with no mock, seam or cycle: 1,000 types in a tree of three children each, every
+                       type instantiating its children by value, and twenty roots, each instantiating the tree's
+                       first type, so every root builds all of it. 2.4.4 kept each root's tree, records and layout
+                       until the process ended, beside every root after it: 1.69 times 2.4.3's peak memory here
+                       (159 MB against 94 MB on a four-core Linux machine).
+  RT100-roots-over-tree
+                       the same with a hundred roots: 2.4.4 took 2.16 times 2.4.3's peak (562 MB against 260 MB).
   APP100x800x3         a module shaped as an app is: a root holding 60 values above a tree of 100 features, three
                        to a feature, each holding three values, and 800 leaf screens with a child each, every one
                        opened by three features drawn from a fixed seed.
@@ -1191,6 +1198,19 @@ def shape_app(features, leaves, reach, fan, values, root_values, seed=1):
     return [("App", [], source)]
 
 
+def shape_roots_over_tree(roots, types=1000, fan=3):
+    """One module with no mock, seam or cycle: `types` types in a tree of `fan` children each, every type instantiating
+    its children by value, and `roots` roots, each instantiating the tree's first type, so every root builds all of
+    it."""
+    source = "import SafeDI\n\n"
+    for node in range(types):
+        children = [child for child in range(fan * node + 1, fan * node + fan + 1) if child < types]
+        source += declaration("@Instantiable", f"Node{node}", [("@Instantiated", f"node{child}", f"Node{child}") for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "node0", "Node0")])
+    return [("App", [], source)]
+
+
 def shape_ring(screens):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
@@ -1272,6 +1292,8 @@ SHAPES = {
     "RG600-ring": lambda: shape_ring(600),
     "SH100-self-holding": lambda: shape_self_holding(100),
     "ORD400-ordinary": lambda: shape_ordinary(400),
+    "RT20-roots-over-tree": lambda: shape_roots_over_tree(20),
+    "RT100-roots-over-tree": lambda: shape_roots_over_tree(100),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
     "MR20x1000-many-roots": lambda: shape_many_roots(20, 1000),
