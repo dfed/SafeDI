@@ -87,7 +87,11 @@ extension SeamAssembledPlaces {
 		// Each frame of the route, root first, as the tree's site holds them: the scope each step leaves, a fill's own
 		// frame building nothing of the seam's, then the owner.
 		var frameVariants: [VariantID?] = walk.route.map { step in
-			if case .filled = step.kind { nil } else { step.level.variant }
+			if case .filled = step.kind {
+				nil
+			} else {
+				step.level.variant
+			}
 		}
 		frameVariants.append(hole.level.variant)
 		let siteLabel = world.graph.nodes[Int(Self.target(of: hole.level, in: world))].property?.label
