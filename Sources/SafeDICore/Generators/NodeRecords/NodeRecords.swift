@@ -68,6 +68,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
+	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, whose one `@Sendable`
+	/// function the per-type plan writes and the records do not yet (`opensCycleVariantInBothFamilies(entries:in:)`).
+	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
 	case cycleBuilderNameShared
@@ -391,6 +394,9 @@ struct NodeRecords: Sendable {
 		// The names each body gives the functions it declares and refers to, as today's tree names them.
 		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
 		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
+		guard !holdsCycle || !Self.opensCycleVariantInBothFamilies(entries: entries, in: world) else {
+			throw NodeRecordRefusal.cycleSharedAcrossFamilies
+		}
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
 		var cycleVariantIndex = [Int?](repeating: nil, count: world.variantCount)
 		var cycleVariants = [VariantID]()

@@ -523,7 +523,9 @@ struct SafeDIToolPerTypePlanValueTests: ~Copyable {
 		"""
 		let fileName = "PlanLazyRing.swift"
 		let generated = try #require(await PlanValueGraph.generatedCode(ofSource: source, fileName: fileName))
-		#expect(generated.rootsLaidOutFromPlan == ["PlanLazyRingRoot"])
+		// Node records accept the root's world, so it is laid out from them before any plan is made, on both runs: the probes'
+		// counts below, written out, are what the records' code builds.
+		#expect(generated.rootsLaidOutFromPlan == [])
 		let graph = DifferentialValueGraph(
 			name: "lazy ring",
 			feature: DifferentialValuePath(fixtureFiles: [fileName: source], generatedFiles: ["SafeDI.swift": generated.planCode]),

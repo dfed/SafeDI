@@ -376,7 +376,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 	mutating func generate_buildsRenameSourceFirst_whenCalledTreeRequiresRenameOnlyIfAvailable() async throws {
 		// `Detail` requires `y`, which `Screen` renames from `x` only if available, so `x` is built before `screenBuilder`,
 		// as today: `X` is passed `nil` for the builder it receives only if available, and `Screen` and `Detail` read `x`.
-		let (codes, fixtures) = try await planCodesAndFixtures(of: """
+		let codes = try await planCodes(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
 		    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -406,7 +406,9 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		}
 		""")
 
-		#expect(codes == ["Root": """
+		#expect(codes == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        let x = X(screenBuilder: nil)
@@ -429,7 +431,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		        self.init(x: x, screenBuilder: screenBuilder)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	// MARK: Private
