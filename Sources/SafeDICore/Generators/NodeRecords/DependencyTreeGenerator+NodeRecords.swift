@@ -98,7 +98,6 @@ extension DependencyTreeGenerator {
 	/// laid out from them where the test turns `NodeRecordsObservation.laysOutRoots` on. A run no test observes builds
 	/// no tree beside the records.
 	static func plannedRootCode(of rootInfo: RootScopeInfo, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
-		let root = rootInfo.instantiable.concreteInstantiable.asSource
 		switch rootInfo.built {
 		case let .perType(code, _):
 			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`).
@@ -112,93 +111,111 @@ extension DependencyTreeGenerator {
 			guard let observer = NodeRecordsObservation.observer, let rootScope = rootInfo.rootScope else {
 				return try await scopeGenerator.generatePlan()
 			}
-			let seamTree = rootInfo.seamTree
-			// The work of making the records is no run's, so the tests that count a run's work count none of it.
-			let (world, records) = GenerationWork.$observer.withValue(nil) {
-				let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
-				let seamHoles = seamTree.map { $0.makeSeamHoles() }
-				return (world, NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) })
-			}
-			let nodeRecords: NodeRecords
-			switch records {
-			case let .success(made):
-				nodeRecords = made
-			case let .failure(refusal):
-				let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
-				observer(NodeRecordsReport(root: root, refusal: refusal.rawValue, everyRefusal: everyRefusal.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: rootInfo.treeForcers))
-				return try await scopeGenerator.generatePlan()
-			}
-			// A seam's own tree is compared and never laid out here: its initializers are written around its body. A root its
-			// records cannot lay out keeps its tree's code.
-			let laidOutCode: GeneratedCode? = if NodeRecordsObservation.laysOutRoots, rootInfo.ownSeamRoot == nil,
-			                                     case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
-			{
-				code
-			} else {
-				nil
-			}
-			// The tree's places are planned beside node records' so that the two are compared, even where the root is
-			// laid out from node records. There the laid-out code is the run's, so the tests that count a run's work count
-			// none of the tree's planning; the operation is typed for the reason `comparison(of:with:of:)` gives.
-			let observerOfTreeWork = laidOutCode == nil ? GenerationWork.observer : nil
-			let planned: PlannedTree = try await GenerationWork.$observer.withValue(observerOfTreeWork, operation: { () async throws -> PlannedTree in
-				try await Self.treeCode(of: scopeGenerator, besideRecordsBody: nodeRecords.rootBody)
-			})
-			let (treeCode, placeComparisons) = planned
-			// A root laid out from the per-type plan of its cycles holds call places where the tree builds or closes on a place,
-			// so its records are compared with the tree by the code alone, byte for byte.
-			let comparisons = nodeRecords.cycleVariants.isEmpty ? placeComparisons : [(
-				differences: laidOutCode.map { $0.spelled() == treeCode.spelled() } == false ? ["root: the code laid out from node records differs from the tree’s"] : [],
-				treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +),
-			)]
-			// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
-			// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
-			// texts are equal. A seam's own tree is never laid out here, so the difference fails there.
-			let holdsDifferenceOfOptionalParameter = comparisons.contains { comparison in
-				// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root that keeps its tree.
-				comparison.differences.contains { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }
-			}
-			let comparedCode: GeneratedCode? = if laidOutCode == nil, holdsDifferenceOfOptionalParameter, rootInfo.ownSeamRoot == nil,
-			                                      case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
-			{
-				code
-			} else {
-				laidOutCode
-			}
-			// One variant serving a call that answers a read only if available and a call that does not differs from the
-			// tree's place at the second call, which only the laid-out text shows passing `nil`. Where the engine cannot lay
-			// the root out, nothing shows it, so the records are refused as before that merge (`nodeHasSeveralVariants`).
-			let differsOnlyByOptionalParameter = comparisons.allSatisfy { comparison in
-				// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root that keeps its tree.
-				comparison.differences.allSatisfy { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }
-			}
-			guard comparedCode != nil || !holdsDifferenceOfOptionalParameter || !differsOnlyByOptionalParameter else {
-				let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
-				observer(NodeRecordsReport(root: root, refusal: NodeRecordRefusal.nodeHasSeveralVariants.rawValue, everyRefusal: NodeRecordRefusal.allCases.filter { Set(everyRefusal + [.nodeHasSeveralVariants]).contains($0) }.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: rootInfo.treeForcers))
-				return treeCode
-			}
-			// A root whose tree's body holds nothing is compared nowhere.
-			for comparison in comparisons {
-				var report = NodeRecordsReport(
-					root: root,
-					refusal: laidOutCode == nil && NodeRecordsObservation.laysOutRoots ? NodeRecordRefusal.notLaidOut.rawValue : nil,
-					everyRefusal: [],
-					isLaidOutFromNodeRecords: laidOutCode != nil,
-					differences: comparison.differences,
-					recordCount: nodeRecords.recordCount,
-					treePlaceCount: comparison.treePlaceCount,
-					treeForcers: rootInfo.treeForcers,
-				)
-				report.comparedTexts = comparedCode.map { NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: $0.spelled()) }
-				observer(report)
-			}
-			return laidOutCode ?? treeCode
+			return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, observer: observer, declaredTypeNames: declaredTypeNames)
 		}
+	}
+
+	/// The plan of `rootInfo`'s tree, `scopeGenerator`, where a test observes node records: its records are compared with the
+	/// tree's places, and the root is laid out from them where the test asks. A function of its own, never inlined: every
+	/// root's code is planned on a task of its own, which holds `plannedRootCode`'s async frame while the tree is planned, and
+	/// this path's values, inlined there, grew that frame from 5.2 to 13.7 KB, held by every root of a module at once.
+	@inline(never)
+	private static func observedTreeCode(
+		of rootInfo: RootScopeInfo,
+		scopeGenerator: ScopeGenerator,
+		rootScope: ConstructionScope,
+		observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>,
+		declaredTypeNames: DeclaredTypeNames,
+	) async throws -> GeneratedCode {
+		let root = rootInfo.instantiable.concreteInstantiable.asSource
+		let seamTree = rootInfo.seamTree
+		// The work of making the records is no run's, so the tests that count a run's work count none of it.
+		let (world, records) = GenerationWork.$observer.withValue(nil) {
+			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
+			let seamHoles = seamTree.map { $0.makeSeamHoles() }
+			return (world, NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) })
+		}
+		let nodeRecords: NodeRecords
+		switch records {
+		case let .success(made):
+			nodeRecords = made
+		case let .failure(refusal):
+			let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
+			observer(NodeRecordsReport(root: root, refusal: refusal.rawValue, everyRefusal: everyRefusal.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: rootInfo.treeForcers))
+			return try await scopeGenerator.generatePlan()
+		}
+		// A seam's own tree is compared and never laid out here: its initializers are written around its body. A root its
+		// records cannot lay out keeps its tree's code.
+		let laidOutCode: GeneratedCode? = if NodeRecordsObservation.laysOutRoots, rootInfo.ownSeamRoot == nil,
+		                                     case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
+		{
+			code
+		} else {
+			nil
+		}
+		// The tree's places are planned beside node records' so that the two are compared, even where the root is
+		// laid out from node records. There the laid-out code is the run's, so the tests that count a run's work count
+		// none of the tree's planning; the operation is typed for the reason `comparison(of:with:of:)` gives.
+		let observerOfTreeWork = laidOutCode == nil ? GenerationWork.observer : nil
+		let planned: PlannedTree = try await GenerationWork.$observer.withValue(observerOfTreeWork, operation: { () async throws -> PlannedTree in
+			try await Self.treeCode(of: scopeGenerator, besideRecordsBody: nodeRecords.rootBody)
+		})
+		let (treeCode, placeComparisons) = planned
+		// A root laid out from the per-type plan of its cycles holds call places where the tree builds or closes on a place,
+		// so its records are compared with the tree by the code alone, byte for byte.
+		let comparisons = nodeRecords.cycleVariants.isEmpty ? placeComparisons : [(
+			differences: laidOutCode.map { $0.spelled() == treeCode.spelled() } == false ? ["root: the code laid out from node records differs from the tree’s"] : [],
+			treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +),
+		)]
+		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
+		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
+		// texts are equal. A seam's own tree is never laid out here, so the difference fails there.
+		let holdsDifferenceOfOptionalParameter = comparisons.contains { comparison in
+			// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root that keeps its tree.
+			comparison.differences.contains { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }
+		}
+		let comparedCode: GeneratedCode? = if laidOutCode == nil, holdsDifferenceOfOptionalParameter, rootInfo.ownSeamRoot == nil,
+		                                      case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
+		{
+			code
+		} else {
+			laidOutCode
+		}
+		// One variant serving a call that answers a read only if available and a call that does not differs from the
+		// tree's place at the second call, which only the laid-out text shows passing `nil`. Where the engine cannot lay
+		// the root out, nothing shows it, so the records are refused as before that merge (`nodeHasSeveralVariants`).
+		let differsOnlyByOptionalParameter = comparisons.allSatisfy { comparison in
+			// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root that keeps its tree.
+			comparison.differences.allSatisfy { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }
+		}
+		guard comparedCode != nil || !holdsDifferenceOfOptionalParameter || !differsOnlyByOptionalParameter else {
+			let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
+			observer(NodeRecordsReport(root: root, refusal: NodeRecordRefusal.nodeHasSeveralVariants.rawValue, everyRefusal: NodeRecordRefusal.allCases.filter { Set(everyRefusal + [.nodeHasSeveralVariants]).contains($0) }.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: rootInfo.treeForcers))
+			return treeCode
+		}
+		// A root whose tree's body holds nothing is compared nowhere.
+		for comparison in comparisons {
+			var report = NodeRecordsReport(
+				root: root,
+				refusal: laidOutCode == nil && NodeRecordsObservation.laysOutRoots ? NodeRecordRefusal.notLaidOut.rawValue : nil,
+				everyRefusal: [],
+				isLaidOutFromNodeRecords: laidOutCode != nil,
+				differences: comparison.differences,
+				recordCount: nodeRecords.recordCount,
+				treePlaceCount: comparison.treePlaceCount,
+				treeForcers: rootInfo.treeForcers,
+			)
+			report.comparedTexts = comparedCode.map { NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: $0.spelled()) }
+			observer(report)
+		}
+		return laidOutCode ?? treeCode
 	}
 
 	/// The report of a root laid out from `layout`, its node records, beside `tree`, the tree a test builds for it: every
 	/// way the records differ from the tree's places, and each fact a check of the tree reads that the records' answer
 	/// for it misses (`TreeForcer`).
+	/// Never inlined, for the reason `observedTreeCode(of:scopeGenerator:rootScope:observer:declaredTypeNames:)` gives.
+	@inline(never)
 	private static func comparison(of layout: NodeRecordsLayout, with tree: ScopeGenerator, of instantiable: Instantiable) async throws -> NodeRecordsReport {
 		// The work of planning it is no run's, so the tests that count a run's work count none of it. Swift 6.4 (Xcode 27.2)
 		// reports "ambiguous use of 'withValue'" between `TaskLocal.withValue`'s two async overloads, one of them

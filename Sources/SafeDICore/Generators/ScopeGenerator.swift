@@ -9320,7 +9320,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames,
 				fillPlaceBindings: fillPlaceBindings,
 			)
-			return .place(PlacePlan(code: fillCode))
+			return Self.fillPlace(fillCode)
 		case let .alias(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
 			return aliasPlace(
 				of: property,
@@ -9338,6 +9338,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	// grew that frame by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
 
 	/// The place of a scope that closes a cycle, written as `closingCode`.
+	/// The place of a fill, `code`, which is hosted as its text until fills are planned (`.claude/rules/emission-decisions.md`).
+	/// Never inlined, as the functions below are not, so that the place's plan takes no slot in `generatePropertyCode`'s frame.
+	@inline(never)
+	private static func fillPlace(_ code: GeneratedCode) -> GeneratedCode {
+		.place(PlacePlan(code: code))
+	}
+
 	@inline(never)
 	private func closingPlace(
 		closingCode: String,
@@ -10369,6 +10376,41 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		fillPlaceBindings: FillPlaceBindings,
 	) async throws -> GeneratedCode {
 		guard let child = propertiesToGenerate.first, let property = child.property else { return .empty }
+		let childCode = try await generateProperties(
+			codeGeneration: codeGeneration,
+			propertiesGeneratedLater: fillBodyPropertiesGeneratedLater(propertiesGeneratedLater),
+			enclosingFunctionNames: enclosingFunctionNames,
+			leadingMemberWhitespace: Self.standardIndent,
+			fillPlaceBindings: fillPlaceBindings,
+		).statements
+		return fillCode(
+			of: hole,
+			child: child,
+			property: property,
+			functionName: functionName,
+			isSendable: isSendable,
+			takesPayloadFields: takesPayloadFields,
+			sharesFillBody: sharesFillBody,
+			fillPlaceBindings: fillPlaceBindings,
+			writing: childCode,
+		)
+	}
+
+	/// The function `generateFillCode` returns, around `childCode`, its tree's code. Never inlined: the task that plans the fill
+	/// holds `generateFillCode`'s async frame while its tree is planned, and what this function decides and spells, inlined
+	/// there, grew that frame from 5.9 to 11.2 KB.
+	@inline(never)
+	private func fillCode(
+		of hole: SeamSignature.Hole,
+		child: ScopeGenerator,
+		property: Property,
+		functionName: String,
+		isSendable: Bool,
+		takesPayloadFields: Bool,
+		sharesFillBody: Bool,
+		fillPlaceBindings: FillPlaceBindings,
+		writing childCode: [GeneratedCode],
+	) -> GeneratedCode {
 		let sharesBody = sharesFillBody
 		// A field is bound where the tree reads it, or where a site inside the fill – one of the seam whose tree the fill
 		// is generated in – carries this binding in its own struct, unless the fill reads it from the caller's scope: one bound
@@ -10403,13 +10445,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			)
 			observer(FillSignatureObservation(written: written, spelledFromRecord: record.spelledSignature(functionName: functionName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		}
-		let childCode = try await generateProperties(
-			codeGeneration: codeGeneration,
-			propertiesGeneratedLater: fillBodyPropertiesGeneratedLater(propertiesGeneratedLater),
-			enclosingFunctionNames: enclosingFunctionNames,
-			leadingMemberWhitespace: indent,
-			fillPlaceBindings: fillPlaceBindings,
-		).statements
 		// A caller's own value the fill reads from its mock root's binding is bound under its label from the name the root binds
 		// it under, where that is not the label.
 		let rebindings = fillCallerReads.mockRootRebindings(rootBindingNames: fillPlaceBindings.rootBindingNames).map { GeneratedCode.text("\(indent)let \($0.label) = \($0.rootBindingName)") }
@@ -10684,6 +10719,29 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		builderFunctionNames: BuilderFunctionNames,
 		fillPlaceBindings: FillPlaceBindings,
 	) async throws -> String {
+		// The narrowest tier's body holds the tree, the one thing awaited here. A seam's root body plans its children at once,
+		// as a root of the dependency tree does, where its module plans few trees (`ConcurrentChildCode`).
+		let generatedProperties = try await ConcurrentChildCode.$plansChildrenAtOnce.withValue(ConcurrentChildCode.seamRootsPlanChildrenAtOnce) {
+			try await generateProperties(
+				propertiesGeneratedLater: propertiesGeneratedLater,
+				enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames,
+				leadingMemberWhitespace: "\(Self.standardIndent)\(Self.standardIndent)",
+				fillPlaceBindings: fillPlaceBindings,
+			).statements
+		}
+		return try seamRootCode(instantiable: instantiable, seamRoot: seamRoot, unavailableProperties: unavailableProperties, writing: generatedProperties)
+	}
+
+	/// The code `generateSeamRootCode` returns, around `generatedProperties`, the narrowest tier's tree. Never inlined: the
+	/// task that plans a seam's root holds `generateSeamRootCode`'s async frame while its tree is planned, and what this
+	/// function decides and spells, inlined there, grew that frame from 7.8 to 11.5 KB, held by every seam of a module at once.
+	@inline(never)
+	private func seamRootCode(
+		instantiable: Instantiable,
+		seamRoot: SeamRoot,
+		unavailableProperties: Set<Property>,
+		writing generatedProperties: [GeneratedCode],
+	) throws -> String {
 		let signature = seamRoot.signature
 		let typeName = instantiable.concreteInstantiable.asSource
 		let initializerKeyword = "\(instantiable.declarationType == .classType ? "convenience " : "")init"
@@ -10729,16 +10787,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			let body: String
 			if index == signature.tiers.count - 1 {
 				// The narrowest tier builds the tree, which reads each builder by its internal name, its parameter's name.
-				// A seam's root body plans its children at once, as a root of the dependency tree does, where its module plans
-				// few trees (`ConcurrentChildCode`).
-				let generatedProperties = try await ConcurrentChildCode.$plansChildrenAtOnce.withValue(ConcurrentChildCode.seamRootsPlanChildrenAtOnce) {
-					try await generateProperties(
-						propertiesGeneratedLater: propertiesGeneratedLater,
-						enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames,
-						leadingMemberWhitespace: bodyIndent,
-						fillPlaceBindings: fillPlaceBindings,
-					).statements
-				}
 				// A test that observes node records compares this body with theirs.
 				NodeRecordsObservation.rootBodyObserver?(generatedProperties)
 				let argumentList = try instantiable.generateArgumentList(
