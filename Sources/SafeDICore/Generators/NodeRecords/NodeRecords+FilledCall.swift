@@ -128,7 +128,8 @@ struct FilledCallRecords: Sendable {
 			else { continue }
 			fills.append(Fill(
 				facts: facts,
-				signature: signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key) || keysInsideSendableFunction.contains(facts.key)),
+				// A seam's call has no override closure.
+				signature: signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key) || keysInsideSendableFunction.contains(facts.key), isCalledByOverrideClosure: false),
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
@@ -188,13 +189,17 @@ struct FilledCallRecords: Sendable {
 
 	/// The record of the function of the fill `facts` are of: how it takes and binds its case's values, as the tree writes it
 	/// (`ScopeGenerator.generateFillCode`).
-	static func signature(of facts: FillFacts, isSendable: Bool) -> FillSignature {
+	/// - Parameter isCalledByOverrideClosure: Whether an override closure of the call is handed a function over the fill,
+	///   which then takes each field of its payload by itself (`PublicMockFilledCallRecords.overrideFillsByLabel`).
+	static func signature(of facts: FillFacts, isSendable: Bool, isCalledByOverrideClosure: Bool) -> FillSignature {
 		let hole = facts.hole
 		let form: FillSignature.Form
 		var bound = [FillSignature.BoundValue]()
 		if facts.takesPayloadFields {
 			// No fill of a root's call reads its inner scopes (`FillFacts.readsInnerScopes`).
 			form = .wrapperBuilder(parameters: facts.memberParameters, innerScopeLabels: [])
+		} else if isCalledByOverrideClosure {
+			form = .payloadFields(parameters: facts.payloadFields + facts.parametersTaken)
 		} else {
 			let valuesType = hole.valuesType(qualifiedBy: hole.scopeSeamType)
 			// A seam's carrier hands the fill the case's values as arguments.
