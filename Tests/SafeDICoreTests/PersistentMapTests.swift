@@ -92,12 +92,12 @@ struct PersistentMapTests {
 		}
 		// A thousand other hashes: the chance that none shares the sharing keys' first digit, and so none splits their slot,
 		// is (31/32)^1000, below 10^-13.
-		let others = (1...1000).map { CollidingKey(id: 1000 + $0, bucket: $0) }
+		let others = (1...1_000).map { CollidingKey(id: 1_000 + $0, bucket: $0) }
 		for key in others {
 			map[key] = key.id
 		}
 
-		#expect(map.count == 1003)
+		#expect(map.count == 1_003)
 		#expect(sharing.map { map[$0] } == [0, 1, 2])
 		#expect(others.allSatisfy { map[$0] == $0.id })
 	}
