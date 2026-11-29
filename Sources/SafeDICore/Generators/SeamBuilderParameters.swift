@@ -56,6 +56,8 @@ extension DependencyTreeGenerator {
 		guard generator.containsBuildSite || generator.passesUpBuilder else { return HolesAndPlaces() }
 		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
 		let sites = buildSites(in: generator)
+		// Each own site's key, in the order the tree reaches the sites, which every return below hands on.
+		let siteIDBySitePath = Dictionary(sites.enumerated().map { ($0.element.sitePath, SeamSiteID(ordinal: Int32($0.offset))) }, uniquingKeysWith: { first, _ in first })
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
 		// What the calls inside the fills of each seam call on a place's path hide from those fills, by the call's identity.
 		var hiddenByCall = [ObjectIdentifier: [String: FillReentryHidings]]()
@@ -547,9 +549,9 @@ extension DependencyTreeGenerator {
 				if assembledPlaces != nil {
 					GenerationWork.record(1, by: .presentingSeamHolesWithoutPlaceGraph)
 				}
-				return HolesAndPlaces(holes: sortedHoles)
+				return HolesAndPlaces(holes: sortedHoles, siteIDBySitePath: siteIDBySitePath)
 			}
-			return HolesAndPlaces(holes: sortedHoles, places: assembledPlaces.places(presentedWith: presentationByCase), caseIndexBySite: assembledCaseIndexBySite)
+			return HolesAndPlaces(holes: sortedHoles, places: assembledPlaces.places(presentedWith: presentationByCase), caseIndexBySite: assembledCaseIndexBySite, siteIDBySitePath: siteIDBySitePath)
 		}
 		// The paths to the calls that close cycles, after every place's and call's: where a cycle re-enters a scope is a fact
 		// of the route, which the graph's query reads from these levels.
@@ -650,7 +652,7 @@ extension DependencyTreeGenerator {
 			caseIndexBySite[hole.site] = caseIndex
 		}
 		var holesAndPlaces = HolesAndPlaces(holes: sortedHoles, places: places, caseIndexBySite: caseIndexBySite, observedPlaceLevels: observedPlaceLevels)
-		holesAndPlaces.siteIDBySitePath = Dictionary(sites.enumerated().map { ($0.element.sitePath, SeamSiteID(ordinal: Int32($0.offset))) }, uniquingKeysWith: { first, _ in first })
+		holesAndPlaces.siteIDBySitePath = siteIDBySitePath
 		if presentsAssembledPlacesBesideWalk, let assembledPlaces {
 			_ = presentPassedUpPlaces(in: assembledPlaces)
 			holesAndPlaces.assembledBesideWalk = (assembledPlaces.places(presentedWith: presentationByCase), assembledCaseIndexBySite)
