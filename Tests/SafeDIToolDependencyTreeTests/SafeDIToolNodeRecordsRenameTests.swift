@@ -221,7 +221,8 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 				"public protocol Auth {}",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		let screenReports = reports.filter { $0.root == "Screen" }
+		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
+		let screenReports = reports.filter { $0.root == "Screen" && $0.placesDraftDifferences == nil }
 		#expect(screenReports.map(\.refusal) == [nil])
 		#expect(screenReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(screenReports.flatMap(\.differences) == [])
