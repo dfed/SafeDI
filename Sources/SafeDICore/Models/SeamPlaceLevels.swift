@@ -191,7 +191,7 @@ public struct SeamComposedBuildersComparison: Sendable {
 			holes = shaped.holes
 			builders = shaped.builders
 			scopeEnums = shaped.scopeEnums
-			builderByCase = shaped.builderByCase
+			builderLabelByHole = shaped.holesWithBuilders.map(\.builder.label)
 			callRoutes = shaped.callRoutes
 			routeMembers = shaped.holes.map { shaped.routeMembersBySite[$0.site] }
 		}
@@ -199,7 +199,8 @@ public struct SeamComposedBuildersComparison: Sendable {
 		public let holes: [SeamSignature.Hole]
 		public let builders: [SeamSignature.Builder]
 		public let scopeEnums: [SeamSignature.ScopeEnum]
-		public let builderByCase: [Int]
+		/// The label of the builder of each of `holes`, in its order (`ShapedBuilders.holesWithBuilders`).
+		public let builderLabelByHole: [String]
 		public let callRoutes: [SeamSignature.CallRoute]
 		/// The member each step of each hole's route calls, in `holes`' order.
 		public let routeMembers: [[SeamSignature.Hole.RouteStep.Member?]?]

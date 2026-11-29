@@ -42,8 +42,8 @@ extension SeamComposedBuildersComparison {
 		if bytes(of: tree.scopeEnums) != bytes(of: facts.scopeEnums) {
 			parts.append("scopeEnums")
 		}
-		if tree.builderByCase != facts.builderByCase {
-			parts.append("builderByCase")
+		if tree.builderLabelByHole != facts.builderLabelByHole {
+			parts.append("builderLabelByHole")
 		}
 		if String(describing: tree.callRoutes) != String(describing: facts.callRoutes) {
 			parts.append("callRoutes")
@@ -89,7 +89,7 @@ extension SeamComposedBuildersComparison {
 			case "scopeEnums": firstDifference(tree.scopeEnums, facts.scopeEnums)
 			case "callRoutes": firstDifference(tree.callRoutes, facts.callRoutes)
 			case "routeMembers": firstDifference(tree.routeMembers, facts.routeMembers)
-			default: "\(tree.builderByCase) / \(facts.builderByCase)"
+			default: firstDifference(tree.builderLabelByHole, facts.builderLabelByHole)
 			}
 			text += "\(part) \(difference)\n"
 		}
