@@ -160,7 +160,7 @@ extension NodeRecords {
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
-	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordSources) -> [BuiltPlaceRecord]? {
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [BuiltPlaceRecord]? {
 		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
 		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in

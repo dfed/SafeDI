@@ -81,6 +81,10 @@ enum NodeRecordsChecks {
 	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
 	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
 
+	/// Handed each comparison of a mock's whole text laid out from node records with the walk's, with what the approved
+	/// mock differences judge of it, which no test's report observer is: a test whose subject is that the comparison runs.
+	@TaskLocal static var wholeMockTextObserver: TaskLocalFunction<@Sendable (_ report: NodeRecordsReport, _ approvedEntries: [String], _ differences: [String]) -> Void>?
+
 	/// Whether the runs inside share their module's mock worlds, whatever the sweep's switch says, as
 	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
 	@TaskLocal static var pinnedSharesMockWorlds: Bool?
@@ -260,6 +264,7 @@ enum NodeRecordsChecks {
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
+		let wholeMockTextObserver = wholeMockTextObserver
 		// The walk of a world's declarations must find a cycle member may be built two ways wherever the records' per-type plan of cycles holds a
 		// variant: where it finds none, a run no test observes keeps a root on its tree that the plan lays out.
 		let enclosingCycleVariantsWalkObserver = NodeRecordsObservation.cycleVariantsWalkObserver
@@ -305,7 +310,8 @@ enum NodeRecordsChecks {
 							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
-								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+								let kind = difference.contains(": holdsCall is ") ? "holdsCall" : "other"
+								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
 							}
 							if let reportPath {
 								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
@@ -314,6 +320,8 @@ enum NodeRecordsChecks {
 							// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
 							if !report.comparesWholeMockText {
 								enclosingObserver?(report)
+							} else {
+								wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
 							}
 						}) {
 							try await body()

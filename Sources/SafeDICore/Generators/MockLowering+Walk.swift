@@ -289,8 +289,9 @@ extension ScopeGenerator {
 			let mockRootHoles = mockBuilders.flatMap { builders in
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
-			// A public mock's root is laid out from its records where they hold every form it builds
-			// (`NodeRecords.publicMockRootRefusal(in:)`); its calls' level functions are observed from them either way.
+			// A public mock's root is laid out from its records wherever they make every form its world holds
+			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
+			// fills, where they refuse it.
 			if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
@@ -327,7 +328,18 @@ extension ScopeGenerator {
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).
 		if let publicMockRoot {
 			// A public mock's parameters named apart and its values passed `nil`, as the internal mock's.
-			return Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: surface, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
+			let result = Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: surface, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
+			// Where a test observes node records, the whole public mock laid out from them is compared with the walk's, as an
+			// internal mock's is below: without it no text of a public mock laid out from records reaches the approved
+			// differences, and the root's report counts only its places' records.
+			if let walked {
+				DependencyTreeGenerator.reportMockTextDifferences(
+					of: instantiable.concreteInstantiable.asSource,
+					walked: Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context).code,
+					laidOut: result.code,
+				)
+			}
+			return result
 		} else {
 			let code = Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
 			// Where a test observes node records, the whole mock laid out from them is compared with the walk's.

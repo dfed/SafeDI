@@ -581,9 +581,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		// The run of the module the public mock is declared in leaves it unbuilt. `Root` calls it, with no builder to fill or
-		// pass up and every parameter of the mock its tier takes, so no check of calls can find anything in its tree, and it
-		// is left unbuilt, as `Leaf` is, whose world reaches no other module's public mock.
+		// The run of the module the public mock is declared in leaves it unbuilt. `Root` calls it, with no
+		// builder to fill or pass up and every parameter of the mock its tier takes, so no check of calls can find anything
+		// in its tree, and it is left unbuilt, as `Leaf` is, whose world reaches no other module's public mock.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Leaf", outcome: MockRootTreeSkipReport.leftUnbuilt),
@@ -722,7 +722,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Root`'s call fills `Screen`'s builder of `Service` with a constant its own module builds, which its world holds and
-		// its records write, so nothing reads its tree. `Screen` keeps its own for its hole, which its world does not hold yet.
+		// its records write, so nothing reads its tree.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck"),
 			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
@@ -1306,7 +1306,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let (_, reports) = try await observingSkipReports(leavesTreesUnbuilt: true) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 		}
-		// `Screen`'s records refuse the value it receives only if available, so its tree is built after all.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
 			MockRootTreeSkipReport(root: "Root", outcome: "treeCheck"),
