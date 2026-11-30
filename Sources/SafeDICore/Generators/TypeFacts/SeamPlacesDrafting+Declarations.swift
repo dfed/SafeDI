@@ -60,7 +60,9 @@ struct SeamPlacesDeclarationDrafter {
 		let child = targets[edge]
 		let node = world.graph.nodes[Int(child)]
 		guard node.alias == nil, !node.key.isFill else { return nil }
-		let receivedByTree = world.receives.received.columns(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
+		// The tree receives what the fills of the seam calls in it receive: a type above the seam that built the tree would
+		// hand the fills their values too.
+		let receivedByTree = world.receives.receivedIncludingFills(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
 		guard receivedByTree.allSatisfy({ receivedLabels.contains($0) || $0 == property.label }) else { return nil }
 		return SeamPlacesDraftedBuildability(
 			labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted(),
@@ -144,7 +146,9 @@ struct SeamPlacesDeclarationDrafter {
 				accessCause: fieldAccess?.cause,
 				declaringType: declaringType,
 				declarationLocation: binding.declarationLocation < 0 ? nil : world.declarationLocations[Int(binding.declarationLocation)],
-				isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable,
+				// Only a seam parameter's field is received only if available (`declaration(of:)` of a parameter below), as the
+				// tree's path declarations hold it: a value renamed only if available is bound as its optional form.
+				isReceivedOnlyIfAvailable: false,
 				parameterTakingType: binding.parameterTakingType < 0 ? nil : world.typeTable[Int(binding.parameterTakingType)],
 				isSeamParameter: binding.isSeamParameter,
 			),
