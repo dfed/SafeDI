@@ -252,7 +252,7 @@ extension DependencyTreeGenerator {
 		// root is handed its parameters (`SeamTree.rootDeclarations`), which no world of the module's set holds.
 		guard let world = rootInfo.ownSeamRoot == nil
 			? await typeFacts.facts(of: rootScope, forMockGeneration: false, readBy: .plannedCode)?.world
-			: TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+			: ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
 		else {
 			return try await scopeGenerator.generatePlan()
 		}
@@ -577,12 +577,18 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
+	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
+	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
+		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+	}
+
 	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
 	/// or `nil` where they refuse its world or the engine cannot lay every statement out.
 	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames: DeclaredTypeNames) -> GeneratedCode? {
 		guard let rootScope = rootInfo.rootScope else { return nil }
 		let seamTree = rootInfo.seamTree
-		let world = TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: seamTree?.rootDeclarations ?? [])
+		let world = ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
 		// Anything the records throw keeps the root's tree, which reports the world's errors (`NodeRecords.refusingWhatRecordsThrow(_:)`).
 		guard case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ () throws -> GeneratedCode? in
 			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames))
