@@ -115,10 +115,6 @@ extension TypeKeyLayout {
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))
-		} else if keysPlacesByForm, record.isErased, !bodies[body].statements.isEmpty {
-			// The path key writes the function of an erased place that holds a statement apart from the function of a place
-			// that builds the type as it is; one whose body is its call alone calls its twin's.
-			key.append(parts.id(of: .text("erased")))
 		}
 		// A function that writes `return` before a lone value is another function's text.
 		if record.functionAlwaysWritesReturn {
