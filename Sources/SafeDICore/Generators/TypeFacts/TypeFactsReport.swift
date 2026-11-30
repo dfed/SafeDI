@@ -204,7 +204,7 @@ public struct TypeFactsReport: Sendable {
 				sourceDescriptions(graph.sources(ofCall: call - graph.calls(of: VariantID(variant)).startIndex, of: VariantID(variant)))
 			}
 		}
-		rootSources = sourceDescriptions(graph.variants.rootSources[...])
+		rootSources = graph.hasRoot ? sourceDescriptions(graph.variants.rootSources(ofRoot: 0)) : []
 		variantMadeAgainCallSources = (0..<graph.variantCount).map { variant in
 			graph.madeAgainCalls(of: VariantID(variant)).indices.map { call in
 				sourceDescriptions(graph.sources(ofMadeAgainCall: call - graph.madeAgainCalls(of: VariantID(variant)).startIndex, of: VariantID(variant)))
