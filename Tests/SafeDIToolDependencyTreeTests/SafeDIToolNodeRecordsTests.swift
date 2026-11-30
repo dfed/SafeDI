@@ -818,8 +818,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesARecordPerNode_whenTheTreeReachesEachNodeOnExponentiallyManyPaths() async throws {
-		// Soundness rule 5: each layer builds the next twice, so there is a place per path, and node records one record per
-		// node.
+		// Soundness rule 5: each layer builds the next twice, so a tree would have a place per path (16 and 256), and node
+		// records have one record per node.
 		var counts = [Int]()
 		for layerCount in [4, 8] {
 			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let layer: Layer1"])]
