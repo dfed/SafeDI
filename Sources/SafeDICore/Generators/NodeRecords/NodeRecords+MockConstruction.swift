@@ -150,7 +150,7 @@ extension NodeRecords {
 		let isConfiguredForChildren = isConfiguredMockNode(declaration, in: world)
 		let isConfigured = isOverriddenByConfiguration(declaration, in: world)
 		// A public mock's configured node takes its type's module-level configuration (`NodeRecords+PublicMockRoot.swift`).
-		let publicMock = world.mockRootNames.recordsPublicConstructions ? world.mockRootNames.publicMock : nil
+		let publicMock = world.mockRootNames.publicMock
 		let slotType = publicMock.flatMap { isConfigured ? $0.configurationType(of: instantiable.concreteInstantiable) : nil }
 			?? mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
 		// A function that takes the places its world's cycles enter is handed its configuration with them, in one argument,

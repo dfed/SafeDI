@@ -375,6 +375,62 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsCallersViewFindingOfWorld_whenPublicMockLeftUnbuiltReachesDeclarationItsCallersCannotSee(leavesTreesUnbuilt: Bool) async {
+		// `Board`'s world builds `Feed`, which a directory `Mid`'s configuration adds declares, so its callers compute
+		// another signature; a mock left unbuilt reports the callers' view, as one that keeps its tree does.
+		await assertThrowsMultiModuleError(inModule: "Mid", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["Mid"]!.compilerPath(of: "Board.swift")).path):4:29: error: SafeDI cannot generate the public mock of `Board`: its signature depends on `Feed`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Feed` in a file of this module, or of a module it depends on.
+			"""
+		}) {
+			_ = try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
+							"""
+							import SafeDI
+
+							@Instantiable
+							public struct Feed: Instantiable {
+							    public init(token: String) {
+							        self.token = token
+							    }
+
+							    @Received let token: String
+							}
+							""",
+						], isCheckoutPackage: true),
+						ModuleFixture(
+							name: "Mid",
+							packageName: "mid",
+							swiftFileContentByFilePath: [
+								"Board.swift": """
+								import SafeDI
+								import Vendor
+
+								@Instantiable(generateMock: .public)
+								public struct Board: Instantiable {
+								    public init(feed: Feed) {
+								        self.feed = feed
+								    }
+
+								    @Instantiated let feed: Feed
+								}
+								""",
+								"SafeDIConfiguration.swift": "#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])",
+							],
+							dependencies: ["Vendor"],
+						),
+					],
+					integration: .swiftPackagePlugin,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+	}
+
 	@Test
 	mutating func mock_keepsTreeOnlyOfRootCallingAnotherModulesPublicMock_whenModuleSeesThatPublicMock() async throws {
 		let modules = [

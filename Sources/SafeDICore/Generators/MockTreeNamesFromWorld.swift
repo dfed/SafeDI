@@ -892,7 +892,7 @@ public enum MockTreeNamesObservation {
 		context: PublicMockContext,
 	) -> MockTreeNamesReport {
 		func diagnostics(_ findings: [PublicMockFinding]) -> String {
-			findings.flatMap(\.sourceDiagnostics).map(\.description).joined(separator: "; ")
+			findings.flatMap { $0.sourceDiagnostics }.map(\.description).joined(separator: "; ")
 		}
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
 		var declarationVisits = 0
@@ -956,7 +956,7 @@ public enum MockTreeNamesObservation {
 				))
 				func findings(_ parameters: ScopeGenerator.MockRootParameters, builtFrom instantiables: [Instantiable]) -> String {
 					ScopeGenerator.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: instantiables, context: publicMockContext)
-						.flatMap(\.sourceDiagnostics)
+						.flatMap { $0.sourceDiagnostics }
 						.map(\.description)
 						.joined(separator: "; ")
 				}
