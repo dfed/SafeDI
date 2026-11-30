@@ -71,9 +71,11 @@ extension NodeRecords {
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordSources, slots: MockEnteredSlots) -> [PassedArgument] {
 		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable)
+		// A parent that takes the places is in the declaration's group, and is handed the same form.
+		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
 		let held: ValuePath = takesMockEnteredPlaces(parent, in: slots)
 			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-			: .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
+			: .rootDeclaration(form.noneEnteredName)
 		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
 		let configuration: ValuePath = if leavesOut {
@@ -112,7 +114,7 @@ extension NodeRecords {
 			// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 			PassedArgument(
 				parameterName: ReservedName.mockEnteredPlacesParameterName,
-				type: .simple(name: ReservedName.mockEnteredTypeName, generics: [configurationType]),
+				type: .simple(name: form.enteredTypeName, generics: [configurationType]),
 				value: value,
 				staysOutsideSendableFunctions: !slots.handsPlacesToSendableFunction,
 			),
@@ -193,7 +195,7 @@ extension NodeRecords {
 	///
 	/// A value a function builds of an argument that is not `Sendable` cannot be sent, and the closure that calls a
 	/// `@Sendable` function captures the places it hands, so there `mock()` declares the places in their `Sendable` form
-	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable:entersNearest:passes:leavesOut:slotCount:)`), which holds only configurations
+	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`), which holds only configurations
 	/// of the `Sendable` form: the root's lowering, which knows which types take that form, refuses the world where one
 	/// of these does not, as `mockActor` where an actor is sent the value and otherwise as `sendable`
 	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`).
@@ -206,8 +208,13 @@ extension NodeRecords {
 	/// configuration takes that form is built inside a `@Sendable` function somewhere in a mock's tree, and so is every
 	/// type it configures beneath it there (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), so only the
 	/// types handed the places are listed.
+	///
+	/// Where only some groups of the functions that take the places build a value an actor is sent, only those groups take
+	/// the `Sendable` places, declared beside the plain places of the others
+	/// (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`), and only their types are listed.
 	static func mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in world: some NodeRecordSources, slots: MockEnteredSlots) -> MockConfigurationTypeNamesThatMustBeSendable? {
-		let declarationsHandedPlaces = (1..<Int32(world.declarationCount)).filter { takesMockEnteredPlaces($0, in: slots) }
+		let declaresPlainPlacesBeside = !slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty
+		let declarationsHandedPlaces = (1..<Int32(world.declarationCount)).filter { takesMockEnteredPlaces($0, in: slots) && (!declaresPlainPlacesBeside || slots.isHandedSendablePlacesBesidePlainByDeclaration[Int($0)]) }
 		let actorIsSentValue = declarationsHandedPlaces.contains { declaration in
 			world.parents(of: declaration).contains { isActorBuiltWithInitializer($0.parent, in: world) }
 		}
@@ -215,6 +222,7 @@ extension NodeRecords {
 		return MockConfigurationTypeNamesThatMustBeSendable(
 			typeNames: Set(declarationsHandedPlaces.map { world.scope(of: $0).instantiable.concreteInstantiable.asSource }),
 			refusalWhereOneIsNot: actorIsSentValue ? .mockActor : .sendable,
+			declaresPlainPlacesBeside: declaresPlainPlacesBeside,
 		)
 	}
 
@@ -225,6 +233,14 @@ extension NodeRecords {
 		let typeNames: Set<String>
 		/// The kind the world is refused as where one of the types' configurations is not of the `Sendable` form.
 		let refusalWhereOneIsNot: NodeRecordRefusal
+		/// Whether `mock()` declares the `Sendable` places beside plain places of its other cycles
+		/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
+		let declaresPlainPlacesBeside: Bool
+
+		/// The forms `mock()` declares the places in, in the order it declares them.
+		var placesDeclarationForms: [MockEnteredPlacesDeclarationForm] {
+			declaresPlainPlacesBeside ? [.plain, .sendableBesidePlain] : [.sendable]
+		}
 
 		/// The kind the world is refused as, or none where every type's configuration is among
 		/// `sendableConfigurationTypeNames`.
