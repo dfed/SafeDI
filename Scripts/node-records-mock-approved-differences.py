@@ -13,7 +13,8 @@ rewrite that applies fails; no rewrite ignores a root. Entries: 1+2 (a function 
 once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly), 4 (a
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
-written again before each nested copy of the function it stands before).
+written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
+`__safeDI_mock`, whose functions are handed their module-level configuration).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
@@ -524,14 +525,15 @@ def reference(newline,name,hoisted,kept=(),rebound=frozenset()):
                 raise SystemExit('a call that closes on a function hands it a name bound again since that function')
     kept=[a for a in split_top(call.group(1)) if not any(a in (label+': '+label,label.strip('`')+': '+label) for label in labels)]
     return newline[:call.start(1)]+', '.join(kept)+newline[call.end(1):]
-def unhoist(text,walk=None):
+def unhoist(text,walk=None,mock=None):
+    mock=mock or MOCK
     lines=text.split('\n')
     res=[];i=0
-    walk_mocks=mock_bodies(walk)[1:] if walk is not None else []
-    if len(walk_mocks)!=len(mock_bodies(text))-1: walk_mocks=[]
+    walk_mocks=mock_bodies(walk,mock)[1:] if walk is not None else []
+    if len(walk_mocks)!=len(mock_bodies(text,mock))-1: walk_mocks=[]
     number=-1
     while i<len(lines):
-        if MOCK.match(lines[i]):
+        if mock.match(lines[i]):
             number+=1
             # entry 20, the places enum: the parameters the walk's functions declare in this mock, by indentation
             # and name, which decide only whether a parameter the records declare too is left declared
@@ -639,6 +641,14 @@ def unhoist(text,walk=None):
         else:
             res.append(lines[i]);i+=1
     return '\n'.join(res)
+# entry 48 (public-mock lane, confirmed 11-30 00:47Z): a public mock's body is in its generated-only function, whose
+# configured nodes the records build in functions handed their module-level configuration and declared once in that
+# body, as 1+2's are in an internal mock's; the walk nests them and reads each field by its whole path. The same
+# rewrite as 1+2, over the bodies of `__safeDI_mock`, whose signature takes `safeDIOverrides:` and no `safeDIBuilder:`
+# (a configured type's construction function, in its own extension, takes the builder and is no mock's body).
+PUBLIC_MOCK_BODY=re.compile(r'^    public (?:@\w+ )*static func __safeDI_mock\($')
+def e48(text,walk=None):
+    return unhoist(text,walk,PUBLIC_MOCK_BODY)
 def e8(text,walk=None):
     # a binding whose value is built by a static method of the stated type
     def f(m):
@@ -938,11 +948,12 @@ SAME_PLACE=re.compile(r'\b__safeDI_\w+\((?:[^()]*, )?(__safeDI_entered: __safeDI
 NEAREST_LINE=re.compile(r'^( +)let __safeDI_entered = __safeDI_entered\.entering\((__safeDI_nearest\w+): \.init\((.+), above: __safeDI_entered\)\)$')
 NEAREST_PLACE_LINE=re.compile(r'^( +)let __safeDI_place = __safeDI_entered\.\w+ \?\? \.init\(__safeDI_entered\.(__safeDI_nearest\w+)\?\.configuration \?\? (.+), above: __safeDI_entered\)$')
 PLACE_LINE=re.compile(r'^ +let (?:__safeDI_place = __safeDI_entered\.\w+ \?\? \.init\(safeDIOverrides, above: __safeDI_entered\)|safeDIOverrides = __safeDI_place\.configuration|__safeDI_entered = __safeDI_place\.enteredAbove\.entering\(\w+: __safeDI_place\))$')
-def mock_bodies(text):
+def mock_bodies(text,mock=None):
     """the text cut before each mock function, so that a fact is read from the walk's text of the same mock"""
+    mock=mock or MOCK
     parts=[[]]
     for line in text.split('\n'):
-        if MOCK.match(line): parts.append([])
+        if mock.match(line): parts.append([])
         parts[-1].append(line)
     return ['\n'.join(part) for part in parts]
 def per_mock(rewrite):
@@ -1956,7 +1967,7 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
