@@ -59,7 +59,8 @@ struct SafeDIToolGraphFuzzerPerTypePlanDrawTests {
 				try await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
 					continuation.yield((root, perPathReason))
 				}) {
-					try await GraphFuzzerOracle.toolOutcome(of: fixture)
+					// Node records lay out a root whose world they accept without asking the plan, so the run draws its trees.
+					try await GraphFuzzerOracle.toolOutcome(of: fixture, drawingTrees: true)
 				}
 			}
 			continuation.finish()
