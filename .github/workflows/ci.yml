@@ -1465,6 +1465,27 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
+          # The differential value-cell suites run on Linux only. Each of their
+          # tests compiles a generated program and runs it to compare the values
+          # it builds, which says what the generator writes, not what Xcode's
+          # compiler accepts: nothing in them needs Xcode, and CLAUDE.md runs a
+          # job on macOS only when it does. On macOS their compiles held the
+          # compile checks' queue: in run 46364212946 "Test Framework" of
+          # `seam-smoke-and-other-targets` reached its 65-minute limit with 1,413
+          # of the tests main's run 46353498008 finished in 30 minutes still
+          # waiting. "Build and Test on Linux" runs every one of them, and the
+          # line coverage check reads Linux's report with macOS's.
+          linux_only_suites=(
+            SafeDIToolMockTests.SafeDIToolMockKindsCycleValueTests
+            SafeDIToolMockTests.SafeDIToolMockKindsLazyCycleValueTests
+            SafeDIToolMockTests.SafeDIToolMockKindsLoopValueTests
+            SafeDIToolMockTests.SafeDIToolMockKindsNodeValueTests
+            SafeDIToolMockTests.SafeDIToolNodeRecordsMockCycleWalkTests
+          )
+          linux_only_skips=''
+          for suite in "${linux_only_suites[@]}"; do
+            linux_only_skips="$linux_only_skips --skip ^${suite//./\\.}(/|\$)"
+          done
           case "$PART" in
             all)
               selection=''
@@ -1500,7 +1521,7 @@ jobs:
               exit 1
               ;;
           esac
-          echo "selection=$selection" >> "$GITHUB_OUTPUT"
+          echo "selection=$selection$linux_only_skips" >> "$GITHUB_OUTPUT"
           echo "report-part=$report_part" >> "$GITHUB_OUTPUT"
       # GitHub's macOS images export ImageVersion (for example
       # 20261102.0473.1) from ~/.bashrc; it is not in the `env` context, so
