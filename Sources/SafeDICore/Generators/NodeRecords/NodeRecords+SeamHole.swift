@@ -187,12 +187,12 @@ extension NodeRecords {
 /// and the parameters of each function a lazy cycle closes on (`NodeRecords.lazilyInstantiatedInstanceProperties(handedBy:takingCycleParameters:holding:)`).
 struct HeldInstanceProperties {
 	/// The instances the seam's root reads through the wrappers it holds or is handed.
-	var root: Set<Property>
+	let root: Set<Property>
 	/// The parameters, in the generator's form, of each variant's function a lazy cycle closes on; empty where the world
 	/// holds no cycle, or no hole whose route reads them.
 	var cycleParametersByVariant = [[Property]]()
 	/// Each declaration's first variant, the one a node off every route of several paths is placed as.
-	var variantByDeclaration = [VariantID]()
+	let variantByDeclaration: [VariantID]
 
 	/// The parameters of the function of `declaration`'s first variant a lazy cycle closes on.
 	func cycleParameters(of declaration: DeclarationID) -> [Property] {
