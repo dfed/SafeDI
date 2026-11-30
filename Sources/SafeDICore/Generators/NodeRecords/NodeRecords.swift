@@ -662,6 +662,9 @@ struct NodeRecords: Sendable {
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
+		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
+		// (`writesSharedPlaceOnce`).
+		var writesSharedPlaceOnce = false
 		// In a world that holds a cycle, the cycle identities of the places on the path, by type, innermost last.
 		var cycleIdentitiesOnPathByType = [TypeID: [CycleID]]()
 		// Whether a call closes a cycle on a place of a type that a place above it builds as another property.
@@ -836,10 +839,15 @@ struct NodeRecords: Sendable {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
-					// builds it again.
-					guard !cycleVariantsBuilt[Int(callee)].contains(where: { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
+					// builds it again. A production world writes the shared place once, building its own variant, where only a
+					// twin's place is above: a constant and a lazily instantiated place of one label and type are laid out by
+					// one function, so the text is the tree's, and the comparison projects the places onto it. Where a place of the declaration
+					// itself is above, or in a mock's world, the world keeps its tree.
+					let builtAgainBeneathTwin = cycleVariantsBuilt[Int(callee)].filter { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }
+					guard builtAgainBeneathTwin.isEmpty || !world.isMockWorld && !builtAgainBeneathTwin.contains(where: { twins.holdsPlace(of: world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
+					writesSharedPlaceOnce = writesSharedPlaceOnce || !builtAgainBeneathTwin.isEmpty
 					// The shared place's closers close on places above on this path too, so what this path's places between
 					// declare is what those functions take as parameters, as a closer walked on this path registers it.
 					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
@@ -949,15 +957,12 @@ struct NodeRecords: Sendable {
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
-		// Whether a function takes a label a receive only if available reads as a lazily instantiated wrapper, or reads a
-		// wrapper's instance through it: each call of today's tree passes the wrapper or the value it sees, which the
-		// records' one set of instance properties per call does not follow yet, so such a world keeps its tree.
-		var takesWrapperReadOnlyIfAvailable = false
 		// `parameters` with each label today's function takes that the facts fold no parameter for: one its tree receives only
 		// if available from above it that a place between declares, which no call answers in a form it reads, so every call
 		// passes it `nil` (`cycleArguments(of:holding:at:inBodyOf:)`). Each is typed as today's tree
-		// types it (`CycleParameter`), and every parameter takes the order the facts give today's (`parameterOrder(of:among:in:)`);
-		// where the facts order a label not, `parameters` stay as they are, and the world keeps its tree.
+		// types it (`CycleParameter`), and every parameter takes the order the facts give today's, the label joined among them
+		// (`parameterOrder(of:among:joining:in:)`); where the facts order a label not, `parameters` stay as they are, and the
+		// world keeps its tree.
 		// The labels received only if available from above `variant`'s tree that a place between its function and a call that
 		// closes on it declares, which today's function takes. Neither the function's own label nor one its own scope declares
 		// or forwards is one: inside the function its own declaration is the nearest.
@@ -980,13 +985,16 @@ struct NodeRecords: Sendable {
 			}
 			let taken = parameterByLabel.count
 			let received = followedLabelsReceived[Int(variant)]
+			// The labels joined: the facts hide a label behind its nearest declaration, so they order one only where told to.
+			var joined = Set<WorldLabelID>()
 			for label in labelsTodaysFunctionTakesOnlyIfAvailable(of: variant) {
 				guard let labelID = world.labelID(spelled: label), parameterByLabel[labelID] == nil else { continue }
 				guard let forms = received[label], let (property, _) = CycleParameter.property(passing: forms, requiredForms: []) else { return parameters }
 				parameterByLabel[labelID] = TypeFactsParameter(property: property, readsInstanceOfWrapper: false)
+				joined.insert(labelID)
 			}
 			guard parameterByLabel.count > taken else { return parameters }
-			let order = world.parameterOrder(of: declaration, among: Set(parameterByLabel.keys), in: cycleFacts)
+			let order = world.parameterOrder(of: declaration, among: Set(parameterByLabel.keys), joining: joined, in: cycleFacts)
 			guard order.count == parameterByLabel.count else { return parameters }
 			return order.compactMap { parameterByLabel[$0] }
 		}
@@ -1027,11 +1035,6 @@ struct NodeRecords: Sendable {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
 			let factsParameters = closesOnPlacesBuiltAgain ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
-			for parameter in factsParameters where followedLabels.contains(parameter.property.label) {
-				takesWrapperReadOnlyIfAvailable = takesWrapperReadOnlyIfAvailable
-					|| parameter.readsInstanceOfWrapper
-					|| parameter.property.asUnwrappedProperty.propertyType.isLazilyInstantiated
-			}
 			var parameters = factsParameters.map(generatorForm(of:))
 			// A call that closes the cycle on its twin's place, in a mock's world, calls this variant's function, which the
 			// facts fold no parameter for where only the twin's own place is closed on: the function takes the twin's too.
@@ -1058,7 +1061,6 @@ struct NodeRecords: Sendable {
 				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
-			guard !takesWrapperReadOnlyIfAvailable else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		}
 		// A production call of another variant of a declaration whose place is on the path closes on that place, as today's
 		// tree closes it, where the facts build that variant again (`closesOnPlacesBuiltAgain`). A world laid out from the
@@ -1445,6 +1447,7 @@ struct NodeRecords: Sendable {
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
 		holdsSeamCall = kinds.contains(.seamCall)
 		holesPlacedPerPath = holesOnSeveralPaths
+		self.writesSharedPlaceOnce = writesSharedPlaceOnce
 		self.records = records
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
@@ -1474,6 +1477,9 @@ struct NodeRecords: Sendable {
 	/// The holes the root's tree reaches along more than one path, each placed once for each path
 	/// (`placesOfHolesOnSeveralPaths`).
 	let holesPlacedPerPath: Set<DeclarationID>
+	/// Whether the walk wrote a shared place once where today's tree builds the place again beneath a twin's place above,
+	/// closing the cycle on that twin, while the records build their own variant, so the text alone tells the two apart.
+	let writesSharedPlaceOnce: Bool
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world
 	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.

@@ -241,7 +241,7 @@ extension DependencyTreeGenerator {
 		guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
 			// A seam's own root is laid out from its node records where they accept its world, holes included: each hole
 			// they accept is reached on one route or placed for each
-			// (`NodeRecords.holesReachedOnSeveralRoutes(in:placedPerPath:)`). Its tree is still built, for its signature
+			// (`NodeRecords.holesReachedOnSeveralRoutes(in:placedPerPath:isPlaced:)`). Its tree is still built, for its signature
 			// and the checks that read it, but its places are not planned.
 			guard let ownSeamRoot = rootInfo.ownSeamRoot,
 			      let code = laidOutOwnSeamRootCode(of: rootInfo, ownSeamRoot: ownSeamRoot, declaredTypeNames: declaredTypeNames)
@@ -361,8 +361,8 @@ extension DependencyTreeGenerator {
 		)]
 		// A root whose tree's body holds nothing is compared nowhere.
 		// A hole's records stand for its places only where one route reaches it or it is placed for each
-		// (`holesReachedOnSeveralRoutes(in:placedPerPath:)`).
-		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath).map { "root: node records accept the hole \($0), which more than one route reaches" }
+		// (`holesReachedOnSeveralRoutes(in:placedPerPath:isPlaced:)`).
+		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath, isPlaced: { nodeRecords.records[Int($0)] != nil }).map { "root: node records accept the hole \($0), which more than one route reaches" }
 		let codeDifferences = (laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []) + fillLevelDifferences + holeDifferences
 		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
@@ -403,6 +403,7 @@ extension DependencyTreeGenerator {
 				treeForcers: rootInfo.treeForcers,
 			)
 			report.comparedTexts = comparedCode.map { NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: $0.spelled()) }
+			report.writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
 			observer(report)
 		}
 		return laidOutCode ?? treeCode
@@ -498,6 +499,7 @@ extension DependencyTreeGenerator {
 		)
 		report.comparedTexts = texts
 		report.differencesNoTextShows = differencesNoTextShows
+		report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
 		return report
 	}
 

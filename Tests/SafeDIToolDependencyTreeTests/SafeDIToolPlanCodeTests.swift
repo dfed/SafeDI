@@ -222,7 +222,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		// `Detail` receives `mark: Stamp?` only if available, so its function takes `mark` optionally, as `Flow`, another
 		// scope of the cycle, declares it. `Flow` forwards `mark: Mark?`: hiding is by label, so the call beneath `Flow`
 		// passes what its nearest declaration of `mark` provides of `Stamp?`, which is nothing, and passes `nil`, as today's
-		// tree does.
+		// tree does. Node records lay this root out, so the run draws its trees to compare the plan with today's tree.
 		let codes = try await planCodes(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -249,7 +249,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		public final class Mark {}
 
 		public final class Stamp {}
-		""")
+		""", drawingTrees: true)
 
 		#expect(codes == ["Root": """
 		extension Root {

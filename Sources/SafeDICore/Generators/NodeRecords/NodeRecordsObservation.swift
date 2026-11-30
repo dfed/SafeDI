@@ -272,7 +272,7 @@ public enum NodeRecordsObservation {
 		compare("isExtension", tree.isExtension, nodeRecords.isExtension)
 		compare("closedOnFunctionName", tree.closedOnFunctionName, nodeRecords.closedOnFunctionName)
 		compare("forwardedProperties", tree.forwardedProperties, nodeRecords.forwardedProperties)
-		compare("cycleArguments", tree.cycleArguments, nodeRecords.cycleArguments)
+		compare(differOnlyWhereTreeReadsNilOfLabel(tree.cycleArguments, nodeRecords.cycleArguments) ? NodeRecordsReport.argumentsOfOptionalParameterDifferenceName : "cycleArguments", tree.cycleArguments, nodeRecords.cycleArguments)
 		compare("passedArguments", tree.passedArguments, nodeRecords.passedArguments)
 		compare("rebindsLoopMember", tree.rebindsLoopMember, nodeRecords.rebindsLoopMember)
 		compare("rebindsRenameAs", tree.rebindsRenameAs, nodeRecords.rebindsRenameAs)
@@ -319,13 +319,14 @@ public enum NodeRecordsObservation {
 	/// `tree`'s, the same argument otherwise, reads `nil`, by value or, where the declaration is a lazily instantiated
 	/// wrapper, as its instance (a wrapper still being built where `tree` reads `nil`, which the facts key as the wrapper);
 	/// or, where the parameter is a lazily instantiated wrapper some call passes `nil` (rule 3), the wrapper's instance
-	/// through the optional where `tree`'s reads `nil` or the instance.
+	/// through the optional where `tree`'s reads `nil` or the instance, or reads the parameter itself, as the tree records a
+	/// read of a function's optional wrapper parameter in the form of the value a receive only if available reads.
 	static func differOnlyWhereTreeReadsNilOfLabel(_ tree: [PlaceRead], _ nodeRecords: [PlaceRead]) -> Bool {
 		guard tree.count == nodeRecords.count else { return false }
 		for (treeRead, nodeRecordsRead) in zip(tree, nodeRecords) where treeRead != nodeRecordsRead {
 			let readsValue = treeRead.source == .nil
 				&& (nodeRecordsRead.source == .binding(label: treeRead.label) || nodeRecordsRead.source == .lazyInstance(label: treeRead.label, throughOptional: false))
-			let readsWrappersInstance = (treeRead.source == .nil || treeRead.source == .lazyInstance(label: treeRead.label, throughOptional: false))
+			let readsWrappersInstance = (treeRead.source == .nil || treeRead.source == .lazyInstance(label: treeRead.label, throughOptional: false) || treeRead.source == .binding(label: treeRead.label))
 				&& nodeRecordsRead.source == .lazyInstance(label: treeRead.label, throughOptional: true)
 			let treeReadWithRecordsSource = PlaceRead(argumentLabel: treeRead.argumentLabel, label: treeRead.label, property: treeRead.property, source: nodeRecordsRead.source, staysOutsideSendableFunctions: treeRead.staysOutsideSendableFunctions)
 			guard readsValue || readsWrappersInstance, treeReadWithRecordsSource == nodeRecordsRead else { return false }
@@ -406,6 +407,11 @@ public struct NodeRecordsReport: Sendable {
 	/// The differences among `differences` that no text shows, a capture or a label only the tree's checks see: no
 	/// approved difference of the texts accounts for one.
 	public var differencesNoTextShows = [String]()
+	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
+	/// (`NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's, while one function lays out
+	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
+	/// equal. No approved difference is counted for it.
+	public var writesSharedPlaceOnce = false
 }
 
 /// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).
