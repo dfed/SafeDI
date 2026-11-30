@@ -523,7 +523,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		return try #require(reports.last)
 	}
 
-	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
+	/// Every column the graph holds, in its box, is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
 	/// records of its world, which no fact reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
@@ -533,7 +533,15 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"mockRootNames",
 		]
 		var columnCount = 0
-		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
+		// The graph holds its facts in one box (`storage`), the one class it holds, whose columns are read as the graph's.
+		var stack = [(path: String, value: Any)]()
+		for child in Mirror(reflecting: graph).children {
+			if child.label == "storage" {
+				stack += Mirror(reflecting: child.value).children.map { ($0.label ?? "", $0.value) }
+			} else {
+				stack.append((child.label ?? "", child.value))
+			}
+		}
 		while let (path, value) = stack.popLast() {
 			guard !spellings.contains(path) else { continue }
 			let mirror = Mirror(reflecting: value)
