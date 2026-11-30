@@ -48,18 +48,16 @@ extension NodeRecords {
 	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant,
 	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
 	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing fulfills
-	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
-	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
-	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
-	/// a value it takes. Each form the records do not yet lay out keeps the walk's body.
+	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); and
+	/// `mock()` makes no lazy wrapper of a value it takes. A child the root promotes, of any of those forms, is bound first
+	/// from the value `mock()` takes for it where the root's own body binds it (`BuiltPlaceRecord.valueRootBindsFirst`),
+	/// so another parent that builds it builds it alone. Each form the records do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
-		guard let publicMock = world.mockRootNames.publicMock else { return nil }
+		guard world.mockRootNames.publicMock != nil else { return nil }
 		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
-		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		for declaration in DeclarationID(0)..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
-			let isPromoted = rootChildren.contains(declaration) && world.property(of: declaration).map(publicMock.promotedProperties.contains) == true
 			let isLaidOut = switch kind {
 			case .alias:
 				true
@@ -71,7 +69,6 @@ extension NodeRecords {
 					&& !scope.isUnavailableDependency
 					&& scope.instantiable.declarationType != .actorType
 					&& !world.isSentToActor(declaration)
-					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
 				false
 			}
@@ -111,18 +108,6 @@ extension NodeRecords {
 		record.arguments.append(PlaceRead(argumentLabel: builderName, label: builderName, property: Property(label: builderName, typeDescription: .simple(name: builderName)), source: .binding(label: builderName)))
 		record.alternatives = []
 		return record
-	}
-
-	/// The alternative a child a public mock's root promotes tries before every other: the value `mock()` takes for it,
-	/// under `name`, of `type`'s optional form.
-	static func publicMockPromotedAlternative(named name: String, of type: TypeDescription) -> ConstructionAlternative {
-		ConstructionAlternative(
-			closure: .read(PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .optional(type)), source: .binding(label: name))),
-			bindingName: name,
-			requiresAbsent: [],
-			use: .boundValue,
-			resultWrapper: nil,
-		)
 	}
 
 	/// Whether `declaration`, a node of a public mock's world built in a `@Sendable` function of its own, builds no child,

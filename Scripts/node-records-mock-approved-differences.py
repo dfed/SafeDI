@@ -437,6 +437,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}' and not mm.group(1):
             out[-1]=out[-1][:-2].rstrip()+'('+mm.group(2)+')'
             i+=2; continue
+        # the same wrapper, made only where a public mock's caller passes no value for the child its root promotes:
+        # `if let x { x } else { Wrapper<T> {`, whose closure and else branch close on one line
+        if mm and out and re.search(r' else \{ [\w.]+<.*> \{$',out[-1].rstrip()) and i+1<len(lines) and lines[i+1].strip()=='} }' and not mm.group(1):
+            out[-1]=out[-1].rstrip()[:-2].rstrip()+'('+mm.group(2)+') }'
+            i+=2; continue
         # re-scan same line for more calls
         continue
     for group in members:

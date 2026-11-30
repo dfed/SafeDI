@@ -212,8 +212,10 @@ extension NodeRecords {
 			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
 		}
+		// A child the root promotes reads the value `mock()` takes for it first, where the root's own body binds it: around
+		// its function's call or its wrapper, as the walk binds it, and never where another parent's body builds it.
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
-			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)
+			record.valueRootBindsFirst = publicMock.promotedParameterNames[property] ?? record.property.label
 		}
 		return record
 	}

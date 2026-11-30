@@ -466,7 +466,7 @@ extension ScopeGenerator {
 		if let publicMockRoot {
 			world.mockRootNames.publicMock = publicMockRoot.names
 			// It takes each child it promotes as an optional parameter, which the child reads first
-			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
+			// where the root binds it (`BuiltPlaceRecord.valueRootBindsFirst`).
 			outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
 				Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
 			}

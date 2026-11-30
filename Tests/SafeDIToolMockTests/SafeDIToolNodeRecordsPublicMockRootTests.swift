@@ -405,61 +405,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPromotedChildIsBuiltByAnotherParentToo() async throws {
-		// `Page` builds `token` too, which is the declaration the root promotes, so a record reading the value `mock()` takes
-		// would read it inside `Page` as well; the root keeps the walk's body.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: .public)
-			public struct Holder: Instantiable {
-			    public init(child: Child, pageBuilder: Instantiator<Page>) {
-			        self.child = child
-			        self.pageBuilder = pageBuilder
-			    }
-
-			    @Instantiated let child: Child
-			    @Instantiated let pageBuilder: Instantiator<Page>
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Child: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Page: Instantiable {
-			    public init(token: Token, child: Child) {
-			        self.token = token
-			        self.child = child
-			    }
-
-			    @Instantiated let token: Token
-			    @Instantiated let child: Child
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsWalksBody_whenPublicMockHoldsHole() async throws {
 		// A hole is a form the records of a public mock do not lay out yet, so the root keeps the walk's body.
 		let fixture = [
