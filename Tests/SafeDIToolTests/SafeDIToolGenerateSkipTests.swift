@@ -364,7 +364,7 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func record_readsBackWarningsWithTheirFixIts_whenWrittenToFile() throws {
+	mutating func record_readsBackWarningsWithTheirFixIts_whenWrittenToFile() {
 		let path = TestTemporaryDirectory.uniquePath(pathExtension: "safediGenerateRecord")
 		filesToDelete.append(path)
 		let warning = SourceDiagnostic(
