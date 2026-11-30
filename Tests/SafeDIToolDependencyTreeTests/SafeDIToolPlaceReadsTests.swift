@@ -143,9 +143,11 @@ struct SafeDIToolPlaceReadsTests: ~Copyable {
 		try await PlaceReadsObservation.$observer.withValue(TaskLocalFunction { type, property, labelsRead, labelsPlanned in
 			continuation.yield(Reads(type: type, property: property, labelsRead: labelsRead, labelsPlanned: labelsPlanned))
 		}) {
+			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: [swiftFileContent],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}

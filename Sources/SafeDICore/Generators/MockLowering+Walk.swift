@@ -190,6 +190,11 @@ extension ScopeGenerator {
 			overridesFields: inlineOrdered(nodes, property: \.property).compactMap(\.overridesField),
 			configurations: walk.configurationRecords,
 		)
+		if publicMockRoot != nil {
+			// The members are in inline order: the build's order without a child that holds a place starting after its
+			// siblings (`inlineOrdered(_:property:)`).
+			surface.publicOverridesMembers = inlineOrdered(nodes, property: \.property).compactMap(MockLowering.PublicConstructionRecord.ChildMember.init(of:))
+		}
 		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
@@ -248,6 +253,13 @@ extension ScopeGenerator {
 			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.
 			let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 			outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's root takes each child it promotes as an optional parameter, which the child reads first
+			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
+			if publicMockRoot != nil {
+				outerDeclarations += walk.promotedProperties.sorted().map { property in
+					Property(label: walk.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+				}
+			}
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
@@ -264,24 +276,22 @@ extension ScopeGenerator {
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
 				filledCallBuilders: signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
+				publicMock: publicMockRoot.map { publicMockRoot in
+					PublicMockRootNames(
+						configurationTypeNameByType: publicMockRoot.context.configurationTypeNameByType,
+						promotedProperties: walk.promotedProperties,
+						promotedParameterNames: walk.promotedParameterNames,
+					)
+				},
 			)
 			// A public mock whose tree holds places is built with builders, whose holes its calls' fills read the levels of, as a
 			// seam's tree's calls do.
 			let mockRootHoles = mockBuilders.flatMap { builders in
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
-			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
-			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
-			if publicMockRoot != nil {
-				// Only a test observes, and only for it is the world built.
-				if LevelFunctionRecordsObservation.observer != nil {
-					LevelFunctionRecordsObservation.observe(
-						root: instantiable.concreteInstantiable.asSource,
-						world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
-						mockRootHoles: mockRootHoles,
-					)
-				}
-			} else if let layout = Self.nodeRecordsMockStatements(
+			// A public mock's root is laid out from its records where they hold every form it builds
+			// (`NodeRecords.publicMockRootRefusal(in:)`); its calls' level functions are observed from them either way.
+			if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
 				mockRootHoles: mockRootHoles,
@@ -317,7 +327,7 @@ extension ScopeGenerator {
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).
 		if let publicMockRoot {
 			// A public mock's parameters named apart and its values passed `nil`, as the internal mock's.
-			return publicMockWithTree(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, nodes: nodes, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, configurations: walk.configurationRecords, context: context)
+			return Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: surface, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
 		} else {
 			let code = Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
 			// Where a test observes node records, the whole mock laid out from them is compared with the walk's.

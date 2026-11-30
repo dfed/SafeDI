@@ -429,7 +429,7 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 			// A walk that recursed per type of a deep cycle would overflow the half-megabyte stack of a thread on Apple
 			// platforms, so the run is on one on every platform.
 			try await withHalfMegabyteStack {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: skipCompileVerification)
 			}
 		}
 		continuation.finish()

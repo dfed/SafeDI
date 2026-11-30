@@ -18,32 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test compare, for each place of a production root's tree, which of its type's receives today's build passes
-/// `nil` with which a body passes `nil` that is built from the scope's copy with call places beneath only the nearest
-/// declarations of the labels the scope's tree receives and of the label it is built as: the answers a body is keyed by.
-public enum VariantBodyObservation {
-	/// Called with what the place is and the two sets of properties passed `nil`, each sorted.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ place: String, _ todaysUnavailableProperties: [String], _ bodysUnavailableProperties: [String]) -> Void>?
-}
-
-/// Lets a test see the bodies a production root's plan builds without today's tree: the root's own, then the body of
-/// each call place a body holds, beneath the answers the body's path gives it, until no body holds a call answered
-/// anew. Test only.
-public enum PlanBodiesObservation {
-	/// Called for each root that reaches a cycle with the root's type, each body of a type on a cycle the plan builds, in
-	/// the order the plan first calls it, the bodies today's places of such types take that the plan does not build, and
-	/// the values two properties of the root's tree build as twins (`CallPlaceShadow.twinValues`), sorted.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ bodiesOfPlan: [String], _ todaysBodiesPlanLacks: [String], _ twinValues: [String]) -> Void>?
-}
-
-/// Lets a test see the calls each body of a production root's plan makes (`VariantBodies.calls(of:)`). Test only.
-public enum PlanCallsObservation {
-	/// Called for each root that reaches a cycle with the root's type and a line per call of the root's body, then of
-	/// each body the plan builds, in the order the plan first calls it: the calling body's generator and position, the
-	/// call place's path and property, the position of the body called, and what answers each label that body is keyed by.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ calls: [String]) -> Void>?
-}
-
 /// Lets a test compare, for each root whose plan keys its bodies by the per-type facts' variants
 /// (`DependencyTreeGenerator.VariantBodies.keysBodiesByFacts`), what the facts decide with what the plan's own rules
 /// decide of the same call: which body a call takes.
@@ -208,25 +182,6 @@ extension DependencyTreeGenerator {
 		/// body `plan(ofRoot:shadow:cache:)` did not reach.
 		func isSendable(_ body: Int) -> Bool {
 			sendableBodies.contains(body)
-		}
-
-		/// A line per call of `body` (`PlanCallsObservation`).
-		func callDescriptions(of body: Int) -> [String] {
-			calls(of: body).map { call in
-				let arguments = zip(bodies[call.calledBody].labels, call.arguments).map { label, argument in
-					switch argument {
-					case .none:
-						"\(label): nil"
-					case let .declared(property, isBeingBuilt):
-						"\(label): \(property.asSource)\(isBeingBuilt ? ", being built" : "")"
-					case let .declaredMadeAgainAtCall(property):
-						"\(label): \(property.asSource), made again at the call"
-					case let .instance(of: property):
-						"\(label): instance of \(property.asSource)"
-					}
-				}
-				return "\(generator(of: body).scopeData.asDOTNode) [\(body)] at \(call.path) calls [\(call.calledBody)] as \(call.property.asSource) (\(call.argumentOrder.map { arguments[$0] }.joined(separator: "; ")))"
-			}
 		}
 
 		/// The calls of a body `plan(ofRoot:shadow:cache:)` walked, in the order of their paths; none for any other.

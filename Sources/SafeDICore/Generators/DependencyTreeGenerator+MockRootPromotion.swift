@@ -193,8 +193,8 @@ extension DependencyTreeGenerator {
 			plan: plan,
 			rows: rows,
 			mockRootScope: mockRootScope,
-			readsScopes: instantiable.generateMock != .public
-				&& (NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil),
+			readsScopes: NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil,
+			isPublicMock: instantiable.generateMock == .public,
 		)
 
 		// The mock's tree builds the type of each record the plan reaches. Each constant or lazily instantiated

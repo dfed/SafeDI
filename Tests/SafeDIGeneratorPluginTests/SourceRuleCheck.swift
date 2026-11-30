@@ -244,7 +244,6 @@ enum SourceRuleCheck {
 	/// The files that still build facts, records or a world from a root, by path. Each count only falls: a lane that
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
-		"Sources/SafeDICore/Generators/CycleTree/BodyComparison.swift": PendingRootedSites(count: 1, growsWith: "cycle holders compared", lane: "cycles"),
 		"Sources/SafeDICore/Generators/CycleTree/VariantBodies.swift": PendingRootedSites(count: 6, growsWith: "cycle holders and their copies, each frozen as a root", lane: "cycles"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 8, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
