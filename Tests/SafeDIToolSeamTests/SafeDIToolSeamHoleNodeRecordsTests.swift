@@ -181,7 +181,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	mutating func generate_makesAPlaceOfAHoleNoSiteHoldsForEachPath_whenARootThatIsNoSeamReachesItAlongTwoPaths() async throws {
 		// `analytics`, which no type fulfills, is a hole of `Root`'s world in a module that generates a seam, and no seam's
 		// signature holds a site of it: `Home` and `Search` each build `Detail`, which instantiates it only if available.
-		let reports = try await reports(ofRoot: "Root", in: [ModuleFixture(name: "App", packageName: "Example", swiftFileContent: [
+		let (reports, _) = try await reports(ofRoot: "Root", in: [ModuleFixture(name: "App", packageName: "Example", swiftFileContent: [
 			"public protocol Analytics {}",
 			seamFixtureType(named: "Detail", declarations: ["@Instantiated(onlyIfAvailable: true) let analytics: (any Analytics)?"]),
 			seamFixtureType(named: "Home", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
@@ -635,9 +635,9 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		return try await reports(ofRoot: "Office", in: modules)
 	}
 
-	/// The node records reports of the root named `root` in `modules`.
+	/// The node records reports of the root named `root` in `modules`, and the files `Feature` generates.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func reports(ofRoot root: String, in modules: [ModuleFixture]) async throws -> [NodeRecordsReport] {
+	private mutating func reports(ofRoot root: String, in modules: [ModuleFixture]) async throws -> (reports: [NodeRecordsReport], generatedFiles: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
