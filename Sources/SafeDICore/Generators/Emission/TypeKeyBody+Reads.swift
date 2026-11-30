@@ -76,7 +76,11 @@ extension TypeKeyLayout {
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
 		variantBodies.allSatisfy { variant in
 			escapingReads[variant].values.allSatisfy { value in
-				if case let .statement(body, _) = value { body == 0 } else { value == PathValue.none }
+				if case let .statement(body, _) = value {
+					body == 0
+				} else {
+					value == PathValue.none
+				}
 			}
 		}
 	}
