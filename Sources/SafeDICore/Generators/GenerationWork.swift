@@ -60,6 +60,9 @@ public struct GenerationWork: Sendable {
 		/// Spelling the function of a fill of a call of another module's public mock
 		/// (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`): one element each time.
 		case spellingFillFunction
+		/// Spelling the statements a call of another module's public mock declares before its guard, its fills' functions
+		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
+		case spellingFilledCallStatements
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
