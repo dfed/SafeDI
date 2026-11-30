@@ -2332,6 +2332,39 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsWorldAsRefused_whenRootKeepingItsTreeForItsFillsDiffersOnlyByOptionalParametersArguments() async throws {
+		// As above, the root keeps its tree for the body its two fills write. `Alpha` and `Beta` each build a `ViewModel`,
+		// which reads `session` only if available, and only `Beta` declares one: one record with an optional parameter
+		// serves both, and differs from the tree's place at the call that finds none, which only a laid-out text shows
+		// passing `nil`. No text is laid out, so the world is reported as one function cannot serve.
+		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modulesFillingWithJobBuilder(
+						roots: ["@Instantiated let screenA: ScreenA", "@Instantiated let screenB: ScreenB", "@Instantiated let alpha: Alpha", "@Instantiated let beta: Beta"],
+						seams: ["ScreenA", "ScreenB"],
+						appTypes: [
+							seamFixtureType(named: "Alpha", isFinalClass: true, declarations: ["@Instantiated let viewModel: ViewModel"]),
+							seamFixtureType(named: "Beta", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let viewModel: ViewModel"]),
+							seamFixtureType(named: "ViewModel", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let session: Session?", "@Instantiated let avatar: Avatar"]),
+							seamFixtureType(named: "Avatar", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let session: Session?"]),
+							seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+						],
+					),
+					integration: .swiftPackagePlugin,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.refusal) == [NodeRecordRefusal.onlyIfAvailableAnsweredApart.rawValue])
+		#expect(rootReports.map(\.everyRefusal) == [[NodeRecordRefusal.onlyIfAvailableAnsweredApart.rawValue]])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTree_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
 		// `Home`'s dispatcher of its `Detail` level and the fill builder of the seam `Home_Detail_Scope`, which `Holder` calls,
 		// share a name and differ, so the root declares neither once and each stays with its call, in the path key's code,
@@ -2499,8 +2532,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	]
 
 	/// `Feature`'s seams `seams` each hold the hole `api`, beside `seamDeclarations`, and `App`'s `Root` declares `roots`,
-	/// which builds them; `App`'s `LiveApi` fills each hole, building `Job` through an `Instantiator`.
-	private static func modulesFillingWithJobBuilder(roots: [String], seams: [String], seamDeclarations: [String] = []) -> [ModuleFixture] {
+	/// which builds them; `App`'s `LiveApi` fills each hole, building `Job` through an `Instantiator`. `App` declares
+	/// `appTypes` too.
+	private static func modulesFillingWithJobBuilder(roots: [String], seams: [String], seamDeclarations: [String] = [], appTypes: [String] = []) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Api {}",
@@ -2523,7 +2557,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				    @Instantiated let jobBuilder: Instantiator<Job>
 				}
 				""",
-			], dependencies: ["Feature"]),
+			] + appTypes, dependencies: ["Feature"]),
 		]
 	}
 

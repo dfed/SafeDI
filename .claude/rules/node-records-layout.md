@@ -25,6 +25,10 @@ Records lay a root out only where they write the tree’s bytes. A layout that w
 
 `NodeRecordsObservation.laysOutSeamWorldRoots` off builds every tree of a module with seams. Only a test or a timing comparison turns it off.
 
+## Where a tree keeps the path key’s body
+
+A tree writes the type key’s layout, one function for alike places, and keeps the path key’s body, each function declared in the body that builds its place, where that layout gives up (`ScopeGenerator.rootCode`). Records do the same: where the layout of a root’s or a seam’s records returns `nil`, they are laid out again with every place keyed by its path (`keysEveryPlaceByItsPath`, in `laidOutRootCode(of:body:cycleVariants:)` and `laidOutSeamRootCode`), which writes that body. A root with cycle variants has no second layout yet, and stays `notLaidOut`. The first layout must give up exactly where the tree’s does, or the second writes a nested body where the tree shares a function: a rename only if available records whether its binding may be optional (`AliasPlaceRecord.readsOnlyIfAvailable`), which keeps a place that sees the optional form of its label in a class of its own, as the tree’s key does. `SafeDIToolNodeRecordsPathKeyBodyTests` holds a root per reason the first layout gives up.
+
 ## What keeps a root on its tree
 
 Each root’s forcers are a list of `TreeForcer`, in this order: `seamWorld` where the switch is off; the kind node records refused (`nodeRecordKind`, `cycle` for a world that holds a cycle its per-type plan does not lay out, `notLaidOut` where the engine cannot lay the records out); a check of the root’s seam calls that reads the tree (`SeamCallCheck.passesFill`); a reader of every tree (`TreeReader`: the DOT graph, the received value supplies). A root with no forcer builds no tree.

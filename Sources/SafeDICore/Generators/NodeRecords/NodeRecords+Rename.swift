@@ -107,10 +107,10 @@ extension NodeRecords {
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			guard readsRootWrappersInstance || !(readsWrappersInstance && fulfillingBindingIsOptional) else { throw .lazy }
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, readsOnlyIfAvailable: fulfillingBindingIsOptional, declarationReference: declarationReference)
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
+			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, readsOnlyIfAvailable: false, declarationReference: declarationReference)
 		}
 	}
 
@@ -135,6 +135,7 @@ extension NodeRecords {
 		autoclosureCall: String?,
 		erasedToConcreteExistential: Bool,
 		fulfillingBindingIsOptional: Bool,
+		readsOnlyIfAvailable: Bool,
 		declarationReference: String,
 	) -> AliasPlaceRecord {
 		let text = ScopeGenerator.referencingDeclaration(
@@ -151,7 +152,7 @@ extension NodeRecords {
 		)
 		// The autoclosure is the initializer's parameter, which no declaration answers.
 		return autoclosureCall == nil
-			? AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text)
+			? AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text, readsOnlyIfAvailable: readsOnlyIfAvailable)
 			: AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
 	}
 }

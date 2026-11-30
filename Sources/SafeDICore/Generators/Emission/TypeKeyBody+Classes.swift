@@ -57,7 +57,21 @@ extension TypeKeyLayout {
 		var groupedClasses = [[Int]: Int]()
 		var classesWithForms = [Int](repeating: 0, count: count)
 		for body in bodies.indices.dropFirst() {
-			let forms: [String?] = reads[body].map { label in type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource }
+			// A rename only if available whose binding may be optional reads another type than one whose binding is not, so the
+			// label it reads keeps its optionality: a place that sees the optional form of the label is told apart from one
+			// that sees the value, as the tree's own key tells them apart.
+			let labelsReadOnlyIfAvailable: Set<String> = if holdsRenameReadOnlyIfAvailable {
+				Set(bodies[body].statements.compactMap { statement -> String? in
+					guard case let .alias(record) = statement, record.readsOnlyIfAvailable else { return nil }
+					return record.fulfillingProperty?.label
+				})
+			} else {
+				[]
+			}
+			let forms: [String?] = reads[body].map { label in
+				let type = type(of: resolution(of: label, atPlace: body), label: label)
+				return labelsReadOnlyIfAvailable.contains(label) ? type?.asSource : type?.unwrapped.asSource
+			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in
 				zip(group, forms).allSatisfy { $0 == nil || $1 == nil || $0 == $1 }
@@ -108,6 +122,10 @@ extension TypeKeyLayout {
 			forwardedProperties: record.forwardedProperties.map(\.asSource),
 			reads: reads[body],
 		))]
+		// Keyed by its path, a place is alike with no other.
+		if keysEveryPlaceByItsPath {
+			key.append(parts.id(of: .place(body)))
+		}
 		// A function that begins with a statement of its kind's writes other text than one that does not.
 		if let leadingStatement = record.leadingStatement {
 			key.append(parts.id(of: .leadingStatement(leadingStatement)))

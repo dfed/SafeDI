@@ -46,6 +46,10 @@ enum TypeKeyBody {
 	/// path key nests it. It applies only where the path key writes each loop once, and exists
 	/// so that a root laid out from node records writes the path key's bytes where the path key keeps 2.4.0's form for a
 	/// loop; once the records place functions themselves, placement comes from them and this goes.
+	/// - Parameter keysEveryPlaceByItsPath: Whether every place is a body of its own, declared in the body that builds it,
+	///   so that the layout writes the path key's body: no two places share a function, and none takes a parameter. A root
+	///   laid out from node records asks for it where the layout that shares functions returns `nil`, which is where its
+	///   tree keeps the path key's body.
 	/// - Parameter hoisting: The root functions `rootBody` reaches (`RootFunctionHoisting.hoisting(_:indentation:)`), which a
 	///   caller that keeps the path key's body where this returns `nil` reads once for both.
 	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
@@ -59,6 +63,7 @@ enum TypeKeyBody {
 		laysOutEveryLoop: Bool = false,
 		declaresLoopMembersAsThePathKeyDoes: Bool = false,
 		nestsFunctionsWhereNoLoopIs: Bool = false,
+		keysEveryPlaceByItsPath: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 	) -> [GeneratedCode]? {
@@ -66,6 +71,7 @@ enum TypeKeyBody {
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
+		layout.keysEveryPlaceByItsPath = keysEveryPlaceByItsPath
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 		guard case let .success(statements) = result else { return nil }
 		return statements
@@ -119,7 +125,7 @@ enum TypeKeyBody {
 		let laysOutLoops = layout.laysOutLoops()
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
-		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
+		layout.declaresLoopMembersAsThePathKeyDoes = layout.keysEveryPlaceByItsPath || declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.computeOutcomes()
@@ -376,6 +382,13 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
+	/// Whether every place is a body of its own, declared in the body that builds it, as the path key writes a root: no
+	/// place shares another's function, so no function takes a parameter for what two places would read apart
+	/// (`TypeKeyBody.statements(ofRootBody:…keysEveryPlaceByItsPath:)`).
+	var keysEveryPlaceByItsPath = false
+	/// Whether some body holds a rename only if available whose binding may be optional (`AliasPlaceRecord.readsOnlyIfAvailable`),
+	/// so that the classes of every other layout pay nothing for telling its label's forms apart.
+	var holdsRenameReadOnlyIfAvailable = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one

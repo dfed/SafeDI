@@ -582,10 +582,9 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsThePathKeysBody_whenACloserLeavesNilALabelTheFunctionItCallsTakes() async throws {
+	mutating func generate_nestsFunctionUnderEachParent_whenACloserLeavesNilALabelTheFunctionItCallsTakes() async throws {
 		// As above, but `Mid` receives the router only if available, as another type, so it is passed `nil`: its closer
-		// has no `router` to pass the `router` that `Detail`'s function takes, so the layout gives up, and the root keeps the
-		// path key's body.
+		// has no `router` to pass the `router` that `Detail`'s function takes, so no one function serves both parents, and each parent's body declares its own.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),

@@ -93,7 +93,7 @@ extension TypeKeyLayout {
 						closedOnResolutions: closed.resolutions,
 					)
 					passedArgumentsByCall[[body, position]] = built.passedArguments
-					if let view = viewsByKey[key] {
+					if !keysEveryPlaceByItsPath, let view = viewsByKey[key] {
 						bodies[view].otherEdges.append((parent: body, position: position))
 						statement = .built(body: view)
 					} else {
@@ -191,6 +191,9 @@ extension TypeKeyLayout {
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)
+				}
+				if alias.readsOnlyIfAvailable {
+					holdsRenameReadOnlyIfAvailable = true
 				}
 				statement = .alias(alias)
 			}
