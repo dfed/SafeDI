@@ -188,7 +188,7 @@ extension DependencyTreeGenerator {
 	/// module's trees reach.
 	private func foreignSeamTypesWithHoles(among foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription] {
 		guard !seams.foreignSeams.isEmpty else { return [] }
-		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sorted()
+		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sortedBySpelling()
 	}
 
 	/// The generators, whose code is never started, of the tree of each foreign seam whose initializer takes a builder,
