@@ -160,7 +160,7 @@ struct MockWorldsCandidacies {
 	/// a root with no world among the graphs'.
 	func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot) -> MockWorldsCandidacy? {
 		indexByMockedType[promoted.instantiable.concreteInstantiable].map { index in
-			MockWorldsCandidacy.beforeNames(of: promoted, sharedWorld: graphs.shared.worlds[index], typesBuiltByShared: typesBuiltByShared, scansForErasedInstantiators: scansForErasedInstantiators)
+			MockWorldsCandidacy.beforeNames(of: promoted, sharedWorld: graphs.standInWorld(ofWorld: index), typesBuiltByShared: typesBuiltByShared, scansForErasedInstantiators: scansForErasedInstantiators)
 		}
 	}
 

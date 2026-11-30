@@ -395,7 +395,7 @@ extension MockRootNamesFromFactsReport {
 				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: importsToday, importsFromFacts: nil)
 			}
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
-			let topGraph = sharing.shared.worlds[index].topGraph
+			let topGraph = sharing.shared.standInWorld(ofWorld: index).topGraph
 			var treeNamesDeclarationVisits = 0
 			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
 			// The clean root's imports from its top graph and beneath its frontiers, as its one file read them before homes moved rows elsewhere.
@@ -499,7 +499,7 @@ extension MockRootNamesFromFactsReport {
 	/// parameters and overrides of what the tree receives, so taking them away would leave nothing received. A read nothing
 	/// types is spelled `<label>: <no type>`. Returns the rows read too, each once.
 	private static func receivedProperties(ofCleanWorld index: Int, in sharing: MockWorldsSharing, root: UnbuiltMockRoot) -> (properties: [String], rowReadsVisited: Int) {
-		let sharedWorld = sharing.shared.worlds[index]
+		let sharedWorld = sharing.shared.standInWorld(ofWorld: index)
 		let topGraph = sharedWorld.topGraph
 		var rootLabels = Set(root.childrenInBuildOrder.map(\.label))
 		rootLabels.formUnion(root.signature.forwardedParameters.map(\.property.label))

@@ -303,7 +303,7 @@ struct MockWorldsTopGraphNaming {
 	/// world builds inline are read from the types built beneath its top graph's root, a frontier's from its shared subtree.
 	mutating func named(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypes: Set<TypeDescription>) -> UnbuiltMockRoot.Outcome? {
 		guard let index = indexByMockedType[promoted.instantiable.concreteInstantiable] else { return nil }
-		let sharedWorld = graphs.shared.worlds[index]
+		let sharedWorld = graphs.standInWorld(ofWorld: index)
 		guard MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, let topGraph = graphs.topGraph(ofWorld: index) else { return nil }
 		let foreignPublicMockTypesBuiltInline: Set<TypeDescription> = foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.unionFacts().typesBeneath.columns(inRow: 0).compactMap { type in
 			foreignPublicMockTypes.contains(topGraph.typeTable[Int(type)]) ? topGraph.typeTable[Int(type)] : nil

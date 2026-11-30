@@ -4519,6 +4519,159 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenEachOfNRootsBuildsFeatureNoRootLaysOut() async throws {
+		for rootCount in [2, 4, 8] {
+			let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: rootCount))
+			// Every `Root<i>` is laid out and `Feature`, beneath them all, is out: the rounds add the `n` laid-out worlds and
+			// seed one frontier call each, while the stand-in makes a top graph for every world and stands in for `Feature`'s.
+			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount + 1), out 1", "n = \(rootCount)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenRootBuildsChainOfKMockedLinks() async throws {
+		for linkCount in [4, 8, 16] {
+			let work = try await outWorldWork(of: Self.outWorldChainFixture(linkCount: linkCount))
+			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once.
+			#expect(work.description == "laid out 1, round seeds 1, top graphs \(linkCount + 1), out \(linkCount)", "k = \(linkCount)")
+		}
+	}
+
+	/// What the shared graph of mock worlds counts for worlds laid out and worlds left out.
+	private struct OutWorldWork: CustomStringConvertible {
+		var laidOut = 0
+		var roundSeeds = 0
+		var topGraphs = 0
+		var standingIn = 0
+
+		var description: String {
+			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn)"
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func outWorldWork(of fixture: [String]) async throws -> OutWorldWork {
+		var work = OutWorldWork()
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+					}
+				}
+			}
+		}
+		continuation.finish()
+		for await counted in stream {
+			switch counted.step {
+			case .walkingMockWorldsForRows: work.laidOut += counted.elementCount
+			case .addingRoundToSharedGraph: work.roundSeeds += counted.elementCount
+			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
+			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
+			default: break
+			}
+		}
+		return work
+	}
+
+	/// `rootCount` mocked roots, each building a `Screen` that builds the mocked `Feature`, whose world no root lays out.
+	private static func outWorldRootsFixture(rootCount: Int) -> [String] {
+		var fixture = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root\(index): Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			"""
+		}
+		fixture += [
+			"""
+			@Instantiable
+			public struct Screen: Instantiable {
+			    public init(feature: Feature) {
+			        self.feature = feature
+			    }
+
+			    @Instantiated let feature: Feature
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public struct Feature: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		return fixture
+	}
+
+	/// One mocked root building a `Screen` over a chain of `linkCount` mocked types, each building the next.
+	private static func outWorldChainFixture(linkCount: Int) -> [String] {
+		var fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Screen: Instantiable {
+			    public init(link0: Link0) {
+			        self.link0 = link0
+			    }
+
+			    @Instantiated let link0: Link0
+			}
+			""",
+		]
+		for link in 0..<linkCount {
+			let label = link + 1 == linkCount ? "leaf" : "link\(link + 1)"
+			let type = link + 1 == linkCount ? "Leaf" : "Link\(link + 1)"
+			fixture.append("""
+			@Instantiable(generateMock: true)
+			public struct Link\(link): Instantiable {
+			    public init(\(label): \(type)) {
+			        self.\(label) = \(label)
+			    }
+
+			    @Instantiated let \(label): \(type)
+			}
+			""")
+		}
+		fixture.append("""
+		@Instantiable
+		public struct Leaf: Instantiable {
+		    public init() {}
+		}
+		""")
+		return fixture
+	}
+
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func importsWork(of fixture: [String]) async throws -> ImportsWork {
 		var work = ImportsWork()

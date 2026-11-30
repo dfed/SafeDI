@@ -335,6 +335,20 @@ public struct GenerationWork: Sendable {
 		/// and each shared declaration the world's reach is walked above where a parent's answer is not a constant of the
 		/// fold. A world whose every shared declaration answers by the fold walks nothing beneath its own level.
 		case answeringWorldParents
+		/// Making a mock world's top graph before the rounds of the mock worlds' shared graph
+		/// (`MockWorldsSharedGraph.makeTopGraphsBeforeRounds()`): one element per world, each made once, which a round that
+		/// adds the world takes. The stand-in until parts A and B of the out-root work.
+		case makingMockWorldTopGraphs
+		/// Seeding a dropped copy of the mock worlds' shared graph's rounds with every world, for why each would be built
+		/// whole for its calls (`MockWorldsSharedGraph.standInBuiltWholeReasons()`): one element per seed. The stand-in until
+		/// part A of the out-root work, which takes it to 0.
+		case seedingStandInWorlds
+		/// The worlds no round of the mock worlds' shared graph added, whose top graphs only the stand-in made
+		/// (`MockWorldsSharedGraph.finishJoinedFacts()`): one element per such world, which parts A and B take to 0.
+		case standingInForWorldsNotAdded
+		/// Finding where each read arrives in the mock worlds' shared graph after a round of worlds
+		/// (`MockWorldsRows.Builder.addWorlds(_:)`, `TypeFactsReadArrivals`): one element per shared variant, each round.
+		case findingMockWorldsRowArrivals
 		/// Walking one world to the mock worlds' rows it takes (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`):
 		/// each frontier call the world makes, and each row it makes, after the rows it calls. A frontier call whose subtree
 		/// an existing row matches is not walked beneath.

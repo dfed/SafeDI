@@ -111,13 +111,14 @@ struct MockWorldsRows: Sendable {
 
 	/// - Parameters:
 	///   - shared: The module's mock worlds' shared graph.
-	///   - namesByWorld: The names of each world's mock root, in the order of `shared.worlds`; `nil` for a world whose
+	///   - namesByWorld: The names of each world's mock root, in the order of the table's worlds; `nil` for a world whose
 	///     records are not made, which takes no row.
-	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of `shared.worlds`, which a
+	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of the table's worlds, which a
 	///     receive only if available reads where no nearer declaration answers it (`MockWorldParents.rootBindings(ofLabel:)`).
 	init(shared: MockWorldsSharedGraph, namesByWorld: [MockRootNames?], rootBindingsByWorld: [[Property]]) {
 		var builder = Builder(shared: shared, namesByWorld: namesByWorld, rootBindingsByWorld: rootBindingsByWorld)
-		builder.addWorlds(Array(shared.worlds.indices))
+		builder.addWorlds(Array(0..<shared.table.worldCount))
+		builder.finishJoinedFacts()
 		self = builder.finished()
 	}
 
@@ -137,29 +138,49 @@ struct MockWorldsRows: Sendable {
 	/// an order, and `finished()` gives them in the order of the worlds. Holds every row made so far and, for each world,
 	/// the row it takes of each variant, for as long as the mock worlds' pre-pass keeps it.
 	struct Builder {
+		/// - Parameter shared: The module's mock worlds' shared graph, of no world yet or of some, to which `addWorlds(_:)`
+		///   adds each round's worlds (`MockWorldsSharedGraph.addWorlds(_:)`).
 		init(shared: MockWorldsSharedGraph, namesByWorld: [MockRootNames?], rootBindingsByWorld: [[Property]]) {
 			self.shared = shared
 			self.namesByWorld = namesByWorld
 			self.rootBindingsByWorld = rootBindingsByWorld
 			mockLoopLevels = NodeRecords.mockLoopLevels(in: shared.graph)
-			// No variant that reads a name apart is a row, so the names read apart are none: made once for every row, since
-			// each of its columns is as long as the shared graph has variants.
-			noNamesReadApart = NodeRecords.MockNamesReadApart(
-				receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: shared.graph.variantCount),
-				wrapperArgumentNames: [[Property: String]](repeating: [:], count: shared.graph.variantCount),
-				namesReadByRenames: [:],
-				receivesPassedNil: [Set<Property>](repeating: [], count: shared.graph.variantCount),
-			)
-			GenerationWork.record(3 * shared.graph.variantCount, by: .writingMockWorldsRowColumns)
+			noNamesReadApart = NodeRecords.MockNamesReadApart(receivesBoundAgain: [], wrapperArgumentNames: [], namesReadByRenames: [:], receivesPassedNil: [])
 			arrivals = TypeFactsReadArrivals(world: shared.graph)
-			rowsByVariant = [[Int32]](repeating: [], count: shared.graph.variantCount)
-			rowOfVariantByWorld = [WorldRows?](repeating: nil, count: shared.worlds.count)
-			walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
+			rowsByVariant = []
+			rowOfVariantByWorld = [WorldRows?](repeating: nil, count: shared.table.worldCount)
+			walkStepCountByWorld = [Int](repeating: 0, count: shared.table.worldCount)
+			extendVariantColumns()
 		}
 
-		/// Walks each of `worlds`, indices of `shared.worlds` not added yet, in the order given, making the rows each takes
-		/// that no world added before made: one walk per world, counted in `GenerationWork.Step.walkingMockWorldsForRows`.
+		/// Lengthens each column the rows keep per shared variant to the variants the shared graph has after its last round,
+		/// the variants a round added holding no row yet, and finds the loop levels and the reads' arrivals of that graph
+		/// again: no row reads a fact joined over the worlds (`MockWorldsSharedGraph.finishJoinedFacts()`), so a round's
+		/// variants are the ones the rows of every later round read.
+		private mutating func extendVariantColumns() {
+			let variantCount = shared.graph.variantCount
+			let added = variantCount - rowsByVariant.count
+			guard added > 0 else { return }
+			// No variant that reads a name apart is a row, so the names read apart are none: one entry per variant.
+			noNamesReadApart = NodeRecords.MockNamesReadApart(
+				receivesBoundAgain: noNamesReadApart.receivesBoundAgain + [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: added),
+				wrapperArgumentNames: noNamesReadApart.wrapperArgumentNames + [[Property: String]](repeating: [:], count: added),
+				namesReadByRenames: [:],
+				receivesPassedNil: noNamesReadApart.receivesPassedNil + [Set<Property>](repeating: [], count: added),
+			)
+			rowsByVariant += [[Int32]](repeating: [], count: added)
+			GenerationWork.record(3 * added, by: .writingMockWorldsRowColumns)
+			mockLoopLevels = NodeRecords.mockLoopLevels(in: shared.graph)
+			arrivals = TypeFactsReadArrivals(world: shared.graph)
+			GenerationWork.record(variantCount, by: .findingMockWorldsRowArrivals)
+		}
+
+		/// Adds each of `worlds`, indices of the table's worlds not added yet, to the shared graph as one round
+		/// (`MockWorldsSharedGraph.addWorlds(_:)`), then walks each in the order given, making the rows each takes that no
+		/// world added before made: one walk per world, counted in `GenerationWork.Step.walkingMockWorldsForRows`.
 		mutating func addWorlds(_ worlds: [Int]) {
+			shared.addWorlds(worlds)
+			extendVariantColumns()
 			GenerationWork.record(worlds.count, by: .walkingMockWorldsForRows)
 			let graph = shared.graph
 			// The variants each variant calls, in the order its body builds them: step 0's build position, which a world's
@@ -172,7 +193,7 @@ struct MockWorldsRows: Sendable {
 					.map { calls[$0.offset] }
 			}
 			for worldIndex in worlds {
-				let world = shared.worlds[worldIndex]
+				guard let world = shared.worldSlots[worldIndex] else { continue }
 				var rowOfVariant = WorldRows()
 				defer {
 					GenerationWork.record(rowOfVariant.count, by: .writingMockWorldsRowColumns)
@@ -283,7 +304,7 @@ struct MockWorldsRows: Sendable {
 			}
 		}
 
-		/// The rows of the worlds added, with dense IDs in first-meet order: worlds in the order of `shared.worlds`, each
+		/// The rows of the worlds added, with dense IDs in first-meet order: worlds in the order of the table's worlds, each
 		/// world's frontier calls in order, callees depth first in the order each body builds them, so the IDs follow no
 		/// order the worlds were added in. A world not added takes no row.
 		/// Gives the world at `index`, not added yet, the names of its root, `names`, and what that root binds before its
@@ -293,11 +314,17 @@ struct MockWorldsRows: Sendable {
 			rootBindingsByWorld[index] = rootBindings
 		}
 
+		/// Makes the shared graph's facts joined over every world added (`MockWorldsSharedGraph.finishJoinedFacts()`): once,
+		/// after the last round, which no row reads.
+		mutating func finishJoinedFacts() {
+			shared.finishJoinedFacts()
+		}
+
 		func finished() -> MockWorldsRows {
 			var newID = [Int32?](repeating: nil, count: rows.count)
 			var nextID: Int32 = 0
-			for (world, rowOfVariant) in zip(shared.worlds, rowOfVariantByWorld) {
-				for call in world.frontierCalls {
+			for (world, rowOfVariant) in zip(shared.worldSlots, rowOfVariantByWorld) {
+				for call in world?.frontierCalls ?? [] {
 					guard let first = rowOfVariant?.row(of: call.sharedVariant) else { continue }
 					var pending = [first]
 					while let row = pending.popLast() {
@@ -322,12 +349,13 @@ struct MockWorldsRows: Sendable {
 			)
 		}
 
-		private let shared: MockWorldsSharedGraph
+		/// The shared graph of the worlds added so far.
+		private(set) var shared: MockWorldsSharedGraph
 		private var namesByWorld: [MockRootNames?]
 		private var rootBindingsByWorld: [[Property]]
-		private let mockLoopLevels: NodeRecords.MockLoopLevels
-		private let noNamesReadApart: NodeRecords.MockNamesReadApart
-		private let arrivals: TypeFactsReadArrivals
+		private var mockLoopLevels: NodeRecords.MockLoopLevels
+		private var noNamesReadApart: NodeRecords.MockNamesReadApart
+		private var arrivals: TypeFactsReadArrivals
 		private var rows = [Row]()
 		private var rowsByVariant: [[Int32]]
 		/// The rows each world added takes; `nil` for a world not added.
@@ -337,12 +365,12 @@ struct MockWorldsRows: Sendable {
 
 	/// Every row, by row ID.
 	let rows: [Row]
-	/// The rows each world takes, in the order of `shared.worlds`: of each shared variant it reaches, the row it takes.
+	/// The rows each world takes, in the order of the table's worlds: of each shared variant it reaches, the row it takes.
 	let rowOfVariantByWorld: [WorldRows]
 	/// The shared graph the rows are of.
 	let shared: MockWorldsSharedGraph
 	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
-	/// order of `shared.worlds`; 0 for a world that takes no row. Read only by a test's report.
+	/// order of the table's worlds; 0 for a world that takes no row. Read only by a test's report.
 	let walkStepCountByWorld: [Int]
 
 	/// The rows one world takes, by the shared variant each is of: only the variants the world reaches, each with its row,
@@ -982,11 +1010,12 @@ extension MockWorldsRows {
 	/// with the places the world's body of the variant holds. A row that is no row, and a world whose records are not made,
 	/// is not compared.
 	///
-	/// - Parameter worldsBuiltWhole: Each world's graph and records built whole, in the order of `shared.worlds`.
+	/// - Parameter worldsBuiltWhole: Each world's graph and records built whole, in the order of the table's worlds.
 	func differences(fromWorldsBuiltWhole worldsBuiltWhole: [MockWorldBuiltWhole?]) -> [String] {
 		var differences = [String]()
-		for ((world, rowOfVariant), builtWhole) in zip(zip(shared.worlds, rowOfVariantByWorld), worldsBuiltWhole) {
-			guard let builtWhole, let records = builtWhole.records else { continue }
+		for ((world, rowOfVariant), builtWhole) in zip(zip(shared.worldSlots, rowOfVariantByWorld), worldsBuiltWhole) {
+			// A world no round added takes no row.
+			guard let world, let builtWhole, let records = builtWhole.records else { continue }
 			let whole = builtWhole.world
 			let name = builtWhole.mockedType
 			var isShared = [Bool](repeating: false, count: whole.graph.nodes.count)
@@ -1137,7 +1166,7 @@ extension MockWorldsRows {
 		let worlds = zip(mockedTypes, rowOfVariantByWorld).enumerated().map { index, world in
 			MockWorldsRowsReport.World(
 				mockedType: world.0,
-				rowsCalled: shared.worlds[index].frontierCalls.compactMap { world.1.row(of: $0.sharedVariant).map(Int.init) },
+				rowsCalled: (shared.worldSlots[index]?.frontierCalls ?? []).compactMap { world.1.row(of: $0.sharedVariant).map(Int.init) },
 				onlyIfAvailableWalkSteps: walkStepCountByWorld[index],
 			)
 		}
