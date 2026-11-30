@@ -126,6 +126,11 @@ struct TypeFactsModuleSet: Sendable {
 		func frozen() -> TypeFactsModuleSet {
 			// Each world of the set reads the module's columns of its mode from here on, through one reference.
 			let frozenColumns = moduleColumns.map(TypeFactsFrozenModuleColumns.init)
+			if let observer = TypeFactsModuleColumnsObservation.observer {
+				for (mode, columns) in moduleColumns.enumerated() {
+					observer(TypeFactsModuleColumnsObservation(forMockGeneration: mode == 1, layout: columns.layout))
+				}
+			}
 			return TypeFactsModuleSet(
 				viewsByRoot: viewsByRoot.mapValues { entry in
 					let columns = frozenColumns[entry.view.world.forMockGeneration ? 1 : 0]

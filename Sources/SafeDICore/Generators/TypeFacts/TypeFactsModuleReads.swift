@@ -127,7 +127,7 @@ struct TypeFactsModuleReads: Sendable {
 		heldElementCount + 2 * readTable.values.count
 	}
 
-	private func description(of id: Int32, in row: Row) -> String {
+	func description(of id: Int32, in row: Row) -> String {
 		switch row {
 		case .reads:
 			let read = readTable.values[Int(id)]

@@ -385,6 +385,44 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysModuleColumnsOutAlike_whenRootsSharingDeclarationsAreDeclaredInAnyOrder() async throws {
+		// Six roots each reach a different run of the shared links, which receive what their root instantiates, so the
+		// module first meets each link and each read through whichever root it builds first.
+		var types = (0..<6).map { root in
+			seamFixtureType(
+				named: "Root\(root)",
+				isRoot: true,
+				isFinalClass: true,
+				declarations: ["@Instantiated let session\(root): Session\(root)", "@Instantiated let link\(root): Link\(root)"],
+			)
+		}
+		for link in 0..<6 {
+			let next = link + 1 < 6 ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+			let received = (0...link).map { "@Received(onlyIfAvailable: true) let session\($0): Session\($0)?" }
+			types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: received + next))
+			types.append(seamFixtureType(named: "Session\(link)", isFinalClass: true, declarations: []))
+		}
+		var layouts = [[String]]()
+		for order in [Array(0..<6), [3, 5, 0, 4, 1, 2], Array((0..<6).reversed())] {
+			let ordered = order.map { types[$0] } + types[6...]
+			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleColumnsObservation.self)
+			_ = try await TypeFactsModuleColumnsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: ordered, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var layout = [String]()
+			for await observation in stream where !observation.forMockGeneration {
+				layout += observation.layout
+			}
+			layouts.append(layout)
+		}
+		#expect(layouts[0].contains { $0.hasPrefix("read ") })
+		#expect(layouts[1] == layouts[0])
+		#expect(layouts[2] == layouts[0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesRecordTheSameDeclaredEdgesInEveryWorld_whenOneRootInstantiatesAnother() async throws {
 		// `Outer` instantiates the root `Inner`, so `Inner`'s record is a world's root and another world's child, and the
 		// shared `Shared` a declaration both worlds reach.

@@ -89,7 +89,7 @@ struct TypeFactsModuleGraph: Sendable {
 		edgeOffsets.count + edgeTargets.count
 	}
 
-	private func description(of declaration: Int32) -> String {
+	func description(of declaration: Int32) -> String {
 		descriptionByDeclaration[declaration] ?? ""
 	}
 

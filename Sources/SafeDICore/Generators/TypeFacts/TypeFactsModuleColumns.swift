@@ -26,6 +26,25 @@ struct TypeFactsModuleColumns: Sendable {
 	var reads = TypeFactsModuleReads()
 	/// The edges each declaration declares.
 	var graph = TypeFactsModuleGraph()
+
+	/// The columns as text, by the module's IDs, for an observer alone: each declaration's edges, then each read.
+	var layout: [String] {
+		(0..<Int32(graph.declarationCount)).map { declaration in
+			"\(declaration) \(graph.description(of: declaration)): \(graph.edges(from: declaration).map(String.init).joined(separator: " "))"
+		} + (0..<Int32(reads.readTable.values.count)).map { read in
+			"read \(read): \(reads.description(of: read, in: .reads))"
+		}
+	}
+}
+
+/// What a test sees of a mode's module columns when the driver's set freezes: their layout by the module's IDs, which
+/// must not follow the order the module declares its roots in.
+public struct TypeFactsModuleColumnsObservation: Sendable {
+	public let forMockGeneration: Bool
+	public let layout: [String]
+
+	/// Called with each mode's columns as the set freezes, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleColumnsObservation) -> Void>?
 }
 
 /// A mode's module columns once the driver builds no more worlds (`TypeFactsModuleSet.Builder.frozen()`): only lets, so
