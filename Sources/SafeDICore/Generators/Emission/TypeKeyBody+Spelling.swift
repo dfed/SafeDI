@@ -241,7 +241,7 @@ extension TypeKeyLayout {
 		if call.rebindsItself {
 			// The binding after the function, written inside it, each line as indented as the statement: an erased wrapper's
 			// closure spans lines.
-			statements.append(.text(Self.bindingOfInPlaceCall(of: record).spelled().split(separator: "\n").map { "\(ScopeGenerator.standardIndent)\($0)\n" }.joined()))
+			statements.append(.text(GeneratedCode.sequence([.indented(Self.bindingOfInPlaceCall(of: record), by: ScopeGenerator.standardIndent), .text("\n")]).spelled()))
 		}
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
