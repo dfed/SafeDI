@@ -160,6 +160,7 @@ struct MockRootCycleSubtrees: Sendable {
 		/// What the reach of unpassable cycle labels reads of the subtree.
 		let reach: CycleLabelReach
 	}
+
 	/// What `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads of a tree: the
 	/// labels its scopes declare and the forms in which they receive each label, the property an alias is fulfilled by
 	/// standing for the alias, and whether a label it declares is received in two forms or more.

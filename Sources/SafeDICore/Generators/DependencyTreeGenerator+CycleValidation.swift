@@ -819,9 +819,9 @@ extension DependencyTreeGenerator {
 		// is a form of the entry it repeats, so a receive of anything else receives a constant (a lazily instantiated
 		// property is validated as the constant it stands for).
 		if closingReceive != nil, let closedOnEntry = propertiesInCycle.last, ScopeGenerator.isBuilder(closedOnEntry) {
-			return nil
+			nil
 		} else if closingReceive != nil || propertiesInCycle.allSatisfy(\.propertyType.isConstant) {
-			return invalidCycleError(
+			invalidCycleError(
 				propertiesInCycle: propertiesInCycle,
 				declaredProperty: declaredProperty,
 				declarationLocation: declarationLocation,
@@ -830,7 +830,7 @@ extension DependencyTreeGenerator {
 				lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
 			)
 		} else {
-			return nil
+			nil
 		}
 	}
 

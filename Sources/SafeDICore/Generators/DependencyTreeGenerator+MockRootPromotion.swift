@@ -1625,7 +1625,7 @@ extension DependencyTreeGenerator {
 		let lazilyInstantiatedDeclarations: [Property: Property]
 		/// The first error the walk of `record`'s subtree finds, decided once per map (`MockRootCycleSubtrees.replay`), which
 		/// the walk reports where it would walk the subtree, or `nil` where it walks it.
-		var replayedError: DependencyTreeGeneratorError? = nil
+		var replayedError: DependencyTreeGeneratorError?
 
 		/// `ScopeToWalkForCycles.nearestDeclaration(of:mockRootScope:)` of a record, where `mockRootDeclarations` gives the
 		/// properties of a label the mock root declares.
