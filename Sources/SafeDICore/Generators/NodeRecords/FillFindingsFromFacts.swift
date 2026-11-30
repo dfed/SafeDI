@@ -61,12 +61,19 @@ public struct FillFindingsComparison: Sendable {
 	public let tree: [Finding]
 	/// The findings the root's world answers.
 	public let facts: [Finding]
+	/// What the calls inside each seam call's fills hide from those fills (`DependencyTreeGenerator.FillReentryHidings`), as
+	/// the root's tree finds it, one printed block per call, sorted.
+	public let treeReentryHidings: [String]
+	/// The same, as the root's world answers it (`TypeFactsGraph.projectedFillReentryHidings`).
+	public let factsReentryHidings: [String]
 
-	public init(root: String, answeredKindNames: [String], tree: [Finding], facts: [Finding]) {
+	public init(root: String, answeredKindNames: [String], tree: [Finding], facts: [Finding], treeReentryHidings: [String] = [], factsReentryHidings: [String] = []) {
 		self.root = root
 		self.answeredKindNames = answeredKindNames
 		self.tree = tree
 		self.facts = facts
+		self.treeReentryHidings = treeReentryHidings
+		self.factsReentryHidings = factsReentryHidings
 	}
 }
 
@@ -75,13 +82,15 @@ public struct FillFindingsComparison: Sendable {
 public enum FillFindingsObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>?
 
-	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers.
+	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers. A seam's own
+	/// root compares only the hidings of re-entering calls (`comparesFindings` false): its findings stay the tree's.
 	static func observe(
 		root: String,
 		tree: ScopeGenerator,
 		world: TypeFactsGraph,
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
+		comparesFindings: Bool,
 		handingTo observer: @Sendable (FillFindingsComparison) -> Void,
 	) {
 		// The work of comparing is no run's, so the tests that count a run's work count none of it.
@@ -89,8 +98,10 @@ public enum FillFindingsObservation {
 			observer(FillFindingsComparison(
 				root: root,
 				answeredKindNames: FillFindingsFromFacts.answeredKindNames.sorted(),
-				tree: DependencyTreeGenerator.fillFindings(inTreesRootedAt: [tree], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) },
-				facts: FillFindingsFromFacts.findings(in: world, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) },
+				tree: comparesFindings ? DependencyTreeGenerator.fillFindings(inTreesRootedAt: [tree], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) } : [],
+				facts: comparesFindings ? FillFindingsFromFacts.findings(in: world, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) } : [],
+				treeReentryHidings: DependencyTreeGenerator.projectedFillReentryHidings(inTreeRootedAt: tree),
+				factsReentryHidings: world.projectedFillReentryHidings,
 			))
 		}
 	}

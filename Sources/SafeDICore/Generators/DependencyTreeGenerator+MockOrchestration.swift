@@ -292,7 +292,7 @@ extension DependencyTreeGenerator {
 		if let observer = FillFindingsObservation.observer {
 			for (instantiable, mockRoot) in mockRoots {
 				guard let world = worldAnswersByMockedType[instantiable.concreteInstantiable]?.worldComparedForFillFindings else { continue }
-				FillFindingsObservation.observe(root: "mock of \(instantiable.concreteInstantiable.asSource)", tree: mockRoot, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, handingTo: observer.function)
+				FillFindingsObservation.observe(root: "mock of \(instantiable.concreteInstantiable.asSource)", tree: mockRoot, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, comparesFindings: true, handingTo: observer.function)
 			}
 		}
 		try Self.validateFills(

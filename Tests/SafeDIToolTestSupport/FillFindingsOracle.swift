@@ -27,7 +27,8 @@ import Testing
 /// the same findings, printing the same diagnostics, in the same order. The comparison is made before the tree's check
 /// throws, so every test that expects a fill finding is a case. A finding of a kind the world does not answer yet is the
 /// tree's alone. A run that sets `SAFEDI_FILL_FINDINGS_LOG` to a file appends a line to it for each finding of each
-/// root, with its kind and which side reports it, from which a sweep counts the kinds a corpus reaches.
+/// root, with its kind and which side reports it, from which a sweep counts the kinds a corpus reaches, and a line for
+/// each root whose calls' fills are hidden anything by re-entering calls, with how many calls each side finds.
 enum FillFindingsOracle {
 	/// Runs `operation` while comparing the fill findings of every root it makes, handing each comparison to
 	/// `enclosingObserver` too, and records an issue for each root whose world and tree disagree.
@@ -54,6 +55,9 @@ enum FillFindingsOracle {
 				for finding in comparison.facts {
 					TypeFactsChecks.append("fill finding facts \(finding.kindName) \(comparison.root)\n", toFileAt: path)
 				}
+				if !comparison.treeReentryHidings.isEmpty || !comparison.factsReentryHidings.isEmpty {
+					TypeFactsChecks.append("fill reentry hidings tree \(comparison.treeReentryHidings.count) facts \(comparison.factsReentryHidings.count) \(comparison.root)\n", toFileAt: path)
+				}
 			}
 			for issue in issues(of: comparison) {
 				Issue.record(Comment(rawValue: issue))
@@ -78,6 +82,10 @@ enum FillFindingsOracle {
 			lines += tree.map { "\($0.kindName): \($0.diagnostics.joined(separator: "\n"))" }
 			lines.append("world:")
 			lines += facts.map { "\($0.kindName): \($0.diagnostics.joined(separator: "\n"))" }
+			issues.append(lines.joined(separator: "\n"))
+		}
+		if comparison.treeReentryHidings != comparison.factsReentryHidings {
+			let lines = ["The world of \(comparison.root) answers other hidings of re-entering calls than its tree finds.", "tree:"] + comparison.treeReentryHidings + ["world:"] + comparison.factsReentryHidings
 			issues.append(lines.joined(separator: "\n"))
 		}
 		return issues

@@ -4053,17 +4053,11 @@ extension [ScopeGenerator] {
 	/// passed up through one property share their `forwardingLocation`, so the places' own declarations, and their
 	/// routes', order them, never their builders' labels.
 	fileprivate var withFillsSortedByDeclarationLocations: [ScopeGenerator] {
-		let fills = indices.compactMap { index in self[index].fillHole.map { (index: index, locations: $0.declarationLocations) } }
-		let sortedFills = fills.sorted { first, second in
-			for (firstLocation, secondLocation) in zip(first.locations, second.locations) where firstLocation != secondLocation {
-				return Dependency.DeclarationLocation.precedesInSourceOrder(firstLocation, secondLocation)
-			}
-			// One place reached the same way: the same location everywhere, which no name decides.
-			return first.locations.count == second.locations.count ? first.index < second.index : first.locations.count < second.locations.count
-		}
+		let fills = indices.compactMap { index in self[index].fillHole.map { (index: index, hole: $0) } }
+		let sortedFills = SeamSignature.Hole.inDeclarationOrder(fills.map(\.hole))
 		var ordered = self
 		for (fill, sortedFill) in zip(fills, sortedFills) {
-			ordered[fill.index] = self[sortedFill.index]
+			ordered[fill.index] = self[fills[sortedFill].index]
 		}
 		return ordered
 	}
@@ -4074,6 +4068,19 @@ extension SeamSignature.Hole {
 	/// and of its site's path is declared, in that order: what orders fills of one seam call, which no label decides.
 	var declarationLocations: [Dependency.DeclarationLocation?] {
 		[forwardingLocation, declarationLocation] + passedUpRoute.map(\.declarationLocation) + declaredSitePath.map(\.declarationLocation)
+	}
+
+	/// The positions of `holes`, the places of one seam call's fills in the order the call lists them, sorted by their
+	/// `declarationLocations`: the order every walk of a call's fills takes, in the tree and in the world alike.
+	static func inDeclarationOrder(_ holes: [Self]) -> [Int] {
+		let locations = holes.map(\.declarationLocations)
+		return holes.indices.sorted { first, second in
+			for (firstLocation, secondLocation) in zip(locations[first], locations[second]) where firstLocation != secondLocation {
+				return Dependency.DeclarationLocation.precedesInSourceOrder(firstLocation, secondLocation)
+			}
+			// One place reached the same way: the same location everywhere, which no name decides.
+			return locations[first].count == locations[second].count ? first < second : locations[first].count < locations[second].count
+		}
 	}
 }
 
