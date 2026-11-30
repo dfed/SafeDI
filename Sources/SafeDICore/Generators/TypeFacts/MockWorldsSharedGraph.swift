@@ -49,7 +49,7 @@ extension TypeFactsGraph {
 		/// The declaration that answers a read, as the graph that seeds it holds it: the generator's ID where it has one,
 		/// which two graphs compare by class, hashing no value, and otherwise by value. A seed and the
 		/// graph it is compared with read the module's one ID space (`ConstructionInterner`), which never renumbers.
-		struct HeldProperty: Hashable, Sendable {
+		struct HeldProperty: Hashable, Sendable, CustomDebugStringConvertible {
 			/// The generator's ID, or -1 for a property held by value.
 			let globalID: Int32
 			/// The class of the generator's ID, or -1 for a property held by value.
@@ -63,6 +63,11 @@ extension TypeFactsGraph {
 				} else {
 					lhs.property == rhs.property
 				}
+			}
+
+			/// The property as a seed's text spells it, whichever way the graph holds it.
+			var debugDescription: String {
+				String(reflecting: property)
 			}
 
 			/// Hashes nothing of the property, since a class and a value of it hash apart: the answer it is a part of hashes
