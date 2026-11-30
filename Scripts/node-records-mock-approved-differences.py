@@ -2360,7 +2360,10 @@ def check_mock_signatures(body,header,extension,structs):
             arguments=split_top(place.group(2))
             arguments=[a for a in arguments if not a.startswith('nearestOfType:')]
             configuration=expression_type(arguments[-1],k,seen) if arguments else None
-            return '__safeDI_Entered<%s>'%configuration if configuration else None
+            # a place entered is of the receiver's kind of places (`__safeDI_Entered`, or `__safeDI_SendableEntered`
+            # beneath a @Sendable function), which only the receiver's declared type tells
+            receiver=re.fullmatch(r'(__safeDI_\w*Entered)<.+>',name_type('__safeDI_entered',k,seen) or '')
+            return '%s<%s>'%(receiver.group(1),configuration) if configuration and receiver else None
         call=re.fullmatch(r'([A-Z][\w.]*(?:<.+>)?)(?:\((.*)\)| \{.*)',expression)
         if call and not re.search(r'\.(?:mock|__safeDI_mock)\b',call.group(1)) and not call.group(1).endswith(('.init',)):
             return signature_type(extension,call.group(1))
@@ -2371,7 +2374,7 @@ def check_mock_signatures(body,header,extension,structs):
         base=name_type(path.group(1),k,seen) if path.group(1)[0].islower() or path.group(1).startswith('_') else None
         for member in [m for m in path.group(2).split('.') if m]:
             if base is None: return None
-            entered=re.fullmatch(r'__safeDI_Entered<(.+)>',base)
+            entered=re.fullmatch(r'__safeDI_\w*Entered<(.+)>',base)
             if entered and member=='configuration': base=entered.group(1); continue
             fields=structs.get(base)
             if fields is None or member not in fields: return None
