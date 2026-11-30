@@ -100,11 +100,17 @@ extension NodeRecords {
 	/// the node is built. The field is a closure for an `@autoclosure` parameter, and for every value that is no function
 	/// where the configuration takes the `Sendable` form (`storesFieldsAsClosures`), as the mock's walk reads it.
 	static func mockConfigurationFieldValue(of argument: Initializer.Argument, readFrom configuration: ValuePath, storesFieldsAsClosures: Bool) -> ValuePath {
-		let typeDescription = argument.typeDescription.strippingEscaping
-		if typeDescription.autoclosureValueType == nil, !storesFieldsAsClosures || typeDescription.isClosure {
-			return .member(argument.label, of: configuration)
+		if mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) {
+			.call(argument.label, of: configuration, arguments: [], argumentsWrapper: nil)
 		} else {
-			return .call(argument.label, of: configuration, arguments: [], argumentsWrapper: nil)
+			.member(argument.label, of: configuration)
 		}
+	}
+
+	/// Whether a configuration stores the field `argument` as a closure a construction calls
+	/// (`mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`).
+	static func mockConfigurationStoresAsClosure(_ argument: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
+		let typeDescription = argument.typeDescription.strippingEscaping
+		return typeDescription.autoclosureValueType != nil || storesFieldsAsClosures && !typeDescription.isClosure
 	}
 }

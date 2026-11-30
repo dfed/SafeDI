@@ -40,6 +40,10 @@ protocol MockRootNamesReading {
 	var edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> { get }
 	var loopMembersBoundNowhere: Set<Property> { get }
 	var sendableConfigurationTypeNames: Set<String> { get }
+	/// A public mock's names, `nil` for any other root, whose configured nodes then record no public constructions. Asked
+	/// of every configured node, and logged by no row: a public mock's world is in no pre-pass of the mock worlds
+	/// (`generateMockCode` leaves it out), so every row answers `nil`.
+	var publicMock: PublicMockRootNames? { get }
 }
 
 extension MockRootNames: MockRootNamesReading {}
@@ -242,5 +246,9 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	var sendableConfigurationTypeNames: Set<String> {
 		logged(.sendableConfigurationTypeNames, names.sendableConfigurationTypeNames)
+	}
+
+	var publicMock: PublicMockRootNames? {
+		names.publicMock
 	}
 }

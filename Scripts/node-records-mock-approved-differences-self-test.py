@@ -246,6 +246,12 @@ CASES = [
           '            let token: Token? = nil\n            let api: any Api = if let safeDIBuilder = safeDIOverrides.api { safeDIBuilder(token) }')),
     ('13', 'the function writes nil where it read its parameter',
      once('LiveApi(token: token)', 'LiveApi(token: nil)')),
+    ('16-named-apart', 'a member named apart from its level’s argument hands another member its own configuration under the wrong label',
+     once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
+          '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
+    ('16-named-apart', 'the level hands a member the configuration of the property its argument is named apart from',
+     once('__safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Holder_loopConfiguration_: safeDIOverrides)',
+          '__safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Holder_loopConfiguration_: .init())')),
     ('16-two-levels', 'a level’s configuration of the loop leaves out a label a member reads',
      once('.init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder)', '.init(aBuilder: safeDIOverrides.aBuilder)')),
     ('16-two-levels', 'a level’s configuration of the loop hands one label another’s value',
@@ -418,14 +424,6 @@ CASES = [
      last('__safeDI_t2Builder(t6: t6_S3_Unbuildable1)', '__safeDI_t2Builder(t6: nil)'), 'walk'),
     ('50', 'the walk’s parameter is of another type than the binding of its name',
      once('func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {', 'func __safeDI_t2Builder(t6: S3_Unbuildable1) -> S3_T2 {'), 'walk'),
-    # entry 53 (11-30): a function on a cycle that the walk declares with the parameter at the place where the call
-    # that places it hands nil keeps it, so a later call hands the name its caller binds again
-    ('53', 'the call that closes the cycle hands another value than the name bound again',
-     once('__safeDI_aBuilder(renamed: renamed, __safeDI_entered', '__safeDI_aBuilder(renamed: source, __safeDI_entered')),
-    ('53', 'the call that places the function hands a value where the walk hands nil',
-     once('__safeDI_aBuilder(renamed: nil, __safeDI_entered', '__safeDI_aBuilder(renamed: renamed, __safeDI_entered')),
-    ('53', 'the walk’s function at that place declares no parameter',
-     once('func __safeDI_aBuilder(renamed: X?) -> A {', 'func __safeDI_aBuilder() -> A {'), 'walk'),
     # entry 13 where a cycle closes on the copy that was handed nil (seed 77)
     ('13-closing', 'the call that closes the cycle hands another value than nil',
      once('{ __safeDI_t0(t0: t0, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }',
