@@ -47,6 +47,16 @@ public struct GenerationWork: Sendable {
 		case namingSeamBuilders
 		/// Gathering the fills and dispatchers of a seam call, which every fill inside the call takes, as does the call.
 		case gatheringFillsOfACall
+		/// Finding the root enum of a hole type of one family of a called seam, for the dispatchers of a call
+		/// (`ScopeGenerator.FillDispatcher.dispatchers`): each builder of the call once each time its dispatchers are found,
+		/// and one element per lookup.
+		case findingRootEnumOfAFamily
+		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
+		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
+		case findingDispatchersOfAFilledCall
+		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
+		/// each time.
+		case makingRecordsOfAFilledCall
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
@@ -126,6 +136,18 @@ public struct GenerationWork: Sendable {
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
+		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
+		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
+		case judgingSeamTierOmissionsFromPlaces
+		/// A seam's own tree whose omissions the walk judges, since the graph's form cannot yet: one for each tree, by why
+		/// (`SeamTierOmissionsFromPlaces.Fallback`). A level a cycle parameter is reached at along several routes.
+		case judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
+		/// parameter.
+		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
+		/// cannot read.
+		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
@@ -160,6 +182,12 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
+		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
+		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
+		/// every member above and by the labels declared above, places and states were one per path.
+		case walkingCycleFunctionBodies
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
@@ -174,6 +202,13 @@ public struct GenerationWork: Sendable {
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
 		case foldingPlanCaptures
+		/// Each word the bindings and rebound members of a world's declarations hide in the fold of the receives only if
+		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): the fold holds each label's
+		/// folded receives in one range of columns, and a binding hides its label's range, one word per 64 of the label's
+		/// receives, so none where no receive only if available shares the binding's label. Hiding every property the module
+		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
+		/// of the label, with the bindings times the types whose receives share it.
+		case hidingOnlyIfAvailableReceives
 	}
 
 	/// The step that did the work.

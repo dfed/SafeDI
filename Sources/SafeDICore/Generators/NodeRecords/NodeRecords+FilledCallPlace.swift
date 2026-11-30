@@ -85,6 +85,11 @@ extension NodeRecords {
 					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 					{
 						inlinedFills[fill.facts.key] = inlinedFill
+					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
+						// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
+						// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 					} else {
 						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 					}
@@ -96,7 +101,7 @@ extension NodeRecords {
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
 		// (`RootFunctionHoisting`), which keeps the path key's body where it cannot declare one once.
 		let dispatcherDeclarations = records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
-		let rootFunctionNames = Set(RootFunctionHoisting.records(in: dispatcherDeclarations).map(\.name))
+		let rootFunctionNames = Set(RootFunctionHoisting.names(in: dispatcherDeclarations))
 		statements.append(rootFunctionNames.isEmpty ? .lines(dispatcherDeclarations) : .omittingRootFunctions(.lines(dispatcherDeclarations), named: rootFunctionNames))
 		// The construction hands each builder it fills the call of its root dispatcher, which reads nothing but what the
 		// dispatcher's declaration reads.
@@ -192,6 +197,16 @@ extension FilledCallRecords.Fill {
 	}
 }
 
+extension FilledCallRecords.Fill {
+	/// The fill's function as a root function the root declares once for every call
+	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it.
+	/// A fill of a call no fill encloses names no other fill or dispatcher of its call (`FillReferences`).
+	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
+	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
+		try .sharedFill(code: functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
+	}
+}
+
 extension FilledCallRecords {
 	/// The declarations of the call's dispatchers, in the order the call declares them, each indented by `indent`: a root
 	/// function the root declares once where it captures nothing of the call, and otherwise text in the call's body.
@@ -238,8 +253,16 @@ extension FilledCallRecords {
 		}
 	}
 
-	/// What the root dispatcher hands of the caller's scope: a read of each declaration the caller's arguments name.
+	/// What the call reads of the caller's scope: each declaration visible where the call declares a fill of a label the
+	/// fill's tree reads from above it (`Fill.callerDeclarations`), which the fill captures or the root dispatcher hands
+	/// it, once per label, in label order, so that a function that holds the call takes or captures each as the tree's does.
 	var callerReads: [PlaceRead] {
-		[]
+		var readsByLabel = [String: PlaceRead]()
+		for fill in fills {
+			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {
+				readsByLabel[declaration.label] = PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label))
+			}
+		}
+		return readsByLabel.sorted { $0.key < $1.key }.map(\.value)
 	}
 }

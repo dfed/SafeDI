@@ -256,6 +256,187 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsOnlyTheCreationOrder_whenTwoSiblingsAreInitializedInTheOtherOrder() async throws {
+		func path(initializerBody: String) -> DifferentialValuePath {
+			DifferentialValuePath(
+				fixtureFiles: ["Root.swift": """
+				\(Self.stampCounter)
+				public final class A {
+				    public init() {}
+				    \(Self.stampProperty)
+				}
+				public final class B {
+				    public init() {}
+				    \(Self.stampProperty)
+				}
+				public final class Root {
+				    public init(a: A, b: B) {
+				        self.a = a
+				        self.b = b
+				    }
+				    public let a: A
+				    public let b: B
+				    \(Self.stampProperty)
+				}
+				"""],
+				generatedFiles: ["Root+Make.swift": "extension Root {\n    convenience init() {\n        \(initializerBody)\n        self.init(a: a, b: b)\n    }\n}\n"],
+			)
+		}
+
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: path(initializerBody: "let b = B()\n        let a = A()"),
+			knownRight: path(initializerBody: "let a = A()\n        let b = B()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		// Both paths hold equal values; only the order the siblings were initialized in tells them apart.
+		#expect(try #require(comparison).differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <3> <2> <1>", knownRight: "creation order: <2> <3> <1>"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_leavesAReceivedInstanceOutOfTheCreationOrder_whenTheScopeNamesItsLabel() async throws {
+		// The feature builds the received `a` after the screen's own `b`; the known right, as a host does, before it.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(name: "ScopeReceived", featureBody: "let b = ScopeReceivedB()\n        let a = ScopeReceivedA()\n        let c = ScopeReceivedC()", knownRightBody: "let a = ScopeReceivedA()\n        let b = ScopeReceivedB()\n        let c = ScopeReceivedC()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheCreationOrderOfBuiltInstances_whenTheScopeLeavesAReceivedOneOut() async throws {
+		// The screen's own `b` and `c` are built in the other order, which the scope still judges; the received `a` it
+		// leaves out, though it moves too.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(name: "ScopeBuilt", featureBody: "let c = ScopeBuiltC()\n        let b = ScopeBuiltB()\n        let a = ScopeBuiltA()", knownRightBody: "let a = ScopeBuiltA()\n        let b = ScopeBuiltB()\n        let c = ScopeBuiltC()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[
+			DifferentialValueDifference(probe: "ScopeBuiltScreen.feature()", path: ["creation order"], feature: "creation order: <4> <3> <1>", knownRight: "creation order: <3> <4> <1>"),
+		]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_leavesATypesInstancesOutOfTheCreationOrder_whenTheScopeNamesTheType() async throws {
+		// The feature builds `a` after `b`; the scope judges every instance but those of `TypeLeftOutA`.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(
+				name: "TypeLeftOut",
+				featureBody: "let b = TypeLeftOutB()\n        let a = TypeLeftOutA()\n        let c = TypeLeftOutC()",
+				knownRightBody: "let a = TypeLeftOutA()\n        let b = TypeLeftOutB()\n        let c = TypeLeftOutC()",
+				creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: ["TypeLeftOutA"]),
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheCreationOrderOfOtherTypes_whenTheScopeLeavesOneTypeOut() async throws {
+		// `b` and `c` are built in the other order, which the scope still judges; `a`, whose type it leaves out, moves too.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(
+				name: "TypeKept",
+				featureBody: "let c = TypeKeptC()\n        let b = TypeKeptB()\n        let a = TypeKeptA()",
+				knownRightBody: "let a = TypeKeptA()\n        let b = TypeKeptB()\n        let c = TypeKeptC()",
+				creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: ["TypeKeptA"]),
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[
+			DifferentialValueDifference(probe: "TypeKeptScreen.feature()", path: ["creation order"], feature: "creation order: <4> <3> <1>", knownRight: "creation order: <3> <4> <1>"),
+		]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_leavesAHoleFillOutOfTheCreationOrder_whenTheModuleAboveItDoesNotSeeItsModule() async throws {
+		// The feature builds the fill `d`, with its holder `a`, after `b`; the scope leaves out only the fill, so `a` keeps
+		// its place, as in a seam's body (A4).
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.holeFillScopeGraph(
+				name: "FillAlone",
+				featureBody: "let b = FillAloneB()\n        let d = FillAloneD()\n        let a = FillAloneA(d: d)\n        let c = FillAloneC()",
+				knownRightBody: "let d = FillAloneD()\n        let b = FillAloneB()\n        let a = FillAloneA(d: d)\n        let c = FillAloneC()",
+				holderTypeNames: nil,
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheCreationOrderOfTheFillsParentsSiblings_whenTheScopeNamesNoHolder() async throws {
+		// A seam body builds the fill `d` after its parent's later siblings, so `a` moves with it and the scope leaves out
+		// both, with the screen above them; the order of `b` and `c` is still judged.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.holeFillScopeGraph(
+				name: "FillParent",
+				featureBody: "let c = FillParentC()\n        let b = FillParentB()\n        let d = FillParentD()\n        let a = FillParentA(d: d)",
+				knownRightBody: "let d = FillParentD()\n        let a = FillParentA(d: d)\n        let b = FillParentB()\n        let c = FillParentC()",
+				holderTypeNames: nil,
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[
+			DifferentialValueDifference(probe: "FillParentScreen.feature()", path: ["creation order"], feature: "creation order: <5> <4>", knownRight: "creation order: <4> <5>"),
+		]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_leavesTheHoldersChildOnThePathToAFillOutOfTheCreationOrder_whenTheScopeNamesTheHolder() async throws {
+		// A public mock, the holder, builds its child `a`, whose subtree reaches the fill `d`, after its other child `b`
+		// (A3); the scope leaves out `a` with `d`.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.holeFillScopeGraph(
+				name: "FillHolder",
+				featureBody: "let b = FillHolderB()\n        let d = FillHolderD()\n        let a = FillHolderA(d: d)\n        let c = FillHolderC()",
+				knownRightBody: "let d = FillHolderD()\n        let a = FillHolderA(d: d)\n        let b = FillHolderB()\n        let c = FillHolderC()",
+				holderTypeNames: ["FillHolderScreen"],
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheCreationOrderOfAnInstanceItsHolderSees_whenItsModuleIsImported() async throws {
+		// `d` is declared in a module the screen's module imports, so it fills no hole and its order is judged.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.holeFillScopeGraph(
+				name: "FillSeen",
+				featureBody: "let b = FillSeenB()\n        let d = FillSeenD()\n        let a = FillSeenA(d: d)\n        let c = FillSeenC()",
+				knownRightBody: "let d = FillSeenD()\n        let b = FillSeenB()\n        let a = FillSeenA(d: d)\n        let c = FillSeenC()",
+				holderTypeNames: nil,
+				fillModuleIsSeen: true,
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[
+			DifferentialValueDifference(probe: "FillSeenScreen.feature()", path: ["creation order"], feature: "creation order: <4> <3> <2> <5> <1>", knownRight: "creation order: <3> <4> <2> <5> <1>"),
+		]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_reportsOneDifference_whenAnInstantiatorTheProbeCallsReadsTheInstanceAClosureCapturedBeforeItsWrapper() async throws {
 		// The probe's own call of `cBuilder` reads the instance, as the builder SafeDI generates for a type that
 		// receives it by value does, before the wrapper is met and before its instance is read last.
@@ -1210,6 +1391,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  readEarly: <3> LazilyInstantiated<B> (instance read last)
 		<2>.instance: <4> B
 		<3>.instance: <5> B (built before the probe's value)
+		creation order: <5> <1> <4>
 
 		""")
 	}
@@ -1272,6 +1454,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		  lazyX: <6> LazilyInstantiated<X> (instance read last)
 		<6>.instance: <4> X (seen)
+		creation order: <1> <4> <3> <5>
 		probe RootBuilderFirst.readDuringConstruction()
 		<1> RootBuilderFirst
 		  cBuilder: <2> Instantiator<C>
@@ -1281,6 +1464,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		  lazyX: <6> LazilyInstantiated<X> (instance read last)
 		<6>.instance: <4> X (built before the probe's value) (seen)
+		creation order: <4> <1> <3> <5>
 		probe RootBuilderFirst.capturedPreBuilt()
 		<1> RootBuilderFirst
 		  cBuilder: <2> Instantiator<C>
@@ -1290,6 +1474,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		  lazyX: <6> LazilyInstantiated<X> (instance read last)
 		<6>.instance: <4> X (built before the probe's value) (seen)
+		creation order: <4> <1> <3> <5>
 		probe RootLazyFirst.lazy()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1299,6 +1484,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <6> C
 		      x: <5> X (seen)
 		<2>.instance: <5> X (seen)
+		creation order: <1> <5> <4> <6>
 		probe RootLazyFirst.readDuringConstruction()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1308,6 +1494,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <6> C
 		      x: <5> X (seen)
 		<2>.instance: <5> X (built before the probe's value) (seen)
+		creation order: <5> <1> <4> <6>
 		probe RootLazyFirst.capturedPreBuilt()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1317,6 +1504,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <6> C
 		      x: <5> X (seen)
 		<2>.instance: <5> X (built before the probe's value) (seen)
+		creation order: <5> <1> <4> <6>
 
 		""")
 	}
@@ -1361,6 +1549,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  x: <2> X
 		  lazyX: <3> LazilyInstantiated<X> (instance read last)
 		<3>.instance: <2> X (seen)
+		creation order: <2> <1>
 
 		""")
 	}
@@ -1415,6 +1604,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    instantiate() again: <5> B
 		      a: <4> A (seen)
 		  a: <4> A (seen)
+		creation order: <4> <1> <3> <5>
 
 		""")
 	}
@@ -1489,6 +1679,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<4>.instance: <9> B (built before the probe's value)
 		<5>.instance: <10> B (built before the probe's value)
 		<6>.instance: <11> B (built before the probe's value)
+		creation order: <7> <8> <9> <10> <11> <1>
 
 		""")
 	}
@@ -1536,6 +1727,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyB: <2> LazilyInstantiated<B> (instance read last)
 		<2>.instance: <3> B
 		  a: <4> A
+		creation order: <1> <4> <3>
 
 		""")
 	}
@@ -1587,6 +1779,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      lazyB: <6> LazilyInstantiated<B> (instance read last)
 		<4>.instance: <7> B
 		<6>.instance: <8> B
+		creation order: <1> <3> <5> <7> <8>
 
 		""")
 	}
@@ -3278,6 +3471,120 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			name: name,
 			path: DifferentialValuePath(fixtureFiles: ["Graph.swift": fixture], generatedFiles: ["Generated.swift": generated]),
 			probePairs: [DifferentialValueProbePair(name: "\(name)Root.feature()", featureExpression: "\(name)Root.feature()", knownRightExpression: "\(name)Root.knownRight()")],
+		)
+	}
+
+	/// A screen that receives `a` and builds `b` and `c`, made two ways in one path, the feature's and the known right's,
+	/// each initializing the three in the order its body says, compared with a scope that leaves `a` out.
+	private static func creationOrderScopeGraph(name: String, featureBody: String, knownRightBody: String, creationOrderScope: DifferentialValueCreationOrderScope? = nil) -> DifferentialValueGraph {
+		let fixture = """
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "\(name)Stamp"))
+		public final class \(name)Screen {
+		    public init(a: \(name)A, b: \(name)B, c: \(name)C) {
+		        self.a = a
+		        self.b = b
+		        self.c = c
+		    }
+		    public let a: \(name)A
+		    public let b: \(name)B
+		    public let c: \(name)C
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		public final class \(name)A {
+		    public init() {}
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		public final class \(name)B {
+		    public init() {}
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		public final class \(name)C {
+		    public init() {}
+		    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp"))
+		}
+		"""
+		let generated = """
+		extension \(name)Screen {
+		    static func feature() -> \(name)Screen {
+		        \(featureBody)
+		        return \(name)Screen(a: a, b: b, c: c)
+		    }
+
+		    static func knownRight() -> \(name)Screen {
+		        \(knownRightBody)
+		        return \(name)Screen(a: a, b: b, c: c)
+		    }
+		}
+		"""
+		return DifferentialValueGraph(
+			name: name,
+			path: DifferentialValuePath(fixtureFiles: ["Graph.swift": fixture], generatedFiles: ["Generated.swift": generated]),
+			probePairs: [DifferentialValueProbePair(name: "\(name)Screen.feature()", featureExpression: "\(name)Screen.feature()", knownRightExpression: "\(name)Screen.knownRight()")],
+			creationOrderScope: creationOrderScope ?? DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: ["\(name)Screen": ["a"]]),
+		)
+	}
+
+	/// A screen, declared in module `Feature`, that builds `a`, `b` and `c`, where `a` holds `d`, declared in module `App`,
+	/// which `Feature` does not see unless `fillModuleIsSeen`, made two ways in one path and compared with a scope of hole
+	/// fills with `holderTypeNames`.
+	private static func holeFillScopeGraph(name: String, featureBody: String, knownRightBody: String, holderTypeNames: Set<String>?, fillModuleIsSeen: Bool = false) -> DifferentialValueGraph {
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "\(name)Stamp")
+		let fixture = """
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "\(name)Stamp"))
+		public final class \(name)Screen {
+		    public init(a: \(name)A, b: \(name)B, c: \(name)C) {
+		        self.a = a
+		        self.b = b
+		        self.c = c
+		    }
+		    public let a: \(name)A
+		    public let b: \(name)B
+		    public let c: \(name)C
+		    \(stamp)
+		}
+		public final class \(name)A {
+		    public init(d: \(name)D) {
+		        self.d = d
+		    }
+		    public let d: \(name)D
+		    \(stamp)
+		}
+		public final class \(name)B {
+		    public init() {}
+		    \(stamp)
+		}
+		public final class \(name)C {
+		    public init() {}
+		    \(stamp)
+		}
+		public final class \(name)D {
+		    public init() {}
+		    \(stamp)
+		}
+		"""
+		let generated = """
+		extension \(name)Screen {
+		    static func feature() -> \(name)Screen {
+		        \(featureBody)
+		        return \(name)Screen(a: a, b: b, c: c)
+		    }
+
+		    static func knownRight() -> \(name)Screen {
+		        \(knownRightBody)
+		        return \(name)Screen(a: a, b: b, c: c)
+		    }
+		}
+		"""
+		let featureModuleTypes = ["Screen", "A", "B", "C"].map { "\(name)\($0)" }
+		return DifferentialValueGraph(
+			name: name,
+			path: DifferentialValuePath(fixtureFiles: ["Graph.swift": fixture], generatedFiles: ["Generated.swift": generated]),
+			probePairs: [DifferentialValueProbePair(name: "\(name)Screen.feature()", featureExpression: "\(name)Screen.feature()", knownRightExpression: "\(name)Screen.knownRight()")],
+			creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, holeFills: DifferentialValueHoleFills(
+				moduleByTypeName: Dictionary(uniqueKeysWithValues: featureModuleTypes.map { ($0, "Feature") } + [("\(name)D", "App")]),
+				modulesSeenByModule: ["Feature": fillModuleIsSeen ? ["Feature", "App"] : ["Feature"], "App": ["App", "Feature"]],
+				holderTypeNames: holderTypeNames,
+			)),
 		)
 	}
 
