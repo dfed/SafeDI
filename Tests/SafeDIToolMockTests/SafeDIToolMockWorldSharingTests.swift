@@ -2572,7 +2572,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ShareFirstHolder {
 		        func __safeDI_shareAlarmBuilder() -> ShareAlarm {
-		            let shareApi: any ShareApi = ShareService.mock()
+		            let shareApi = ShareService.mock()
 		            let shareBell: ShareBell = __safeDI_shareBell()
 		            return ShareAlarm(shareApi: shareApi, shareBell: shareBell)
 		        }

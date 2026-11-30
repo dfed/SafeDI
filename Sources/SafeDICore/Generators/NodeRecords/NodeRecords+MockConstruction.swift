@@ -185,6 +185,10 @@ extension NodeRecords {
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
+		// A node that reads no override is bound as its construction returns it, as the walk binds it
+		// (`MockLowering.ConstantNode.constantBindingLine(overrideRead:indent:)`): only the `if` expression that reads an
+		// override needs the property's type.
+		record.bindsAsConstructed = !hasConfiguration || slot == nil
 		let configuration = if hasConfiguration, let slot {
 			slot.value
 		} else {

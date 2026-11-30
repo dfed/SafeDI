@@ -34,6 +34,9 @@ struct BindingDeclaration: Hashable, Sendable {
 		/// A lazily instantiated property is never annotated: its wrapper is always spelled with its generic argument, and an
 		/// optional property receives it through optional promotion.
 		case lazilyInstantiated
+		/// A value typed by its construction alone is never annotated: a place built in line that binds what its construction
+		/// returns (`BuiltPlaceRecord.bindsAsConstructed`).
+		case asConstructed
 
 		var annotates: Bool {
 			switch self {
@@ -41,7 +44,8 @@ struct BindingDeclaration: Hashable, Sendable {
 				!(isErased || (constructedTypeIsPropertyType && !hasBuilderFunction && !isExtension))
 			case let .instantiator(isExtension, constructionSpellsPropertyType):
 				isExtension || !constructionSpellsPropertyType
-			case .lazilyInstantiated:
+			case .lazilyInstantiated,
+			     .asConstructed:
 				false
 			}
 		}
