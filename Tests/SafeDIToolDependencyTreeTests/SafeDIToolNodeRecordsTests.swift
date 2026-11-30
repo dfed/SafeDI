@@ -2217,11 +2217,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// alone, as the walk's records read it. The mock worlds' sharing (`MockWorldsSharing.swift`) hands the signature's
 		// lowering the module's defaults for flat `mock()` parameters (`FlatParameterMockDefault`), a fact of the module's
 		// types together, which it reads and does not make. The fill findings a world answers (`FillFindingsFromFacts.swift`)
-		// declare the forms of a hole's fields as the tree's fills do (`fieldForms`), a fact of the hole alone.
+		// declare the forms of a hole's fields and the properties its fill builds as the tree's fills do (`fieldForms`,
+		// `propertiesBeingBuilt`), facts of the hole alone, and key a declaration as the tree's cycle walk does (`BuiltDeclaration`).
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
