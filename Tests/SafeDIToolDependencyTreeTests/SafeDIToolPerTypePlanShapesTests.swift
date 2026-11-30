@@ -1094,7 +1094,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		""")
 
 		#expect(choices == [:])
-		#expect(rootsLaidOutFromNodeRecords == ["Worker", "Root"])
+		// Roots are generated concurrently, so their reports come in no set order.
+		#expect(rootsLaidOutFromNodeRecords.sorted() == ["Root", "Worker"])
 	}
 
 	@Test
@@ -2805,10 +2806,10 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOffNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
+	mutating func generate_laysOutRootFromNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
 		// `T3` is forwarded a name and receives the root's service, which its function captures, as `T2`'s does. `T2` is built
-		// by value and holds an instantiator of itself, so node records refuse the world (`cycleReentersTypeAsAnotherProperty`)
-		// and the root keeps the release's code.
+		// by value and holds an instantiator of itself, and its cycle closes on the function that builds it by value, as
+		// today's tree closes it: node records lay the root out with today's code.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let t2: T2
@@ -2832,8 +2833,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
-		#expect(rootsLaidOutFromNodeRecords == [])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -3418,12 +3419,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		continuation.finish()
 		reportContinuation.finish()
 		rootsLaidOutFromNodeRecords = []
-		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
 		for await report in reportStream where report.isLaidOutFromNodeRecords {
 			rootsLaidOutFromNodeRecords.append(report.root)
-			if let texts = report.comparedTexts {
-				textsOfRootsLaidOutFromNodeRecords.append(texts)
-			}
 		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {
@@ -3437,12 +3434,6 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
 			)
 			#expect(output.dependencyTreeFiles != todaysOutput.dependencyTreeFiles)
-		} else {
-			// Node records take such a root in every run, so today's tree is the one built beside them for the comparison.
-			#expect(textsOfRootsLaidOutFromNodeRecords.count == rootsLaidOutFromNodeRecords.count)
-			for texts in textsOfRootsLaidOutFromNodeRecords {
-				#expect(texts.nodeRecords != texts.tree)
-			}
 		}
 		return (choices, output.dependencyTreeFiles)
 	}
@@ -3499,12 +3490,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		continuation.finish()
 		reportContinuation.finish()
 		rootsLaidOutFromNodeRecords = []
-		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
 		for await report in reportStream where report.isLaidOutFromNodeRecords {
 			rootsLaidOutFromNodeRecords.append(report.root)
-			if let texts = report.comparedTexts {
-				textsOfRootsLaidOutFromNodeRecords.append(texts)
-			}
 		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {

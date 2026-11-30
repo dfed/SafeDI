@@ -3911,7 +3911,7 @@ struct NearestDeclarations: Sendable {
 	private var mockRootPromotedProperties = Set<Property>()
 
 	/// The nearest declarations of `labels` alone, as declarations a tree is given: what a body keyed by the answers to
-	/// those labels is built beneath, whatever else its path declares (`VariantBodyObservation`).
+	/// those labels is built beneath, whatever else its path declares.
 	func keeping(labels: [String]) -> NearestDeclarations {
 		var kept = NearestDeclarations()
 		for label in labels {
