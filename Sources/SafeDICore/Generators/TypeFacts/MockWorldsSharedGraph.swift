@@ -483,7 +483,7 @@ struct MockWorldsSharedGraph: Sendable {
 	/// Why each world, by its index in the table, would be built whole for its calls into the shared graph
 	/// (`World.builtWholeReason`), found by seeding every world into a copy of the rounds that is then dropped, outside
 	/// counted work: what the oracles of a test that observes the layout or the roots' names compare the candidacy read from
-	/// the rows graph with (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:scansForErasedInstantiators:)`).
+	/// the rows graph with (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:)`).
 	/// No generation reads it: candidacy asks no world's calls before the loop, whose rounds seed the worlds laid out alone.
 	func builtWholeReasonsSeedingEveryWorld() -> [MockWorldSharingReport.BuiltWholeReason?] {
 		var scratch = self

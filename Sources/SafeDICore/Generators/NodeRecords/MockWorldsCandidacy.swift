@@ -46,10 +46,6 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		/// A dependency instantiated only if available that nothing fulfills, bound to `nil` outside every `@Sendable`
 		/// builder function, which `mock()` takes an override of.
 		case unavailableDependency
-		/// Some world of the module holds an erased instantiator whose first generic argument is not the forwarded
-		/// properties of the type it builds (`UnbuiltMockRoot.holdsErasedInstantiatorForwardingOtherProperties(in:declaredTypeNames:)`),
-		/// which only a scan of the root's world built whole places in a world.
-		case erasedInstantiatorInModule
 		/// The world's own graph holds a hole or a cycle through its root (`MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of:)`).
 		/// Only the top graph's candidacy, the oracle's, gives it: the rows graph holds a declaration of no type a world's
 		/// hole or cycle reaches (`MockWorldsTable`), so such a root is `typeNotBuiltByShared` there.
@@ -57,7 +53,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		/// The table cannot share the world's calls into the shared graph (`MockWorldsSharedGraph.World.builtWholeReason`).
 		/// Only the top graph's candidacy, the oracle's, gives it: it is a fact of the world's calls into the seeded shared
 		/// graph, which a world left out never makes. The rows graph's candidacy needs no seed in its place: a candidate's
-		/// declaration reads nothing from above but its own label (`beforeNames(of:rows:scansForErasedInstantiators:)`), and a
+		/// declaration reads nothing from above but its own label (`beforeNames(of:rows:)`), and a
 		/// candidate whose world's calls are built whole is laid out where its world is added, if it is.
 		case callsBuiltWhole
 		/// No declaration of the rows graph builds the root's type, so no row is a home of it.
@@ -76,7 +72,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 			switch self {
 			case .typeNotBuiltByShared, .rootsDeclarationNotShared:
 				true
-			case .promotedCapture, .takesParameter, .uncoveredDependency, .unavailableDependency, .erasedInstantiatorInModule, .ownGraphBuiltWhole, .callsBuiltWhole, .sendableConfiguration, .readsSendableFieldBeneathActor:
+			case .promotedCapture, .takesParameter, .uncoveredDependency, .unavailableDependency, .ownGraphBuiltWhole, .callsBuiltWhole, .sendableConfiguration, .readsSendableFieldBeneathActor:
 				false
 			}
 		}
@@ -97,9 +93,14 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 	}
 
 	/// The candidacy of the root of `promoted`, a root left unbuilt, from its declaration and promotion and `rows`, its
-	/// type's declaration in the rows graph (`MockWorldsCandidacies.rowsDeclaration(of:)`). `scansForErasedInstantiators`
-	/// says whether some world of the module holds an erased instantiator that forwards other properties.
-	static func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot, rows: MockWorldsCandidacies.RowsDeclaration, scansForErasedInstantiators: Bool) -> Self {
+	/// type's declaration in the rows graph (`MockWorldsCandidacies.rowsDeclaration(of:)`).
+	///
+	/// No world of a module whose candidacies are read holds an erased instantiator whose first generic argument is not the
+	/// forwarded properties of the type it builds: where one does (`MockWorldsGraph.holdsErasedInstantiatorForwardingOtherProperties`),
+	/// its root keeps its tree (`UnbuiltMockRoot.namedFromWorld`), whose build throws the mismatch by the same check
+	/// (`ErasedInstantiatorForwardedPropertiesMismatchError`, seeing through no other module) before the layout reads any
+	/// candidacy, and no root is named from its top graph (`MockWorldsTopGraphNaming`).
+	static func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot, rows: MockWorldsCandidacies.RowsDeclaration) -> Self {
 		// What the root's tree receives from above is in `allReceived` (`collectReceivedProperties` of the mocked type's scope,
 		// then of each promoted scope's), so this also answers whether the rows declaration found below receives anything:
 		// that declaration builds the root's type with the root's children, and its rows of receives are the
@@ -123,14 +124,13 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		// of the tree, which the promotion holds (`allReceived`, first). Its read of the nearest declaration of its own label
 		// keys its variants by what a caller holds under that label, but no receive beneath reads it, so the variants it
 		// tells apart build alike: where they are two rows, the type has no home and the loop lays the root out.
-		guard !scansForErasedInstantiators else { return .laidOut(.erasedInstantiatorInModule) }
 		return .candidate
 	}
 
 	/// The candidacy the root of `promoted` had from its world's top graph, `sharedWorld`'s, before the rows graph decided
 	/// it: the oracle's, which only a test that observes the layout computes (`MockWorldsSharing.CandidacyOracle`).
 	/// `typesBuiltByShared` are the types a declaration of the shared graph builds.
-	static func fromTopGraph(of promoted: DependencyTreeGenerator.PromotedMockRoot, sharedWorld: MockWorldsSharedGraph.World, typesBuiltByShared: Set<TypeDescription>, scansForErasedInstantiators: Bool) -> Self {
+	static func fromTopGraph(of promoted: DependencyTreeGenerator.PromotedMockRoot, sharedWorld: MockWorldsSharedGraph.World, typesBuiltByShared: Set<TypeDescription>) -> Self {
 		let topGraph = sharedWorld.topGraph
 		let root = Int(topGraph.rootDeclaration)
 		guard promoted.allReceived.isEmpty, topGraph.rootReceives.received.columns(inRow: root).isEmpty, topGraph.rootReceives.onlyIfAvailableUnwrapped.columns(inRow: root).isEmpty else { return .laidOut(.promotedCapture) }
@@ -141,7 +141,6 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		}
 		guard sharedWorld.builtWholeReason == nil else { return .laidOut(.callsBuiltWhole) }
 		guard typesBuiltByShared.contains(promoted.instantiable.concreteInstantiable) else { return .laidOut(.typeNotBuiltByShared) }
-		guard !scansForErasedInstantiators else { return .laidOut(.erasedInstantiatorInModule) }
 		return .candidate
 	}
 
@@ -193,17 +192,16 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 	}
 }
 
-/// The module's candidacies before any root is named (`MockWorldsCandidacy.beforeNames(of:rows:scansForErasedInstantiators:)`),
+/// The module's candidacies before any root is named (`MockWorldsCandidacy.beforeNames(of:rows:)`),
 /// where the module shares its mock worlds and writes homes: the rows graph (the shared graph with no seed), each of its
 /// declarations by the type it builds, the fold of what a root's tree names read beneath each of them, and each world's
 /// root by mocked type, held for as long as `generateMockCode` names its roots. It reads no world's top graph.
 struct MockWorldsCandidacies {
 	/// `nil` where the module shares no mock worlds, or every world is laid out (`MockWorldsLayoutObservation.laysOutEveryWorld`),
 	/// or no mock calls its type's home (`MockBuilderHomesObservation.writesHomes`).
-	init?(graphs: MockWorldsGraph?, scansForErasedInstantiators: Bool) {
+	init?(graphs: MockWorldsGraph?) {
 		guard let graphs, MockBuilderHomesObservation.writesHomes, !MockWorldsLayoutObservation.laysOutEveryWorld else { return nil }
 		self.graphs = graphs
-		self.scansForErasedInstantiators = scansForErasedInstantiators
 		// The shared graph's declarations and edges are those of the rows graph whatever worlds a round seeded it with.
 		let rows = graphs.shared.graph
 		self.rows = rows
@@ -254,16 +252,16 @@ struct MockWorldsCandidacies {
 	/// The candidacy of the root `promoted` holds, a root left unbuilt, from what exists before any root is named; `nil` for
 	/// a root with no world among the graphs'.
 	func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot) -> MockWorldsCandidacy? {
-		rowsDeclaration(of: promoted).map { MockWorldsCandidacy.beforeNames(of: promoted, rows: $0, scansForErasedInstantiators: scansForErasedInstantiators) }
+		rowsDeclaration(of: promoted).map { MockWorldsCandidacy.beforeNames(of: promoted, rows: $0) }
 	}
 
-	/// The candidacy the root of `promoted` had from its world's top graph (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:scansForErasedInstantiators:)`),
+	/// The candidacy the root of `promoted` had from its world's top graph (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:)`),
 	/// which only the layout's oracle reads, outside counted work; `nil` for a root with no world among the graphs'.
 	/// `builtWholeReasons` are why each world would be built whole for its calls (`MockWorldsSharedGraph.builtWholeReasonsSeedingEveryWorld()`).
 	func fromTopGraph(of promoted: DependencyTreeGenerator.PromotedMockRoot, builtWholeReasons: [MockWorldSharingReport.BuiltWholeReason?]) -> MockWorldsCandidacy? {
 		indexByMockedType[promoted.instantiable.concreteInstantiable].map { index in
 			GenerationWork.$observer.withValue(nil) {
-				MockWorldsCandidacy.fromTopGraph(of: promoted, sharedWorld: graphs.standInWorld(ofWorld: index, builtWholeReasons: builtWholeReasons), typesBuiltByShared: Set(declarationsByType.keys), scansForErasedInstantiators: scansForErasedInstantiators)
+				MockWorldsCandidacy.fromTopGraph(of: promoted, sharedWorld: graphs.standInWorld(ofWorld: index, builtWholeReasons: builtWholeReasons), typesBuiltByShared: Set(declarationsByType.keys))
 			}
 		}
 	}
@@ -271,7 +269,6 @@ struct MockWorldsCandidacies {
 	/// The rows graph: the shared graph, whose declarations and edges no round changes.
 	let rows: TypeFactsGraph
 	private let graphs: MockWorldsGraph
-	private let scansForErasedInstantiators: Bool
 	private let declarationsByType: [TypeDescription: [DeclarationID]]
 	private let treeNamesBeneath: [TypeFactsGraph.FrontierRows.TreeNames]
 	private let indexByMockedType: [TypeDescription: Int]

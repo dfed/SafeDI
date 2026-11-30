@@ -385,7 +385,7 @@ struct MockWorldsSharing: Sendable {
 	struct CandidacyOracle: Sendable {
 		let fromFacts: [MockWorldsCandidacy?]
 		let fromNames: [Bool]
-		/// Each world's candidacy as its top graph gave it before the rows graph did (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:scansForErasedInstantiators:)`),
+		/// Each world's candidacy as its top graph gave it before the rows graph did (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:)`),
 		/// once the module's `Sendable` configuration names are folded.
 		let fromTopGraphs: [MockWorldsCandidacy?]
 	}

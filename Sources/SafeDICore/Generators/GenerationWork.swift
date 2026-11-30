@@ -260,7 +260,7 @@ public struct GenerationWork: Sendable {
 		/// each root named. Only the oracle names one, uncounted, so generation's count is 0.
 		case namingMockRootsLeftOutOfRows
 		/// Folding what a root's tree names read beneath each declaration of the mock worlds' rows graph, once per module,
-		/// for the candidacies of the roots left unbuilt (`MockWorldsCandidacies.init(graphs:scansForErasedInstantiators:)`):
+		/// for the candidacies of the roots left unbuilt (`MockWorldsCandidacies.init(graphs:)`):
 		/// each declaration of the rows graph the fold visits.
 		case foldingRowsGraphForCandidacy
 		/// Laying out a root whose candidacy to take no rows the rows graph cannot decide for want of a fact a world's top graph

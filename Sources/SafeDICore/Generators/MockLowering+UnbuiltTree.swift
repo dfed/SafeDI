@@ -648,7 +648,7 @@ struct UnbuiltMockRootLowering: Sendable {
 	}
 
 	/// What a root laid out from its clean world waits on for the module's configuration step
-	/// (`DependencyTreeGenerator.settlingCleanConfigurations(of:mockedTypes:configurations:handWrittenMockDefaultParameters:lowerWorldBuiltWhole:)`):
+	/// (`DependencyTreeGenerator.settlingCleanConfigurations(of:mockedTypes:configurations:handWrittenMockDefaultParameters:)`):
 	/// its walk of its configured nodes, `nil` for a root that configures none, and, where the oracle ran, the lowering of
 	/// its world built whole, `nil` inside where that is refused. Held from the root's lowering until that step.
 	struct CleanConfigurations: Sendable {
@@ -728,9 +728,11 @@ extension DependencyTreeGenerator {
 	/// the root of each of `mockedTypes`, with each root laid out from its clean world settled, and that root's surface
 	/// over `configurations`, the module's one set of configuration records, by mocked type. Serially, in mocked type order,
 	/// each such root's walk takes the entries of its frontier positions (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`),
-	/// made where none is yet, so no entry is made twice in the module; a root whose entries are refused is laid out from
-	/// its world built whole after all (`lowerWorldBuiltWhole`, handed the root's index), as its lowering lays out a root
-	/// whose clean records refuse it. Where the oracle ran, each root's code and its surface expanded whole, as the tree
+	/// made where none is yet, so no entry is made twice in the module. No root's entries are refused: an entry is refused
+	/// only where a child of its row is a call of another module's public mock whose member cannot be spelled
+	/// (`NodeRecords.mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`), and a root left unbuilt
+	/// holds no call (`MockRootTreeChecks.holdsCall`), nor does any row its walk enters, a declaration of its own world; were
+	/// one refused, the root would take the oracle's lowering, or no lowering and its tree. Where the oracle ran, each root's code and its surface expanded whole, as the tree
 	/// lists its records, are compared with its world built whole's, and a difference is reported to the test that
 	/// observes node records.
 	static func settlingCleanConfigurations(
@@ -738,7 +740,6 @@ extension DependencyTreeGenerator {
 		mockedTypes: [TypeDescription],
 		configurations: inout MockWorldsConfigurationRecords,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
-		lowerWorldBuiltWhole: (Int) -> MockLowering.Result?,
 	) -> (lowerings: [UnbuiltMockRootLowering], surfaces: [TypeDescription: MockWorldConfigurationSurface]) {
 		var settled = lowerings
 		var surfaces = [TypeDescription: MockWorldConfigurationSurface]()
@@ -748,7 +749,8 @@ extension DependencyTreeGenerator {
 			var configurationsExpandedWhole = result.configurations
 			if let walk = cleanConfigurations.walk {
 				guard let surface = configurations.surface(of: walk, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else {
-					settled[index] = UnbuiltMockRootLowering(result: cleanConfigurations.oraclesLowering ?? lowerWorldBuiltWhole(index), path: .worldBuiltWholeAfterCleanWorldRefused, oracleDifference: nil)
+					// No input reaches this: no row an unbuilt root's walk enters holds a call (see above).
+					settled[index] = UnbuiltMockRootLowering(result: cleanConfigurations.oraclesLowering ?? nil, path: .worldBuiltWholeAfterCleanWorldRefused, oracleDifference: nil)
 					continue
 				}
 				surfaces[mockedTypes[index]] = surface

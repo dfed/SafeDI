@@ -223,7 +223,7 @@ extension DependencyTreeGenerator {
 		// How many worlds the roots' naming built whole, which the sharing report counts.
 		var worldsBuiltWholeForNames = 0
 		// Each root's candidacy to take no rows, from its type's declaration in the rows graph, decided once for the module.
-		let candidacies = MockWorldsCandidacies(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		let candidacies = MockWorldsCandidacies(graphs: mockWorldsGraphs)
 		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs, but the
 		// candidates, made from the rows graph.
 		var topGraphNaming = MockWorldsTopGraphNaming(graphs: mockWorldsGraphs, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
@@ -568,19 +568,14 @@ extension DependencyTreeGenerator {
 		var moduleConfigurations = sharing?.configurations
 		var cleanConfigurationSurfaces = [TypeDescription: MockWorldConfigurationSurface]()
 		if var configurations = moduleConfigurations {
-			let unbuiltRoots = unbuiltMockRoots
+			let mockedTypes = unbuiltMockRoots.map(\.instantiable.concreteInstantiable)
 			let settled = MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 				Self.settlingCleanConfigurations(
 					of: unbuiltLowerings,
-					mockedTypes: unbuiltRoots.map(\.instantiable.concreteInstantiable),
+					mockedTypes: mockedTypes,
 					configurations: &configurations,
 					handWrittenMockDefaultParameters: mockContext.handWrittenMockDefaultParameters,
-				) { index in
-					let (instantiable, unbuilt, _) = unbuiltRoots[index]
-					// A root left out of the rows has no names to lower its world built whole with: its tree is built instead.
-					guard let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames) else { return nil }
-					return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)?.result
-				}
+				)
 			}
 			unbuiltLowerings = settled.lowerings
 			cleanConfigurationSurfaces = settled.surfaces
