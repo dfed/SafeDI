@@ -47,7 +47,7 @@ extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
 	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant,
 	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
-	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing fulfills
+	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), an actor or sent to one, a place, a call nor a property nothing fulfills
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
@@ -66,8 +66,6 @@ extension NodeRecords {
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
 					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world))
-					&& !world.isOnCycle(declaration)
-					&& !isMockLoopMember(declaration, in: world)
 					&& !scope.isUnavailableDependency
 					&& scope.instantiable.declarationType != .actorType
 					&& !world.isSentToActor(declaration)
@@ -197,7 +195,7 @@ extension NodeRecords {
 	/// body of a public mock's world holds, in order, as the walk spells it (`MockLowering.PublicConstructionRecord.ChildMember.init(of:)`):
 	/// a node it builds has its configuration where it is overridden by one, else the closure that overrides it, `@Sendable`
 	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
-	/// a rename and a property nothing fulfills have none. A public mock's records lay out no call and no cycle
+	/// a rename and a property nothing fulfills have none. A public mock's records lay out no call
 	/// (`publicMockRootRefusal(in:)`), so every child is a place.
 	static func publicMockChildMembers(
 		of children: [MockConfigurationChild],

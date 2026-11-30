@@ -86,11 +86,10 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		for await report in stream where report.isMockRoot {
 			reports.append(report)
 		}
-		// Node records do not lay out a public mock's loop of builders yet, so its world keeps the walk's body, and the
-		// calling mock keeps its layout.
+		// Node records lay out the public mock's loop of builders and the calling mock alike.
 		#expect(reports.map(\.root) == ["Screen", "Root"])
-		#expect(reports.map { $0.refusal ?? "-" } == ["publicMockForm", "-"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false, true])
+		#expect(reports.map { $0.refusal ?? "-" } == ["-", "-"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true])
 		let overrides = Self.overrides(place: place, passed: passed)
 		var probes = [DifferentialValueProbe("Root.mock()")]
 		for override in overrides {
