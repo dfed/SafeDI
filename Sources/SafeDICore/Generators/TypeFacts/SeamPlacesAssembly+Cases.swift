@@ -109,9 +109,6 @@ extension SeamPlacesLevelAssembly {
 		let seamType = world.graph.nodes[Int(world.declaration(of: world.rootVariant(0)))].scope.instantiable.concreteInstantiable
 		// The builders each passed-up case's call passes, by the case's index: where its reference leads.
 		var calledBuildersByCase = [Int: CalledBuilders]()
-		// The narrowest access of the builders passed up for each called case: every call of one seam passes up the same
-		// holes for a case, and many calls pass up the same cases.
-		var narrowestAccessByCalledCase = [SeamSignature.Places.CalledCase: SeamSignature.Places.Case.Access?]()
 		for (draftCase, route) in zip(passedUp, naming.routes) {
 			let targets = world.edges(from: world.declaration(of: draftCase.owner.variant))
 			let call = world.graph.nodes[Int(targets[targets.startIndex + Int(draftCase.owner.edge)])]
@@ -122,16 +119,19 @@ extension SeamPlacesLevelAssembly {
 			calledBuildersByCase[cases.count] = calledBuilders
 			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
-			if let known = narrowestAccessByCalledCase[calledCase] {
-				narrowestAccess = known
-			} else if let access {
+			if let access {
+				// The holes of a called case are its places' sites, which share one place type and one scope, and whose owners
+				// share a few modules: a hole whose builder's access is decided as the one's before it has that one's access.
+				var previous: SeamPlacesFieldAccess.PassedUpBuilder?
 				for (hole, caseIndex) in zip(calledBuilders.holes, calledBuilders.caseIndexByHole) where caseIndex == calledCase.caseIndex {
-					let placeAccess = access.builderAccess(passingUp: hole)
+					let builder = access.passedUpBuilder(of: hole)
+					defer { previous = builder }
+					guard previous != builder else { continue }
+					let placeAccess = access.builderAccess(passingUp: builder)
 					if narrowestAccess.map({ placeAccess.level < $0.level }) ?? true {
 						narrowestAccess = placeAccess
 					}
 				}
-				narrowestAccessByCalledCase[calledCase] = narrowestAccess
 			}
 			cases.append(SeamSignature.Places.Case(
 				ownerLevel: owner,

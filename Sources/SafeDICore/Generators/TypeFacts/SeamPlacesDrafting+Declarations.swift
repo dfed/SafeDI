@@ -243,13 +243,28 @@ struct SeamPlacesFieldAccess {
 		return SeamSignature.Places.Case.Access(level: access.level, cause: access.cause)
 	}
 
-	/// The access of the builder this seam passes up for `hole`, a called seam's: a function from the called seam's scope
-	/// to the place's type, which the hole's owner's module declares, no wider than the seam's type.
-	func builderAccess(passingUp hole: SeamSignature.Hole) -> SeamSignature.Places.Case.Access {
+	/// What decides the access of the builder this seam passes up for a called seam's hole (`builderAccess(passingUp:)`).
+	struct PassedUpBuilder: Equatable {
+		/// The called seam's scope, which the builder takes.
+		let scopeSeamType: TypeDescription
+		/// The place's type, which the builder returns.
+		let placeType: TypeDescription
+		/// The module that declares the hole's owner.
+		let ownerModuleName: String?
+	}
+
+	/// The builder this seam passes up for `hole`, a called seam's.
+	func passedUpBuilder(of hole: SeamSignature.Hole) -> PassedUpBuilder {
+		PassedUpBuilder(scopeSeamType: hole.scopeSeamType, placeType: hole.property.typeDescription, ownerModuleName: instantiables[hole.ownerType]?.moduleName)
+	}
+
+	/// The access of `builder`: a function from the called seam's scope to the place's type, which the hole's owner's
+	/// module declares, no wider than the seam's type.
+	func builderAccess(passingUp builder: PassedUpBuilder) -> SeamSignature.Places.Case.Access {
 		let access = proof.access(
-			ofParameterTyped: .closure(arguments: [hole.scopeSeamType], isAsync: false, doesThrow: false, returnType: hole.property.typeDescription),
+			ofParameterTyped: .closure(arguments: [builder.scopeSeamType], isAsync: false, doesThrow: false, returnType: builder.placeType),
 			mentionedFrom: .declaration(seam),
-			admittedModules: Set([seam.moduleName, instantiables[hole.ownerType]?.moduleName]),
+			admittedModules: Set([seam.moduleName, builder.ownerModuleName]),
 		)
 		return SeamSignature.Places.Case.Access(level: min(access.level, seamTypeAccess), cause: access.cause)
 	}
