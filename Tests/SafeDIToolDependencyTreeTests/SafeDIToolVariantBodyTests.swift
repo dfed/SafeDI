@@ -487,6 +487,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	mutating func generate_buildsBodyForEachPath_whenTypeReachedLaterBuildsTypeReachedEarlierAboveCycle() async throws {
 		// The root reaches `Flow` before `Detail`, which builds `Flow` again beneath a forwarded `mark`: the plan walks the
 		// path through `Detail` too, so `Screen`'s cycle gets a body that reads `Detail`'s `mark` beside the one that reads `nil`.
+		// Node records lay this root out, so the run draws its trees to compare the plan with today's tree.
 		let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, bodiesOfPlan, todaysBodiesPlanLacks, twinValues in
 			continuation.yield(Plan(root: root, bodiesOfPlan: bodiesOfPlan, todaysBodiesPlanLacks: todaysBodiesPlanLacks, twinValues: twinValues))
@@ -521,6 +522,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 					""",
 				],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}
