@@ -140,13 +140,17 @@ extension NodeRecords {
 		case .constant, .alias, .hole:
 			(false, false)
 		}
-		var reads = arguments.map { argument, dependency in
+		/// The read of `dependency` an argument labeled `argumentLabel` makes: the value `mock()` binds under its name apart,
+		/// or else `source`.
+		func read(of dependency: Dependency, argumentLabel: String, source: () -> ArgumentSource) -> PlaceRead {
 			if let name = argumentNamesApart[dependency.property] {
-				// The value `mock()` binds under its name apart.
-				PlaceRead(argumentLabel: argument.label, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name))
+				PlaceRead(argumentLabel: argumentLabel, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name))
 			} else {
-				PlaceRead(argumentLabel: argument.label, label: dependency.property.label, property: dependency.property, source: argument.source)
+				PlaceRead(argumentLabel: argumentLabel, label: dependency.property.label, property: dependency.property, source: source())
 			}
+		}
+		var reads = arguments.map { argument, dependency in
+			read(of: dependency, argumentLabel: argument.label, source: { argument.source })
 		}
 		// A kind sets the value of each of these, so the read only holds the argument's place and label in the call.
 		var readsOfOtherArguments = argumentsOfOtherValues.map { position, argument in
@@ -154,12 +158,9 @@ extension NodeRecords {
 		}
 		// An argument a dependency of its label is passed to reads that dependency as a dependency it fulfills is read.
 		for (position, argument, dependency) in argumentsPassedDependencyOfTheirLabel {
-			let read = if let name = argumentNamesApart[dependency.property] {
-				PlaceRead(argumentLabel: argument.label, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name))
-			} else {
-				PlaceRead(argumentLabel: argument.label, label: dependency.property.label, property: dependency.property, source: Initializer.argument(argument, passing: dependency, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties).source)
-			}
-			readsOfOtherArguments.append((position: position, read: read))
+			readsOfOtherArguments.append((position: position, read: read(of: dependency, argumentLabel: argument.label) {
+				Initializer.argument(argument, passing: dependency, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties).source
+			}))
 		}
 		for (position, read) in readsOfOtherArguments.sorted(by: { $0.position < $1.position }) {
 			reads.insert(read, at: min(position, reads.count))
