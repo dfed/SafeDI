@@ -339,7 +339,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	}
 
 	/// Whether `property` is a wrapper that is not `Sendable`, read as itself or through its instance.
-	private static func isNonSendableWrapper(_ property: Property) -> Bool {
+	static func isNonSendableWrapper(_ property: Property) -> Bool {
 		!property.asUnwrappedProperty.propertyType.isConstant && !property.asUnwrappedProperty.propertyType.isSendable
 	}
 
