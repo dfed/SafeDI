@@ -2087,8 +2087,9 @@ enum KnownRightMockRow: String, CaseIterable {
 		.b2: """
 		func b2Expected() -> B2Screen {
 		    let x = B2X()
+		    let childA = B2ChildA(x: x)
 		    let x2 = B2X()
-		    return B2Screen(x: x, x2: x2, childA: B2ChildA(x: x), childB: B2ChildB(x2: x2))
+		    return B2Screen(x: x, x2: x2, childA: childA, childB: B2ChildB(x2: x2))
 		}
 		""",
 		// "Names": one flat parameter per type the mock cannot build, named by label and type; each goes to its own
@@ -2275,8 +2276,10 @@ enum KnownRightMockRow: String, CaseIterable {
 		.b26: """
 		func b26Expected() -> B26Screen {
 		    let token = B26Token()
+		    let reader = B26Reader(token: token)
+		    let leaf = B26Leaf(token: token)
 		    let holderToken = B26Token()
-		    return B26Screen(reader: B26Reader(token: token), leaf: B26Leaf(token: token), holder: B26Holder(token: holderToken, leaf: B26Leaf(token: holderToken)))
+		    return B26Screen(reader: reader, leaf: leaf, holder: B26Holder(token: holderToken, leaf: B26Leaf(token: holderToken)))
 		}
 		""",
 		// "Using generated mocks": a value promoted for an optional receive is built once, non-optional, and every receiver of

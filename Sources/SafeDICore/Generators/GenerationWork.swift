@@ -47,6 +47,16 @@ public struct GenerationWork: Sendable {
 		case namingSeamBuilders
 		/// Gathering the fills and dispatchers of a seam call, which every fill inside the call takes, as does the call.
 		case gatheringFillsOfACall
+		/// Finding the root enum of a hole type of one family of a called seam, for the dispatchers of a call
+		/// (`ScopeGenerator.FillDispatcher.dispatchers`): each builder of the call once each time its dispatchers are found,
+		/// and one element per lookup.
+		case findingRootEnumOfAFamily
+		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
+		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
+		case findingDispatchersOfAFilledCall
+		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
+		/// each time.
+		case makingRecordsOfAFilledCall
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
@@ -126,6 +136,18 @@ public struct GenerationWork: Sendable {
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
+		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
+		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
+		case judgingSeamTierOmissionsFromPlaces
+		/// A seam's own tree whose omissions the walk judges, since the graph's form cannot yet: one for each tree, by why
+		/// (`SeamTierOmissionsFromPlaces.Fallback`). A level a cycle parameter is reached at along several routes.
+		case judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
+		/// parameter.
+		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
+		/// cannot read.
+		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

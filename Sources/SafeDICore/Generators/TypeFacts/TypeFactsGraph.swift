@@ -733,6 +733,7 @@ struct TypeFactsGraph: Sendable {
 					isFill: edgeIsFill[edge],
 					bindingsBefore: bindingsBefore[edge],
 					isCallEdge: graph.componentByNode[Int(target)] == graph.componentByNode[index] && graph.isOnCycle(index),
+					isCarrier: carrierEdges.contains(edge),
 				))
 			}
 		}
@@ -790,6 +791,7 @@ struct TypeFactsGraph: Sendable {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillFields = [TypeFactsFillField]()
+		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		for (edge, hole) in fillHoles {
 			let source = Self.source(ofEdge: Int(edge), in: graph)
@@ -815,6 +817,10 @@ struct TypeFactsGraph: Sendable {
 			} else {
 				nil
 			}
+			let sitePathStart = Int32(fillSitePathLabels.count)
+			for property in hole.pathBeforePropertyInItsFill {
+				fillSitePathLabels.append(ids.id(ofLabel: property.label))
+			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
 			for (label, memo) in (handedMemoByLabelByEdge[edge] ?? [:]).sorted(by: { $0.key < $1.key }) {
@@ -831,6 +837,8 @@ struct TypeFactsGraph: Sendable {
 				fieldStart: fieldStart,
 				fieldCount: Int32(fillFields.count) - fieldStart,
 				refusal: refusal,
+				sitePathStart: sitePathStart,
+				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
@@ -948,6 +956,21 @@ struct TypeFactsGraph: Sendable {
 		self.fillPathEntries = fillPathEntries
 		self.fillFields = fillFields
 		refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
+		self.fillSitePathLabels = fillSitePathLabels
+		// The holes each call passes up, which the caller's declarations hold no type to fill, each with the case of the
+		// called signature that holds it.
+		var passUpOffsets: [Int32] = [0]
+		var passUps = [TypeFactsPassUp]()
+		for node in nodes {
+			if node.key.leaf == .none, let calledBuilders = node.scope.calledBuilders {
+				for case let (index, .passUp(hole)) in node.scope.holeArguments.enumerated() {
+					passUps.append(TypeFactsPassUp(holeIndex: Int32(index), calledCaseIndex: Int32(calledBuilders.caseIndexBySite[hole.site] ?? -1)))
+				}
+			}
+			passUpOffsets.append(Int32(passUps.count))
+		}
+		self.passUpOffsets = passUpOffsets
+		self.passUps = passUps
 		self.fillHandedMemos = fillHandedMemos
 		self.propertyFacts = propertyFacts
 		owedFactsByNode = Self.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
@@ -2043,6 +2066,11 @@ struct TypeFactsGraph: Sendable {
 	/// The fill declarations an edge the fill channel refuses leads to (`TypeFactsFill.refusal`), whose trees' answers stay
 	/// owed, sorted.
 	let refusedFillDeclarations: [DeclarationID]
+	/// The labels of every fill's site path before the hole's property, by label ID, each fill's in a run.
+	let fillSitePathLabels: [Int32]
+	/// Every call's passed-up holes, each node's in a run starting at its offset; the last offset is the count.
+	let passUpOffsets: [Int32]
+	let passUps: [TypeFactsPassUp]
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	let fillHandedMemos: [TypeFactsHandedMemo]
@@ -2182,6 +2210,11 @@ struct TypeFactsGraph: Sendable {
 		bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])]
 	}
 
+	/// The holes the call at the node passes up, in the order of the called signature's holes: empty for any other node.
+	func passUps(of index: Int) -> ArraySlice<TypeFactsPassUp> {
+		passUps[Int(passUpOffsets[index])..<Int(passUpOffsets[index + 1])]
+	}
+
 	/// The node's parents, in the order the walk meets their edges to it.
 	func parents(of index: Int) -> ArraySlice<TypeFactsParent> {
 		parents[Int(parentOffsets[index])..<Int(parentOffsets[index + 1])]
@@ -2235,7 +2268,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
-		count += 15 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
+		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
 		count += madeAgain?.columnElementCount ?? 0
