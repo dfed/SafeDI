@@ -196,7 +196,10 @@ struct MockWorldsSharing: Sendable {
 	/// variant, the module's rows with their children placed, and the module's configuration records as the pre-pass made them, which the lowering reads without
 	/// filling (`MockWorldsConfigurationRecords.frontier(rowByVariant:)`). It holds the top graph and refers to the
 	/// module's rows and records, for as long as the root's lowering keeps it.
-	struct CleanWorld: Sendable {
+	/// A class, so that each copy of a clean world is a reference: its graph and rows are held inline at about 16 KB,
+	/// which a debug build's frame holds once for every copy it makes, past the half-megabyte stack of a secondary thread
+	/// (Swift 6.2, Linux: signal 11 in `nodeRecordsMockStatements(of:world:levelNames:…)`).
+	final class CleanWorld: Sendable {
 		/// The world's top graph (`MockWorldsSharedGraph.World.topGraph`), its names those of no root yet: the lowering
 		/// gives it the root's.
 		let topGraph: TypeFactsGraph
@@ -215,6 +218,18 @@ struct MockWorldsSharing: Sendable {
 		let readsSendableFieldBeneathActor: Bool
 		/// Whether the world takes no rows (`MockWorldsSharing.isLaidOut`), so that its root is one call of its own type's home.
 		let isLeftOutOfRows: Bool
+
+		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
+			self.topGraph = topGraph
+			self.frontierCalls = frontierCalls
+			self.rows = rows
+			self.rowOfVariant = rowOfVariant
+			self.expandedRows = expandedRows
+			self.configurations = configurations
+			self.outerDeclarations = outerDeclarations
+			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
+			self.isLeftOutOfRows = isLeftOutOfRows
+		}
 
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
