@@ -73,14 +73,18 @@ extension NodeRecords {
 			// The `@Sendable` place's body is the shared variant's, its place of the shared variant where the shared
 			// variant's own closes the cycle on it.
 			let bodiesAgree = sendableHolders.count == 1 && entries[Int(sendableHolders[0])] == entries[Int(sharedVariant)].map { entry in
-				if case .closer(closingOn: sharedVariant, building: _) = entry { .place(sharedVariant) } else { entry }
+				if case .closer(closingOn: sharedVariant, building: _) = entry {
+					.place(sharedVariant)
+				} else {
+					entry
+				}
 			}
 			guard !isInSeamTree,
 			      sharedVariants.count == 1,
 			      bodiesAgree,
 			      // A world that holds no cycle takes no parameter (`cycleFacts`).
 			      world.cycleFacts.map { world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty } != false,
-			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType })
+				holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType })
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant
 			sendablePlace = sendableHolders[0]
