@@ -35,6 +35,11 @@ public mock is moved only together with that mock's guard line, which stands jus
 41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
 configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
 @Sendable function is called outside every @Sendable function or its plain twin inside one.
+54 (a mock's place on a cycle whose function one body names apart, `__safeDI_<label>_<Type>`, where another body
+that holds the place already declares a function of that name: the records declare the one function in the root's
+body under one name no body of the world gives a function or refers to, `_` appended until it is free, where the
+walk names it apart in one body and under its label in the other) has no rewrite: the values are the walk's
+(SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 """
 import collections
 import re
