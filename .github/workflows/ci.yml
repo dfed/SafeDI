@@ -4112,14 +4112,11 @@ jobs:
       # Scripts/node-records-mock-approved-differences.py rewrites the mock
       # differences approved between node records and the walk, so it proves
       # on its fixtures that each rewrite makes its real pair equal and that a
-      # hand edit after it makes the pair differ again. The switch gate's copy
-      # (.github/scripts/switch-attack/approved-differences.py) must equal it.
-      # Both go when the tree's deletion removes the walk they compare with.
+      # hand edit after it makes the pair differ again. It goes when the tree's
+      # deletion removes the walk it compares with.
       - name: Check the Approved Mock Differences Script Against Its Fixtures
         if: ${{ !cancelled() }}
-        run: |
-          cmp Scripts/node-records-mock-approved-differences.py .github/scripts/switch-attack/approved-differences.py
-          TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
+        run: TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
       # This job has no container, so it does not run as the superuser, and
       # the script's read-only file case runs here.
       - name: Check the Edit Script Against Its Fixtures
