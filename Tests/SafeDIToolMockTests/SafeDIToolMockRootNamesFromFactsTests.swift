@@ -1513,6 +1513,27 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponentInsideSendableScope_whenRingHoldsActor() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ringBuilder: SendableInstantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The mocks of this ring do not compile today, with or without this fold, as
+				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
+				skipCompileVerification: true,
+			)
+		}
+		// Entered inside a `Sendable` scope, every place of the ring is inside one, whatever the actor `Ring1` is handed, so
+		// the ring is folded as one component, not laid out per path.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring1", "Ring2"])
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_foldsRingAsOneComponentOutsideSendableScope_whenRingBuildsNoSendableWrapper() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(

@@ -327,15 +327,15 @@ extension TypeFactsSendableConfigurations {
 	///
 	/// A component of keys is folded as one where each key's declarations build the same children, since the tree then lays
 	/// out every key of the component beneath wherever a world enters it, each declaration of a key building what the other
-	/// declarations of it build. Entered inside a `Sendable` scope, or at a declaration built for a `Sendable` wrapper, whose
-	/// place builds in a `@Sendable` function, every place of it is inside. Entered outside one at another declaration, where
+	/// declarations of it build. Entered inside a `Sendable` scope, every place of it is inside. Entered outside one, where
 	/// the component builds neither a `Sendable` wrapper nor an actor built with its initializer, no place of it is inside:
 	/// nothing in it builds in a `@Sendable` function or hands its children an actor's argument. In each case every place
 	/// of a key is inside or none is, and the component's types and the declarations of other components it builds follow
 	/// from the case alone. Entered outside one where it builds either, which places are inside follows from the paths
 	/// (the cycles closed beneath a `Sendable` wrapper, `ScopeGenerator.cycleClosings`, and what an actor is handed), so it
 	/// is laid out per path from where the world enters it, as each world's fold lays it out, and so is a component whose
-	/// keys' declarations build different children. `folds` counts each.
+	/// keys' declarations build different children; a component entered at a declaration built for a `Sendable` wrapper
+	/// builds one, since a declaration of it builds the entry. `folds` counts each.
 	static func typeNames(ofWorldsRootedAt roots: [(root: ConstructionScope, mockedTypeIsActor: Bool)], folds: inout ModuleFolds) -> Set<String> {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0.root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let graph = OrderedGraph(roots: rootDeclarations, edges: instantiatedChildren(of:))
@@ -363,17 +363,16 @@ extension TypeFactsSendableConfigurations {
 			if keys.keyIsOnCycle[key] {
 				let component = Int(keys.componentByKey[key])
 				let summary = components.summaries[component]
-				let everyPlaceIsInside = isInside || folding.isSendableWrapper(node)
-				if summary.keysBuildAlike, everyPlaceIsInside || !(summary.buildsSendableWrapper || summary.buildsActorHandedItsChildren || folding.isActorHandedItsChildren(node)) {
-					let bit: UInt8 = everyPlaceIsInside ? 2 : 1
+				if summary.keysBuildAlike, isInside || !(summary.buildsSendableWrapper || summary.buildsActorHandedItsChildren || folding.isActorHandedItsChildren(node)) {
+					let bit: UInt8 = isInside ? 2 : 1
 					guard foldedComponentBits[component] & bit == 0 else { continue }
 					foldedComponentBits[component] |= bit
 					folds.components += 1
 					foldCount += 1
-					if everyPlaceIsInside {
+					if isInside {
 						typeNames.formUnion(summary.typeNames)
 					}
-					declarationsToFold += summary.declarationsOfOtherComponents.map { (node: $0, isInside: everyPlaceIsInside) }
+					declarationsToFold += summary.declarationsOfOtherComponents.map { (node: $0, isInside: isInside) }
 				} else {
 					folds.componentsLaidOutPerPath += 1
 					foldCount += 1
