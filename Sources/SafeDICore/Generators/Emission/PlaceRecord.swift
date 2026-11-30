@@ -114,6 +114,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
 	/// nothing reads the value.
 	var declaresOnlyItsFunction = false
+	/// Whether the place binds a local its parent's builder function reads a `@Sendable` `@autoclosure` field of its own
+	/// configuration into (`NodeRecords.mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`), so that the parent's
+	/// configuration, resolved where the parent is placed, resolves in its value too
+	/// (`resolvingHandedToChildrenByPlacingBody(to:)`).
+	var readsParentsConfigurationField = false
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
