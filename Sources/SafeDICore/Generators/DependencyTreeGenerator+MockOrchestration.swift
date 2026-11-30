@@ -637,6 +637,8 @@ extension DependencyTreeGenerator {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
 				// A root that calls homes is compared too: where homes are written, its report carries the claims and the homes
 				// that put its walk's local functions back (`NodeRecordsHomesToRestore`).
+				// It owes that comparison: no root left unbuilt is exempt.
+				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockUnbuilt, exemption: nil))
 				if NodeRecordsObservation.observer != nil {
 					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
 				}
@@ -2190,10 +2192,12 @@ extension DependencyTreeGenerator {
 	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
 	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
 	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
-	/// text into the walk's.
+	/// text into the walk's. The comparison itself is reported to the oracle's observer whatever it finds
+	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
 	/// Where the module writes homes, `homesToRestore` puts back those `laidOut` calls, which only a test does: the texts are
 	/// reported whether or not they are equal, since a root that calls homes never writes the walk's text.
 	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String, homesToRestore: NodeRecordsHomesToRestore? = nil) {
+		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty || homesToRestore != nil else { return }
 		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
