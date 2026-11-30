@@ -39,7 +39,7 @@ extension MockWorldsSharing {
 				let declaration = topGraph.declaration(of: call.frontierVariant)
 				let overrides = NodeRecords.mockOverridesOfChildren(of: topGraph.parents(of: declaration).first?.parent ?? topGraph.rootDeclaration, in: topGraph, slots: nil)
 				let facts = rows.rows[Int(row)]
-				inputs.append(RowPrelayInput(record: built.resolvingHandedToChildrenByPlacingBody(to: overrides), isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
+				inputs.append(RowPrelayInput(row: row, record: built.resolvingHandedToChildrenByPlacingBody(to: overrides), isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
 			}
 		}
 		return inputs

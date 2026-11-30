@@ -22,6 +22,8 @@
 /// its record, its children placed, whether it is built in the `@Sendable` family, and what it reads from above, each
 /// label either captured from the root's statement of its name or taken as a parameter.
 struct RowPrelayInput: Sendable {
+	/// The row of the module's rows this input is, `MockWorldsRows.rows`' index.
+	let row: Int32
 	let record: BuiltPlaceRecord
 	let isInSendableFamily: Bool
 	let reads: [RowRead]

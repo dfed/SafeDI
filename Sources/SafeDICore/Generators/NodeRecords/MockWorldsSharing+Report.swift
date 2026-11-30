@@ -99,9 +99,14 @@ extension MockWorldsSharing {
 			guard let records = cleanWorlds[index]?.records, let wholeRecords = cleanWorldsBuiltWhole[index]?.records, let outerDeclarations = outerDeclarationsByWorld[index] else { return nil }
 			return PrelaidRowsWorld(mockedType: worlds[index].mockedType.asSource, rootBody: records.rootBody, wholeRootBody: wholeRecords.rootBody, outerDeclarations: outerDeclarations)
 		}
-		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, prelaid: TypeKeyBody.modulePassOfRows(prelaidRowInputs()))
+		let prelaidInputs = prelaidRowInputs()
+		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, prelaid: TypeKeyBody.modulePassOfRows(prelaidInputs))
 		differences += prelaidRowsComparison.differences
 		differences += expandedRowDifferences()
+		// Each input of the module's pass of rows is the row its record names.
+		differences += prelaidInputs.flatMap { input in
+			Self.difference(if: input.record.row != input.row, "the module’s prelaid input of row \(input.row) holds the record of row \(input.record.row.map(String.init) ?? "none")")
+		}
 		var configurations = MockWorldsConfigurationRecords(rows: rows)
 		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		var entryCountByRow = [Int](repeating: 0, count: rows.rows.count)
