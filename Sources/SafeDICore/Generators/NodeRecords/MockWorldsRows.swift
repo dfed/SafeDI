@@ -132,7 +132,7 @@ struct MockWorldsRows: Sendable {
 		let noNamesReadApart = NodeRecords.MockNamesReadApart(
 			receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: graph.variantCount),
 			wrapperArgumentNames: [[Property: String]](repeating: [:], count: graph.variantCount),
-			wrapperNamesReadByRenames: [:],
+			namesReadByRenames: [:],
 			receivesPassedNil: [Set<Property>](repeating: [], count: graph.variantCount),
 		)
 		GenerationWork.record(3 * graph.variantCount, by: .writingMockWorldsRowColumns)
@@ -286,6 +286,7 @@ struct MockWorldsRows: Sendable {
 		} catch {
 			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
+		var filledCalls = FilledCallRecordsMemo()
 		let maker = NodeRecords.VariantRecordMaker(
 			world: world,
 			seamCallRoutes: SeamCallRoutes(),
@@ -293,6 +294,10 @@ struct MockWorldsRows: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
+			// The table shares no fill (`MockWorldsTable`), so no row holds a call that fills a place: a constant of every row.
+			refusesFilledCalls: true,
+			// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
+			autoclosureCallByLabel: [:],
 			hasConfigurationByDeclaration: nil,
 		)
 		do {
@@ -300,6 +305,8 @@ struct MockWorldsRows: Sendable {
 				of: variant,
 				declaration: declaration,
 				kind: kind,
+				// Only a route to a seam's hole has member call places, and the table shares no hole.
+				memberCallPlaces: [],
 				// A placeholder per call: the record reads only whether its body builds anything.
 				children: [GeneratedCode](repeating: .empty, count: calleeCount),
 				childrensEscaping: childrensEscaping,
@@ -310,6 +317,10 @@ struct MockWorldsRows: Sendable {
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
+				// Only a filled call's record reads its children's places and their escaping types, and no row holds one.
+				childPlaces: [],
+				typesDeclaredEscapingOf: { _ in [] },
+				filledCalls: &filledCalls,
 			)
 			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
 		} catch let refusal as NodeRecordRefusal {
@@ -409,7 +420,10 @@ struct MockWorldsRows: Sendable {
 		if world.kind(of: declaration) == .alias {
 			for dependency in dependencies where dependency.property == world.property(of: declaration) {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
-					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map { .bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional) } ?? .boundToNil
+					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map {
+						// Only a seam's root holds a wrapper whose instance a rename reads, and no mock world is one: a constant.
+						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, readsRootWrappersInstance: false)
+					} ?? .boundToNil
 				}
 			}
 		} else {
@@ -629,6 +643,14 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgain(from: declaration)
 	}
 
+	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
+		graph.madeAgain(of: variant)
+	}
+
+	func madeAgainProperties(of variant: VariantID) -> [Property] {
+		graph.madeAgainProperties(of: variant)
+	}
+
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
 		graph.madeAgainLabels(from: declaration)
 	}
@@ -733,20 +755,54 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.providesFormRead(by: answer, read, beneath: declaration)
 	}
 
-	func parameterOrder(of declaration: DeclarationID) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration)
+	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, in: cycleFacts)
 	}
 
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels)
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
 
-	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals) -> [TypeFactsParameter] {
-		graph.parameters(of: variant, arrivals: arrivals)
+	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
+		graph.parameters(of: variant, arrivals: arrivals, in: cycleFacts)
+	}
+
+	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
+	var cycleFacts: TypeFactsCycleFacts? {
+		graph.cycleFacts
+	}
+
+	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
+	var dropsClosingOfVariantMetAgain: Bool {
+		graph.dropsClosingOfVariantMetAgain
+	}
+
+	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.
+	var fillCount: Int {
+		graph.fillCount
+	}
+
+	func fill(_ index: Int) -> TypeFactsFill {
+		graph.fill(index)
+	}
+
+	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
+		graph.fields(ofFill: index)
+	}
+
+	/// A filled seam call's records read its callers from the world's parents, which differ by world; the table shares
+	/// no fill (`MockWorldsTable`), so no row holds such a call, and a row refuses one rather than read them unlogged.
+	func filledCallRecords(of _: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		.failure(.fill)
+	}
+
+	/// The table shares no call of another module's public mock (`MockWorldsTable`), so no row holds one.
+	func publicMockFilledCallRecords(of _: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		.failure(.publicMockCallFills)
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {
