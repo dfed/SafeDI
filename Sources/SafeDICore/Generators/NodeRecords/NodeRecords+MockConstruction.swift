@@ -198,7 +198,7 @@ extension NodeRecords {
 		)]
 		guard let publicMock else { return record }
 		if isConfigured {
-			record = publicMockConstruction(of: record, instantiable: instantiable, builderRead: slot.value)
+			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderRead: slot.value)
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)

@@ -45,11 +45,13 @@ struct PublicMockRootNames: Sendable {
 
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
-	/// node: a node is built by its type's initializer, as a constant or an `Instantiator`, or is a rename, and is neither
-	/// erased, on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing
-	/// fulfills (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child the root promotes is a constant overridden by a closure, built in place and by no other parent,
-	/// since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of a value
-	/// it takes. Each form the records do not yet lay out keeps the walk's body.
+	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant or
+	/// an `Instantiator`, or is a rename, and is neither erased, on a cycle or a loop of builders, an actor or sent to
+	/// one, a place, a call nor a property nothing fulfills (a default-valued parameter is read from the node's
+	/// configuration, as its construction function takes it); a child the root promotes is a constant built by its
+	/// initializer and overridden by a closure, in place and by no other parent, since its record reads the value
+	/// `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of a value it takes. Each form the records
+	/// do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard let publicMock = world.mockRootNames.publicMock, world.mockRootNames.wrapperBindingNames.isEmpty else {
 			return world.mockRootNames.publicMock == nil ? nil : .publicMockForm
@@ -63,14 +65,14 @@ extension NodeRecords {
 			case .alias:
 				true
 			case .constant, .instantiator:
-				world.construction(of: declaration) == .initializer
+				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
 					&& !world.isErased(declaration)
 					&& !world.isOnCycle(declaration)
 					&& !isMockLoopMember(declaration, in: world)
 					&& !scope.isUnavailableDependency
 					&& scope.instantiable.declarationType != .actorType
 					&& !world.isSentToActor(declaration)
-					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
+					&& (!isPromoted || (kind == .constant && world.construction(of: declaration) == .initializer && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy, .hole:
 				false
 			}
@@ -79,13 +81,28 @@ extension NodeRecords {
 		return nil
 	}
 
+	/// Whether `declaration` is built by its type's initializer, or by a hand-written mock that returns the concrete type,
+	/// which its construction function returns as it is; a mock that returns another type is converted at each node.
+	private static func isBuiltAsItsTypeOrByInitializer(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		switch world.construction(of: declaration) {
+		case .initializer:
+			return true
+		case .handWrittenMock:
+			let instantiable = world.scope(of: declaration).instantiable
+			return ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: true, builderTypesDeclaredEscaping: []).constructionReturnType == instantiable.concreteInstantiable
+		case .seamCall, .publicMockCall, .constructionFunction, .fill:
+			return false
+		}
+	}
+
 	/// `record`, the record of a configured node of a public mock's world, built by its type's construction function
-	/// (`MockLowering.PublicConstructionRecord`): the function takes the construction's arguments by their inner labels,
+	/// (`MockLowering.PublicConstructionRecord`), `__safeDI_mock` where `usesMockInitializer` says the node is built with
+	/// its hand-written mock, else `__safeDI_init`: the function takes the construction's arguments by their inner labels,
 	/// then the builder `builderRead` reads, and itself calls the builder where it is set, so the node tries no closure first.
-	static func publicMockConstruction(of record: BuiltPlaceRecord, instantiable: Instantiable, builderRead: ValuePath) -> BuiltPlaceRecord {
+	static func publicMockConstruction(of record: BuiltPlaceRecord, instantiable: Instantiable, usesMockInitializer: Bool, builderRead: ValuePath) -> BuiltPlaceRecord {
 		var record = record
-		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: false, builderTypesDeclaredEscaping: [])
-		record.target = .mock(record.concreteType, name: MockLowering.PublicConstructionRecord.initializerFunctionName)
+		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
+		record.target = .mock(record.concreteType, name: usesMockInitializer ? ReservedName.publicMockFunctionName : MockLowering.PublicConstructionRecord.initializerFunctionName)
 		record.arguments = zip(record.arguments, construction.callSiteArguments).map { read, argument in
 			PlaceRead(argumentLabel: argument.innerLabel, label: read.label, property: read.property, source: read.source, staysOutsideSendableFunctions: read.staysOutsideSendableFunctions)
 		}
