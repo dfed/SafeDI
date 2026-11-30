@@ -209,6 +209,62 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesHidingsOfCall_whenItsFillClosesCycleOnSomePathsOnlyAndBuildsSeamAgain() async {
+		// `Live` builds `T` and `C`, each of which builds the other, so `C`'s `tBuilder` closes a cycle beneath `Live`'s
+		// `tBuilder` and not beneath its `cBuilder`; `C` builds `Home` again, passing the fill of `api` on. The world holds
+		// one `T` and one `C`, so which of their steps close follows the path: it declines the call, and the tree's walk
+		// answers what the call hides.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, tBuilder: Instantiator<T>, cBuilder: Instantiator<C>) {
+			        self.cache = cache
+			        self.tBuilder = tBuilder
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let tBuilder: Instantiator<T>
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class T: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(tBuilder: Instantiator<T>, homeBuilder: Instantiator<Home>) {
+			        self.tBuilder = tBuilder
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let tBuilder: Instantiator<T>
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ["call home: Home of Home\n  closes a cycle on some paths only", "call home: Home of Home\n  closes a cycle on some paths only"])
+		// The tree's block of the call, whose lines name the fixtures' paths, hides from the fill of `api` the labels
+		// declared on the paths to `C`'s call.
+		let pathLabels = ofRoot.flatMap(\.treeReentryHidings).map { block in
+			block.split(separator: "\n").compactMap { line in line.range(of: " path ").map { String(line[$0.upperBound...].prefix { $0 != ":" }) } }
+		}
+		#expect(pathLabels == [["cBuilder", "homeBuilder", "tBuilder"], ["cBuilder", "homeBuilder", "tBuilder"]])
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
 	func issues_isEmpty_whenWorldDeclinesRoot() {
 		let finding = FillFindingsComparison.Finding(kindName: "fieldNotReadable", diagnostics: ["File.swift:1:1: error: unreadable"])
 		#expect(FillFindingsOracle.issues(of: FillFindingsComparison(root: "Root", answeredKindNames: ["fieldNotReadable"], tree: [finding], facts: [], declined: "a fill holds a call")) == [])
