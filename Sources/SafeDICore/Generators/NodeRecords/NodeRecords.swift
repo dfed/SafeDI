@@ -896,8 +896,10 @@ struct NodeRecords: Sendable {
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
 		// Whether a function takes a label a receive only if available reads as a lazily instantiated wrapper, or reads a
-		// wrapper's instance through it: each call of today's tree passes the wrapper or the value it sees, which the
-		// records' one set of instance properties per call does not follow yet, so such a world keeps its tree.
+		// wrapper's instance through it, in a form today's tree does not take by value: each call of today's tree passes the
+		// wrapper or the value it sees, which the records' one set of instance properties per call does not follow yet, so
+		// such a world keeps its tree. A wrapper the generator takes by value (`generatorProperty`) is taken so, and a place
+		// beneath it reads that value, not its own key's wrapper (rule 3 below), as today's body does.
 		var takesWrapperReadOnlyIfAvailable = false
 		// `parameters` with each label today's function takes that the facts fold no parameter for: one its tree receives only
 		// if available from above it that a place between declares, which no call answers in a form it reads, so every call
@@ -962,7 +964,7 @@ struct NodeRecords: Sendable {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
 			let factsParameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
-			for parameter in factsParameters where followedLabels.contains(parameter.property.label) {
+			for parameter in factsParameters where followedLabels.contains(parameter.property.label) && parameter.generatorProperty == nil {
 				takesWrapperReadOnlyIfAvailable = takesWrapperReadOnlyIfAvailable
 					|| parameter.readsInstanceOfWrapper
 					|| parameter.property.asUnwrappedProperty.propertyType.isLazilyInstantiated
@@ -1059,7 +1061,9 @@ struct NodeRecords: Sendable {
 			var parametersOfConstruction = parametersInFunction
 			let keys = world.keys(of: variant)
 			if let cycleFacts = world.cycleFacts, keys.contains(TypeFactsGraph.optionalLazilyInstantiatedParameterKey) || keys.contains(TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey) {
-				for parameter in world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts) where parameter.readsInstanceOfWrapper && parameter.property.typeDescription.isOptional {
+				// A label the variant's own function does not take is the enclosing function's parameter, in the form that
+				// function takes it.
+				for parameter in world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts) where parameter.readsInstanceOfWrapper && parameter.property.typeDescription.isOptional && (labelsTaken.contains(parameter.property.label) || parametersInScope[parameter.property.label] == nil) {
 					parametersOfConstruction[parameter.property.label] = parameter
 				}
 			}
