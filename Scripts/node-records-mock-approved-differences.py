@@ -35,6 +35,8 @@ import threading
 MEMBERS='\x00members'
 WALK_PARAMETERS={}
 WALK_PLAIN=set()
+# the functions, by depth and stem, whose marker entry 24 dropped (`resolve_ambiguous_plain`)
+DROPPED_24=set()
 HANDED='\x01'
 HANDS=[]
 # entry 24 in a mock (lead, 11-28 08:00Z): only where the enclosing function is nonisolated; a function marked
@@ -321,7 +323,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # walk's function of this name at this depth is plain.
             # A function the records name apart with a trailing underscore (entry 11) is looked up under the
             # name entry 11 gives it too (lead, 11-28 10:43Z: both entries apply to one function).
-            marker='func ';ALSO_USED.append('24')
+            # Where the walk declares a function of this name at this depth plain at one place and @Sendable at
+            # another, as a cycle's member built again beneath a @Sendable function is, the walk's line at this place
+            # decides (`resolve_ambiguous_plain`).
+            marker='func ';ALSO_USED.append('24');DROPPED_24.add((base_indent,stem(newname)))
         inst=([ind+guard.strip()] if guard else [])+[ind+marker+newname+'('+params+')'+m.group(5)+' {']
         sub=[ (ind+'    '+b if b else b) for b in (fold_empty(TOKEN.sub(lambda _:expr,x)) if expr is not None else x for x in body)]
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
@@ -1723,10 +1728,12 @@ def rewritten(text, walk):
 def compare(records_path, walk_path):
     records = open(records_path).read()
     walk = open(walk_path).read()
+    DROPPED_24.clear()
     try:
         text, used = rewritten(records, walk)
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
         return used_none, 'rewrite failed: ' + repr(error)
+    text = resolve_ambiguous_plain(text, walk, used)
     if text == walk:
         held = sorted(set(name for name in used if name in AWAITING_CELLS and not AWAITING_CELLS[name]))
         if held and not IGNORE_HOLDS:
@@ -1742,6 +1749,30 @@ def compare(records_path, walk_path):
             return used, 'line %d differs after rewrite (entries: %s)\n  records: %s\n  walk:    %s' % (
                 number + 1, ', '.join(used) or 'none', left, right)
     return used, 'texts differ'
+
+
+
+def resolve_ambiguous_plain(text, walk, used):
+    """Entry 24 drops a function's marker where the walk declares a function of that name at that depth plain, but
+    the walk can declare one plain at one place and @Sendable at another, as a cycle's member built again beneath a
+    @Sendable function is: there the walk's line at the same place decides, and a function whose marker entry 24
+    dropped keeps it where the walk's line does. A function the records declare plain is never marked."""
+    if '24' not in used:
+        return text
+    theirs = walk.split('\n')
+    lines = text.split('\n')
+    for number, line in enumerate(lines):
+        declared = FUNC.match(line)
+        if not declared or declared.group(2) != 'func ':
+            continue
+        # entry 21 may since have named it after its binding's type (`__safeDI_t6Builder_` as `__safeDI_t6Builder_T6`)
+        depth, named = len(declared.group(1)), stem(declared.group(3))
+        if not any(dropped_depth == depth and (named == dropped or named.startswith(dropped + '_')) for dropped_depth, dropped in DROPPED_24):
+            continue
+        kept = declared.group(1) + '@Sendable nonisolated ' + line[len(declared.group(1)):]
+        if number < len(theirs) and theirs[number] == kept:
+            lines[number] = kept
+    return '\n'.join(lines)
 
 
 used_none = []

@@ -165,10 +165,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// builders again: the type key engine declares the cycle's functions together where the cycle is first entered,
 	/// where the tree nests each in the body that builds it.
 	case cycleHoldsLoopRebinding
-	/// The fold of the world's closing calls dropped a closing of a variant met again on another path
-	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`): there the tree builds again a node the variant's first walk closed
-	/// on, whose own closings one variant cannot say, so its `@Sendable` mark from closing calls could be short.
-	case closingOfVariantMetAgainDropped
 	/// Making the records, or laying the root out from them, threw something other than a refusal
 	/// (`NodeRecords.refusingWhatRecordsThrow(_:)`). The world keeps its tree, which reports whatever it reports.
 	case recordsThrew
@@ -255,9 +251,6 @@ protocol NodeRecordParentFacts {
 	/// of its own and captures the local its override is read into (`NodeRecords.capturesOverridesLocal(_:in:)`), as
 	/// `NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)` asks.
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool
-	/// Whether the fold of the world's closing calls dropped a closing of a variant met again
-	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`).
-	var dropsClosingOfVariantMetAgain: Bool { get }
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -1377,8 +1370,6 @@ struct NodeRecords: Sendable {
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
-		// After the walk, so that a world it refuses for a kind reports that kind.
-		guard !world.dropsClosingOfVariantMetAgain else { throw NodeRecordRefusal.closingOfVariantMetAgainDropped }
 		rootBody = root.children
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
@@ -1561,9 +1552,6 @@ struct NodeRecords: Sendable {
 		}
 		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its tree's check
 		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
-		if world.dropsClosingOfVariantMetAgain {
-			refusals.insert(.closingOfVariantMetAgainDropped)
-		}
 		return NodeRecordRefusal.allCases.filter(refusals.contains)
 	}
 

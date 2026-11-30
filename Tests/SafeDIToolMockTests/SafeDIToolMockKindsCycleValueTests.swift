@@ -1947,11 +1947,12 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_reportsDroppedClosingOfVariantMetAgain_whenSevenTypeCycleHoldsSendableInstantiators() async throws {
+	mutating func mock_laysOutRoot_whenFoldDropsClosingOfVariantMetAgainInSevenTypeCycle() async throws {
 		// `t4Builder`'s variant is met again from `T1`, whose path holds no `T4`: there the tree builds `T4` again, and its
 		// subtree closes on `T2` inside `T5`'s `SendableInstantiator`, which the variant's first walk closed on `T4`. One
-		// variant cannot say that closing, so the fold says it dropped one, which check 38 skips, and the records refuse the
-		// world for it, keeping the walk.
+		// variant cannot say that closing, so the fold says it dropped one, which check 38 skips. The records read no
+		// closing-call mark: `T4` is built two ways, from the per-type plan, so the root is laid out from them.
+		// `mock_buildsWalksValues_whenOneTypeOfSevenTypeCycleHoldsSendableInstantiators` holds its values to the walk's.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
@@ -1963,16 +1964,16 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 		}
 		continuation.finish()
 		factsContinuation.finish()
-		var refusals = [String?]()
+		var laidOut = [Bool]()
 		for await report in stream where report.isMockRoot {
-			refusals.append(report.refusal)
+			laidOut.append(report.isLaidOutFromNodeRecords)
 		}
 		var drops = [Bool]()
 		for await report in factsStream where report.root == "Hub" && report.forMockGeneration {
 			drops.append(report.dropsClosingOfVariantMetAgain)
 		}
 
-		#expect(refusals == ["closingOfVariantMetAgainDropped"])
+		#expect(laidOut == [true])
 		#expect(drops.contains(true), "\(drops)")
 	}
 

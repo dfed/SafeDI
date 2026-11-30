@@ -336,11 +336,12 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTree_whenCycleMemberIsBuiltBeneathTwoScreensThroughSendableBuilder() async throws {
+	mutating func generate_laysOutRoot_whenCycleMemberIsBuiltBeneathTwoScreensThroughSendableBuilder() async throws {
 		// `S2` is built beneath `S0` through a `SendableInstantiator` and beneath `S1` through an `Instantiator`, on a cycle
 		// that closes on `S1` through a `SendableInstantiator`: the plan's one function of `S2` is `@Sendable`, as the facts
 		// mark it, but beneath `S0` the tree builds again the `S1` it closed on beneath `S1`, a closing no shared variant
-		// says, so the root keeps its tree.
+		// says. The records read no closing-call mark: the cycle's members are built two ways, from the per-type plan, so the root
+		// is laid out from them.
 		let (forcers, _) = try await treeForcers(of: [
 			"""
 			@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -366,8 +367,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			""",
 		])
 		#expect(forcers == """
-		Root\tkind closingOfVariantMetAgainDropped
-		roots that built a tree: 1 of 1
+		Root\tnone
+		roots that built a tree: 0 of 1
 
 		""")
 	}
