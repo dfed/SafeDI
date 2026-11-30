@@ -119,6 +119,30 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
 	}
 
+	// MARK: Tests – entry 52, a rename laid out by type
+
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionThatReadsRenameIsHandedTheRenamesRead() {
+		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead) == Self.renameNestedBesideItsRead)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead)?.entries == [52])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenNoFunctionBindsARenameFromItsOwnParameter() {
+		// The same functions, nested in one text and declared at the top in the other, in a root that holds no rename.
+		let nested = Self.renameNestedBesideItsRead.replacingOccurrences(of: " // Declared as Reader.token", with: "")
+		let flat = Self.renameHandedItsRead.replacingOccurrences(of: " // Declared as Reader.token", with: "")
+		#expect(FlattenedFunctionText(RenameByTypeRewrite.withoutClaimedUnderscores(flat)) == FlattenedFunctionText(RenameByTypeRewrite.withoutClaimedUnderscores(nested)))
+		#expect(RenameByTypeRewrite.rewritten(flat, treeText: nested) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenRenameReadsAnotherValueThanTheTreesRename() {
+		let nested = Self.renameNestedBesideItsRead.replacingOccurrences(of: "let token: (any Auth)? = token // Declared", with: "let token: (any Auth)? = nil // Declared")
+		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: nested) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.renameHandedItsRead, treeText: nested) == nil)
+	}
+
 	// MARK: Tests – entry 28, one function for properties of one type
 
 	@Test(arguments: [Self.shuffledLabels, Self.shuffledLabels.reversed()], [true, false])
@@ -416,6 +440,54 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Fixture.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		return try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 	}
+
+	/// `Reader` renames `token` keeping its label, beneath `Detail` and beside it, laid out by type: the function of
+	/// `Reader` beneath `Detail` is declared at the top, named apart, and handed `Detail`'s `token`.
+	private static let renameHandedItsRead = """
+	    public init() {
+	        let token = Secret()
+	        func __safeDI_reader() -> Reader {
+	            let token: (any Auth)? = token // Declared as Reader.token
+	            return Reader(token: token)
+	        }
+	        let reader: Reader = __safeDI_reader()
+	        func __safeDI_detail() -> Detail {
+	            let token: Secret? = nil // Declared as Detail.token
+	            let reader: Reader = __safeDI_reader_(token: token)
+	            return Detail(token: token, reader: reader)
+	        }
+	        func __safeDI_reader_(token: Secret?) -> Reader {
+	            let token: (any Auth)? = token // Declared as Reader.token
+	            return Reader(token: token)
+	        }
+	        let detail: Detail = __safeDI_detail()
+	        self.init(reader: reader, detail: detail)
+	    }
+	"""
+
+	/// `renameHandedItsRead` as the tree writes it: the function of `Reader` beneath `Detail` is nested in `Detail`'s and
+	/// captures its `token`.
+	private static let renameNestedBesideItsRead = """
+	    public init() {
+	        let token = Secret()
+	        func __safeDI_reader() -> Reader {
+	            let token: (any Auth)? = token // Declared as Reader.token
+	            return Reader(token: token)
+	        }
+	        let reader: Reader = __safeDI_reader()
+	        func __safeDI_detail() -> Detail {
+	            let token: Secret? = nil // Declared as Detail.token
+	            func __safeDI_reader() -> Reader {
+	                let token: (any Auth)? = token // Declared as Reader.token
+	                return Reader(token: token)
+	            }
+	            let reader: Reader = __safeDI_reader()
+	            return Detail(token: token, reader: reader)
+	        }
+	        let detail: Detail = __safeDI_detail()
+	        self.init(reader: reader, detail: detail)
+	    }
+	"""
 
 	private static let generatedFilePreamble = generatedFileHeader + """
 	#if canImport(SafeDI)

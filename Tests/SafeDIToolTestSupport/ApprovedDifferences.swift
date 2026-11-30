@@ -41,6 +41,7 @@ enum ApprovedDifferences {
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "a filled call’s root laid out by the type key", rewrite: FilledCallFunctionsRewrite.rewritten),
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
+		ApprovedDifference(entry: 52, name: "a rename laid out by type", rewrite: RenameByTypeRewrite.rewritten),
 	]
 
 	/// The records' text after each approved difference that it holds is rewritten as the tree writes it, and the entries
@@ -464,6 +465,53 @@ enum FilledCallFunctionsRewrite {
 		text.components(separatedBy: "\n").contains { line in
 			FlattenedFunctionText.declaredName(in: line) != nil && line.range(of: #"-> [A-Za-z0-9_.]*\.__safeDI_[A-Za-z0-9_]*Carrier[A-Za-z0-9_]*<"#, options: .regularExpression) != nil
 		}
+	}
+}
+
+/// Entry 52, a rename laid out by type (lead, 2026-11-30). Node records lay out a root that holds a rename, a label-keeping
+/// one among them, as the type key lays out every root it lays out: a function that reads a rename is declared once, at
+/// the top of the body that holds what the rename reads, and is handed that read as a parameter, where the tree nests it
+/// in the function that binds the read and lets it capture the read. The functions a claim of a taken name tells apart
+/// with a trailing underscore are the tree's functions of one name, nested in different bodies. The rewrite applies only
+/// to a text in which a function binds a rename from one of its own parameters, and returns the tree's text where the
+/// two texts leave the same text and the same distinct functions once every function is taken out
+/// (`FlattenedFunctionText`) and the underscores are dropped: the records' text is the tree's but for where it declares
+/// its functions, what they take and what they are named.
+enum RenameByTypeRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard bindsARenameFromAParameter(nodeRecordsText),
+		      FlattenedFunctionText(withoutClaimedUnderscores(nodeRecordsText)) == FlattenedFunctionText(withoutClaimedUnderscores(treeText))
+		else { return nil }
+		return treeText
+	}
+
+	/// Whether a function `text` declares binds a rename, `let x: T = y // Declared as Type.x`, from a parameter of its own.
+	static func bindsARenameFromAParameter(_ text: String) -> Bool {
+		let lines = text.components(separatedBy: "\n")
+		return lines.indices.contains { index in
+			let line = lines[index]
+			guard FlattenedFunctionText.declaredName(in: line) != nil, let function = line.range(of: "func "),
+			      let open = line[function.upperBound...].firstIndex(of: "("), let close = line.lastIndex(of: ")"), open < close
+			else { return false }
+			let parameters = Set(line[line.index(after: open)..<close].components(separatedBy: ", ").compactMap { $0.split(separator: ":").first.map(String.init) })
+			let indentation = String(line.prefix { $0 == " " })
+			guard let end = lines[(index + 1)...].firstIndex(of: indentation + "}") else { return false }
+			return lines[(index + 1)..<end].contains { statement in
+				guard statement.hasPrefix(indentation + "    let "), let equals = statement.range(of: " = "), let comment = statement.range(of: " // Declared as ") else { return false }
+				return parameters.contains(String(statement[equals.upperBound..<comment.lowerBound]))
+			}
+		}
+	}
+
+	/// `text` with every name of a declared function that ends in the underscores a claim of a taken name appends
+	/// spelled without them.
+	static func withoutClaimedUnderscores(_ text: String) -> String {
+		let names = Set(text.components(separatedBy: "\n").compactMap(FlattenedFunctionText.declaredName(in:)))
+		var text = text
+		for name in names.sorted(by: { $0.count > $1.count }) where FunctionText.stem(of: name) != name {
+			text = text.replacingOccurrences(of: name + "(", with: FunctionText.stem(of: name) + "(")
+		}
+		return text
 	}
 }
 
