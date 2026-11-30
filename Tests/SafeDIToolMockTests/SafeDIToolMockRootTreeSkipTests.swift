@@ -1517,9 +1517,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenFillOfItsCallHoldsInstantiator() async throws {
-		// The fill's tree holds an instantiator, which the records of a fill's tree do not make.
-		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.builtAfterRecordsRefused, whenAppDeclares: """
+	mutating func mock_leavesTreeUnbuilt_whenFillOfItsCallHoldsInstantiator() async throws {
+		// The fill's tree holds an instantiator, which the records of a fill's tree make as they make a constant
+		// (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`: a node of any wrapper built by its type's initializer).
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen) {
