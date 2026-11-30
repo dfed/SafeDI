@@ -487,6 +487,58 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFromNodeRecords_whenPublicMockBindsLazyWrapperOfValueItTakes() async throws {
+		// `mock()` takes the `session` its tree receives through both wrapper kinds and binds each wrapper apart around it;
+		// each record reads the wrapper `mock()` binds, so the root is laid out from its records.
+		let fixture = [
+			"""
+			public struct Session: Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Holder: Instantiable {
+			    public init(first: First, second: Second) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    @Instantiated let first: First
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public struct First: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Second: Instantiable {
+			    public init(session: SendableLazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: SendableLazilyInstantiated<Session>
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsDefaultValuedParametersFromEachNodesConfiguration_whenPublicMocksConfiguredNodesTakeDefaults() async throws {
 		// Each configured node's function takes its configuration and reads its default-valued fields from it; `grand`'s
 		// function needs nothing `child`'s captures, so it sits beside it (numbered difference 48). `leaf`, built by the root,
