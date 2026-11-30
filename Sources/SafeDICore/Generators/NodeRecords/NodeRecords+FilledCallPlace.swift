@@ -92,7 +92,13 @@ extension NodeRecords {
 						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
 						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 					} else {
-						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
+						// The root functions of a call inside the fill's tree are declared at the root's top, as the tree declares them:
+						// the fill's body leaves them out, and each is spelled beside it for the root to find.
+						let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
+						statements.append(.indented(code, by: indent))
+						for rootFunction in rootFunctions {
+							statements.append(.omittingRootFunctions(rootFunction, named: Set(RootFunctionHoisting.names(in: [rootFunction]))))
+						}
 					}
 				}
 			} else {
@@ -162,6 +168,20 @@ extension FilledCallRecords.Fill {
 	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> GeneratedCode {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
+	}
+
+	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`, and the root functions `place` holds, which the root
+	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
+	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
+	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
+	}
+
+	/// The fill's function whose body is `body`.
+	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
 		let indent = ScopeGenerator.standardIndent
 		var lines = [GeneratedCode]()
 		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) {
@@ -204,7 +224,9 @@ extension FilledCallRecords.Fill {
 	/// A fill of a call no fill encloses names no other fill or dispatcher of its call (`FillReferences`).
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
 	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
-		try .sharedFill(code: functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
+		// The root functions of a call inside the fill's tree are held after the fill, where the root finds and declares them.
+		let (code, rootFunctions) = try functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
+		return .sharedFill(code: rootFunctions.isEmpty ? code : .lines([code] + rootFunctions), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
 	}
 }
 

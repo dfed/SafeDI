@@ -67,8 +67,9 @@ struct FillInnerScopes: Sendable {
 	/// mock root has no levels, so the call's fills take none, as for a root's seam call.
 	/// - Parameter mockRootHoles: The holes of the mock root, a public mock, by path, made from the builders its tree is
 	///   built with (`ScopeGenerator.mockBuilders`); `nil` where it has none.
-	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill, which may re-enter an enclosing call's levels, or is
-	///   reached along several paths from the mock root, each of which may hand its fills other levels.
+	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill of an enclosing call that reaches one of its levels
+	///   (`reentersEnclosingCall(_:in:)`), or is reached along several paths from the mock root, each of which may hand its
+	///   fills other levels.
 	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		guard !reentersEnclosingCall(call, in: world) else { throw .fill }
 		guard let mockRootHoles else {
@@ -81,12 +82,13 @@ struct FillInnerScopes: Sendable {
 	/// The inner scope levels of `call`, a node of `world` whose construction fills a builder of the seam it calls.
 	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed: its signature, whose holes the fills' places
 	///   are; `nil` for a root that is no seam.
-	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill, or is of a public mock, or is reached along several
-	///   paths from the root of a seam's tree, each of which may hand its fills other levels.
+	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill of an enclosing call that reaches one of its levels,
+	///   or inside any fill of a seam's own tree, or is of a public mock, or is reached along several paths from the root of a
+	///   seam's tree, each of which may hand its fills other levels.
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
-		// A call inside a fill, which may re-enter an enclosing call's dispatchers, is a later step's, and a call of a public
-		// mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
+		// A call inside a fill that re-enters an enclosing call's levels, whose dispatchers it is handed, is a later step's,
+		// and a call of a public mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
 		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope)
