@@ -254,10 +254,15 @@ extension NodeRecords {
 			return (.member(label, of: .rootDeclaration(ReservedName.mockOverridesParameterName)), [])
 		} else {
 			// The overrides are not `Sendable`: no call inside a `@Sendable` function hands them on, but those of the `Sendable`
-			// form a function that takes the places was handed with them.
+			// form: a configuration of a type the mock builds beneath a `@Sendable` function, which a member of a loop of
+			// `Sendable` builders hands its child out of the struct it was handed, and those a function that takes the places
+			// was handed with them.
+			let instantiable = world.scope(of: declaration).instantiable
+			let isOfSendableForm = type == mockConfigurationType(of: instantiable)
+				&& world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
 			return (
 				.passedArgument(ReservedName.mockOverridesParameterName),
-				[PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: field, staysOutsideSendableFunctions: mockOverridesStayOutsideSendableFunctions(of: declaration, in: slots))],
+				[PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: field, staysOutsideSendableFunctions: mockOverridesStayOutsideSendableFunctions(of: declaration, in: slots) && !isOfSendableForm)],
 			)
 		}
 	}

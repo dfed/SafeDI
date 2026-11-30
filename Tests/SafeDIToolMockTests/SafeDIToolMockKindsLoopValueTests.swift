@@ -75,6 +75,7 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesOnEveryTurn_whenLoopOfSendableBuildersSitsBeneathTwoParents() async throws {
 		// The same loop of `SendableInstantiator`s: each member's function is `@Sendable`, so what it is handed crosses into it.
+		// `A`'s function hands its `Leaf` the `Leaf`'s configuration out of the struct it was handed, which is `Sendable`.
 		let fixtureFiles = Self.loopBeneathTwoParents(wrapper: "SendableInstantiator", conformances: ", Sendable")
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().leaf.value"),
@@ -92,7 +93,7 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			    ]
 			}()
 			"""),
-		], filesToDelete: &filesToDelete)
+		], laidOutRoots: ["Root"], filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: ["`default`", "`in`", "`class`", "any", "async", "🎨"])

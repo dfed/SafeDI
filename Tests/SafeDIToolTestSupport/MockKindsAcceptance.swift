@@ -33,10 +33,12 @@ import Testing
 /// Under the sweep's switch (`SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`), both paths lay out, so the cells run without it.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum MockKindsAcceptance {
-	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ.
+	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ, and for each
+	/// of `laidOutRoots`, the mocked types a kind's commit says its cell lays out, that node records refuse.
 	static func expectLaidOutValuesEqualWalks(
 		fixtureFiles: [String: String],
 		probes: [DifferentialValueProbe],
+		laidOutRoots: Set<String> = [],
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
@@ -54,6 +56,8 @@ enum MockKindsAcceptance {
 		for await report in reportStream where report.isMockRoot {
 			mockRootReports.append(report)
 		}
+		let rootsNotLaidOut = laidOutRoots.subtracting(mockRootReports.filter(\.isLaidOutFromNodeRecords).map(\.root)).sorted()
+		#expect(rootsNotLaidOut == [], "Node records lay out no mock of these roots, which the cell’s kind lays out", sourceLocation: sourceLocation)
 		guard let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(laidOut.generatedFiles, sourceLocation: sourceLocation)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walk.generatedFiles, sourceLocation: sourceLocation)),
