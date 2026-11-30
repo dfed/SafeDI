@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 49, 50, 13 where a cycle closes on the copy that was handed nil, 63 with its nil argument and a parameter its binding hides, and 1+2's
+loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 48 with a hand-written mock's construction function, 49, 50, 13 where a cycle closes on the copy that was handed nil, 63 with its nil argument and a parameter its binding hides, and 1+2's
 reading of every call against the signature of the function it calls), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
@@ -417,6 +417,17 @@ CASES = [
      once('func __safeDI_t3Builder(lazyT5: S16_T5) -> S16_T3 {', 'func __safeDI_t3Builder(lazyT5: LazilyInstantiated<S16_T5>) -> S16_T3 {'), 'walk'),
     ('49', 'a function along the cycle binds the label again, in both texts',
      bound_again_in('__safeDI_t2Builder', 'let lazyT5 = S16_T5()'), 'both'),
+    # entry 48 (11-30): a public mock's configured nodes, each function handed its module-level configuration
+    ('48', 'mock()’s body hands a node another configuration',
+     once('__safeDI_child(safeDIOverrides: safeDIOverrides.child)', '__safeDI_child(safeDIOverrides: safeDIOverrides.leaf)')),
+    ('48', 'a node’s function hands its child another configuration',
+     once('__safeDI_grand(safeDIOverrides: safeDIOverrides.grand)', '__safeDI_grand(safeDIOverrides: safeDIOverrides.child)')),
+    ('48', 'a function reads another field of its configuration',
+     once('pageSize: safeDIOverrides.pageSize', 'pageSize: safeDIOverrides.limit')),
+    ('48-hand-written-mock', 'the construction function is handed another field',
+     once('size: safeDIOverrides.size', 'size: safeDIOverrides.grand')),
+    ('48-hand-written-mock', 'the walk’s function reads another node’s configuration',
+     once('safeDIBuilder: safeDIOverrides.child.safeDIBuilder', 'safeDIBuilder: safeDIOverrides.leaf.safeDIBuilder'), 'walk'),
     # entry 50 (proposed 11-30): the walk's function on a cycle declares a parameter its first line binds again
     ('50', 'the records’ function binds the name to another value',
      once('            let t6: S3_Unbuildable1? = t6_S3_Unbuildable1\n            let t1Builder', '            let t6: S3_Unbuildable1? = nil\n            let t1Builder')),
