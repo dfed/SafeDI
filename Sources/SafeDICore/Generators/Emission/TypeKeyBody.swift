@@ -391,9 +391,10 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
-	/// Whether places of one type are one class only where each erases it or none does, as the path key writes an erased
-	/// place's function apart, where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as it does; a mock's
-	/// layout keeps one function for both.
+	/// Whether places of one type that hold a statement are one class only where each erases it or none does, as the path
+	/// key writes such an erased place's function apart (one whose body is its call alone calls its twin's function),
+	/// where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as it does; a mock's layout keeps one function
+	/// for both.
 	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
