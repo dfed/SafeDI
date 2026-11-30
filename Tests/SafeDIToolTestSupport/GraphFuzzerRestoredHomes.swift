@@ -221,7 +221,8 @@ enum GraphFuzzerRestoredHomes {
 			if world.skip != true, world.callsOwnHome != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
 				(order, calls, homes) = (worldOrder, worldCalls, worldHomes)
 			} else if let ownHome = try ownHomeInlined(body, declared: declared) {
-				(body, order, calls, homes) = ownHome
+				// The items before the call that the claims keep as written (`prefix`) are no items of the order.
+				(body, order, calls, homes) = (ownHome.body, Array(ownHome.order.dropFirst(world.prefix ?? 0)), ownHome.calls, ownHome.homes)
 			} else {
 				result += signature + body + ["    }"]
 				continue
@@ -293,14 +294,11 @@ enum GraphFuzzerRestoredHomes {
 	/// `__safeDI_` and the configuration's field the call reads, and captures the labels the call hands it as themselves.
 	private static func ownHomeInlined(_ body: [String], declared: [HomeKey: [String]]) throws -> (body: [String], order: [[String]], calls: [String], homes: [String: MockHomeClaims.Home])? {
 		// The call is the body's last line, after the statements that bind the values the home captures, each handed under
-		// its own name (a root that promotes them first).
+		// its own name (a root that promotes them first), or the `mock()`'s own parameters, which it hands the same way.
 		guard let last = body.last, let call = ownHomeCall.firstMatch(in: last, range: NSRange(location: 0, length: (last as NSString).length)) else { return nil }
 		let line = last as NSString
 		let prefix = Array(body.dropLast())
 		let key = HomeKey(type: line.substring(with: call.range(at: 1)), home: line.substring(with: call.range(at: 2)))
-		for captured in topLevelParts(of: String(line.substring(with: call.range(at: 3)).dropLast(2))) where !captured.isEmpty {
-			guard let label = captured.components(separatedBy: ": ").first, prefix.contains(where: { $0.hasPrefix("        let \(label) ") || $0.hasPrefix("        let \(label):") }) else { throw ClaimsDoNotFit.unexpected }
-		}
 		for argument in topLevelParts(of: line.substring(with: call.range(at: 4))) {
 			guard matches(forwardedField, argument) else { throw ClaimsDoNotFit.unexpected }
 		}

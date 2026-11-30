@@ -361,10 +361,13 @@ enum NodeRecordsChecks {
 		let walkFile = directory.appendingPathComponent("walk.swift")
 		let process = Process()
 		let output = Pipe()
+		let compared = report.homesToRestore.map { homesRestored(in: texts, of: report.root, by: $0) } ?? texts
+		// A root whose homes put back read as its walk's text holds no difference to approve.
+		guard compared.nodeRecords != compared.tree else { return ([], []) }
 		do {
 			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			try texts.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
-			try texts.tree.write(to: walkFile, atomically: true, encoding: .utf8)
+			try compared.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
+			try compared.tree.write(to: walkFile, atomically: true, encoding: .utf8)
 			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
 			process.arguments = ["python3", mockApprovedDifferencesScript.path, recordsFile.path, walkFile.path]
 			process.standardOutput = output
@@ -381,6 +384,163 @@ enum NodeRecordsChecks {
 		}
 		let entries = printed.dropFirst(approvedPrefix.count).dropLast()
 		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
+	}
+
+	/// `texts` of `root`, a mock root whose text laid out from node records calls homes, with each home put back as the local
+	/// function the walk declares (`GraphFuzzerRestoredHomes`), both read as the fuzzer compares two runs' mocks. A text
+	/// whose claims do not fit keeps its home calls, which differ from the walk's text.
+	static func homesRestored(in texts: NodeRecordsComparedTexts, of root: String, by homes: NodeRecordsHomesToRestore) -> NodeRecordsComparedTexts {
+		var files = ["root": texts.nodeRecords]
+		for (index, declaration) in homes.homeDeclarations.enumerated() {
+			files["home\(index)"] = declaration
+		}
+		let restored = GraphFuzzerRestoredHomes.restoring(files, claimsByType: homes.claims.map { [root: $0] } ?? [:])
+		let walk = GraphFuzzerRestoredHomes.restoring(["root": texts.tree], claimsByType: [:])
+		return NodeRecordsComparedTexts(tree: comparableWithHomesRestored(walk["root"] ?? texts.tree), nodeRecords: comparableWithHomesRestored(restored["root"] ?? texts.nodeRecords))
+	}
+
+	/// `text` as a root's text with its homes put back is compared with its walk's: each local function declared inside
+	/// another moved out, at its indentation, and each body's local functions in the order of their names before its statements,
+	/// where a home's functions are put back side by side in the `mock()` that calls it while the walk declares each inside
+	/// the one function that calls it; no function marked `@Sendable nonisolated`, which a home's function is wherever a
+	/// caller needs it; a parameter every call hands one value read in place of that value, as the walk's function
+	/// captures what a home's function is handed; and an instantiator that only calls such a function handed it. Where
+	/// each function is declared, and how it reaches a value, changes no value, which the value oracles compare.
+	static func comparableWithHomesRestored(_ text: String) -> String {
+		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
+		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
+		while let handed = parameterHandedOneValue(in: joined) {
+			joined = handed
+		}
+		joined = zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
+		// Each body's local functions, in the order of their names, before its statements.
+		var lines = [String]()
+		var functions = [[String]]()
+		var statements = [String]()
+		for part in hoisted(joined.components(separatedBy: "\n")[...], indentation: 8) {
+			if part.count > 1 {
+				functions.append(part)
+			} else if part[0].hasPrefix("        ") {
+				statements += part
+			} else {
+				lines += functions.sorted { $0[0] < $1[0] }.flatMap(\.self) + statements + part
+				functions = []
+				statements = []
+			}
+		}
+		lines += functions.sorted { $0[0] < $1[0] }.flatMap(\.self) + statements
+		return lines.joined(separator: "\n")
+	}
+
+	/// `text` with one parameter of a local function that every call of it hands one value, a name or a read of one,
+	/// removed: its body reads that value in its place, and its calls hand nothing for it. `nil` where there is none.
+	private static func parameterHandedOneValue(in text: String) -> String? {
+		var lines = text.components(separatedBy: "\n")
+		for (start, line) in lines.enumerated() {
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)), let end = lines[(start + 1)...].firstIndex(of: "        }") else { continue }
+			let name = (line as NSString).substring(with: header.range(at: 1))
+			let parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
+			let outside = (lines[..<start] + lines[(end + 1)...]).joined(separator: "\n")
+			for (index, parameter) in parameters.enumerated() {
+				let label = String(parameter.prefix { $0 != ":" })
+				let handed = Set(argumentLists(ofCallsOf: name, in: outside).map { arguments in arguments.first { $0.hasPrefix(label + ": ") } })
+				guard handed.count == 1, let argument = handed.first ?? nil else { continue }
+				let value = String(argument.dropFirst(label.count + 2))
+				guard matches(nameOrRead, value) else { continue }
+				var kept = parameters
+				kept.remove(at: index)
+				lines[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: kept.joined(separator: ", "))
+				let parameterName = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: label))(?![\\w:])")
+				for inner in (start + 1)..<end {
+					lines[inner] = parameterName.stringByReplacingMatches(in: lines[inner], range: NSRange(location: 0, length: (lines[inner] as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: value))
+				}
+				let escapedName = NSRegularExpression.escapedPattern(for: name)
+				let escapedArgument = NSRegularExpression.escapedPattern(for: argument)
+				let handedArguments = [
+					(expression("(\\b\(escapedName)\\()\(escapedArgument)(?=[,)])(?:, )?"), "$1"),
+					(expression("(\\b\(escapedName)\\((?:[^()]|\\([^()]*\\))*?), \(escapedArgument)(?=[,)])"), "$1"),
+				]
+				for other in lines.indices where other < start || other > end {
+					for (handedArgument, template) in handedArguments {
+						lines[other] = handedArgument.stringByReplacingMatches(in: lines[other], range: NSRange(location: 0, length: (lines[other] as NSString).length), withTemplate: template)
+					}
+				}
+				return lines.joined(separator: "\n")
+			}
+		}
+		return nil
+	}
+
+	/// The arguments of each call of `name` in `text`, split at their top level.
+	private static func argumentLists(ofCallsOf name: String, in text: String) -> [[String]] {
+		let nsText = text as NSString
+		return expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(").matches(in: text, range: NSRange(location: 0, length: nsText.length)).map { call in
+			var depth = 1
+			var position = call.range.location + call.range.length
+			while position < nsText.length, depth > 0 {
+				depth += nsText.character(at: position) == 40 ? 1 : nsText.character(at: position) == 41 ? -1 : 0
+				position += 1
+			}
+			return topLevelParts(of: nsText.substring(with: NSRange(location: call.range.location + call.range.length, length: position - 1 - call.range.location - call.range.length)))
+		}
+	}
+
+	/// `text` split at each comma outside parentheses.
+	private static func topLevelParts(of text: String) -> [String] {
+		var parts = [String]()
+		var depth = 0
+		var current = ""
+		for character in text {
+			if character == ",", depth == 0 {
+				parts.append(current.trimmingCharacters(in: .whitespaces))
+				current = ""
+				continue
+			}
+			depth += character == "(" ? 1 : character == ")" ? -1 : 0
+			current.append(character)
+		}
+		parts.append(current.trimmingCharacters(in: .whitespaces))
+		return parts
+	}
+
+	private static func matches(_ expression: NSRegularExpression, _ text: String) -> Bool {
+		expression.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+	}
+
+	private static func expression(_ pattern: String) -> NSRegularExpression {
+		try! NSRegularExpression(pattern: pattern)
+	}
+
+	private static let localFunctionWithParameters = expression(#"^ {8}func (\w+)\((.+)\) -> .+ \{$"#)
+	private static let nameOrRead = expression(#"^\w+(?:\.\w+)*$"#)
+	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?Instantiator<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
+
+	/// `lines`, a block whose statements sit at `indentation`, as its parts in order: each line that is no local function
+	/// at that indentation, and each local function, with the functions declared inside it before it, all at `indentation`.
+	private static func hoisted(_ lines: ArraySlice<String>, indentation: Int) -> [[String]] {
+		let indent = String(repeating: " ", count: indentation)
+		var parts = [[String]]()
+		var index = lines.startIndex
+		while index < lines.endIndex {
+			let line = lines[index]
+			let declaration = line.dropFirst(indentation).replacingOccurrences(of: "@Sendable nonisolated ", with: "")
+			guard line.hasPrefix(indent), declaration.hasPrefix("func "), line.hasSuffix("{"), let end = lines[(index + 1)...].firstIndex(of: indent + "}") else {
+				parts.append([line])
+				index += 1
+				continue
+			}
+			var body = [String]()
+			for part in hoisted(lines[(index + 1)..<end], indentation: indentation + 4) {
+				guard part.count > 1 else {
+					body += part
+					continue
+				}
+				parts.append(part.map { String($0.dropFirst(4)) })
+			}
+			parts.append([line] + body + [lines[end]])
+			index = end + 1
+		}
+		return parts
 	}
 
 	/// The script that rewrites the approved mock differences, in this checkout.
