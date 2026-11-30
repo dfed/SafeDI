@@ -400,11 +400,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// variant serves a call that answers a read only if available and a call that does not. Where the calls see
 	/// declarations that differ only in that one's is the optional form of the other's, the variant sees the optional
 	/// ones, which the same parameter carries. In a mock's world, a label one call sees only hidden by its caller's
-	/// children is taken as a label that call sees no declaration of, and an `Instantiator` of a label one call sees
-	/// beside the declarations both see, which the other call's caller builds after it (`nearestBindings`), is taken as a
-	/// label is: a read of it is a parameter the other call passes `nil`. Each
-	/// merge only adds a label or an `Instantiator`, or makes a declaration optional, and an `Instantiator` provides no form
-	/// another declaration of its label provides, so the result does not depend on the order the calls are met in.
+	/// children is taken as a label that call sees no declaration of, and a declaration of a label one call sees beside
+	/// the declarations both see, such as an `Instantiator` the other call's caller builds after it (`nearestBindings`) or
+	/// a form of the label the mock root binds before one call and after the other, is taken as a label is: a read of it
+	/// is a parameter the other call passes `nil`. Each merge only adds a label or such a declaration, or makes a
+	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
+	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
 	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
@@ -413,7 +414,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				if isMockWorld, isHidden(existingBindings) != isHidden(bindings) {
 					merged[label] = isHidden(existingBindings) ? bindings : existingBindings
 				} else {
-					merged[label] = try Self.bindings(merging: existingBindings, with: bindings, mergesInstantiatorsOneCallLacks: isMockWorld)
+					merged[label] = try Self.bindings(merging: existingBindings, with: bindings, mergesDeclarationsOneCallLacks: isMockWorld)
 				}
 			} else {
 				merged[label] = bindings
@@ -430,18 +431,24 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
 	/// the optional one where the calls see a declaration and its optional form, then, where
-	/// `mergesInstantiatorsOneCallLacks`, each `Instantiator` only one of them sees.
+	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
+	/// declaration of the label provides (`TypeKeyBody.provides`): an `Instantiator`, or any declaration but a
+	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states or another
-	///   order, or one sees a declaration the other does not that is not such an `Instantiator`.
-	private static func bindings(merging existing: [Binding], with other: [Binding], mergesInstantiatorsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
+	///   order, or one sees a declaration the other does not that is not such a declaration.
+	private static func bindings(merging existing: [Binding], with other: [Binding], mergesDeclarationsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
 		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
 		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
 		let existingShared = existing.filter { otherProperties.contains($0.property.asUnwrappedProperty) }
 		let otherShared = other.filter { existingProperties.contains($0.property.asUnwrappedProperty) }
 		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
 			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
+		let lazilyInstantiatedInstanceTypes = Set((existing + other).compactMap(\.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType))
 		guard existingShared.map(\.unwrapped) == otherShared.map(\.unwrapped),
-		      onlyOneCallSees.isEmpty || (mergesInstantiatorsOneCallLacks && onlyOneCallSees.allSatisfy(\.property.propertyType.isInstantiator))
+		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
+		      	let type = binding.property.typeDescription.unwrapped
+		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
+		      })
 		else { throw .onlyIfAvailableAnsweredApart }
 		return zip(existingShared, otherShared).map { $0.property.typeDescription.isOptional ? $0 : $1 } + onlyOneCallSees
 	}
