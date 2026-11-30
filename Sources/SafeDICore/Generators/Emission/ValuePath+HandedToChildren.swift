@@ -51,11 +51,16 @@ extension ValuePath {
 					segment
 				}
 			})
-		// No record holds the term beneath a call or any other splice: a record reads its configuration's field
+		// A call of a field of the configuration, as a construction reads a default-valued parameter, calls the field the
+		// body hands: a node whose function captures the local a `@Sendable` function reads its overrides into reads its
+		// configuration's fields where the function is placed (`NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)`).
+		case let .call(name, base, arguments, argumentsWrapper) where members.isEmpty:
+			return .call(name, of: base.resolvingHandedToChildrenByPlacingBody(to: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
+		// No record holds the term beneath any other splice: a record reads its configuration's field
 		// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
-		// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
-		// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
-		// argument instead.
+		// whose construction reads a field of its configuration always declares a function
+		// (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed argument
+		// where it captures nothing.
 		// The loop above leaves no member read.
 		case .memberRead,
 		     .rootDeclaration,

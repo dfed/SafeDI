@@ -3386,9 +3386,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	]
 
 	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
-	/// shared graph builds: the world built whole refuses `Worker`'s function, whose child has two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and the clean world asks the same of every parent the world reaches
-	/// `Tile` through, not only those of its top graph (`TypeFactsGraph.parentsAcrossSharedGraph`), so it falls back too.
+	/// shared graph builds: the world built whole lays out `Worker`'s function, whose child has two parents (approved mock
+	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:)`,
+	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so it falls back.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fallsBackToWorldBuiltWhole_whenSendableFunctionBuildsFrontierThatSharedDeclarationBuildsToo() async throws {
@@ -3442,8 +3442,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: frame: Frame, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Worker], edgesConfigurationsLeaveOut(): []
 		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
-		BetaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
+		AlphaScreen: built whole (cleanRecordsRefused), own 5, shared 0, built whole 5
+		BetaScreen: built whole (cleanRecordsRefused), own 5, shared 0, built whole 5
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
