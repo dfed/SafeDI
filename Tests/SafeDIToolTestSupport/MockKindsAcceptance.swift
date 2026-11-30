@@ -91,6 +91,23 @@ enum MockKindsAcceptance {
 		#expect(description == values, "The mock laid out from node records builds other values than the cell records:\n\(description)", sourceLocation: sourceLocation)
 	}
 
+	/// `expectLaidOutValues(fixtureFiles:probes:values:…)` for a cell whose probes an argument of the test spells: each
+	/// probe's value, in the order of `probes`, which the describer writes beneath the probe's name.
+	static func expectLaidOutValues(
+		fixtureFiles: [String: String],
+		probes: [DifferentialValueProbe],
+		valuesOfProbes: [String],
+		filesToDelete: inout [URL],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		try #require(probes.count == valuesOfProbes.count, sourceLocation: sourceLocation)
+		var values = ""
+		for (probe, value) in zip(probes, valuesOfProbes) {
+			values += "probe \(probe.name)\n\(value)\n"
+		}
+		try await expectLaidOutValues(fixtureFiles: fixtureFiles, probes: probes, values: values, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+	}
+
 	/// Appends a cell's outcome to the file `SAFEDI_MOCK_KINDS_CELLS_LIST` names, where it names one.
 	private static func appendToCellsList(reports: [NodeRecordsReport], laidOutValues: String, agrees: Bool) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_MOCK_KINDS_CELLS_LIST"] else { return }

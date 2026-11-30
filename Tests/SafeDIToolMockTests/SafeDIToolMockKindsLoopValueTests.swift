@@ -139,10 +139,10 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"B.swift": Self.type("B", properties: ["@Received let aBuilder: Instantiator<A>"]),
 			"Theme.swift": Self.theme,
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let root = Root.mock(); return root.p1.x.aBuilder.instantiate().\(label) === root.p1.\(label) }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.p2.x.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().\(label) === root.p2.\(label) }()"),
-		], filesToDelete: &filesToDelete)
+		], valuesOfProbes: ["Bool true", "Bool true"], filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: ["`default`", "`in`", "`class`", "any", "async", "🎨"])
@@ -159,12 +159,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"Theme.swift": Self.theme,
 		]
 		let overriding = "Root.mock(safeDIOverrides: .init(\(label.filter { $0 != "`" }): .init(value: 1), p1: .init(\(label.filter { $0 != "`" }): .init(value: 7))))"
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let root = Root.mock(); return root.p1.x.aBuilder.instantiate().\(label) === root.p1.\(label) }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.p2.x.aBuilder.instantiate().\(label) === root.\(label) }()"),
 			DifferentialValueProbe("\(overriding).p1.x.aBuilder.instantiate().\(label).value"),
 			DifferentialValueProbe("\(overriding).p2.x.bBuilder.instantiate().aBuilder.instantiate().\(label).value"),
-		], filesToDelete: &filesToDelete)
+		], valuesOfProbes: ["Bool true", "Bool true", "Int 7", "Int 1"], filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -211,7 +211,7 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		// `A` and `B` receive each other's builders, and `A` builds itself again: the closer of that cycle, at the top of
 		// `A`'s function, hands that function what it takes beside its own configuration from its own parameters.
 		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: false)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete)
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), valuesOfProbes: ["Int 7", "Int 7", "Int 7", "Int 7"], filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: [("Instantiator", false), ("SendableInstantiator", true)])
@@ -219,7 +219,7 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 	mutating func mock_keepsWalksBody_whenCycleClosesOnLoopMemberBeneathAnotherFunction(wrapper: String, levelIsRoot: Bool) async throws {
 		// `A`'s `X` builds `A` again: the closer of that cycle is in `X`'s function, which takes nothing of `A`'s loop.
 		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: true)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: true), filesToDelete: &filesToDelete)
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: true), valuesOfProbes: ["Int 7", "Int 7", "Int 7", "Int 7"], filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Private

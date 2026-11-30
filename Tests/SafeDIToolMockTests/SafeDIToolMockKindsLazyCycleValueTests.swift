@@ -50,7 +50,7 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		// `Alpha` sorts first, so the depth-first walk starts there and leaves out `Bravo` → `Alpha`: the edge out of
 		// the type that builds `Badge`.
 		let fixture = Self.twoTypeCycle(entry: "Alpha", badgeHolder: "Bravo")
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: Self.twoTypeCycleProbes(entry: "Alpha", badgeHolder: "Bravo"), filesToDelete: &filesToDelete)
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixture, probes: Self.twoTypeCycleProbes(entry: "Alpha", badgeHolder: "Bravo"), valuesOfProbes: ["String \"default\"", "String \"default\"", "String \"default\"", "String \"entry\""], filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -59,7 +59,7 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		// `Alpha` builds `Badge` and sorts first, so the depth-first walk leaves out `Bravo` → `Alpha`: the edge into
 		// the type that builds `Badge`.
 		let fixture = Self.twoTypeCycle(entry: "Bravo", badgeHolder: "Alpha")
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: Self.twoTypeCycleProbes(entry: "Bravo", badgeHolder: "Alpha"), filesToDelete: &filesToDelete)
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixture, probes: Self.twoTypeCycleProbes(entry: "Bravo", badgeHolder: "Alpha"), valuesOfProbes: ["String \"default\"", "String \"default\"", "String \"default\"", "String \"entry\""], filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -67,7 +67,7 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 	mutating func mock_buildsWalksValues_whenThreeTypeCycleIsNamedInEveryOrder() async throws {
 		for names in Self.permutations(of: ["Alpha", "Bravo", "Charlie"]) {
 			let fixture = Self.threeTypeCycle(names: names)
-			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: Self.threeTypeCycleProbes(names: names), filesToDelete: &filesToDelete)
+			try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixture, probes: Self.threeTypeCycleProbes(names: names), valuesOfProbes: ["String \"default\"", "String \"default\"", "String \"default\"", "String \"entry\""], filesToDelete: &filesToDelete)
 		}
 	}
 
