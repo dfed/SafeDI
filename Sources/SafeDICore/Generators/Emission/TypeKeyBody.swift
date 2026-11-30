@@ -359,10 +359,6 @@ struct TypeKeyLayout {
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
-	/// The statements of plan nodes' function bodies and their records (`childStatements(of:)`) that the domain walk read
-	/// and a later step of it or of the walk reads again: those of the domain walk's stack and of the statement being read,
-	/// emptied when the walk ends.
-	var childStatementsByNode = [PlanNode: ChildStatements]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
