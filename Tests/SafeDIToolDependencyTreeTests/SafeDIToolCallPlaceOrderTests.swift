@@ -43,36 +43,56 @@ struct SafeDIToolCallPlaceOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsLoggerAfterBuilderItReceivesOnlyIfAvailable_whenBuilderIsCallPlace() async throws {
+	mutating func generate_buildsLoggerAfterBuilderItReceivesOnlyIfAvailable_whenScreenAndDetailOpenEachOther() async throws {
 		// `Logger` receives `screenBuilder` only if available, so `Root` builds `logger`, declared first, after
-		// `screenBuilder`. As a call place `screenBuilder` receives what `Screen`'s tree receives, `logger` only if
-		// available, which waits on nothing that waits on it: the order is today's.
-		let orders = try await orders(of:
-			"""
-			@Instantiable(isRoot: true) public final class Root: Instantiable {
-			    @Instantiated let logger: Logger
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			    public init(logger: Logger, screenBuilder: Instantiator<Screen>) { self.logger = logger; self.screenBuilder = screenBuilder }
-			}
+		// `screenBuilder`, and `Screen`'s function, declared before `logger`, passes `Screen` `nil` for it. `Root` is
+		// laid out from node records, so the root's whole text is what this pins.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true) public final class Root: Instantiable {
+				    @Instantiated let logger: Logger
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				    public init(logger: Logger, screenBuilder: Instantiator<Screen>) { self.logger = logger; self.screenBuilder = screenBuilder }
+				}
 
-			@Instantiable public final class Logger: Instantiable {
-			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
-			    public init(screenBuilder: Instantiator<Screen>?) { self.screenBuilder = screenBuilder }
-			}
+				@Instantiable public final class Logger: Instantiable {
+				    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+				    public init(screenBuilder: Instantiator<Screen>?) { self.screenBuilder = screenBuilder }
+				}
 
-			@Instantiable public final class Screen: Instantiable {
-			    @Received(onlyIfAvailable: true) let logger: Logger?
-			    @Instantiated let detailBuilder: Instantiator<Detail>
-			    public init(logger: Logger?, detailBuilder: Instantiator<Detail>) { self.logger = logger; self.detailBuilder = detailBuilder }
-			}
+				@Instantiable public final class Screen: Instantiable {
+				    @Received(onlyIfAvailable: true) let logger: Logger?
+				    @Instantiated let detailBuilder: Instantiator<Detail>
+				    public init(logger: Logger?, detailBuilder: Instantiator<Detail>) { self.logger = logger; self.detailBuilder = detailBuilder }
+				}
 
-			@Instantiable public final class Detail: Instantiable {
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
-			}
-			""")
-
-		#expect(orders == [Orders(scope: "Root", todaysOrder: [1, 0], callPlaceOrder: [1, 0])])
+				@Instantiable public final class Detail: Instantiable {
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screenBuilder() -> Screen {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Screen(logger: nil, detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_detailBuilder() -> Detail {
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            return Detail(screenBuilder: screenBuilder)
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        let logger = Logger(screenBuilder: screenBuilder)
+		        self.init(logger: logger, screenBuilder: screenBuilder)
+		    }
+		}
+		""")
 	}
 
 	@Test
