@@ -18157,7 +18157,10 @@ enum GraphFuzzerOracle {
 		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill for its case
 		// (`placesJudgedByAnotherPlacesFillFailure`).
 		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
-		let (((firstRun, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
+		// A base corpus graph the tool accepts is run again as its value-oracle fixture (below), whose R6 check reads the
+		// homes of both runs' mocks put back inline, from the claims each run records (`GraphFuzzerRestoredHomes`).
+		let runsValueOracle = compileVerificationIsEnabled && GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty && fixture.modules == nil
+		let (((firstRunAndClaims, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
 			try await collectingPlaceFacts(during: {
 				try await collectingPlaceLevelDisagreements(comparesLastSettlingPassOnly: comparesLastSettlingPassOnly, during: {
 					try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
@@ -18166,12 +18169,13 @@ enum GraphFuzzerOracle {
 						}
 					}) {
 						try await SeamFillSharing.$observer.withValue(TaskLocalFunction { fillsOfCallsContinuation.yield($0) }) {
-							try await toolRun(of: fixture)
+							try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
 						}
 					}
 				})
 			})
 		})
+		let (firstRun, drawnHomeClaims) = firstRunAndClaims
 		let firstOutcome = firstRun.outcome
 		fillsOfCallsContinuation.finish()
 		var fillsOfCalls = [SeamFillSharing.FillsOfCall]()
@@ -18234,12 +18238,12 @@ enum GraphFuzzerOracle {
 		// A base corpus graph the tool accepts is run again as its value-oracle fixture, whose root mocks and mirrors the
 		// value oracle compares with their production builds (`valueFailures`).
 		var valueOracle: GraphFuzzerValueOracleRun?
-		if compileVerificationIsEnabled, GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty, fixture.modules == nil, case let .accepted(generatedFiles, _) = firstOutcome {
+		if runsValueOracle, case let .accepted(generatedFiles, _) = firstOutcome {
 			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles)
-			valueOracle = try await GraphFuzzerValueOracleRun(
-				plan: plan,
-				outcome: plan.modelFailures.isEmpty ? toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) : nil,
-			)
+			let (valueOracleOutcome, valueOracleHomeClaims) = plan.modelFailures.isEmpty
+				? try await collectingHomeClaims(if: true) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
+				: (nil, [:])
+			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, drawnHomeClaims: drawnHomeClaims, valueOracleHomeClaims: valueOracleHomeClaims)
 		}
 		// A graph with a hole drawn with a second place of it is run again without that place, which must leave every builder
 		// label and case name the tool generates as it is (`holeNameStabilityFailure`). Regenerated from the seed, so only a
@@ -18366,6 +18370,25 @@ enum GraphFuzzerOracle {
 	///     seam or public mock would.
 	///   - discardingStoredSeamSignatures: Whether each module of a graph split across modules computes the signatures of
 	///     the seams it calls from the declarations, rather than reading them from their modules' `.safedi` files.
+	/// What `body` returns, with the claims of each `mock()` that calls homes the tool recorded while it ran
+	/// (`MockHomeClaimsObservation`), by the mocked type's spelling; none where `collects` is `false`, so a run that reads
+	/// none computes none.
+	static func collectingHomeClaims<T>(if collects: Bool, during body: () async throws -> T) async throws -> (T, [String: MockHomeClaims]) {
+		guard collects else { return try await (body(), [:]) }
+		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
+		let value = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body()
+		}
+		continuation.finish()
+		var claimsByType = [String: MockHomeClaims]()
+		for await claims in stream {
+			for (type, claim) in claims {
+				claimsByType[type.asSource] = claim
+			}
+		}
+		return (value, claimsByType)
+	}
+
 	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false) async throws -> GraphFuzzerToolOutcome {
 		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures).outcome
 	}

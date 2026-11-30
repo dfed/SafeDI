@@ -35,6 +35,32 @@ enum FulfillmentFoldChecks {
 		comparesFoldWithWalk ? recordingClearedRejections(handingOn: enclosingObserver) : nil
 	}
 
+	/// Runs `body` with the executors' two checks of the fold: the one below, as `ValidationWalkObservation.foldComparison`,
+	/// and, as `ValidationWalkObservation.receivedCycleFactsComparison`, that a fold reading a mock scope map's facts folded
+	/// once answers what a fold folding the map itself answers.
+	/// The two nested async `withValue` calls stay out of line and unoptimized: Swift 6.2.4's release builds on Linux abort
+	/// in `swift_task_dealloc` ("freed pointer was not the last allocation") where such calls are inlined into the caller's
+	/// frame (graph-fuzzer.yml run 46279045661).
+	@inline(never) @_optimize(none)
+	static func comparing<Result>(_ body: () async throws -> Result) async rethrows -> Result {
+		try await ValidationWalkObservation.$foldComparison.withValue(comparison(handingOn: ValidationWalkObservation.foldComparison)) {
+			try await ValidationWalkObservation.$receivedCycleFactsComparison.withValue(recordingFactsDifferences(handingOn: ValidationWalkObservation.receivedCycleFactsComparison)) {
+				try await body()
+			}
+		}
+	}
+
+	/// An observer that records an issue for each validation whose fold read a mock scope map's shared facts and answered
+	/// otherwise than a fold that folds the map itself, then hands the comparison to `enclosingObserver`.
+	static func recordingFactsDifferences(handingOn enclosingObserver: TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void>?) -> TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void> {
+		TaskLocalFunction { comparison in
+			if comparison.routeReadingSharedFacts != comparison.routeFoldingItsOwnFacts {
+				Issue.record(Comment(rawValue: "The fold reading the mock scope map’s shared facts found \(comparison.routeReadingSharedFacts ?? "no route") that may fail, where the fold folding them itself found \(comparison.routeFoldingItsOwnFacts ?? "no route")"))
+			}
+			enclosingObserver?(comparison)
+		}
+	}
+
 	/// An observer that records an issue for each validation whose trees the walk rejected where the fold found no route
 	/// that may fail, then hands the comparison to `enclosingObserver`.
 	static func recordingClearedRejections(handingOn enclosingObserver: TaskLocalFunction<@Sendable (FulfillmentFoldComparison) -> Void>?) -> TaskLocalFunction<@Sendable (FulfillmentFoldComparison) -> Void> {
