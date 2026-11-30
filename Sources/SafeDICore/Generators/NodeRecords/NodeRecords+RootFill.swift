@@ -73,6 +73,7 @@ struct FillFacts: Sendable {
 	var labelsReceived: Set<String> {
 		Set(readLabels).subtracting([hole.property.label])
 	}
+
 	/// Whether the fill's body declares a function (`FillEmissionDecisions.Fill.declaresFunction`).
 	let declaresFunction: Bool
 	/// Whether the property the fill builds is a constant.

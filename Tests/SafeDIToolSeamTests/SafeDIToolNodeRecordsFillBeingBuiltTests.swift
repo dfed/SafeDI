@@ -69,8 +69,8 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	/// The node records reports of `modules`' roots, with records of filled calls on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func reports(of modules: [ModuleFixture]) async throws -> [NodeRecordsReport] {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
