@@ -831,7 +831,7 @@ extension DependencyTreeGenerator {
 
 		// Built after every other report and with no observer, so that the comparison changes nothing a test observes.
 		for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
-			let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo).generator
+			let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
 			let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
 				try await NodeRecordsObservation.$observer.withValue(nil) {
 					try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
