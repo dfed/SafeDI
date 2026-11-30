@@ -4526,7 +4526,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: rootCount))
 			// Every `Root<i>` is laid out and `Feature`, beneath them all, is out: the rounds add the `n` laid-out worlds and
 			// seed one frontier call each, while the stand-in makes a top graph for every world and stands in for `Feature`'s.
-			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount + 1), out 1", "n = \(rootCount)")
+			// Before names only the laid-out roots read their top graphs: `Feature`'s candidacy reads the rows graph.
+			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount + 1), out 1, read before names \(rootCount)", "n = \(rootCount)")
 		}
 	}
 
@@ -4535,8 +4536,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenRootBuildsChainOfKMockedLinks() async throws {
 		for linkCount in [4, 8, 16] {
 			let work = try await outWorldWork(of: Self.outWorldChainFixture(linkCount: linkCount))
-			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once.
-			#expect(work.description == "laid out 1, round seeds 1, top graphs \(linkCount + 1), out \(linkCount)", "k = \(linkCount)")
+			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once, and only
+			// `Root` reads its top graph before names.
+			#expect(work.description == "laid out 1, round seeds 1, top graphs \(linkCount + 1), out \(linkCount), read before names 1", "k = \(linkCount)")
 		}
 	}
 
@@ -4546,9 +4548,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var roundSeeds = 0
 		var topGraphs = 0
 		var standingIn = 0
+		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
+		var readBeforeNames = 0
 
 		var description: String {
-			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn)"
+			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn), read before names \(readBeforeNames)"
 		}
 	}
 
@@ -4574,6 +4578,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .addingRoundToSharedGraph: work.roundSeeds += counted.elementCount
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
+			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}
 		}

@@ -222,8 +222,11 @@ extension DependencyTreeGenerator {
 		}
 		// How many worlds the roots' naming built whole, which the sharing report counts.
 		var worldsBuiltWholeForNames = 0
-		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs.
-		var topGraphNaming = MockWorldsTopGraphNaming(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		// Each root's candidacy to take no rows, from its type's declaration in the rows graph, decided once for the module.
+		let candidacies = MockWorldsCandidacies(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs, but the
+		// candidates, made from the rows graph.
+		var topGraphNaming = MockWorldsTopGraphNaming(graphs: mockWorldsGraphs, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
@@ -491,8 +494,14 @@ extension DependencyTreeGenerator {
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			// Each root left unbuilt's candidacy to take no rows, from facts that exist before any root is named.
-			candidaciesBeforeNames: MockWorldsCandidacies(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators).map { candidacies in
+			candidaciesBeforeNames: candidacies.map { candidacies in
 				Dictionary(unbuiltMockRoots.compactMap { root in candidacies.beforeNames(of: root.promoted).map { (root.instantiable.concreteInstantiable, $0) } }, uniquingKeysWith: { first, _ in first })
+			},
+			// Where a test observes the layout, each root's candidacy from its world's top graph, which the layout's oracle
+			// compares with the rows graph's.
+			candidaciesFromTopGraphs: MockWorldsLayoutObservation.observer == nil ? nil : candidacies.map { candidacies in
+				let builtWholeReasons = mockWorldsGraphs?.shared.builtWholeReasonsSeedingEveryWorld() ?? []
+				return Dictionary(unbuiltMockRoots.compactMap { root in candidacies.fromTopGraph(of: root.promoted, builtWholeReasons: builtWholeReasons).map { (root.instantiable.concreteInstantiable, $0) } }, uniquingKeysWith: { first, _ in first })
 			},
 			treeRootRefusals: treeRootRefusals,
 			// What promotion binds of each root left unbuilt, which the names from its top graph are spelled by, only where a test
@@ -569,8 +578,7 @@ extension DependencyTreeGenerator {
 				) { index in
 					let (instantiable, unbuilt, _) = unbuiltRoots[index]
 					// A root left out of the rows has no names to lower its world built whole with: its tree is built instead.
-					guard unbuilt.isNamed else { return nil }
-					let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
+					guard let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames) else { return nil }
 					return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)?.result
 				}
 			}

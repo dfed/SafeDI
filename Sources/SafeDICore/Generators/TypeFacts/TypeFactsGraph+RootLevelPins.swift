@@ -33,7 +33,7 @@ extension TypeFactsGraph {
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no
 	/// sibling and the root neither binds nor offers it. `nil` where the world pins nothing, so the world's own rows
 	/// answer. Only the rows of the root and of the children it builds are filled; the sibling order of the root's level
-	/// and the root's inputs (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`) read them.
+	/// and the root's inputs (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`) read them.
 	///
 	/// A pin is a fact of a place, never of a node (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), but what
 	/// reaches the root's level is not: a receive only if available reaches it only along a path on which no type declares

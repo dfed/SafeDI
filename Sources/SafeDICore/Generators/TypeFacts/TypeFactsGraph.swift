@@ -2403,12 +2403,14 @@ struct TypeFactsGraph: Sendable {
 	/// The names the root's subtree declares `@escaping`, by the world's type ID, in the order the walk first meets them:
 	/// the root's row of `unionFacts().typesDeclaredEscaping`, which a mock root reads, found by one walk over the edges
 	/// that build children, without folding every node's row.
-	func typesDeclaredEscapingBeneathRoot() -> [Int32] {
+	/// `root` is the node the walk starts at: the world's root, or a declaration of the mock worlds' rows graph that stands for
+	/// a mock root's (`MockWorldsCandidacies.rowsDeclaration(of:)`).
+	func typesDeclaredEscapingBeneathRoot(from root: Int = 0) -> [Int32] {
 		var isReached = [Bool](repeating: false, count: graph.nodes.count)
 		var isListed = [Bool](repeating: false, count: typeTable.count)
 		var types = [Int32]()
-		var stack = [0]
-		isReached[0] = true
+		var stack = [root]
+		isReached[root] = true
 		while let node = stack.popLast() {
 			for type in ownEscapingTypeColumn[Int(ownEscapingTypeOffsets[node])..<Int(ownEscapingTypeOffsets[node + 1])] where !isListed[Int(type)] {
 				isListed[Int(type)] = true

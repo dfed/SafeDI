@@ -383,9 +383,9 @@ extension MockRootNamesFromFactsReport {
 			// `nil` where that world refuses the tree names its top graph gave production.
 			let namedWhole: UnbuiltMockRoot? = switch unbuilt.namedFrom {
 			case .worldBuiltWhole: unbuilt
-			case .topGraph: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
+			case .topGraph, nil: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
 			}
-			let today = namedWhole.map { MockRootNamesProjection(namesOf: $0, names: $0.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames)) }
+			let today = namedWhole.flatMap { root in root.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames).map { MockRootNamesProjection(namesOf: root, names: $0) } }
 			let importsToday = GenerationWork.$observer.withValue(nil) {
 				TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.map(\.line).sorted()
 			}
@@ -449,7 +449,7 @@ extension MockRootNamesFromFactsReport {
 
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean
 	/// world's top graph, with no world built whole: what its tree receives and its level builds
-	/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`, spelled by `promotedReceived`), the signature those inputs
+	/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`, spelled by `promotedReceived`), the signature those inputs
 	/// lower, the level's nodes, the complete names, and the loop members bound nowhere, each by the rule today's names are
 	/// read by from the world built whole. A frontier of the top graph is a leaf that holds its shared subtree's rows by value
 	/// (`TypeFactsGraph.FrontierRows`), and every reader here reads the root's record and its edges, whose children are the

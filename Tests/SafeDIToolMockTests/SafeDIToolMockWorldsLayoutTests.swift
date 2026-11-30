@@ -159,6 +159,19 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(counts == [[2, 2, 0], [4, 4, 0], [8, 8, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]])
 	}
 
+	/// A world left out reads no top graph before its root is named: its candidacy and its root are read from its type's
+	/// declaration in the rows graph. Only the roots laid out read theirs, each a root whose type the rows graph does not
+	/// build, refused for want of that fact; the rows graph is folded once for the module.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsNoTopGraphForWorldLeftOut_whenRootsOrChainsGrow() async throws {
+		var counts = [[Int]]()
+		for fixture in [2, 4, 8].map({ Self.rootsFixture(rootCount: $0) }) + [4, 8, 16].map({ Self.chainFixture(linkCount: $0) }) {
+			try await counts.append(work(of: [.readingTopGraphsBeforeNames, .refusingMockWorldCandidatesForWantOfFact, .foldingRowsGraphForCandidacy, .namingMockRootsLeftOutOfRows], in: fixture))
+		}
+		#expect(counts == [[2, 2, 2, 0], [4, 4, 2, 0], [8, 8, 2, 0], [1, 1, 5, 0], [1, 1, 9, 0], [1, 1, 17, 0]])
+	}
+
 	/// A module that writes no home, as a life-like one measured with layout, sharing and homes on does: its one type built
 	/// beneath the roots is built inside a `@Sendable` function, so its configuration takes the `Sendable` form and its root
 	/// is no candidate (`MockWorldsCandidacy.Reason.sendableConfiguration`); every world is

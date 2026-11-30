@@ -481,19 +481,15 @@ struct MockWorldsSharedGraph: Sendable {
 	}
 
 	/// Why each world, by its index in the table, would be built whole for its calls into the shared graph
-	/// (`World.builtWholeReason`), found by seeding every world into a copy of the rounds that is then dropped: today's
-	/// answer, which candidacy and the naming of the roots read before any round (`MockWorldsCandidacy`,
-	/// `MockWorldsTopGraphNaming`), counted in `GenerationWork.Step.seedingStandInWorlds` by its seeds.
-	///
-	/// The stand-in until part A of the out-root work, which asks no world's calls before the loop: none of its seeds
-	/// reaches the shared graph, whose rounds seed the worlds laid out alone.
-	func standInBuiltWholeReasons() -> [MockWorldSharingReport.BuiltWholeReason?] {
+	/// (`World.builtWholeReason`), found by seeding every world into a copy of the rounds that is then dropped, outside
+	/// counted work: what the oracles of a test that observes the layout or the roots' names compare the candidacy read from
+	/// the rows graph with (`MockWorldsCandidacy.fromTopGraph(of:sharedWorld:typesBuiltByShared:scansForErasedInstantiators:)`).
+	/// No generation reads it: candidacy asks no world's calls before the loop, whose rounds seed the worlds laid out alone.
+	func builtWholeReasonsSeedingEveryWorld() -> [MockWorldSharingReport.BuiltWholeReason?] {
 		var scratch = self
-		let seedCountBefore = scratch.seedCount
 		GenerationWork.$observer.withValue(nil) {
 			scratch.addWorlds(Array(0..<table.worldCount))
 		}
-		GenerationWork.record(scratch.seedCount - seedCountBefore, by: .seedingStandInWorlds)
 		return scratch.worldSlots.map { $0?.builtWholeReason }
 	}
 

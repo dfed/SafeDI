@@ -155,7 +155,7 @@ public struct GenerationWork: Sendable {
 		/// Finding the uncovered dependencies of a mock root's world that a builder function around their creators hides:
 		/// each node each walk of `MockTreeNamesFromWorld`'s hidden-dependency search visits.
 		case readingMockTreeNamesHidden
-		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`): each
+		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
 		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`):
@@ -259,6 +259,18 @@ public struct GenerationWork: Sendable {
 		/// Naming a mock root whose world takes no rows (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:prelaidRows:context:oracle:)`):
 		/// each root named. Only the oracle names one, uncounted, so generation's count is 0.
 		case namingMockRootsLeftOutOfRows
+		/// Folding what a root's tree names read beneath each declaration of the mock worlds' rows graph, once per module,
+		/// for the candidacies of the roots left unbuilt (`MockWorldsCandidacies.init(graphs:scansForErasedInstantiators:)`):
+		/// each declaration of the rows graph the fold visits.
+		case foldingRowsGraphForCandidacy
+		/// Laying out a root whose candidacy to take no rows the rows graph cannot decide for want of a fact a world's top graph
+		/// holds (`MockWorldsCandidacy.Reason.isWantOfFact`), where the mock worlds' pre-pass names the roots left unbuilt
+		/// (`MockWorldsTopGraphNaming.named(_:flatParameterMockDefaults:foreignPublicMockTypes:)`): each root so laid out.
+		case refusingMockWorldCandidatesForWantOfFact
+		/// Reading a world's top graph to name its root before the layout (`MockWorldsTopGraphNaming.named(_:flatParameterMockDefaults:foreignPublicMockTypes:)`):
+		/// each top graph read. A candidate is decided and made from the rows graph, so a world left out of the rows is never
+		/// read here: the count is the roots laid out that are named from their top graphs.
+		case readingTopGraphsBeforeNames
 		/// Building the mock worlds' shared graph of a module (`MockWorldsSharedGraph.init(table:)`): one element per
 		/// build, which generation makes once per module and mock map, whatever its mock roots.
 		case buildingMockWorldsSharedGraph
@@ -339,10 +351,6 @@ public struct GenerationWork: Sendable {
 		/// (`MockWorldsSharedGraph.makeTopGraphsBeforeRounds()`): one element per world, each made once, which a round that
 		/// adds the world takes. The stand-in until parts A and B of the out-root work.
 		case makingMockWorldTopGraphs
-		/// Seeding a dropped copy of the mock worlds' shared graph's rounds with every world, for why each would be built
-		/// whole for its calls (`MockWorldsSharedGraph.standInBuiltWholeReasons()`): one element per seed. The stand-in until
-		/// part A of the out-root work, which takes it to 0.
-		case seedingStandInWorlds
 		/// The worlds no round of the mock worlds' shared graph added, whose top graphs only the stand-in made
 		/// (`MockWorldsSharedGraph.finishJoinedFacts()`): one element per such world, which parts A and B take to 0.
 		case standingInForWorldsNotAdded
