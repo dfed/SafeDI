@@ -75,6 +75,7 @@ struct MockWorldsSharing: Sendable {
 		var indexByMockedType = [TypeDescription: Int]()
 		var outerDeclarationsByWorld = [[Property]?]()
 		var rootBindingsByWorld = [[Property]]()
+		var reachesFrontierBeneathEdgeLeftOutByWorld = [Bool]()
 		for (index, (world, sharedWorld)) in zip(worlds, shared.worlds).enumerated() {
 			namesByMockedType[world.mockedType] = world.names
 			indexByMockedType[world.mockedType] = index
@@ -91,7 +92,9 @@ struct MockWorldsSharing: Sendable {
 			} else {
 				rootBindingsByWorld.append([])
 			}
+			reachesFrontierBeneathEdgeLeftOutByWorld.append(Self.reachesFrontierBeneathEdgeLeftOut(sharedWorld, in: namedTopGraph))
 		}
+		self.reachesFrontierBeneathEdgeLeftOutByWorld = reachesFrontierBeneathEdgeLeftOutByWorld
 		let rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
 		self.rows = rows
 		expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worlds.map(\.frontierCalls))
@@ -259,6 +262,7 @@ struct MockWorldsSharing: Sendable {
 		if let reason = sharedWorld.builtWholeReason {
 			return reason
 		}
+		guard !reachesFrontierBeneathEdgeLeftOutByWorld[index] else { return .reachesFrontierBeneathEdgeConfigurationsLeaveOut }
 		// Every row the world takes, its frontier's and those they call, holds a record.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
@@ -285,8 +289,34 @@ struct MockWorldsSharing: Sendable {
 		return nil
 	}
 
+	/// Whether a path from `sharedWorld`'s root crosses an edge the module's configurations leave out
+	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`) on its way to a frontier
+	/// (`MockWorldSharingReport.BuiltWholeReason.reachesFrontierBeneathEdgeConfigurationsLeaveOut`), read from its top graph
+	/// with the root's names (`topGraph`, whose names leave out no edge for a root its world does not name). Each
+	/// declaration is visited once, from every edge left out at once.
+	private static func reachesFrontierBeneathEdgeLeftOut(_ sharedWorld: MockWorldsSharedGraph.World, in topGraph: TypeFactsGraph) -> Bool {
+		// Nearly every module leaves no edge out.
+		guard !topGraph.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return false }
+		var isBeneath = [Bool](repeating: false, count: topGraph.declarationCount)
+		var pending = [DeclarationID]()
+		for parent in 0..<Int32(topGraph.declarationCount) {
+			for child in topGraph.edges(from: parent) where NodeRecords.mockConfigurationLeavesOut(child, builtBy: parent, in: topGraph) {
+				pending.append(child)
+			}
+		}
+		while let declaration = pending.popLast() {
+			guard !isBeneath[Int(declaration)] else { continue }
+			isBeneath[Int(declaration)] = true
+			pending.append(contentsOf: topGraph.edges(from: declaration))
+		}
+		return sharedWorld.frontierNodes.contains { isBeneath[Int($0.topNode)] }
+	}
+
 	/// Every world, in the order the module lowers its mock roots.
 	let worlds: [World]
+	/// Whether each world's top graph reaches a frontier beneath an edge the configurations leave out
+	/// (`reachesFrontierBeneathEdgeLeftOut(_:in:)`), in the order of `worlds`.
+	private let reachesFrontierBeneathEdgeLeftOutByWorld: [Bool]
 	/// The module's actor fold of every world's declarations, which answers each clean world's scan (`CleanWorld.readsSendableFieldBeneathActor`).
 	let actorScan: TypeFactsActorFold
 	/// The worlds' shared graph.

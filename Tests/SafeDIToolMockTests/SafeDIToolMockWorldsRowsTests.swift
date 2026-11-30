@@ -1380,6 +1380,95 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// A shared declaration overridden by its configuration whose callee is across an edge the module's configurations
+	/// leave out: `ShareTicker` builds `shareApi` with `ShareService`'s hand-written mock, and `ShareService` builds
+	/// `ShareTicker`, so the edge from `ShareTicker` to `ShareService` is left out. The world built whole gives `shareApi`
+	/// no configuration there, which a row's record, made as though every node had one, cannot tell, so `shareTickerBuilder`
+	/// has no row (`MockWorldsRows.NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`), whichever world asks.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesNoRow_whenSharedDeclarationCallsCalleeAcrossEdgeConfigurationsLeaveOut() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareHolder: Instantiable {
+					    public init(shareService: ShareService) {
+					        self.shareService = shareService
+					    }
+
+					    @Instantiated let shareService: ShareService
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareOtherHolder: Instantiable {
+					    public init(shareService: ShareService) {
+					        self.shareService = shareService
+					    }
+
+					    @Instantiated let shareService: ShareService
+					}
+					""",
+					"""
+					public protocol ShareApi {}
+
+					public struct ShareStub: ShareApi {}
+
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+					public final class ShareService: ShareApi, Instantiable {
+					    public init(shareTickerBuilder: Instantiator<ShareTicker>, shareName: String = "share") {
+					        self.shareTickerBuilder = shareTickerBuilder
+					        self.shareName = shareName
+					    }
+
+					    @Instantiated let shareTickerBuilder: Instantiator<ShareTicker>
+					    let shareName: String
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ShareTicker: Instantiable {
+					    public init(shareApi: any ShareApi) {
+					        self.shareApi = shareApi
+					    }
+
+					    @Instantiated let shareApi: any ShareApi
+					}
+					""",
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+					extension ShareService {
+					    public static func mock(shareName: String = "share", shareMood: String? = "calm") -> any ShareApi {
+					        ShareStub()
+					    }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 shareTickerBuilder: Instantiator<ShareTicker>, no row: calls a callee across an edge the configurations leave out, calls [1]
+		  isSentToActor(d0): false
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		1: v1 shareApi: any ShareApi, record, calls []
+		  firstParentCapturesOverridesLocal(d1): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		rows per variant: [1, 1]
+		worlds:
+		ShareHolder: [0]
+		ShareOtherHolder: [0]
+		""")
+		#expect(report.differences == [])
+	}
+
 	/// A rename only if available in a shared subtree two parents of one world build, one beneath a child that builds
 	/// the fulfilling label and one beneath a child that forwards its optional form: both calls reach one variant of
 	/// `Hub`, and the walk, over the rename's paths, finds both forms (the forwarded one through the forwarded-property

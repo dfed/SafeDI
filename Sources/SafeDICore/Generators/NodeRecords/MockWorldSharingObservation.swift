@@ -70,6 +70,11 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// the tree names the root inside its walk, after the mock worlds' pre-pass has made the rows
 		/// (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
 		case rootKeepsTree
+		/// The world's top graph reaches a frontier beneath an edge the module's configurations leave out
+		/// (`MockRootNames.edgesConfigurationsLeaveOut`: a type-level cycle closed through a type built with its
+		/// hand-written mock). Built whole, the world places the configurations beneath that edge apart and gives none to a
+		/// node reached only there, which a row's records cannot tell (`MockWorldsRows.NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`).
+		case reachesFrontierBeneathEdgeConfigurationsLeaveOut
 		/// The world reaches a variant of the shared graph that is no row.
 		case reachesSharedVariantThatIsNoRow
 		/// The world reaches two variants of one shared declaration that differ only in the class a read is offered (a

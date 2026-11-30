@@ -60,11 +60,19 @@ struct MockWorldsRows: Sendable {
 		/// `wrapperBindingNames`, an uncovered dependency's parameter), whose name a declaration above it can hide
 		/// (`NodeRecords.mockNamesReadApart(in:)`).
 		case readsNameMockRootBindsApart
+		/// The declaration is overridden by its configuration and builds a callee across an edge the module's
+		/// configurations leave out (`MockRootNames.edgesConfigurationsLeaveOut`: a type-level cycle, closed through a type
+		/// built with its hand-written mock, so the tree has none). The world built whole gives no configuration to a node
+		/// reached only beneath such an edge (`MockEnteredSlots.isReachedAlongKeptEdgesByDeclaration(in:walkStepCount:)`),
+		/// while a row's record gives one to every node (`hasConfigurationByDeclaration: nil`), so the row would hand on
+		/// overrides the world built whole has no field for. Rows keyed by whether each node has a configuration would lift it.
+		case callsCalleeAcrossEdgeConfigurationsLeaveOut
 
 		var description: String {
 			switch self {
 			case let .refused(refusal): "refused \(refusal.rawValue)"
 			case .readsNameMockRootBindsApart: "reads a name the mock root binds apart"
+			case .callsCalleeAcrossEdgeConfigurationsLeaveOut: "calls a callee across an edge the configurations leave out"
 			}
 		}
 	}
@@ -82,12 +90,6 @@ struct MockWorldsRows: Sendable {
 		let callees: [Int32]
 		/// Each question the record's making asked of the world's names, with the answer it read, in the order it asked.
 		let namesLog: [(question: MockWorldQuestion, answer: String)]
-		/// Whether the module's configurations leave out the edge from the variant's node to each callee
-		/// (`MockRootNames.edgesConfigurationsLeaveOut`), in the order of `callees`, where the node is overridden by its
-		/// configuration, whose fields and walk read it (`NodeRecords.mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`);
-		/// `nil` where it is not. Asked of the world's names as the record is made, so it is an answer of the row's log
-		/// and two worlds that answer it otherwise take two rows.
-		let calleesLeftOut: [Bool]?
 		/// Whether the variant is built in the `@Sendable` family (`TypeFactsWorld.family(of:)`), a fact of the shared
 		/// variant.
 		let isInSendableFamily: Bool
@@ -171,14 +173,15 @@ struct MockWorldsRows: Sendable {
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
-						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
-						let calleesLeftOut: [Bool]? = if case .success = content {
-							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
-						} else {
-							nil
+						var (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
+						// Asked of the world's names, so it is an answer of the row's log; the edges are the module's
+						// (`DependencyTreeGenerator.computeCycleEdges(in:)`, once per module), so every world answers it alike.
+						if case .success = content, Self.callsCalleeAcrossEdgeLeftOut(of: top.variant, callees: top.callees, in: rowWorld) {
+							content = .failure(NoRowError(reason: .callsCalleeAcrossEdgeConfigurationsLeaveOut))
+							reads = []
 						}
 						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
+						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant.setRow(id, of: top.variant)
 					}
@@ -205,7 +208,7 @@ struct MockWorldsRows: Sendable {
 		let renumbered = rows.indices.map { Int32(newID[$0] ?? Int32($0)) }
 		var ordered = rows
 		for (index, row) in rows.enumerated() {
-			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
+			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
 		}
 		self.rows = ordered
 		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.renumbered(by: renumbered) }
@@ -426,14 +429,15 @@ struct MockWorldsRows: Sendable {
 		return OnlyIfAvailableAnswers(answering: variant, unavailableProperties: unavailableProperties, renameBinding: renameBinding)
 	}
 
-	/// Whether the module's configurations leave out the edge from `variant`'s node to each of `callees`, asked of the
-	/// world's names where the node is overridden by its configuration (`Row.calleesLeftOut`); `nil` where it is not.
-	private static func calleesLeftOut(of variant: VariantID, callees: [VariantID], in world: MockWorldsRowWorld) -> [Bool]? {
+	/// Whether `variant`'s node is overridden by its configuration and the module's configurations leave out the edge from
+	/// it to one of `callees` (`NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`). A node that is not overridden
+	/// builds no child that reads a configuration, so an edge from it leaves nothing out.
+	private static func callsCalleeAcrossEdgeLeftOut(of variant: VariantID, callees: [VariantID], in world: MockWorldsRowWorld) -> Bool {
 		let declaration = world.declaration(of: variant)
-		guard NodeRecords.isOverriddenByConfiguration(declaration, in: world) else { return nil }
+		guard NodeRecords.isOverriddenByConfiguration(declaration, in: world) else { return false }
 		let edgesLeftOut = world.mockRootNames.edgesConfigurationsLeaveOut
 		let parentConcreteType = world.scope(of: declaration).instantiable.concreteInstantiable.asSource
-		return callees.map { callee in
+		return callees.contains { callee in
 			edgesLeftOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: world.scope(of: world.declaration(of: callee)).instantiable.concreteInstantiable.asSource))
 		}
 	}
@@ -795,8 +799,8 @@ extension MockWorldsRows {
 	/// (`MockWorldsSharedGraph.differences(fromWorldsBuiltWhole:)`), each callee by its edge. Both records are resolved
 	/// with the overrides the world's first parent of the declaration hands its children
 	/// (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`), their values compared field by field, and the row's callees
-	/// with the places the world's body of the variant holds. A row that is no row, and a world whose records are not made,
-	/// is not compared.
+	/// with the places the world's body of the variant holds. A row that is no row, a row reached across an edge the
+	/// module's configurations leave out, and a world whose records are not made, is not compared.
 	///
 	/// - Parameter worldsBuiltWhole: Each world's graph and records built whole, in the order of `shared.worlds`.
 	func differences(fromWorldsBuiltWhole worldsBuiltWhole: [MockWorldBuiltWhole?]) -> [String] {
@@ -846,7 +850,11 @@ extension MockWorldsRows {
 			while let (sharedVariant, wholeVariant) = pending.popLast() {
 				guard !isPaired[Int(sharedVariant)] else { continue }
 				isPaired[Int(sharedVariant)] = true
-				for (sharedCallee, wholeCallee) in zip(shared.graph.calls(of: sharedVariant), whole.calls(of: wholeVariant)) {
+				// No world takes a row across an edge the configurations leave out: the row that calls it is none
+				// (`NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`), and a world whose frontier is beneath one is
+				// built whole, so the world built whole's records there, which read no configuration, are compared with none.
+				let wholeParent = whole.declaration(of: wholeVariant)
+				for (sharedCallee, wholeCallee) in zip(shared.graph.calls(of: sharedVariant), whole.calls(of: wholeVariant)) where !NodeRecords.mockConfigurationLeavesOut(whole.declaration(of: wholeCallee), builtBy: wholeParent, in: whole) {
 					pending.append((sharedCallee, wholeCallee))
 				}
 				guard let rowID = rowOfVariant.row(of: sharedVariant), case let .success(rowRecord) = rows[Int(rowID)].content else { continue }
