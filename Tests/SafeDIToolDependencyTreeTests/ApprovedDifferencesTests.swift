@@ -153,15 +153,24 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == nil)
 	}
 
-	/// Fuzzer pair 1154, reduced: a root that fills a seam's hole, whose records hoist a rename's two functions to the top
-	/// of its body where the tree nests them, beside a call both texts make that hands `nil` for a read received only if
-	/// available. Entry 24 rewrites it whole, so no later entry is asked, and the shared `nil` call is the same on both sides.
+	/// Fuzzer pair 1154's differing extension: a seam's own root whose records declare a rename's two functions at the top of
+	/// its body where the tree nests the second in the first. It fills no place, so entry 24 leaves it, and entry 52 rewrites
+	/// it. Judged with the whole generated file, entry 24 took it, because another root of the file declares a fill's
+	/// dispatcher; the gate and the tests' observer judge each root's text on its own.
 	@Test
-	func normalized_rewritesByTheFilledCallsEntryAlone_whenRecordsHoistARenamesFunctionsBesideASharedNilCall() {
+	func normalized_rewritesByTheRenameEntry_whenSeamsRootHoistsARenamesFunctionsAndFillsNoPlace() {
 		let tree = """
-		    public init() {
-		        let aliasToken: AliasToken = AliasToken()
-		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<any Reader> {
+		extension AliasSeam {
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
+		    public convenience init(aliasToken: AliasValue?) {
+		        self.init(__safeDI_aliasToken: aliasToken)
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public convenience init(__safeDI_aliasToken: @autoclosure @escaping () -> AliasValue?) {
+		        let aliasToken = LazilyInstantiated<AliasValue?>(__safeDI_aliasToken)
+		        @inline(never) func __safeDI_aliasLeft() -> AliasLeft {
 		            @inline(never) func __safeDI_aliasDetail() -> AliasDetail {
 		                let aliasAuth: AliasValue? = aliasToken.instance // Declared as AliasDetail.aliasAuth
 		                @inline(never) func __safeDI_aliasReader() -> AliasReader {
@@ -172,20 +181,28 @@ struct ApprovedDifferencesTests: ~Copyable {
 		                return AliasDetail(aliasAuth: aliasAuth, aliasReader: aliasReader)
 		            }
 		            let aliasDetail: AliasDetail = __safeDI_aliasDetail()
-		            return .init(aliasDetail: aliasDetail)
+		            return AliasLeft(aliasDetail: aliasDetail)
 		        }
-		        func __safeDI_t0Builder(t1: T1?) -> T0 {
-		            T0(t1: t1)
-		        }
-		        let t0Builder = Instantiator<T0> {
-		            __safeDI_t0Builder(t1: nil)
-		        }
-		        self.init(seam: Seam(reader: __safeDI_fillReader()), t0Builder: t0Builder)
+		        let aliasLeft: AliasLeft = __safeDI_aliasLeft()
+		        self.init(aliasLeft: aliasLeft)
 		    }
+		}
+
+		extension AliasSeam {
+		    public enum __safeDI_AliasSeam_877E4A82A6EAE7D8 {}
+		}
 		"""
 		let records = """
-		    public init() {
-		        let aliasToken: AliasToken = AliasToken()
+		extension AliasSeam {
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
+		    public convenience init(aliasToken: AliasValue?) {
+		        self.init(__safeDI_aliasToken: aliasToken)
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public convenience init(__safeDI_aliasToken: @autoclosure @escaping () -> AliasValue?) {
+		        let aliasToken = LazilyInstantiated<AliasValue?>(__safeDI_aliasToken)
 		        @inline(never) func __safeDI_aliasDetail() -> AliasDetail {
 		            let aliasAuth: AliasValue? = aliasToken.instance // Declared as AliasDetail.aliasAuth
 		            let aliasReader: AliasReader = __safeDI_aliasReader(aliasAuth: aliasAuth)
@@ -195,22 +212,23 @@ struct ApprovedDifferencesTests: ~Copyable {
 		            let aliasAuth: (any AliasProto)? = aliasAuth // Declared as AliasReader.aliasAuth
 		            return AliasReader(aliasAuth: aliasAuth)
 		        }
-		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<any Reader> {
+		        @inline(never) func __safeDI_aliasLeft() -> AliasLeft {
 		            let aliasDetail: AliasDetail = __safeDI_aliasDetail()
-		            return .init(aliasDetail: aliasDetail)
+		            return AliasLeft(aliasDetail: aliasDetail)
 		        }
-		        func __safeDI_t0Builder(t1: T1?) -> T0 {
-		            T0(t1: t1)
-		        }
-		        let t0Builder = Instantiator<T0> {
-		            __safeDI_t0Builder(t1: nil)
-		        }
-		        self.init(seam: Seam(reader: __safeDI_fillReader()), t0Builder: t0Builder)
+		        let aliasLeft: AliasLeft = __safeDI_aliasLeft()
+		        self.init(aliasLeft: aliasLeft)
 		    }
+		}
+
+		extension AliasSeam {
+		    public enum __safeDI_AliasSeam_877E4A82A6EAE7D8 {}
+		}
 		"""
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: tree) == nil)
 		let normalized = ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)
 		#expect(normalized?.text == tree)
-		#expect(normalized?.entries == [24])
+		#expect(normalized?.entries == [52])
 	}
 
 	/// A root that fills a seam's hole as the tree lays it out: the fill's function nests the reader's function, which
