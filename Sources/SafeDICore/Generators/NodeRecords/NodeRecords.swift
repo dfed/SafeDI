@@ -391,7 +391,7 @@ extension TypeFactsGraph: NodeRecordSources {
 
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		// A call the records make is a child of the root alone, reached on one route.
-		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? 0
+		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? rootVariant
 		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
 		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
 		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
@@ -554,8 +554,9 @@ struct NodeRecords: Sendable {
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = Self.mockLoopLevels(in: world)
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? []
-		// A seam's tree binds the payloads of its holes before the scopes on their routes (`placeOnRouteToHole`).
-		let bindsHolesPayloads = seamHoles != nil && kinds.contains(.seamHole)
+		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
+		// their routes (`placeOnRouteToHole`).
+		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
@@ -916,14 +917,10 @@ struct NodeRecords: Sendable {
 				// So, too, does a call of another declaration of the declaration's cycle identity (`cycle(of:)`): two spellings
 				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
 				// one concrete type, which today's tree closes on each other as it closes a twin.
-				// A production call closes only on its twin's place, as today's tree does (`enteredSlots` is `nil`).
-				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || (enteredSlots == nil ? twins.holdsPlaceOfItOrItsTwin(calleeDeclaration) : twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration))
+				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
-					guard enteredSlots != nil else {
-						return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration
-					}
-					return declaration == calleeDeclaration ? world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
 				})?.variant
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {
