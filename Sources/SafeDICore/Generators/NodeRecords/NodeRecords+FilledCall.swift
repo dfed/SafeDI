@@ -52,10 +52,12 @@ struct FilledCallRecords: Sendable {
 	/// - Parameter reservedNames: The names enclosing the call, which no function of the call takes: none for a root's call.
 	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`), and of
 	///   one whose inner scope levels they do not make.
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String]) throws(NodeRecordRefusal) -> FilledCallRecords {
+	/// - Parameter enclosing: What the calls whose fills hold `call` hand it (`EnclosingCalls`), whose names no function of
+	///   the call takes either.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String], enclosing: EnclosingCalls = .none) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let allFacts: [FillFacts]
-		switch FillFacts.of(call: call, in: world) {
+		switch FillFacts.of(call: call, in: world, enclosing: enclosing) {
 		case let .facts(facts):
 			allFacts = facts
 		case let .refused(refusal):
@@ -87,13 +89,13 @@ struct FilledCallRecords: Sendable {
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
-		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
+		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing)
 		let names = FillNames(
-			reserving: reservedNames,
+			reserving: reservedNames + enclosing.names.sorted(),
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
-		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
+		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names, enclosing: enclosing)
 		let decisions = FillEmissionDecisions.of(
 			fills: allFacts.map { facts in
 				FillEmissionDecisions.Fill(

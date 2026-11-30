@@ -208,7 +208,8 @@ struct FillFacts: Sendable {
 	/// - Parameter levelsOfCallingTree: The call's path from the root of the tree whose holes its fills read the levels of,
 	///   and those holes (`FillInnerScopes.levelsOfCallingTree`): a public mock's tree built with its builders. `nil` where
 	///   the fills read no level, which no fill of a root's accepted call does.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil) -> OfCall {
+	/// - Parameter enclosing: What the calls whose fills hold `call` hand it (`EnclosingCalls`).
+	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil, enclosing: EnclosingCalls = .none) -> OfCall {
 		let scope = world.scope(of: call)
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
@@ -218,9 +219,9 @@ struct FillFacts: Sendable {
 			of: scope,
 			holeArguments: holeArguments,
 			callPath: levelsOfCallingTree?.callPath ?? [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
+			enclosingFills: enclosing.functionNames,
+			enclosingFillNames: .init(enclosing.names),
+			enclosingCarriedInnerScopes: enclosing.carriedInnerScopes,
 			seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
 			childNearestDeclarations: NearestDeclarations(),
 			fillLabelsReadOnlyAsPlaceField: [:],

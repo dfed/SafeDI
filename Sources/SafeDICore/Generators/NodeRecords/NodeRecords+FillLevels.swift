@@ -265,7 +265,9 @@ struct FillDispatchers: Sendable {
 	///   - innerScopes: `FillInnerScopes.of(call:in:seamTree:)` of the call.
 	///   - names: The call's names (`FillNames`), which its dispatchers and their cases' targets are named by; placeholders
 	///     where `nil`, which no record's identity reads.
-	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, fillParameters: [(fillKey: String, parameters: [SeamSignature.Hole.Field])], innerScopes: FillInnerScopes, names callNames: FillNames? = nil) -> FillDispatchers {
+	///   - enclosing: What the calls whose fills hold `call` hand it (`EnclosingCalls`): the call declares no dispatcher
+	///     of a level an enclosing call declares one for, and its case targets that function by name.
+	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, fillParameters: [(fillKey: String, parameters: [SeamSignature.Hole.Field])], innerScopes: FillInnerScopes, names callNames: FillNames? = nil, enclosing: EnclosingCalls = .none) -> FillDispatchers {
 		let scope = world.scope(of: call)
 		guard let calledBuilders = scope.calledBuilders else { return FillDispatchers(dispatchers: [], builtClosures: []) }
 		GenerationWork.record(1, by: .findingDispatchersOfAFilledCall)
@@ -292,11 +294,12 @@ struct FillDispatchers: Sendable {
 		let dispatchers = ScopeGenerator.FillDispatcher.dispatchers(
 			of: calledBuilders,
 			filledSites: filledSites,
-			enclosingDispatchers: [:],
+			enclosingDispatchers: enclosing.functionNames,
 			fillNames: fillNames,
 			names: &names,
 			innerScopeNameByKey: innerScopeNameByKey,
 			carriedInnerScopesByKey: carriedInnerScopesByKey,
+			enclosingCarriedInnerScopes: enclosing.carriedInnerScopes,
 			// A call of another module's public mock decides per route, as `Scope` makes its dispatchers.
 			decidesPerRoute: scope.publicMockCall != nil,
 		)
