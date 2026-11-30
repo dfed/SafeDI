@@ -176,17 +176,12 @@ extension NodeRecords {
 			guard holdsCycle else { return }
 			guard placesOnPath[Int(declaration), default: 0] == 0 else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
 			var counts = countsOnPath[twin.key, default: [0, 0, 0]]
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
-		}
-
-		/// Whether `declaration` is a twin of `other`: another form of its label and type.
-		func isTwin(_ declaration: DeclarationID, of other: DeclarationID) -> Bool {
-			guard let twin = twinKey(of: declaration), let otherTwin = twinKey(of: other) else { return false }
-			return twin.key == otherTwin.key && twin.form != otherTwin.form
 		}
 
 		/// Whether a place of `declaration` itself is on the path.
@@ -201,10 +196,18 @@ extension NodeRecords {
 			return counts.indices.contains { $0 != twin.form && counts[$0] > 0 }
 		}
 
+		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
+		/// validation sees it and the concrete type built) is on the path: its own, a twin's, or another spelling's of one
+		/// property.
+		func holdsPlaceOfItsCycleIdentity(_ declaration: DeclarationID) -> Bool {
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] > 0
+		}
+
 		/// Notes that the walk leaves the place of `declaration` it entered.
 		mutating func leave(_ declaration: DeclarationID) {
 			guard holdsCycle else { return }
 			placesOnPath[Int(declaration), default: 0] -= 1
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] -= 1
 			guard let twin = twinKey(of: declaration) else { return }
 			countsOnPath[twin.key, default: [0, 0, 0]][twin.form] -= 1
 		}
@@ -221,6 +224,8 @@ extension NodeRecords {
 		private var countsOnPath = [LabelAndType: [Int]]()
 		/// By declaration, how many of its places are on the path.
 		private var placesOnPath = [Int: Int]()
+		/// By cycle identity, how many places of its declarations are on the path.
+		private var placesOnPathByCycleIdentity = [CycleID: Int]()
 
 		/// The label and type `declaration` builds, and its form's index in `countsOnPath`, or `nil` where it is neither a
 		/// constant nor lazily instantiated.
@@ -245,8 +250,9 @@ extension NodeRecords {
 	enum BodyEntry: Equatable {
 		case place(VariantID)
 		/// A call that closes a cycle on `closingOn`'s place, building `building`: the closed-on variant's declaration, or,
-		/// in a mock's world, its twin (`TwinsOnPath.isTwin(_:of:)`), whose call hands its own wrapper the function of the
-		/// twin's place, as today's tree closes a constant and a lazy declaration of one label and type on each other.
+		/// in a mock's world, another declaration of its cycle identity (`TwinsOnPath.holdsPlaceOfItsCycleIdentity(_:)`),
+		/// whose call hands its own wrapper the function of that place, as today's tree closes a constant and a lazy
+		/// declaration of one label and type, or two spellings of one property, on each other.
 		case closer(closingOn: VariantID, building: DeclarationID)
 	}
 
