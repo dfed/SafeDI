@@ -312,7 +312,7 @@ extension DependencyTreeGenerator {
 			mockRoots.reverse()
 		}
 		// The roots are named, so the serial phase builds no more mock graphs: the store takes no more facts.
-		let frozenModuleRecordFacts = moduleRecordFacts.frozen()
+		let frozenModuleRecordFacts = TypeFactsRecordFacts.ByRecord().frozen()
 		// The memo and the cache are read again only to build the trees of roots left unbuilt whose records refuse them.
 		// Without such a root they are released here, before the checks and the lowering: held to the end of this
 		// function, the memo kept every mock root's construction log alive through the lowering, which raised the peak
