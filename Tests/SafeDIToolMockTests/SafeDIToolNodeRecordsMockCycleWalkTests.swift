@@ -151,6 +151,86 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// `Root` enters the dense cycle of `T0`, `T1` and `T2` at `T0`, and the `Entry` it builds enters it at `T2`, so a
+	/// member met again off the path is built two ways in the mock's world, as in production's: each is laid out from
+	/// the per-type plan, its function handed the places entered above it, and each lap reads the override of the
+	/// place it entered by.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenRootEntersDenseCycleAtItsRootAndBeneathIt() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable, Marked {
+				    public init(t0Builder: Instantiator<T0>, entry: Entry) {
+				        self.t0Builder = t0Builder
+				        self.entry = entry
+				    }
+				    @Instantiated let t0Builder: Instantiator<T0>
+				    @Instantiated let entry: Entry
+				    public var marker = ""
+				}
+				""",
+				"Entry.swift": """
+				@Instantiable
+				public final class Entry: Instantiable, Marked {
+				    public init(t2Builder: Instantiator<T2>) { self.t2Builder = t2Builder }
+				    @Instantiated let t2Builder: Instantiator<T2>
+				    public var marker = ""
+				}
+				""",
+				"T0.swift": """
+				@Instantiable
+				public final class T0: Instantiable, Marked {
+				    public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
+				        self.t1Builder = t1Builder
+				        self.t2Builder = t2Builder
+				    }
+				    @Instantiated let t1Builder: Instantiator<T1>
+				    @Instantiated let t2Builder: Instantiator<T2>
+				    public var marker = ""
+				}
+				""",
+				"T1.swift": """
+				@Instantiable
+				public final class T1: Instantiable, Marked {
+				    public init(t2Builder: Instantiator<T2>, t0Builder: Instantiator<T0>) {
+				        self.t2Builder = t2Builder
+				        self.t0Builder = t0Builder
+				    }
+				    @Instantiated let t2Builder: Instantiator<T2>
+				    @Instantiated let t0Builder: Instantiator<T0>
+				    public var marker = ""
+				}
+				""",
+				"T2.swift": """
+				@Instantiable
+				public final class T2: Instantiable, Marked {
+				    public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+				        self.t0Builder = t0Builder
+				        self.t1Builder = t1Builder
+				    }
+				    @Instantiated let t0Builder: Instantiator<T0>
+				    @Instantiated let t1Builder: Instantiator<T1>
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("Root.mock().t0Builder.instantiate().t1Builder.instantiate().t2Builder.instantiate().t0Builder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.t0Builder.instantiate().t1Builder.instantiate().t2Builder.instantiate().t0Builder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.denseCycleOverrides)).t0Builder.instantiate().t1Builder.instantiate().t2Builder.instantiate().t0Builder.instantiate()"),
+				DifferentialValueProbe("Root.mock().t0Builder.instantiate().t2Builder.instantiate().t1Builder.instantiate().t0Builder.instantiate().t2Builder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.t0Builder.instantiate().t2Builder.instantiate().t1Builder.instantiate().t0Builder.instantiate().t2Builder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.denseCycleOverrides)).t0Builder.instantiate().t2Builder.instantiate().t1Builder.instantiate().t0Builder.instantiate().t2Builder.instantiate()"),
+				DifferentialValueProbe("Root.mock().entry.t2Builder.instantiate().t0Builder.instantiate().t1Builder.instantiate().t2Builder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.entry.t2Builder.instantiate().t0Builder.instantiate().t1Builder.instantiate().t2Builder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.denseCycleOverrides)).entry.t2Builder.instantiate().t0Builder.instantiate().t1Builder.instantiate().t2Builder.instantiate()"),
+				DifferentialValueProbe("Root.mock().entry.t2Builder.instantiate().t1Builder.instantiate().t0Builder.instantiate().t2Builder.instantiate().t1Builder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.entry.t2Builder.instantiate().t1Builder.instantiate().t0Builder.instantiate().t2Builder.instantiate().t1Builder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.denseCycleOverrides)).entry.t2Builder.instantiate().t1Builder.instantiate().t0Builder.instantiate().t2Builder.instantiate().t1Builder.instantiate()"),
+			],
+			markers: ["t0", "entry.t2"],
+		)
+	}
+
 	/// `Step`, between `Screen`'s place and the call that closes the cycle on it, declares `session`, which `Screen`
 	/// receives (`cycleTakesParameters`): each lap's `Screen` holds the `session` its own `Step` built.
 	@Test
@@ -2573,6 +2653,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 
 	/// Overrides of `Host`'s `node`, which every lap's `Node` reads, its `Loop`, the `Other` `Peer` receives, and `token`.
 	private static let namedApartOverrides = #".init(node_Node: .init(loopBuilder: .init({ marked(Loop(node: $0), "loop") }), { marked(Node(loopBuilder: $0, token: $1), "node") }), node_Other: { marked(Other(), "other") }, token: marked(Token(), "token"))"#
+
+	private static let denseCycleOverrides = ".init(t0Builder: .init({ marked(T0(t1Builder: $0, t2Builder: $1), \"t0\") }), entry: .init(t2Builder: .init({ marked(T2(t0Builder: $0, t1Builder: $1), \"entry.t2\") })))"
 
 	private static let markedFile = """
 	public protocol Marked: AnyObject {

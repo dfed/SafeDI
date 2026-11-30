@@ -550,7 +550,6 @@ struct NodeRecords: Sendable {
 		var entries = [[BodyEntry]](repeating: [], count: world.variantCount)
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
-		let variantsShareConcreteType = enteredSlots != nil && Self.variantsShareConcreteType(in: world)
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var cycleVariantsBuilt = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
@@ -603,14 +602,10 @@ struct NodeRecords: Sendable {
 					stack[stack.count - 1].entries.append(.closer(closingOn: callee, building: calleeDeclaration))
 					stack[stack.count - 1].variantsClosedOn.insert(callee)
 				} else if isWalked[Int(callee)] {
-					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
-					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`). Where two
-					// variants build one concrete type, the walk reads the override of the nearest place of that type on the
-					// path, which a slot per variant does not tell apart, so the walk writes the mock.
-					if !(enteredSlots != nil && !variantsShareConcreteType), !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
-						// A production world lays the member built two ways out from the per-type plan of its cycles; a
-						// mock world's writer has no such plan, so it keeps the walk.
-						guard !world.isMockWorld else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					// A member met again off the path, whose function closes on a place this path does not hold, is built
+					// two ways: production and mock worlds alike lay it out from the per-type plan of its cycles, a mock's
+					// function handed the places entered above it (`callPlaceRecord`), as a call that closes the cycle is.
+					if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
@@ -664,6 +659,21 @@ struct NodeRecords: Sendable {
 			for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) {
 				cycleVariantIndex[Int(variant)] = cycleVariants.count
 				cycleVariants.append(variant)
+			}
+			// A mock's function on a cycle reads the configuration of the nearest place of its configuration's type
+			// (`MockEnteredSlot.nearestOfTypeSlotName`), where the walk reads the nearest node of its type as instantiated
+			// and as built (`MockLowering.cycleNodeKey(of:builtAs:)`): two members of one concrete type built as two types,
+			// as a type and a protocol it fulfills, would read each other's, so such a world keeps the walk.
+			if world.isMockWorld {
+				var instantiatedTypeByConcreteType = [TypeDescription: TypeDescription]()
+				for variant in cycleVariants {
+					let declaration = world.declaration(of: variant)
+					guard let property = world.property(of: declaration) else { continue }
+					let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
+					let instantiatedType = property.typeDescription.asInstantiatedType
+					guard instantiatedTypeByConcreteType[concreteType, default: instantiatedType] == instantiatedType else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					instantiatedTypeByConcreteType[concreteType] = instantiatedType
+				}
 			}
 		}
 		// Each place, made after the places its body holds.
@@ -824,7 +834,7 @@ struct NodeRecords: Sendable {
 			var loopBindings = [GeneratedCode]()
 			for entry in entries[Int(variant)] {
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
-					children.append(.indented(.place(PlacePlan(code: .empty, record: try Self.callPlaceRecord(callingVariant: index, of: world.declaration(of: cycleVariants[index]), in: world))), by: indentation))
+					children.append(.indented(.place(PlacePlan(code: .empty, record: try Self.callPlaceRecord(callingVariant: index, of: world.declaration(of: cycleVariants[index]), from: variant, in: world, enteredSlots: enteredSlots))), by: indentation))
 					continue
 				}
 				switch entry {
@@ -967,11 +977,11 @@ struct NodeRecords: Sendable {
 
 	/// The record of a call of the function of the per-type plan's variant at `index`, which builds `declaration`, and
 	/// whose body reads nothing from above as a parameter.
-	private static func callPlaceRecord(callingVariant index: Int, of declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) -> PlaceRecord {
+	private static func callPlaceRecord(callingVariant index: Int, of declaration: DeclarationID, from caller: VariantID, in world: some NodeRecordSources, enteredSlots: MockEnteredSlots?) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
 		guard let property = world.property(of: declaration) else { throw .noInitializer }
 		let instantiable = world.scope(of: declaration).instantiable
-		return .closer(ClosingPlaceRecord(
+		var call = ClosingPlaceRecord(
 			callingVariant: index,
 			property: property,
 			isErased: world.isErased(declaration),
@@ -980,7 +990,13 @@ struct NodeRecords: Sendable {
 			labels: [],
 			answers: [],
 			arguments: [],
-		))
+		)
+		// A mock's function on a cycle is handed its overrides and the places entered, as a call that closes the cycle on
+		// it hands them (`closingRecord(closingOn:building:from:functionName:cycleArguments:in:enteredSlots:)`).
+		if let enteredSlots {
+			call.passedArguments = mockArgumentsHanded(to: declaration, labeled: property.label, by: world.declaration(of: caller), in: world, slots: enteredSlots)
+		}
+		return .closer(call)
 	}
 
 	/// The declarations of the `Sendable` structs a mock root's loops of `@Sendable` members are handed their level's
