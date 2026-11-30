@@ -631,10 +631,19 @@ extension MockTreeNamesFromWorld {
 			return properties
 		}
 		// `==` reads two spellings of one property as one, so the bound set holds at most one spelling of each.
+		// A property the mocked type forwards fulfills a receive of itself, of its optional form, and of the instance of a
+		// forwarded wrapper, so promotion binds nothing for one: the classification reads it as forwarded, as it reads the
+		// tree's (`isFulfilledByForwardedProperty` in `mockRootParameters`).
+		let forwardedProperties = world.scope(of: 0).instantiable.forwardedReceivableProperties
 		var receivedProperties = Set<Property>()
 		for property in properties(world.rootReceives.received) {
-			guard let index = bound.firstIndex(of: property) else { return nil }
-			receivedProperties.insert(bound[index])
+			if let index = bound.firstIndex(of: property) {
+				receivedProperties.insert(bound[index])
+			} else if forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty) {
+				receivedProperties.insert(property)
+			} else {
+				return nil
+			}
 		}
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
 		var listed = Set<Property>()
