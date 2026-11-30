@@ -81,23 +81,17 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	@Test(arguments: ShapeLaidOut.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenOnlyOneCallerAnswersReadOnlyIfAvailable(shape: ShapeLaidOut) async throws {
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [shape.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [shape.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		// The records read the declaration at the call the tree's place reads `nil` at, and the two write the same code.
-		#expect(reports.map(\.differences.isEmpty) == [false])
-		#expect(output.dependencyTreeFiles == treeOutput.dependencyTreeFiles)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": shape.expectedRootFile])
 	}
 
 	@Test(arguments: ShapeLaidOut.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromRecordsAsTheTreeWritesIt_whenSeamInModuleAndOnlyOneCallerAnswersReadOnlyIfAvailable(shape: ShapeLaidOut) async throws {
 		// A root of a module that holds a seam is laid out from its records where nothing in its world forces its tree
-		// (`seamWorldRootLayout`): this root calls no seam, so its records lay it out, and the comparison approves the
-		// optional parameter's difference only where the two texts are equal.
+		// (`seamWorldRootLayout`): this root calls no seam, so its records lay it out as the root of a module without one.
 		let seam = """
 		@Instantiable(generateDependencyTree: true)
 		public struct Harbor: Instantiable {
@@ -113,20 +107,23 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		    public init() {}
 		}
 		"""
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [shape.fixture, seam], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Root" {
-			reports.append(report)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map(\.differences.isEmpty) == [false])
-		#expect(reports.map { $0.comparedTexts.map { $0.tree == $0.nodeRecords } } == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [shape.fixture, seam], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Harbor+SafeDI.swift": generatedFileHeader + """
+			extension Harbor {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public init() {
+			        let dock = Dock()
+			        self.init(dock: dock)
+			    }
+			}
+
+			extension Harbor {
+			    public enum __safeDI_Harbor_CBF29CE484222325 {}
+			}
+			""",
+			"Root+SafeDI.swift": shape.expectedRootFile,
+		])
 	}
 
 	@Test
@@ -245,13 +242,10 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whateverOrderCallersThatAnswerAndDoNotAreMetIn(rotation: Int) async throws {
 		let fixture = Self.fixtureOfSixCallers(rotatedBy: rotation)
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.dependencyTreeFiles == treeOutput.dependencyTreeFiles)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": Self.expectedRootFilesOfSixCallers[rotation]])
 	}
 
 	@Test(arguments: [
@@ -361,14 +355,32 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		    public init(session: Session?) { self.session = session }
 		}
 		"""
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map(\.differences) == [[]])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_leafBuilder() -> Leaf {
+		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+		            return Leaf(leafBuilder: leafBuilder)
+		        }
+		        func __safeDI_a() -> A {
+		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+		            return A(leafBuilder: leafBuilder)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let session = Session()
+		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+		            return B(session: session, leafBuilder: leafBuilder)
+		        }
+		        let b: B = __safeDI_b()
+		        let reader = Reader(session: nil)
+		        self.init(a: a, b: b, reader: reader)
+		    }
+		}
+		"""])
 	}
 
 	@Test(arguments: ShapeRefused.allCases)
@@ -386,13 +398,37 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		// `Leaf` receives `session` only if available and builds itself again through `leafBuilder`, so its function takes
 		// `session` as an optional cycle parameter, which `A`'s call passes `nil` and `B`'s call its `session`: one body
 		// serves both, as the tree writes it.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfCycleMemberReadingSession], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfCycleMemberReadingSession], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.dependencyTreeFiles == treeOutput.dependencyTreeFiles)
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_leafBuilder(session: Session?) -> Leaf {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(session: session)
+		            }
+		            return Leaf(session: session, leafBuilder: leafBuilder)
+		        }
+		        func __safeDI_a() -> A {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(session: nil)
+		            }
+		            return A(leafBuilder: leafBuilder)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let session = Session()
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(session: session)
+		            }
+		            return B(session: session, leafBuilder: leafBuilder)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(a: a, b: b)
+		    }
+		}
+		"""])
 	}
 
 	@Test(arguments: LazyWrapperAnsweredApart.allCases)
@@ -638,6 +674,166 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 				"""
 			}
 		}
+
+		/// The root’s file the walk writes at the frozen head, and its records too.
+		var expectedRootFile: String {
+			switch self {
+			case .callerDeclaresNothing:
+				generatedFileHeader + """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_viewModel(session: Session?) -> ViewModel {
+				            let avatar = Avatar(session: session)
+				            return ViewModel(session: session, avatar: avatar)
+				        }
+				        func __safeDI_a() -> A {
+				            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+				            return A(viewModel: viewModel)
+				        }
+				        let a: A = __safeDI_a()
+				        func __safeDI_b() -> B {
+				            let session = Session()
+				            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+				            return B(session: session, viewModel: viewModel)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(a: a, b: b)
+				    }
+				}
+				"""
+			case .builtThroughInstantiator:
+				generatedFileHeader + """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_screenBuilder(title: String, session: Session?) -> Screen {
+				            let avatar = Avatar(session: session, title: title)
+				            return Screen(title: title, session: session, avatar: avatar)
+				        }
+				        func __safeDI_a() -> A {
+				            let screenBuilder = Instantiator<Screen> {
+				                __safeDI_screenBuilder(title: $0, session: nil)
+				            }
+				            return A(screenBuilder: screenBuilder)
+				        }
+				        let a: A = __safeDI_a()
+				        func __safeDI_b() -> B {
+				            let session = Session()
+				            let screenBuilder = Instantiator<Screen> {
+				                __safeDI_screenBuilder(title: $0, session: session)
+				            }
+				            return B(session: session, screenBuilder: screenBuilder)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(a: a, b: b)
+				    }
+				}
+				"""
+			case .builtThroughLazilyInstantiated:
+				generatedFileHeader + """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_formatter(session: Session?) -> Formatter {
+				            let avatar = Avatar(session: session)
+				            return Formatter(session: session, avatar: avatar)
+				        }
+				        func __safeDI_a() -> A {
+				            let formatter = LazilyInstantiated<Formatter> {
+				                __safeDI_formatter(session: nil)
+				            }
+				            return A(formatter: formatter)
+				        }
+				        let a: A = __safeDI_a()
+				        func __safeDI_b() -> B {
+				            let session = Session()
+				            let formatter = LazilyInstantiated<Formatter> {
+				                __safeDI_formatter(session: session)
+				            }
+				            return B(session: session, formatter: formatter)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(a: a, b: b)
+				    }
+				}
+				"""
+			case .answerIsForwarded:
+				generatedFileHeader + """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_viewModel(session: Session?) -> ViewModel {
+				            let avatar = Avatar(session: session)
+				            return ViewModel(session: session, avatar: avatar)
+				        }
+				        func __safeDI_aBuilder(session: Session) -> A {
+				            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+				            return A(session: session, viewModel: viewModel)
+				        }
+				        let aBuilder = Instantiator<A> {
+				            __safeDI_aBuilder(session: $0)
+				        }
+				        func __safeDI_b() -> B {
+				            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+				            return B(viewModel: viewModel)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(aBuilder: aBuilder, b: b)
+				    }
+				}
+				"""
+			case .answerIsForwardedOptional:
+				generatedFileHeader + """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_viewModel(session: Session?) -> ViewModel {
+				            let avatar = Avatar(session: session)
+				            return ViewModel(session: session, avatar: avatar)
+				        }
+				        func __safeDI_aBuilder(session: Session?) -> A {
+				            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+				            return A(session: session, viewModel: viewModel)
+				        }
+				        let aBuilder = Instantiator<A> {
+				            __safeDI_aBuilder(session: $0)
+				        }
+				        func __safeDI_b() -> B {
+				            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+				            return B(viewModel: viewModel)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(aBuilder: aBuilder, b: b)
+				    }
+				}
+				"""
+			case .twoTypesInOneBody:
+				generatedFileHeader + """
+				extension Root {
+				    public convenience init() {
+				        func __safeDI_viewModel(session: Session?) -> ViewModel {
+				            let avatar = Avatar(session: session)
+				            return ViewModel(session: session, avatar: avatar)
+				        }
+				        func __safeDI_footer(session: Session?) -> Footer {
+				            let avatar = Avatar(session: session)
+				            return Footer(session: session, avatar: avatar)
+				        }
+				        func __safeDI_a() -> A {
+				            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+				            let footer: Footer = __safeDI_footer(session: nil)
+				            return A(viewModel: viewModel, footer: footer)
+				        }
+				        let a: A = __safeDI_a()
+				        func __safeDI_b() -> B {
+				            let session = Session()
+				            let footer: Footer = __safeDI_footer(session: session)
+				            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+				            return B(session: session, footer: footer, viewModel: viewModel)
+				        }
+				        let b: B = __safeDI_b()
+				        self.init(a: a, b: b)
+				    }
+				}
+				"""
+			}
+		}
 	}
 
 	enum ShapeRefused: CaseIterable {
@@ -741,6 +937,274 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	    public init(viewModel: ViewModel?) { self.viewModel = viewModel }
 	}
 	"""
+
+	/// The root’s file of `fixtureOfSixCallers(rotatedBy:)` for each rotation, as the walk and the records write it.
+	private static let expectedRootFilesOfSixCallers = [
+		generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_caller0() -> Caller0 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller0(viewModel: viewModel)
+		        }
+		        let caller0: Caller0 = __safeDI_caller0()
+		        func __safeDI_caller1() -> Caller1 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller1(session: session, viewModel: viewModel)
+		        }
+		        let caller1: Caller1 = __safeDI_caller1()
+		        func __safeDI_caller2() -> Caller2 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller2(viewModel: viewModel)
+		        }
+		        let caller2: Caller2 = __safeDI_caller2()
+		        func __safeDI_caller3() -> Caller3 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller3(session: session, viewModel: viewModel)
+		        }
+		        let caller3: Caller3 = __safeDI_caller3()
+		        func __safeDI_caller4() -> Caller4 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller4(viewModel: viewModel)
+		        }
+		        let caller4: Caller4 = __safeDI_caller4()
+		        func __safeDI_caller5() -> Caller5 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller5(session: session, viewModel: viewModel)
+		        }
+		        let caller5: Caller5 = __safeDI_caller5()
+		        self.init(caller0: caller0, caller1: caller1, caller2: caller2, caller3: caller3, caller4: caller4, caller5: caller5)
+		    }
+		}
+		""",
+		generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_caller1() -> Caller1 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller1(session: session, viewModel: viewModel)
+		        }
+		        let caller1: Caller1 = __safeDI_caller1()
+		        func __safeDI_caller2() -> Caller2 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller2(viewModel: viewModel)
+		        }
+		        let caller2: Caller2 = __safeDI_caller2()
+		        func __safeDI_caller3() -> Caller3 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller3(session: session, viewModel: viewModel)
+		        }
+		        let caller3: Caller3 = __safeDI_caller3()
+		        func __safeDI_caller4() -> Caller4 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller4(viewModel: viewModel)
+		        }
+		        let caller4: Caller4 = __safeDI_caller4()
+		        func __safeDI_caller5() -> Caller5 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller5(session: session, viewModel: viewModel)
+		        }
+		        let caller5: Caller5 = __safeDI_caller5()
+		        func __safeDI_caller0() -> Caller0 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller0(viewModel: viewModel)
+		        }
+		        let caller0: Caller0 = __safeDI_caller0()
+		        self.init(caller1: caller1, caller2: caller2, caller3: caller3, caller4: caller4, caller5: caller5, caller0: caller0)
+		    }
+		}
+		""",
+		generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_caller2() -> Caller2 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller2(viewModel: viewModel)
+		        }
+		        let caller2: Caller2 = __safeDI_caller2()
+		        func __safeDI_caller3() -> Caller3 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller3(session: session, viewModel: viewModel)
+		        }
+		        let caller3: Caller3 = __safeDI_caller3()
+		        func __safeDI_caller4() -> Caller4 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller4(viewModel: viewModel)
+		        }
+		        let caller4: Caller4 = __safeDI_caller4()
+		        func __safeDI_caller5() -> Caller5 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller5(session: session, viewModel: viewModel)
+		        }
+		        let caller5: Caller5 = __safeDI_caller5()
+		        func __safeDI_caller0() -> Caller0 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller0(viewModel: viewModel)
+		        }
+		        let caller0: Caller0 = __safeDI_caller0()
+		        func __safeDI_caller1() -> Caller1 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller1(session: session, viewModel: viewModel)
+		        }
+		        let caller1: Caller1 = __safeDI_caller1()
+		        self.init(caller2: caller2, caller3: caller3, caller4: caller4, caller5: caller5, caller0: caller0, caller1: caller1)
+		    }
+		}
+		""",
+		generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_caller3() -> Caller3 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller3(session: session, viewModel: viewModel)
+		        }
+		        let caller3: Caller3 = __safeDI_caller3()
+		        func __safeDI_caller4() -> Caller4 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller4(viewModel: viewModel)
+		        }
+		        let caller4: Caller4 = __safeDI_caller4()
+		        func __safeDI_caller5() -> Caller5 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller5(session: session, viewModel: viewModel)
+		        }
+		        let caller5: Caller5 = __safeDI_caller5()
+		        func __safeDI_caller0() -> Caller0 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller0(viewModel: viewModel)
+		        }
+		        let caller0: Caller0 = __safeDI_caller0()
+		        func __safeDI_caller1() -> Caller1 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller1(session: session, viewModel: viewModel)
+		        }
+		        let caller1: Caller1 = __safeDI_caller1()
+		        func __safeDI_caller2() -> Caller2 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller2(viewModel: viewModel)
+		        }
+		        let caller2: Caller2 = __safeDI_caller2()
+		        self.init(caller3: caller3, caller4: caller4, caller5: caller5, caller0: caller0, caller1: caller1, caller2: caller2)
+		    }
+		}
+		""",
+		generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_caller4() -> Caller4 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller4(viewModel: viewModel)
+		        }
+		        let caller4: Caller4 = __safeDI_caller4()
+		        func __safeDI_caller5() -> Caller5 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller5(session: session, viewModel: viewModel)
+		        }
+		        let caller5: Caller5 = __safeDI_caller5()
+		        func __safeDI_caller0() -> Caller0 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller0(viewModel: viewModel)
+		        }
+		        let caller0: Caller0 = __safeDI_caller0()
+		        func __safeDI_caller1() -> Caller1 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller1(session: session, viewModel: viewModel)
+		        }
+		        let caller1: Caller1 = __safeDI_caller1()
+		        func __safeDI_caller2() -> Caller2 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller2(viewModel: viewModel)
+		        }
+		        let caller2: Caller2 = __safeDI_caller2()
+		        func __safeDI_caller3() -> Caller3 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller3(session: session, viewModel: viewModel)
+		        }
+		        let caller3: Caller3 = __safeDI_caller3()
+		        self.init(caller4: caller4, caller5: caller5, caller0: caller0, caller1: caller1, caller2: caller2, caller3: caller3)
+		    }
+		}
+		""",
+		generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_caller5() -> Caller5 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller5(session: session, viewModel: viewModel)
+		        }
+		        let caller5: Caller5 = __safeDI_caller5()
+		        func __safeDI_caller0() -> Caller0 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller0(viewModel: viewModel)
+		        }
+		        let caller0: Caller0 = __safeDI_caller0()
+		        func __safeDI_caller1() -> Caller1 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller1(session: session, viewModel: viewModel)
+		        }
+		        let caller1: Caller1 = __safeDI_caller1()
+		        func __safeDI_caller2() -> Caller2 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller2(viewModel: viewModel)
+		        }
+		        let caller2: Caller2 = __safeDI_caller2()
+		        func __safeDI_caller3() -> Caller3 {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return Caller3(session: session, viewModel: viewModel)
+		        }
+		        let caller3: Caller3 = __safeDI_caller3()
+		        func __safeDI_caller4() -> Caller4 {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return Caller4(viewModel: viewModel)
+		        }
+		        let caller4: Caller4 = __safeDI_caller4()
+		        self.init(caller5: caller5, caller0: caller0, caller1: caller1, caller2: caller2, caller3: caller3, caller4: caller4)
+		    }
+		}
+		""",
+	]
 
 	/// A root of six children, the odd ones building `session` before their `viewModel` and the even ones building only
 	/// `viewModel`, declared in the order `rotation` turns them to, so that the call that answers is met first, last and
