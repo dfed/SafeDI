@@ -176,8 +176,16 @@ public struct GenerationWork: Sendable {
 		/// record the reach of unpassable cycle labels reads (`canHoldUnpassableCycleLabel(inMockTreeOf:rows:)`), both of
 		/// which read the subtrees folded once per map and skip those (`MockRootCycleSubtrees`), and each construction its
 		/// access check collects. The walks memoized across mock roots (the received properties, the children that
-		/// require one another, the promoted scopes' hidden receives) are not counted.
+		/// require one another, the promoted scopes' hidden receives) count as steps of their own.
 		case promotingMockRoot
+		/// Checking that no record of a mock root's children's trees has children that require one another
+		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:)`): each record checked, once per module's
+		/// mock roots while it passes.
+		case validatingMockRootChildrenRequiringEachOther
+		/// Folding whether a mock root's promoted trees may hide a receive (`promotedTreesMayHideReceive`), and what the trees
+		/// of the records it stops at read from above (`ReadsFromAboveFold`): each record the fold reaches, and each record
+		/// whose reads from above are folded, once per module's mock roots.
+		case foldingPromotedTreesHiddenReceives
 		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
 		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
 		case judgingSeamTierOmissionsFromPlaces

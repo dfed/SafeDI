@@ -27,9 +27,9 @@ extension DependencyTreeGenerator {
 	///   root, so only its children's results are collected.
 	/// - Parameter childrenRequiringEachOtherValidation: The scopes whose children are already known not to
 	///   require one another; see `validateChildrenDoNotRequireEachOther`.
-	/// - Parameter promotedRecordsValidatedForHiddenReceives: The records of `frozenScopeMap` whose trees are already known
-	///   to hide no received dependency, shared across mock roots: a record's tree is validated the same way whichever mock
-	///   root promotes it.
+	/// - Parameter promotedTreesValidation: The records of `frozenScopeMap` whose trees are already known to hide no
+	///   received dependency, with what each tree reads from above, shared across mock roots: a record's tree is judged
+	///   within itself the same way whichever mock root's promoted tree reaches it.
 	/// - Parameter rootRecord: The record of `scope` in `frozenScopeMap`.
 	/// - Parameter promotionFacts: What promotion reads of `frozenScopeMap`'s records, folded once for the map.
 	/// - Parameter recordsWithValidatedDeclarations: The records of `frozenScopeMap` whose trees' declarations are already
@@ -60,7 +60,7 @@ extension DependencyTreeGenerator {
 		checksConstructions: Bool = true,
 		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedRecordsValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
+		promotedTreesValidation: inout PromotedTreesValidation,
 		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 		constructionMemo: inout ConstructionMemo,
 	) async throws -> MockRootTree {
@@ -79,7 +79,7 @@ extension DependencyTreeGenerator {
 			checksConstructions: checksConstructions,
 			receivedPropertiesCache: &cache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
+			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
 		// One root's world is asked here, so the fold is its alone.
@@ -105,7 +105,7 @@ extension DependencyTreeGenerator {
 		checksConstructions: Bool = true,
 		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedRecordsValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
+		promotedTreesValidation: inout PromotedTreesValidation,
 		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 	) async throws -> PromotedMockRoot {
 		// What the mock promotes, in what spelling and order, and what its tree receives: the plan of its records
@@ -135,6 +135,9 @@ extension DependencyTreeGenerator {
 			if let comparesChecks = MockRootPromotionObservation.comparesChecks, let scopes = scopeCheckOutcomes?[keyPath: checks] {
 				comparesChecks(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
 			}
+		}
+		func compareCheckOfScopes(named name: String, scopes: String, records: String) {
+			MockRootPromotionObservation.comparesChecks?(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
 		}
 		if let comparesRecords = MockRootPromotionObservation.comparesRecords {
 			// No step finds anything yet, so none throws.
@@ -218,7 +221,26 @@ extension DependencyTreeGenerator {
 		// walk, which follows received dependencies between scopes, then reports the
 		// cycle. Running that walk on every mock root instead would add a
 		// received-dependency walk for every node of every mock tree.
-		let mockRootChildrenRequiringEachOther = Self.childrenRequiringEachOther(in: mockRootScope, cache: &cache)
+		// The mock root's children are its own, each built as the plan builds it, then the promoted ones, in the plan's
+		// order, as `Scope(plan:mockedTypeScope:promotedScopes:)` lists them.
+		var mockRootChildren = [(property: Property, record: ScopeRecord)]()
+		for (propertyToGenerate, builtProperty) in zip(rows.propertiesToGenerate(of: plan.rootRecord), plan.ownChildProperties) {
+			if case let .instantiated(_, childID, _, _) = propertyToGenerate {
+				mockRootChildren.append((property: builtProperty, record: frozenScopeMap.table[childID]))
+			}
+		}
+		for promotedChild in plan.promoted {
+			mockRootChildren.append((property: promotedChild.property, record: promotedChild.record))
+		}
+		let mockRootChildrenRequiringEachOther = Self.childrenRequiringEachOther(of: plan.rootRecord, children: mockRootChildren, rows: rows)
+		if MockRootPromotionObservation.comparesChecks != nil {
+			var scopeCache = cache
+			compareCheckOfScopes(
+				named: "children requiring each other",
+				scopes: Self.childrenRequiringEachOther(in: mockRootScope, cache: &scopeCache).map { "\($0.error)" } ?? MockRootPromotionCheckOutcomes.passes,
+				records: mockRootChildrenRequiringEachOther.map { "\($0.error)" } ?? MockRootPromotionCheckOutcomes.passes,
+			)
+		}
 		try validatePropertiesAreFulfillable(
 			onRootScopes: mockRootChildrenRequiringEachOther != nil
 				? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, isMock: !instantiable.isRoot)]
@@ -236,13 +258,37 @@ extension DependencyTreeGenerator {
 		if let mockRootChildrenRequiringEachOther {
 			throw mockRootChildrenRequiringEachOther.error
 		} else {
-			var mockRootChildScopes = [Scope]()
-			for case let .instantiated(_, childScope, _) in mockRootScope.propertiesToGenerate {
-				mockRootChildScopes.append(childScope)
+			if MockRootPromotionObservation.comparesChecks != nil {
+				var mockRootChildScopes = [Scope]()
+				for case let .instantiated(_, childScope, _) in mockRootScope.propertiesToGenerate {
+					mockRootChildScopes.append(childScope)
+				}
+				var scopeCache = cache
+				var scopeValidation = ChildrenRequiringEachOtherValidation()
+				var recordValidation = childrenRequiringEachOtherValidation
+				let scopes: String
+				do {
+					try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildScopes, cache: &scopeCache, validation: &scopeValidation)
+					scopes = MockRootPromotionCheckOutcomes.passes
+				} catch {
+					scopes = "\(error)"
+				}
+				let records: String
+				do {
+					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
+					recordValidation.validatedRecords = []
+					try GenerationWork.$observer.withValue(nil) {
+						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
+					}
+					records = MockRootPromotionCheckOutcomes.passes
+				} catch {
+					records = "\(error)"
+				}
+				compareCheckOfScopes(named: "children’s trees", scopes: scopes, records: records)
 			}
 			try Self.validateChildrenDoNotRequireEachOther(
-				inTreesRootedAt: mockRootChildScopes,
-				cache: &cache,
+				inTreesRootedAt: mockRootChildren.map(\.record),
+				rows: rows,
 				validation: &childrenRequiringEachOtherValidation,
 			)
 		}
@@ -268,28 +314,50 @@ extension DependencyTreeGenerator {
 		// received properties the mock binds. Each promoted scope's tree that passes is validated once; one that fails
 		// is walked again by every mock root that promotes it, so that each reports the error whatever order the mock
 		// roots are created in.
-		// The trees are the plan's promoted records', each with what the facts folded for the map say it receives.
+		// The trees are the plan's promoted records', each with what the facts folded for the map say it receives. The fold
+		// of their records (`promotedTreesMayHideReceive(roots:rows:validatedRecords:readsFromAboveFold:)`) stops at the
+		// records whose trees a validation passed, and only where it finds a judgement that may fail are the trees walked.
+		var promotedRecordsToValidate = [ScopeRecord]()
 		var promotedScopesToValidate = [ValidatedRootScope]()
 		var promotedRecordIdentifiersToValidate = Set<ObjectIdentifier>()
 		for (promotedChild, promotedScope) in promotedScopes
-			where !promotedRecordsValidatedForHiddenReceives.contains(ObjectIdentifier(promotedChild.record))
+			where !promotedTreesValidation.validatedRecords.contains(ObjectIdentifier(promotedChild.record))
 			&& promotedRecordIdentifiersToValidate.insert(ObjectIdentifier(promotedChild.record)).inserted
 		{
+			promotedRecordsToValidate.append(promotedChild.record)
 			promotedScopesToValidate.append(ValidatedRootScope(
 				scope: promotedScope,
 				boundProperties: rows.receivedProperties(of: promotedChild.record).received,
 				isMock: true,
 			))
 		}
-		if !promotedScopesToValidate.isEmpty {
-			try validatePropertiesAreFulfillable(
-				onRootScopes: [],
-				additionalMockRootScopes: promotedScopesToValidate,
-				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
-				cyclesOnly: true,
-				receivedCycleFacts: receivedCycleFacts,
+		if !promotedRecordsToValidate.isEmpty {
+			let (mayFail, reachedRecords) = Self.promotedTreesMayHideReceive(
+				roots: promotedRecordsToValidate,
+				rows: rows,
+				validatedRecords: promotedTreesValidation.validatedRecords,
+				readsFromAboveFold: &promotedTreesValidation.readsFromAboveFold,
 			)
-			promotedRecordsValidatedForHiddenReceives.formUnion(promotedRecordIdentifiersToValidate)
+			// Where a test holds the fold to its one-way error, the trees are walked whatever it answers.
+			let comparison = ValidationWalkObservation.foldComparison
+			if mayFail || comparison != nil {
+				do {
+					try validatePropertiesAreFulfillable(
+						onRootScopes: [],
+						additionalMockRootScopes: promotedScopesToValidate,
+						typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+						cyclesOnly: true,
+						receivedCycleFacts: receivedCycleFacts,
+					)
+				} catch {
+					comparison?(FulfillmentFoldComparison(routeThatMayFail: mayFail ? Self.promotedTreeMayHideReceive : nil, walkRejected: true))
+					throw error
+				}
+				comparison?(FulfillmentFoldComparison(routeThatMayFail: mayFail ? Self.promotedTreeMayHideReceive : nil, walkRejected: false))
+			}
+			for record in reachedRecords {
+				promotedTreesValidation.validatedRecords.insert(ObjectIdentifier(record))
+			}
 		}
 
 		// `mock()` defaults a flat parameter only to a hand-written mock this module can call

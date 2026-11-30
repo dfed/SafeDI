@@ -451,7 +451,7 @@ extension DependencyTreeGenerator {
 		guard let scope = rootMockScopes.typeDescriptionToScopeMap[declaredInstantiable.concreteInstantiable], let rootRecord = rootMockScopes.frozenScopeMap.record(of: scope) else { return nil }
 		let instantiable = mockRootInstantiable(for: declaredInstantiable, scope: scope)
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedRecordsValidatedForHiddenReceives = Set<ObjectIdentifier>()
+		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var constructionMemo = ConstructionMemo()
 		let mockRoot = try await createMockRoot(
@@ -467,7 +467,7 @@ extension DependencyTreeGenerator {
 			checksConstructions: false,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
+			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		).generator

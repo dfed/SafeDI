@@ -87,7 +87,7 @@ struct SafeDIToolMockRootPromotionChecksRecordsTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(comparisons.map(\.checks) == ["declarations", "promoted trees"])
+		#expect(comparisons.map(\.checks) == ["declarations", "children requiring each other", "children’s trees", "promoted trees"])
 		#expect(comparisons.allSatisfy { $0.records == $0.scopes })
 		#expect(comparisons.last?.records.contains("`session: Session` is hidden in chain: Feed -> Row") == true)
 	}

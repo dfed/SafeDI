@@ -45,7 +45,12 @@ extension DependencyTreeGenerator {
 		/// Whether a declaration of these forms answers `read`: one of the forms the read accepts is the declaration's, or
 		/// its instance's.
 		func answers(_ read: FulfillmentRead) -> Bool {
-			read.acceptedProperties.contains(property) || lazilyInstantiatedInstanceProperty.map(read.acceptedProperties.contains) ?? false
+			answers(acceptedProperties: read.acceptedProperties)
+		}
+
+		/// Whether a declaration of these forms answers a read that accepts `acceptedProperties`.
+		func answers(acceptedProperties: Set<Property>) -> Bool {
+			acceptedProperties.contains(property) || lazilyInstantiatedInstanceProperty.map(acceptedProperties.contains) ?? false
 		}
 	}
 
