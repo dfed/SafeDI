@@ -514,10 +514,19 @@ extension DependencyTreeGenerator {
 	/// `requiredAliasFulfillingProperties` to decide what each tree is built after.
 	struct ScopeDeclarations {
 		init(scope: Scope) {
-			propertiesToDeclare = scope.propertiesToDeclare
-			forwardedProperties = scope.instantiable.forwardedReceivableProperties
+			self.init(propertiesToDeclare: scope.propertiesToDeclare, instantiable: scope.instantiable)
+		}
+
+		/// The declarations of the scope `record` was frozen from.
+		init(record: ScopeRecord) {
+			self.init(propertiesToDeclare: record.propertiesToDeclare, instantiable: record.instantiable)
+		}
+
+		private init(propertiesToDeclare: Set<Property>, instantiable: Instantiable) {
+			self.propertiesToDeclare = propertiesToDeclare
+			forwardedProperties = instantiable.forwardedReceivableProperties
 			var onlyIfAvailableAliases = [DependencyTreeGeneratorError.RequiredOnlyIfAvailableAlias]()
-			for case let (property, .aliased(fulfillingProperty, _, onlyIfAvailable: true)) in scope.instantiable.dependencies.lazy.map({ ($0.property, $0.source) }) {
+			for case let (property, .aliased(fulfillingProperty, _, onlyIfAvailable: true)) in instantiable.dependencies.lazy.map({ ($0.property, $0.source) }) {
 				onlyIfAvailableAliases.append(.init(property: property, fulfillingProperty: fulfillingProperty))
 			}
 			self.onlyIfAvailableAliases = onlyIfAvailableAliases

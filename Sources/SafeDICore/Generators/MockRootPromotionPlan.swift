@@ -1,0 +1,276 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// What promotion decides of one mock root before any check of it runs (sections A and B of `promoteMockRootScope`): the
+/// dependencies it promotes, in order, with their spellings, and what its tree receives. Computed from the rows of one
+/// frozen map (`PromotionRows`) by `DependencyTreeGenerator.promoteMockRoot(_:rows:)`, which reads the root's own row,
+/// the rows of what it promotes and their received properties. Only the order of the promoted children still walks
+/// records, as the Scope path walks scopes, until the rows give where each record's tree first receives a property.
+///
+/// Generation reads none of it yet: it is computed only where a test compares it with the Scope path's
+/// (`MockRootPromotionObservation.comparesRecords`).
+struct MockRootPromotionPlan: Sendable {
+	/// A dependency the mock root promotes: built at the mock root, beside its own children.
+	struct PromotedChild: Sendable {
+		/// The property as the mock spells it (`ScopeGenerator.MockedTypeSpellings`).
+		let property: Property
+		/// The record the mock builds it from.
+		let record: ScopeRecord
+		/// Whether the property's type is erased from the record's concrete type.
+		let erasedToConcreteExistential: Bool
+	}
+
+	/// The mocked type.
+	let instantiable: Instantiable
+	/// The record of the mocked type's scope.
+	let rootRecord: ScopeRecord
+	/// The property of each of the mock root's own children, in order, as the mock builds it: an instantiated property
+	/// the tree receives a `LazilyInstantiated` of is built as that wrapper.
+	let ownChildProperties: [Property]
+	/// The promoted children, in the order the mock's tree first receives them.
+	let promoted: [PromotedChild]
+	/// Every property the mock's tree and its promoted trees receive, each in its receivers' most explicit spelling.
+	let allReceived: Set<Property>
+	/// Those of `allReceived` every receiver receives only if available.
+	let allOnlyIfAvailable: Set<Property>
+	/// Those of `allReceived` some receiver requires.
+	let allRequired: Set<Property>
+	/// What the calls of other modules' public mocks in the tree pass that nothing else in it receives.
+	let surfacedByPublicMockCalls: Set<Property>
+	/// The record the mock builds for each required property it can build, whose trees the order walks.
+	let recordsBuiltForRequiredProperties: [Property: ScopeRecord]
+}
+
+extension DependencyTreeGenerator {
+	/// The promotion plan of the mock root of `instantiable`, from `rows`: what `promoteMockRootScope` decides before its
+	/// first check, computed from records. `nil` when the rows hold no record of the mocked type.
+	static func promoteMockRoot(_ instantiable: Instantiable, rows: some PromotionRows) -> MockRootPromotionPlan? {
+		guard let rootRecord = rows.record(forType: instantiable.concreteInstantiable) else { return nil }
+		// Section A: what the mock root's tree, and the trees of the dependencies it promotes, receive.
+		let initialReceivedProperties = rows.receivedProperties(of: rootRecord)
+		var passedByPublicMockCalls = initialReceivedProperties.passedByPublicMockCalls
+		var builtWhenNilByPublicMockCalls = initialReceivedProperties.builtWhenNilByPublicMockCalls
+		let mockRootDeclarations = rows.declarations(of: rootRecord)
+		var allReceived = initialReceivedProperties.received
+		var allOnlyIfAvailable = initialReceivedProperties.onlyIfAvailable
+		var allRequired = initialReceivedProperties.received.subtracting(initialReceivedProperties.onlyIfAvailable)
+		var visitedRecords = Set<ObjectIdentifier>()
+		var worklist = Array(allRequired)
+
+		let forwardedProperties = instantiable.forwardedReceivableProperties
+		func isForwarded(_ property: Property) -> Bool {
+			forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty)
+		}
+		var mockedTypeAliasProperties = Set<Property>()
+		for case let .aliased(aliasProperty, _, _, _, _) in rows.propertiesToGenerate(of: rootRecord) {
+			mockedTypeAliasProperties.insert(aliasProperty)
+		}
+		func isProvidedByMockedTypeAlias(_ property: Property) -> Bool {
+			!mockedTypeAliasProperties.isEmpty
+				&& ScopeGenerator.provides(property, declaredProperties: mockedTypeAliasProperties, forwardedProperties: [])
+		}
+		func recordToPromote(for receivedProperty: Property) -> (record: ScopeRecord, erasedToConcreteExistential: Bool)? {
+			let recordOfReceivedProperty: (record: ScopeRecord, erasedToConcreteExistential: Bool)? = if let receivedRecord = rows.record(forType: receivedProperty.typeDescription.asInstantiatedType) {
+				(receivedRecord, false)
+			} else if let concreteType = rows.concreteTypeErased(to: receivedProperty), let receivedRecord = rows.record(forType: concreteType) {
+				(receivedRecord, true)
+			} else {
+				nil
+			}
+			guard let recordOfReceivedProperty, rows.mockCanBuild(receivedProperty, from: recordOfReceivedProperty.record) else { return nil }
+			return recordOfReceivedProperty
+		}
+
+		var recordsBuiltForRequiredProperties = [Property: ScopeRecord]()
+		repeat {
+			while let property = worklist.popLast() {
+				guard !isForwarded(property),
+				      !isProvidedByMockedTypeAlias(property),
+				      let promotedRecord = recordToPromote(for: property)?.record
+				else { continue }
+				recordsBuiltForRequiredProperties[property] = promotedRecord
+				guard visitedRecords.insert(ObjectIdentifier(promotedRecord)).inserted else { continue }
+				let recordReceivedProperties = rows.receivedProperties(of: promotedRecord)
+				allReceived.formUnionKeepingMostExplicitSpelling(recordReceivedProperties.received)
+				allOnlyIfAvailable.formUnion(recordReceivedProperties.onlyIfAvailable)
+				for newProperty in recordReceivedProperties.received.subtracting(recordReceivedProperties.onlyIfAvailable) where allRequired.insert(newProperty).inserted {
+					worklist.append(newProperty)
+				}
+				passedByPublicMockCalls.formUnion(recordReceivedProperties.passedByPublicMockCalls.filter { !mockRootDeclarations.providesWhatPublicMockCallPasses($0) })
+				builtWhenNilByPublicMockCalls.formUnion(recordReceivedProperties.builtWhenNilByPublicMockCalls.filter { !mockRootDeclarations.providesWhatPublicMockCallBuildsWhenNil($0) })
+			}
+			for property in builtWhenNilByPublicMockCalls.sorted() where !allRequired.contains(property) {
+				guard !isForwarded(property),
+				      let promotedRecord = recordToPromote(for: property)?.record,
+				      rows.constructsAccessibly(promotedRecord, builtAs: property)
+				else { continue }
+				allReceived.insertKeepingMostExplicitSpelling(property)
+				allRequired.insert(property)
+				worklist.append(property)
+			}
+		} while !worklist.isEmpty
+		let surfacedByPublicMockCalls = passedByPublicMockCalls.subtracting(allReceived).subtracting(allReceived.compactMap(\.asLazilyInstantiatedInstanceProperty))
+		allReceived.formUnion(surfacedByPublicMockCalls)
+		allOnlyIfAvailable.formUnion(surfacedByPublicMockCalls)
+		allOnlyIfAvailable.subtract(allRequired)
+
+		// Section B: the mock root's own children as it builds them, and the dependencies it promotes beside them.
+		let lazilyInstantiatedPropertiesReceived = allReceived.lazy
+			.map(\.asUnwrappedProperty)
+			.filter { $0.typeDescription.lazilyInstantiatedInstanceType != nil }
+		var ownChildProperties = [Property]()
+		var instancePropertiesOfLazilyInstantiatedProperties = Set<Property>()
+		for propertyToGenerate in rows.propertiesToGenerate(of: rootRecord) {
+			let instanceProperty: Property?
+			switch propertyToGenerate {
+			case let .instantiated(property, _, _, _):
+				let builtProperty = lazilyInstantiatedPropertiesReceived
+					.filter { $0.asLazilyInstantiatedInstanceProperty == property }
+					.min { $0.precedesInMockOrder($1) } ?? property
+				ownChildProperties.append(builtProperty)
+				instanceProperty = builtProperty.asLazilyInstantiatedInstanceProperty
+			case let .hole(property, _):
+				ownChildProperties.append(property)
+				instanceProperty = property.asLazilyInstantiatedInstanceProperty
+			case let .aliased(property, _, _, _, _):
+				ownChildProperties.append(property)
+				instanceProperty = property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			}
+			if let instanceProperty {
+				instancePropertiesOfLazilyInstantiatedProperties.insert(instanceProperty)
+			}
+		}
+
+		var requiredWrappersByInstanceProperty = [Property: Set<Property>]()
+		for requiredProperty in allRequired where !requiredProperty.typeDescription.isOptional {
+			guard let instanceProperty = requiredProperty.asLazilyInstantiatedInstanceProperty else { continue }
+			requiredWrappersByInstanceProperty[instanceProperty, default: []].insert(requiredProperty)
+		}
+		var lazilyInstantiatedPropertiesToPromote = Set<Property>()
+		for receivedProperty in allReceived {
+			guard let instanceProperty = receivedProperty.asLazilyInstantiatedInstanceProperty else { continue }
+			let lazilyInstantiatedProperty = receivedProperty.asUnwrappedProperty
+			let optionalInstanceProperty = Property(label: instanceProperty.label, typeDescription: .optional(instanceProperty.typeDescription))
+			let otherKindIsRequired = requiredWrappersByInstanceProperty[instanceProperty]?.contains { $0 != lazilyInstantiatedProperty } == true
+			guard allRequired.contains(lazilyInstantiatedProperty)
+				|| (!otherKindIsRequired && allRequired.contains(instanceProperty) && !isForwarded(instanceProperty))
+				|| (!otherKindIsRequired && allRequired.contains(optionalInstanceProperty) && !isForwarded(optionalInstanceProperty)),
+				recordToPromote(for: lazilyInstantiatedProperty) != nil
+			else { continue }
+			lazilyInstantiatedPropertiesToPromote.insert(lazilyInstantiatedProperty)
+			instancePropertiesOfLazilyInstantiatedProperties.insert(instanceProperty)
+		}
+
+		let propertiesToPromote = allReceived.union(lazilyInstantiatedPropertiesToPromote).filter { receivedProperty in
+			(lazilyInstantiatedPropertiesToPromote.contains(receivedProperty) || !allOnlyIfAvailable.contains(receivedProperty))
+				&& !isForwarded(receivedProperty)
+				&& !isProvidedByMockedTypeAlias(receivedProperty)
+				&& !instancePropertiesOfLazilyInstantiatedProperties.contains(receivedProperty.asUnwrappedProperty)
+		}
+		let mockedTypeSpellings = ScopeGenerator.MockedTypeSpellings(of: instantiable, treeReceivedProperties: allReceived)
+		var promoted = [MockRootPromotionPlan.PromotedChild]()
+		for receivedProperty in propertiesToPromote.sorted()
+			where receivedProperty.asUnwrappedProperty == receivedProperty || !propertiesToPromote.contains(receivedProperty.asUnwrappedProperty)
+		{
+			guard let (receivedRecord, erasedToConcreteExistential) = recordToPromote(for: receivedProperty) else { continue }
+			promoted.append(MockRootPromotionPlan.PromotedChild(
+				property: mockedTypeSpellings.spelling(of: receivedProperty),
+				record: receivedRecord,
+				erasedToConcreteExistential: erasedToConcreteExistential,
+			))
+		}
+		return MockRootPromotionPlan(
+			instantiable: instantiable,
+			rootRecord: rootRecord,
+			ownChildProperties: ownChildProperties,
+			promoted: inOrderTheMockTreeFirstReceives(promoted, walkingFrom: rootRecord, recordsBuiltForRequiredProperties: recordsBuiltForRequiredProperties, rows: rows),
+			allReceived: allReceived,
+			allOnlyIfAvailable: allOnlyIfAvailable,
+			allRequired: allRequired,
+			surfacedByPublicMockCalls: surfacedByPublicMockCalls,
+			recordsBuiltForRequiredProperties: recordsBuiltForRequiredProperties,
+		)
+	}
+
+	/// `promoted` in the order the mock's tree first receives them, as `inOrderTheMockTreeFirstReceives(_:walkingFrom:scopesBuiltForRequiredProperties:)`
+	/// orders the Scope path's promoted children, walking records.
+	private static func inOrderTheMockTreeFirstReceives(
+		_ promoted: [MockRootPromotionPlan.PromotedChild],
+		walkingFrom rootRecord: ScopeRecord,
+		recordsBuiltForRequiredProperties: [Property: ScopeRecord],
+		rows: some PromotionRows,
+	) -> [MockRootPromotionPlan.PromotedChild] {
+		var promotedChildIndexByReceivedProperty = [Property: Int]()
+		for (index, promotedChild) in promoted.enumerated() {
+			promotedChildIndexByReceivedProperty[promotedChild.property.asUnwrappedProperty] = index
+			if let instanceProperty = promotedChild.property.asLazilyInstantiatedInstanceProperty {
+				promotedChildIndexByReceivedProperty[instanceProperty.asUnwrappedProperty] = index
+			}
+		}
+		var orderedIndices = [Int]()
+		var orderedIndexSet = Set<Int>()
+		var walkedRecords = Set<ObjectIdentifier>()
+		var receivedProperties = [Property]()
+		var fillRecords = [ScopeRecord]()
+		func walk(_ walkRoot: ScopeRecord) {
+			var recordsToWalk = [walkRoot]
+			while let record = recordsToWalk.popLast() {
+				guard orderedIndices.count < promoted.count else { return }
+				guard walkedRecords.insert(ObjectIdentifier(record)).inserted else { continue }
+				for dependency in rows.dependencies(of: record) {
+					let receivedProperty: Property? = switch dependency.source {
+					case .received:
+						dependency.property
+					case let .aliased(fulfillingProperty, _, _):
+						fulfillingProperty
+					case .instantiated, .forwarded:
+						nil
+					}
+					if let receivedProperty {
+						receivedProperties.append(receivedProperty)
+						if let index = promotedChildIndexByReceivedProperty[receivedProperty.asUnwrappedProperty], orderedIndexSet.insert(index).inserted {
+							orderedIndices.append(index)
+						}
+					}
+				}
+				// The record walked next is the last one on the stack, so the first child goes last.
+				recordsToWalk.append(contentsOf: rows.children(of: record).reversed())
+				fillRecords.append(contentsOf: rows.fills(of: record))
+			}
+		}
+		walk(rootRecord)
+		var receivedPropertyIndex = 0
+		var fillRecordIndex = 0
+		while orderedIndices.count < promoted.count,
+		      receivedPropertyIndex < receivedProperties.count || fillRecordIndex < fillRecords.count
+		{
+			if receivedPropertyIndex < receivedProperties.count {
+				if let builtRecord = recordsBuiltForRequiredProperties[receivedProperties[receivedPropertyIndex]] {
+					walk(builtRecord)
+				}
+				receivedPropertyIndex += 1
+			} else {
+				walk(fillRecords[fillRecordIndex])
+				fillRecordIndex += 1
+			}
+		}
+		return orderedIndices.map { promoted[$0] }
+	}
+}
