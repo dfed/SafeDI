@@ -149,8 +149,18 @@ extension TypeKeyLayout {
 					      let pathType = type(of: expected, label: fulfillingProperty.label),
 					      typeModeType.asSource == pathType.asSource
 					else { return false }
+				case let .function(record, _):
+					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
+					// read here; its own statements are its body's, checked as every body's are.
+					for position in record.listedReads.indices {
+						let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: index, position: position)) {
+							isNilAtEveryMember(owner: owner, functionStatement: index, read: position)
+						}
+						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
+					}
 				case let .built(child):
-					guard checkCall(of: child, from: body, at: index, closer: nil) else { return false }
+					// A place that declares only its function makes no call of it: its closers' calls are checked.
+					guard bodies[child].record?.declaresOnlyItsFunction == true || checkCall(of: child, from: body, at: index, closer: nil) else { return false }
 				case let .closer(record, target):
 					guard checkCall(of: target, from: body, at: index, closer: record) else { return false }
 				}
@@ -201,6 +211,15 @@ extension TypeKeyLayout {
 			return false
 		}
 		return true
+	}
+
+	/// Whether the read at `position` of the statement at `index`, which declares a function a place written as text declares,
+	/// is `nil` in every member of `owner`'s class, as `isNilAtEveryMember(owner:aliasStatement:read:)` judges a text place's.
+	func isNilAtEveryMember(owner: Int, functionStatement index: Int, read position: Int) -> Bool {
+		!statements(at: index, ofEveryMemberOf: owner).contains { statement in
+			guard case let .function(record, _) = statement else { return false }
+			return record.listedReads[position].source != .nil
+		}
 	}
 
 	/// The statement at `index` of each member of `owner`'s class, or of the root's body.
@@ -273,8 +292,10 @@ extension TypeKeyLayout {
 	/// place: a member of a loop of builders calling a sibling's. Any other closer calls an enclosing place's function or a
 	/// statement the view's key pins (`KeyedDeclaration.absolute`).
 	func closesOnSibling(_ closer: ClosingPlaceRecord, from body: Int) -> Bool {
-		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`).
-		guard closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
+		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`). A function
+		// a place written as text declares is no place: its closers pass what it reads where it is declared, as any closer's
+		// call is checked.
+		guard bodies[body].callingFunction == nil, closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
 		return declaringBody == bodies[body].parent
 	}
 
