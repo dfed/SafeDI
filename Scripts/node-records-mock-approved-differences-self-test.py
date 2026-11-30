@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, and 49), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -403,6 +403,19 @@ CASES = [
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
+    # entry 49 (lead, 11-30): a lazy instance a cycle of builders is handed, created at the builder call in the walk
+    ('49', 'a call from outside the cycle hands another wrapper',
+     once('__safeDI_t3Builder(lazyT5: lazyT5, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))',
+          '__safeDI_t3Builder(lazyT5: lazyT5_, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))')),
+    ('49', 'a call along the cycle hands the instance where the walk closes on it',
+     once('__safeDI_t3Builder(lazyT5: lazyT5, __safeDI_entered: __safeDI_entered.entering(0, S16_T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(lazyT5: lazyT5.instance, __safeDI_entered: __safeDI_entered.entering(0, S16_T3.SafeDIMockConfiguration()))')),
+    ('49', 'a function along the cycle hands the wrapper itself to its initializer',
+     once('S16_T0(t3Builder: t3Builder, t4Builder: t4Builder, lazyT5: lazyT5.instance)', 'S16_T0(t3Builder: t3Builder, t4Builder: t4Builder, lazyT5: lazyT5)')),
+    ('49', 'the walk’s function on the cycle takes the wrapper',
+     once('func __safeDI_t3Builder(lazyT5: S16_T5) -> S16_T3 {', 'func __safeDI_t3Builder(lazyT5: LazilyInstantiated<S16_T5>) -> S16_T3 {'), 'walk'),
+    ('49', 'a function along the cycle binds the label again, in both texts',
+     bound_again_in('__safeDI_t2Builder', 'let lazyT5 = S16_T5()'), 'both'),
 ]
 
 
