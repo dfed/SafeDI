@@ -1112,6 +1112,12 @@ public actor DependencyTreeGenerator {
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			worldWalk = nil
 			if let nodeRecordsLayout {
+				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
+				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
+				// count none of it.
+				if let observer = ConstructionMemoOracle.observer {
+					observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
+				}
 				// The work of building the tree a test compares is no run's, so the tests that count a run's work count
 				// none of it.
 				let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) {
