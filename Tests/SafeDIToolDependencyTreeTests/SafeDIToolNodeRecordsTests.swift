@@ -43,6 +43,63 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
+		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
+		// world only while that root's records are made, so the module's type facts keep none of them for the roots after
+		// it: a kept world is alive until the last root is planned, and twenty roots would hold twenty at once.
+		let rootDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+		let rootFile = rootDirectory.appendingPathComponent("Roots.swift")
+		try ((0..<20).map { index in
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root\(index): Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+			    @Instantiated let service: Service
+			}
+			"""
+		} + [
+			"""
+			@Instantiable
+			public struct Service: Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+			    @Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Store: Instantiable {
+			    public init() {}
+			}
+			""",
+		]).joined(separator: "\n").write(to: rootFile, atomically: true, encoding: .utf8)
+		let swiftFileCSV = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try rootFile.relativePath.write(to: swiftFileCSV, atomically: true, encoding: .utf8)
+		let combinedOutput = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString + ".swift")
+		filesToDelete += [rootDirectory, swiftFileCSV, combinedOutput]
+		let arguments = [swiftFileCSV.relativePath, "--combined-output", combinedOutput.relativePath, "--module-name", "Example"]
+
+		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
+		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+		try await Task.detached {
+			try await NodeRecordsObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await Generate.parse(arguments).run()
+			}
+		}.value
+		continuation.finish()
+		var heldWorldCounts = [Int]()
+		for await heldWorldCount in stream {
+			heldWorldCounts.append(heldWorldCount)
+		}
+		#expect(heldWorldCounts == [0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenOneNodeIsBuiltAtTwoPlaces() async throws {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.sharedLoggerFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
