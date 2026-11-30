@@ -12704,10 +12704,8 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		// manual `generate --swift-manifest` after source edits would
 		// emit output derived from stale parse results.
 		//
-		// Because fresh parse produces absolute `sourceFilePath` values
-		// while scan's manifest stores project-relative `inputFilePath`
-		// values, bypass → fresh parse → `ManifestError.rootNotInManifest`,
-		// which is our observable signal that the bypass fired.
+		// The file is edited after scan to give the root a dependency, so the generated code builds it only where
+		// `generate` parsed the file again: the cache holds the root without one.
 		let projectRoot = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
 		try FileManager.default.createDirectory(at: projectRoot, withIntermediateDirectories: true)
 		let rootFile = projectRoot.appendingPathComponent("Root.swift")
@@ -12726,7 +12724,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		let outputDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
 		try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 		let manifestFile = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString + ".json")
-		filesToDelete += [projectRoot, swiftFileCSV, outputDirectory, manifestFile]
+		filesToDelete += [projectRoot, swiftFileCSV, outputDirectory, manifestFile, scannedModuleInfoURL(forManifestPath: manifestFile.path)]
 
 		try await (Scan.parse([
 			"--input-sources-file", swiftFileCSV.path,
@@ -12735,27 +12733,51 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 			"--manifest-file", manifestFile.path,
 		])).run()
 
-		// Touch the source AFTER scan so its modification time differs from the one scan recorded.
+		// Edit the source AFTER scan, and move its modification time so that it differs from the one scan recorded.
+		try """
+		import SafeDI
+
+		@Instantiable(isRoot: true)
+		public struct Root: Instantiable {
+		    public init(dependency: Dependency) {
+		        self.dependency = dependency
+		    }
+		    @Instantiated let dependency: Dependency
+		}
+
+		@Instantiable
+		public struct Dependency: Instantiable {
+		    public init() {}
+		}
+		""".write(to: rootFile, atomically: true, encoding: .utf8)
 		try FileManager.default.setAttributes(
 			[.modificationDate: Date().addingTimeInterval(60)],
 			ofItemAtPath: rootFile.path,
 		)
 
-		// Generate should bypass the stale cache and re-parse. The fresh
-		// parse produces an absolute `sourceFilePath` that doesn't match
-		// the manifest's relative `inputFilePath`, so we expect a
-		// `ManifestError.rootNotInManifest`. That error is exactly what
-		// confirms the bypass fired — on a cache-hit, the normalized
-		// cached paths would match the manifest and generate would
-		// succeed.
-		await assertThrowsError(
-			"Found @\(InstantiableVisitor.macroName)(isRoot: true) in '\(rootFile.path)', but this file is not listed in the manifest’s dependencyTreeGeneration. SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #SafeDIConfiguration in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it. A hand-written manifest must list the file, or the type must not be a root.",
-		) {
-			try await (Generate.parse([
-				swiftFileCSV.path,
-				"--swift-manifest", manifestFile.path,
-			])).run()
+		try await (Generate.parse([
+			swiftFileCSV.path,
+			"--swift-manifest", manifestFile.path,
+		])).run()
+
+		let manifest = try JSONDecoder().decode(
+			SafeDIToolManifest.self,
+			from: Data(contentsOf: manifestFile),
+		)
+		let rootOutputPath = try #require(manifest.dependencyTreeGeneration.first?.outputFilePath)
+		let generated = try String(contentsOfFile: rootOutputPath, encoding: .utf8)
+		#expect(generated == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public init() {
+		        let dependency = Dependency()
+		        self.init(dependency: dependency)
+		    }
 		}
+		""")
 	}
 
 	@Test
