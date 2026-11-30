@@ -229,6 +229,10 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
+		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
+		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
+		case joiningCycleLabelsNoCallAnswers
 	}
 
 	/// The step that did the work.

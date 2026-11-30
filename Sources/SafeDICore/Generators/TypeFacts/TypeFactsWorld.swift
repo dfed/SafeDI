@@ -330,6 +330,8 @@ protocol TypeFactsWorld {
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
 	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+	/// The ID of the label spelled `text`, or `nil` where no declaration or read of the world has it.
+	func labelID(spelled text: String) -> WorldLabelID?
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
@@ -595,6 +597,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
+	}
+
+	func labelID(spelled text: String) -> WorldLabelID? {
+		GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters).existingID(of: text)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {

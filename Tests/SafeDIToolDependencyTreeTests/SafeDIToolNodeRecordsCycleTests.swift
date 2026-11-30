@@ -1750,11 +1750,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTreeThatPassesNilAtCloser_whenCycleMemberReceivesOnlyIfAvailableWhatCloserIsBuilding() async throws {
+	mutating func generate_laysOutRoot_whenCloserPassesNilToCycleMemberReceivingOnlyIfAvailableWhatCloserIsBuilding() async throws {
 		// `A`, on the cycle `Theme` closes on `aBuilder`, receives `theme` only if available. `Root` declares none, so its
 		// call passes `nil`; `Theme`’s call that closes the cycle is inside the `theme` `Mid` is still building, so it
 		// passes `nil` too. The tree's place takes `theme` as a cycle parameter that every call passes `nil`, which the
-		// facts answer as no parameter, so the world keeps its tree.
+		// facts answer as no parameter: the records take it as today's tree does, and lay the root out.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1807,7 +1807,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -2002,6 +2002,67 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each variant's parameters are folded once, however many calls and places ask for them.
 		#expect(workByFamilyCount == [950, 1_900, 3_800, 7_600])
+	}
+
+	@Test
+	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
+		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
+		// `Screen`'s function takes `mark`, which `Flow` declares between in another form, so every call passes `nil`.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .joiningCycleLabelsNoCallAnswers, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.otherFormBetweenFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each variant's labels are joined once, however many calls and places ask for them.
+		#expect(workByFamilyCount == [100, 200, 400, 800])
+	}
+
+	/// A root that builds `count` families of a cycle `Screen -> Flow -> Detail -> Screen`, whose `Flow` forwards
+	/// `mark: Mark?` and whose `Detail` receives `mark: Stamp?` only if available.
+	private static func otherFormBetweenFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties.append((label: "screenBuilderx\(family)", type: "Instantiator<Screenx\(family)>"))
+			families += """
+			@Instantiable public final class Screenx\(family): Instantiable {
+			    @Instantiated let flowBuilder: Instantiator<Flowx\(family)>
+			    public init(flowBuilder: Instantiator<Flowx\(family)>) { self.flowBuilder = flowBuilder }
+			}
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Forwarded let mark: Markx\(family)?
+			    @Instantiated let detailBuilder: Instantiator<Detailx\(family)>
+			    public init(mark: Markx\(family)?, detailBuilder: Instantiator<Detailx\(family)>) { self.mark = mark; self.detailBuilder = detailBuilder }
+			}
+			@Instantiable public final class Detailx\(family): Instantiable {
+			    @Received(onlyIfAvailable: true) let mark: Stampx\(family)?
+			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
+			    public init(mark: Stampx\(family)?, screenBuilder: Instantiator<Screenx\(family)>) { self.mark = mark; self.screenBuilder = screenBuilder }
+			}
+			public final class Markx\(family) {}
+			public final class Stampx\(family) {}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
 	}
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
