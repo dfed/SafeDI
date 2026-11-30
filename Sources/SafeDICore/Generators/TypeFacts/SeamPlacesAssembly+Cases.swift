@@ -278,12 +278,9 @@ extension SeamPlacesLevelAssembly {
 				} else {
 					read.insert(spelled(graphDeclaration.field.declaringType, graphDeclaration.field.property))
 				}
-			case .callersOwn:
-				read.insert("caller’s own")
-			case .uncarried, .boundOutsideSendableFunction:
-				if let uncarried = query.uncarriedDeclaration(of: answer, at: caseIndex) {
-					read.insert(spelled(uncarried.declaringType, uncarried.property))
-				}
+			case .callersOwn, .uncarried, .boundOutsideSendableFunction:
+				// An answer the seam's root leaves to its caller is the one of these that names no declaration.
+				read.insert(query.uncarriedDeclaration(of: answer, at: caseIndex).map { spelled($0.declaringType, $0.property) } ?? "caller’s own")
 			}
 		}
 		return read.sorted()
@@ -356,7 +353,7 @@ extension SeamPlacesLevelAssembly {
 		let alike = storedCounts.reduce(0) { $0 + min($1.value, assembledCounts[$1.key] ?? 0) }
 		// What the stored cases carry beyond these fields, which the assembly does not give yet.
 		let withAdditions = places.cases.count { placeCase in
-			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.uncarriedReplacedOnPathsToCalls.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
+			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
 		}
 		let order = stored == assembled ? "same order" : Set(stored) == Set(assembled) && stored.count == assembled.count ? "order differs" : "cases differ"
 		var lapDifferences = [String]()

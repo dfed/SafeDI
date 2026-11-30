@@ -27,22 +27,38 @@ struct SeamHolePathPlace: Hashable {
 }
 
 extension NodeRecords {
+	/// The holes the walk from the root places along more than one path: the sum of the paths to each of a hole's variants
+	/// along the bodies' places. A call that closes a cycle places nothing: it calls the function of a place above it, whose
+	/// text every level of the cycle shares, so a hole beneath that place is one place however often the cycle re-enters it.
+	/// Each count stops at two, so the walk is linear in the bodies' entries.
+	/// - Parameter postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
+	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], in world: some NodeRecordSources) -> Set<DeclarationID> {
+		var pathCounts = [UInt8](repeating: 0, count: world.variantCount)
+		pathCounts[Int(world.rootVariant)] = 1
+		var pathCountsByHole = [DeclarationID: UInt8]()
+		for variant in [world.rootVariant] + postOrder.reversed() {
+			let pathCount = pathCounts[Int(variant)]
+			for case let .place(callee) in entries[Int(variant)] {
+				pathCounts[Int(callee)] = min(2, pathCounts[Int(callee)] + pathCount)
+			}
+			let declaration = world.declaration(of: variant)
+			guard kinds[Int(declaration)] == .seamHole else { continue }
+			pathCountsByHole[declaration] = min(2, pathCountsByHole[declaration, default: 0] + pathCount)
+		}
+		return Set(pathCountsByHole.compactMap { $0.value > 1 ? $0.key : nil })
+	}
+
 	/// Which variants are placed once for each path the tree reaches them along (`placesOfHolesOnSeveralPaths`): a hole
 	/// in `holesOnSeveralPaths`, and every variant whose body holds the place of one such variant. `nil` where no hole is
-	/// reached along several paths. In a world with a cycle, a variant placed per path is on no cycle and closes no call on
-	/// a place above it, so that no cycle's function, whose place the walk shares, holds it: a world where a route to such
-	/// a hole meets a cycle keeps its tree.
-	/// - Parameters:
-	///   - postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
-	///   - variantsClosedOn: The variants above each variant that a call in its tree closes a cycle on.
+	/// reached along several paths. A variant on a cycle is placed per path as any other: each of its places declares the
+	/// cycle's function, which the calls beneath it that close the cycle call, as the tree declares one on each path.
+	/// - Parameter postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
 	static func variantsPlacedPerPath(
 		holesOnSeveralPaths: Set<DeclarationID>,
 		entries: [[BodyEntry]],
 		postOrder: [VariantID],
-		holdsCycle: Bool,
-		variantsClosedOn: [Set<VariantID>],
 		in world: some NodeRecordSources,
-	) throws(NodeRecordRefusal) -> [Bool]? {
+	) -> [Bool]? {
 		guard !holesOnSeveralPaths.isEmpty else { return nil }
 		var isPlacedPerPath = [Bool](repeating: false, count: world.variantCount)
 		for variant in postOrder + [world.rootVariant] {
@@ -54,10 +70,6 @@ extension NodeRecords {
 					false
 				}
 			}
-			// A call in its body that closes a cycle closes it on the variant itself, which is then on the cycle, or on one above.
-			guard holdsCycle, isPlacedPerPath[Int(variant)] else { continue }
-			let isOutsideEveryCycle = !world.isOnCycle(world.declaration(of: variant)) && variantsClosedOn[Int(variant)].isEmpty
-			guard isOutsideEveryCycle else { throw .holeOnSeveralPaths }
 		}
 		return isPlacedPerPath
 	}
@@ -72,8 +84,7 @@ extension NodeRecords {
 	///   - makePlace: The place of a variant at the path given, from its body's places by variant, and what the scopes
 	///     above it hold as the instances of `LazilyInstantiated` properties; for a hole, its site's code.
 	///   - rootBody: The root's body, from its body's places by variant.
-	/// - Throws: `holeOnSeveralPaths` where the path to a hole is no site of the seam's signature; what `makePlace` and
-	///   `rootBody` throw.
+	/// - Throws: What `makePlace` and `rootBody` throw.
 	static func placesOfHolesOnSeveralPaths<RootBody>(
 		isPlacedPerPath: [Bool],
 		entries: [[BodyEntry]],
@@ -89,6 +100,17 @@ extension NodeRecords {
 		var siteIDBySitePath = [[Property]: SeamSiteID]()
 		for (ordinal, sitePath) in seamHoles.sitePathsInWalkOrder.enumerated() where siteIDBySitePath[sitePath] == nil {
 			siteIDBySitePath[sitePath] = SeamSiteID(ordinal: Int32(ordinal))
+		}
+		var unsitedPathCount: Int32 = 0
+		func siteID(of sitePath: [Property]) -> SeamSiteID {
+			if let site = siteIDBySitePath[sitePath] {
+				return site
+			} else {
+				let site = SeamSiteID(ordinal: Int32(seamHoles.sitePathsInWalkOrder.count) + unsitedPathCount)
+				unsitedPathCount += 1
+				siteIDBySitePath[sitePath] = site
+				return site
+			}
 		}
 		var placesBySite = [SeamHolePathPlace: GeneratedCode]()
 		var holePlaceCount = 0
@@ -126,12 +148,9 @@ extension NodeRecords {
 				}
 				stack.removeLast()
 				let isHole = kinds[Int(world.declaration(of: top.variant))] == .seamHole
-				let site: SeamSiteID? = if isHole {
-					siteIDBySitePath[sitePath]
-				} else {
-					top.firstSite
-				}
-				guard let site else { throw NodeRecordRefusal.holeOnSeveralPaths }
+				// A hole is keyed by its site, and any other place by the first site beneath it. A hole no site of the
+				// signature holds, as in a root's world that is no seam's, is keyed by its path, after the sites.
+				let site = (isHole ? nil : top.firstSite) ?? siteID(of: sitePath)
 				let made = try makePlace(top.variant, childPlaces(of: top), sitePath, top.instancePropertiesAbove)
 				placesBySite[SeamHolePathPlace(variant: top.variant, site: site)] = made.place
 				holePlaceCount += isHole ? 1 : 0

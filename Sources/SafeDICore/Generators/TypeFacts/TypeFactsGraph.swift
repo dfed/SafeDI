@@ -802,7 +802,13 @@ struct TypeFactsGraph: Sendable {
 		var fillFields = [TypeFactsFillField]()
 		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
+		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
+		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
+		// fill key in the place's path.
+		var fillCaseKeys = TypeFactsInterner<String>()
+		var fillCaseKeyIDs = [Int32]()
 		for (edge, hole) in fillHoles {
+			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
 			let source = Self.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
 			let stackStart = Int32(fillPathEntries.count)
@@ -962,6 +968,33 @@ struct TypeFactsGraph: Sendable {
 		self.parentOffsets = parentOffsets
 		self.parents = parents
 		self.fills = fills
+		// A place is a hole a tree builds: in a mock's tree every hole, elsewhere a hole that is not `nil`, an optional one
+		// that nothing fulfills (`ScopeGeneratorUnderConstruction.addHoleGenerator`). A call that passes a place up leads to
+		// it too.
+		drawnFills = TypeFactsDrawnFills(
+			graph: graph,
+			fills: fills,
+			caseKeys: fillCaseKeyIDs,
+			caseKeyCount: fillCaseKeys.values.count,
+			keyCount: fillKeys.values.count,
+			nodeLeadsToPlace: zip(nodes, frontiers).map { node, frontier in
+				switch node.key.leaf {
+				case .hole:
+					forMockGeneration || node.property?.typeDescription.isOptional == false
+				case .alias:
+					false
+				case .none:
+					frontier == nil && node.scope.holeArguments.contains { argument in
+						switch argument {
+						case .passUp:
+							true
+						case .fill:
+							false
+						}
+					}
+				}
+			},
+		)
 		self.fillPathEntries = fillPathEntries
 		self.fillFields = fillFields
 		refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
@@ -2104,6 +2137,9 @@ struct TypeFactsGraph: Sendable {
 	let parents: [TypeFactsParent]
 	/// The fills of every call, in edge order.
 	let fills: [TypeFactsFill]
+	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
+	/// re-enter (`TypeFactsDrawnFills`).
+	let drawnFills: TypeFactsDrawnFills
 	/// Every fill's path, each fill's in a run.
 	let fillPathEntries: [TypeFactsFillPathEntry]
 	/// The fields every fill binds, each fill's in a run, in their declared order.

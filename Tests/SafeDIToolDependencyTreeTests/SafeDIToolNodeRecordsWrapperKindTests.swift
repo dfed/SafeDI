@@ -473,6 +473,114 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEachFormInAFunctionOfItsOwn_whenRootBuildsATypeAsAValueAndErasedLazilyThroughARename() async throws {
+		// `Root` builds `Child` as the value `child` and, erased to `AnyChild`, lazily as `lazyChild`, and `Child` reads
+		// `childBuilder` through a rename: the tree builds each in a function of its own, so the records do too.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.twoFormsSource(.valueAndErasedLazy, rename: true)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_childBuilder() -> Child {
+			            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+			            let childBuilderAlias: Instantiator<Child> = childBuilder // Declared as Child.childBuilderAlias
+			            return Child(childBuilderAlias: childBuilderAlias)
+			        }
+			        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+			        func __safeDI_builder() -> Other {
+			            Other()
+			        }
+			        let builder = Instantiator<Other>(__safeDI_builder)
+			        func __safeDI_child() -> Child {
+			            let childBuilderAlias: Instantiator<Child> = childBuilder // Declared as Child.childBuilderAlias
+			            return Child(childBuilderAlias: childBuilderAlias)
+			        }
+			        let child: Child = __safeDI_child()
+			        func __safeDI_lazyChild() -> Child {
+			            let childBuilderAlias: Instantiator<Child> = childBuilder // Declared as Child.childBuilderAlias
+			            return Child(childBuilderAlias: childBuilderAlias)
+			        }
+			        let lazyChild = LazilyInstantiated<AnyChild> {
+			            AnyChild(__safeDI_lazyChild())
+			        }
+			        self.init(childBuilder: childBuilder, builder: builder, child: child, lazyChild: lazyChild)
+			    }
+			}
+			""",
+		])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: TwoFormsOfOneType.allCases, [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenRootBuildsATypeInTwoFormsOneErased(forms: TwoFormsOfOneType, rename: Bool) async throws {
+		// `Root` builds `Child` in two forms, the second erased to `AnyChild`, and `Child` reads `childBuilder`, through a
+		// rename or not: the records write each form's function as the tree does.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.twoFormsSource(forms, rename: rename)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	/// The two forms `Root` builds `Child` in, the second erased to `AnyChild` (`fulfilledByType: "Child",
+	/// erasedToConcreteExistential: true`).
+	enum TwoFormsOfOneType: String, CaseIterable, CustomTestStringConvertible {
+		/// A value, and erased in a `LazilyInstantiated`.
+		case valueAndErasedLazy
+		/// A value, and an erased value.
+		case valueAndErased
+		/// A `LazilyInstantiated`, and erased in another.
+		case lazyAndErasedLazy
+		/// A `SendableLazilyInstantiated`, and erased in another, with every type `Sendable`.
+		case sendableLazyAndErasedSendableLazy
+
+		var testDescription: String {
+			rawValue
+		}
+	}
+
+	/// `Root`, which builds `Child` in `forms` beside an `Instantiator` of `Other`, and `Child`, which reads `Root`'s
+	/// builder of itself, through a rename where `rename` holds.
+	private static func twoFormsSource(_ forms: TwoFormsOfOneType, rename: Bool) -> String {
+		let isSendable = forms == .sendableLazyAndErasedSendableLazy
+		let builder = isSendable ? "SendableInstantiator" : "Instantiator"
+		let conformances = isSendable ? "Instantiable, Sendable" : "Instantiable"
+		let (first, second) = switch forms {
+		case .valueAndErasedLazy: ("Child", "LazilyInstantiated<AnyChild>")
+		case .valueAndErased: ("Child", "AnyChild")
+		case .lazyAndErasedLazy: ("LazilyInstantiated<Child>", "LazilyInstantiated<AnyChild>")
+		case .sendableLazyAndErasedSendableLazy: ("SendableLazilyInstantiated<Child>", "SendableLazilyInstantiated<AnyChild>")
+		}
+		let childReceives = rename
+			? "@Received(fulfilledByDependencyNamed: \"childBuilder\", ofType: \(builder)<Child>.self) let childBuilderAlias: \(builder)<Child>\n    public init(childBuilderAlias: \(builder)<Child>) { self.childBuilderAlias = childBuilderAlias }"
+			: "@Received let childBuilder: \(builder)<Child>\n    public init(childBuilder: \(builder)<Child>) { self.childBuilder = childBuilder }"
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let childBuilder: \(builder)<Child>
+		    @Instantiated let builder: \(builder)<Other>
+		    @Instantiated let child: \(first)
+		    @Instantiated(fulfilledByType: "Child", erasedToConcreteExistential: true) let lazyChild: \(second)
+		    public init(childBuilder: \(builder)<Child>, builder: \(builder)<Other>, child: \(first), lazyChild: \(second)) { self.childBuilder = childBuilder; self.builder = builder; self.child = child; self.lazyChild = lazyChild }
+		}
+		@Instantiable public final class Child: \(conformances) {
+		    \(childReceives)
+		}
+		public final class AnyChild\(isSendable ? ": Sendable" : "") {
+		    public init(_ child: Child) { self.child = child }
+		    let child: Child
+		}
+		@Instantiable public final class Other: \(conformances) {
+		    public init() {}
+		}
+		"""
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenEachInstantiatorIsReadInTheFunctionThatDeclaresIt() async throws {
 		// A `@Sendable` function captures no wrapper here: `rowBuilder` is declared inside the function that reads it, which
 		// names only the function that builds a row, laid out once beside it, and `footerBuilder` is read outside every
