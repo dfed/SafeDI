@@ -305,6 +305,27 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_namesSendableFunctionApart_whenAnotherFunctionHasItsBindingsName() {
+		// A function of the root's body already has the `@Sendable` place's name, so the tree names its function apart
+		// (base corpus seed 4860).
+		let besideFunction = """
+		        func __safeDI_sendableBuilder() -> T4 {
+		            return T4()
+		        }
+		        let otherBuilder = Instantiator<T4>(__safeDI_sendableBuilder)
+
+		"""
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n", with: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n" + besideFunction)
+		let treeText = Self.sharedCycleFunctionTreeText
+			.replacingOccurrences(of: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n", with: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n" + besideFunction)
+			.replacingOccurrences(of: "__safeDI_sendableBuilder() -> T3", with: "__safeDI_sendableBuilder_() -> T3")
+			.replacingOccurrences(of: "Instantiator<T3>(__safeDI_sendableBuilder)", with: "Instantiator<T3>(__safeDI_sendableBuilder_)")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionRecordsText)
+		#expect(treeText.contains("SendableInstantiator<T3>(__safeDI_sendableBuilder_)"))
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
+	}
+
+	@Test
 	func rewrite_returnsNil_whenPlainFunctionsBodyIsNotTheSendableFunctions() {
 		// The plain builder's function builds `T3` with another argument, so it is not the shared function's body.
 		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: """
