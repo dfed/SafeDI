@@ -1124,7 +1124,8 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenTreeCallsAnotherModulesPublicMock() async throws {
+	mutating func treeNames_answers_whenTreeCallsAnotherModulesPublicMockThatBindsNothing() async throws {
+		// The call fills no builder, passes none up and receives nothing only if available, so the world names it as a leaf.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -1160,7 +1161,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		let reports = try await observingReports { filesToDelete in
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["callOrPlace"])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
 	}
 
 	// MARK: Private
