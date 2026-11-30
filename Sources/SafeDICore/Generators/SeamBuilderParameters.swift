@@ -3469,9 +3469,37 @@ extension DependencyTreeGenerator {
 			}
 		}
 		appendPlacesStoodFor()
+		return findingsOfCasesNestedByType(
+			caseKeys: caseKeys,
+			placesByCaseKey: placesByCaseKey,
+			emittingFillByCaseKey: emittingFillByCaseKey.compactMapValues { fill in
+				fill.children.first.map { child in
+					EmittingFill(
+						readsLabel: { label in child.receivedProperties.contains { $0.label == label } || child.fieldsCarriedBySites.contains { $0.label == label } },
+						firstPlaceBuilt: { firstPlaceBuilt(inFill: fill) },
+					)
+				}
+			},
+			calledBuilders: calledBuilders,
+			callerModule: callerModule,
+		)
+	}
+
+	/// What the findings of a case nested by type read of the fill that generates its code: whether its tree reads a label,
+	/// as a receive it resolves outside the fill or a field a site in it carries, and the first place its tree builds or a
+	/// call in it passes up (`firstPlaceBuilt(inFill:)`).
+	struct EmittingFill {
+		let readsLabel: (String) -> Bool
+		let firstPlaceBuilt: () -> DependencyTreeGeneratorError.FillFinding.PlaceInsideFill?
+	}
+
+	/// The findings of the cases nested by type a call fills, each case's places in the order of the call's arguments, the
+	/// cases in the order of their first places, read from the tree (`findingsOfCasesNestedByType(filledBy:standingFor:calledBuilders:callerModule:)`)
+	/// or from the world (`FillFindingsFromFacts`). A case whose code no fill generates has no findings.
+	static func findingsOfCasesNestedByType(caseKeys: [String], placesByCaseKey: [String: [SeamSignature.Hole]], emittingFillByCaseKey: [String: EmittingFill], calledBuilders: CalledBuilders?, callerModule: ModuleIdentity) -> [DependencyTreeGeneratorError.FillFinding] {
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
 		for caseKey in caseKeys {
-			guard let places = placesByCaseKey[caseKey], let firstPlace = places.first, let child = emittingFillByCaseKey[caseKey]?.children.first else { continue }
+			guard let places = placesByCaseKey[caseKey], let firstPlace = places.first, let emittingFill = emittingFillByCaseKey[caseKey] else { continue }
 			// EXPERIMENT: over every route of the place graph where the call holds one, a place the call passes up over the
 			// routes of the graph of the seam whose tree holds it.
 			let holdingCases = calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.holdingCases(ofSites: places.map(\.site), in: $0.placesQuery) }
@@ -3481,9 +3509,7 @@ extension DependencyTreeGenerator {
 				ScopeGenerator.irreconcilableFields(of: places)
 			}
 			for label in irreconcilableFields.keys.sorted() {
-				guard let fields = irreconcilableFields[label],
-				      child.receivedProperties.contains(where: { $0.label == label }) || child.fieldsCarriedBySites.contains(where: { $0.label == label })
-				else { continue }
+				guard let fields = irreconcilableFields[label], emittingFill.readsLabel(label) else { continue }
 				findings.append(.init(hole: firstPlace, kind: .fieldFormsDifferBetweenPlaces(label: label, fields: fields, seamModule: firstPlace.scopeSeamModule)))
 			}
 			// The fill takes the scope value the inner seam handed it (`Scope.Fill.innerScopeParameter`), which the dispatchers
@@ -3491,10 +3517,7 @@ extension DependencyTreeGenerator {
 			// that value where its tree builds a place or a call that passes one up, which the walk finds, whatever kind of place
 			// the call is to the place graph: a fulfilling call made in a `@Sendable` fill is a plain place there
 			// (`SeamDeclarationGraph.placeHolding`), and its fill is reached from both root enums all the same.
-			if let emittingFill = emittingFillByCaseKey[caseKey],
-			   Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1,
-			   let place = firstPlaceBuilt(inFill: emittingFill)
-			{
+			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, let place = emittingFill.firstPlaceBuilt() {
 				findings.append(.init(hole: firstPlace, kind: .placeInsideFillOfCaseOfBothRootEnums(place: place, callerModule: callerModule, seamModule: firstPlace.scopeSeamModule)))
 			}
 		}
