@@ -50,6 +50,9 @@ that holds the place already declares a function of that name: the records decla
 body under one name no body of the world gives a function or refers to, `_` appended until it is free, where the
 walk names it apart in one body and under its label in the other) has no rewrite: the values are the walk's
 (SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
+65 (a fill body the walk declares once in the mock's body as `__safeDI_fillBody_<hash>()`, called as the whole
+body of each function that fills the hole, the records write in place in each of those functions) reads the walk's
+declaration, only where the body reads no name it does not declare.
 """
 import collections
 import re
@@ -1890,7 +1893,8 @@ def e49(text,walk):
     # `label.instance` where the value is read. The rewrite writes the walk's form: the parameter's type in each
     # function that is handed the wrapper along the cycle, the plain label where `.instance` was read, and
     # `.instance` at each call from outside the cycle. Only where some function the walk declares with the name
-    # declares `label: T` and none declares the wrapper; a function joins only where every call of it hands the
+    # declares `label: T`, or every one declares `label: T?` (a node beneath receives the label only if available,
+    # and the rewrite then writes that spelling), and none declares the wrapper; a function joins only where every call of it hands the
     # label under its own name from inside a function that already joined, and every read of the label in a
     # function that joined is `label.instance` or that argument of a call of a function that joined. Anything else,
     # and a function that joined binding the label again, leaves the texts different.
@@ -1922,7 +1926,11 @@ def e49(text,walk):
         if len(found)!=1: continue
         for label,(parameter,of) in lazy_parameters(found[0]).items():
             theirs=walk_parameters.get(name,[])
-            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
+            # the walk takes the instance as declared, or optional where a node it builds receives the label only if
+            # available: one spelling in every function the walk declares with the name
+            spellings=[spelling for spelling in (of,of+'?') if theirs and all(label+': '+spelling in declared and parameter not in declared for declared in theirs)]
+            if len(spellings)!=1: continue
+            walk_of=spellings[0]
             joined={name:found[0]}
             grew=True
             while grew:
@@ -1952,7 +1960,7 @@ def e49(text,walk):
             for other,i in joined.items():
                 for k in range(i+1,block_end(lines,i)): lines[k]=instance.sub(label,lines[k])
                 f=FUNC.match(lines[i])
-                parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+                parameters=[label+': '+walk_of if p==parameter else p for p in split_top(f.group(4))]
                 lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
     return '\n'.join(lines)
 e49=per_mock(e49)
@@ -2133,7 +2141,64 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+FILL_BODY=re.compile(r'^( *)((?:@Sendable nonisolated )?func )(__safeDI_fillBody_\w+)\(\)( -> .+) \{$')
+FILL_BODY_KEYWORDS=frozenset(('let','var','return','func','if','else','guard','try','await','any','some','self','nil',
+    'true','false','in','as','is','switch','case','for','while','do','catch','throw'))
+def e65_reads_only_its_own(body):
+    """whether every name the body reads, beside a type's name, is one the body itself declares: a body that reads a
+    name from around it would read another value written in place than in the mock's body, where the walk declares it"""
+    declared=set()
+    for line in body:
+        declared.update(re.findall(r'\b(?:let|var|func) (\w+)',line))
+        declared.update(re.findall(r'(\w+) in\b',line))
+    for line in body:
+        line=re.sub(r'"(?:[^"\\]|\\.)*"','""',line)
+        for name in re.findall(r'(?<![\w.$`])([a-z_]\w*)\b(?!\s*:(?!:))',line):
+            if name not in FILL_BODY_KEYWORDS and name not in declared: return False
+    return True
+def e65(text,walk):
+    # entry 65 (lead, 2026-11-30): a fill body the walk declares once in the mock's body as a function that takes
+    # nothing, `__safeDI_fillBody_<hash>()`, and calls as the whole body of each function that fills the hole, the
+    # records write in place, as the body of each of those functions. The rewrite reads the walk's declaration: each
+    # function of the records whose declaration is the line of a function the walk's call is the whole body of, and
+    # whose body is the walk's fill body at its depth, is given the call, and the declaration goes between the two
+    # lines the walk declares it between. Only where the body reads no name it does not declare, so the value is the
+    # one the body builds wherever it stands, and only where every call the walk makes is accounted for.
+    if '__safeDI_fillBody_' not in walk or '__safeDI_fillBody_' in text: return text
+    theirs=walk.split('\n');lines=text.split('\n')
+    for i,line in enumerate(theirs):
+        declared=FILL_BODY.match(line)
+        if not declared: continue
+        indent,_,name,_=declared.groups()
+        end=block_end(theirs,i)
+        if end>=len(theirs) or any(body_line and not body_line.startswith(indent+'    ') for body_line in theirs[i+1:end]): return text
+        body=[body_line[len(indent)+4:] for body_line in theirs[i+1:end]]
+        if not body or not e65_reads_only_its_own(body): return text
+        call=re.compile(r'^( *)return %s\(\)$' % re.escape(name))
+        callers=set()
+        for k in range(len(theirs)):
+            if not call.match(theirs[k]): continue
+            caller=FUNC.match(theirs[k-1])
+            if not caller or theirs[k+1]!=caller.group(1)+'}' or len(call.match(theirs[k]).group(1))!=len(caller.group(1))+4: return text
+            callers.add(theirs[k-1])
+        if not callers or sum(1 for walk_line in theirs if re.search(r'\b%s\b' % re.escape(name),walk_line))!=1+sum(1 for walk_line in theirs if call.match(walk_line)): return text
+        replaced=0;k=0
+        while k<len(lines):
+            if lines[k] in callers:
+                depth=len(lines[k])-len(lines[k].lstrip())+4
+                close=block_end(lines,k)
+                if lines[k+1:close]==[(' '*depth+body_line) if body_line else body_line for body_line in body]:
+                    lines[k+1:close]=[' '*depth+'return '+name+'()']
+                    replaced+=1
+            k+=1
+        if replaced!=sum(1 for walk_line in theirs if call.match(walk_line)): return text
+        before,after=theirs[i-1],theirs[end+1]
+        anchors=[j for j in range(len(lines)-1) if lines[j]==before and lines[j+1]==after]
+        if len(anchors)!=1: return text
+        lines[anchors[0]+1:anchors[0]+1]=theirs[i:end+1]
+    return '\n'.join(lines)
+e65=per_mock(e65)
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
@@ -2611,6 +2676,9 @@ AWAITING_CELLS = {
     '20 received': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenLoopMemberOnCycleTakesParameterStepDeclaresAgain',
     ],
+    # a fill body written in place where the walk shares `__safeDI_fillBody_` (lead, 11-30): the cell compares values,
+    # identities and creation order of the memo test's shape, a call reached beneath two places of one mock root
+    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares'],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',

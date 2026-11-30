@@ -135,6 +135,124 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 		try await expectSameAppFilesInEverySetting(appTypes: appTypes)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares() async throws {
+		// Entry 65: `Root` reaches `F` beneath `A` and beneath `B`, and each call fills `F`'s `api` with `Live`. The walk
+		// declares the fill's body once in `mock()`'s body, `__safeDI_fillBody_…()`, and calls it from each place's builder
+		// function; the records write the body in place in each. Every class is stamped when it is built
+		// (`DifferentialValueCreationStamp`), so the comparator sees each value, which values are one instance, and the
+		// order they are built in.
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "FillStamp")
+		let feat = """
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "FillStamp"))
+
+		public protocol Api: AnyObject {}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated let api: any Api
+		    \(stamp)
+		}
+		"""
+		let app = """
+		import Feat
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Instantiable, Api {
+		    public init() {}
+		    \(stamp)
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Other: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(a: A, b: B) {
+		        self.a = a
+		        self.b = b
+		    }
+
+		    @Instantiated let a: A
+		    @Instantiated let b: B
+		    \(stamp)
+		}
+		"""
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
+		]
+		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		let walkText = try #require(walkOutput.modules["App"]).generatedFiles.values.sorted().joined()
+		let recordsText = try #require(recordsOutput.modules["App"]).generatedFiles.values.sorted().joined()
+		#expect(walkText.contains("func __safeDI_fillBody_"))
+		#expect(!recordsText.contains("__safeDI_fillBody_"))
+		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
+			try DifferentialValuePath(modules: modules.map { module in
+				try DifferentialValueModule(
+					name: module.name,
+					packageName: module.packageName,
+					dependencyModuleNames: module.dependencies,
+					fixtureFiles: module.swiftFileContentByFilePath,
+					generatedFiles: #require(output.modules[module.name]).generatedFiles,
+				)
+			})
+		}
+		try await expectDifferentialValuesAgree(
+			feature: path(of: recordsOutput),
+			knownRight: path(of: walkOutput),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Other.mock()"),
+				DifferentialValueProbe("(Root.mock(), Root.mock())"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	/// How the module's mock roots share the construction memo.
