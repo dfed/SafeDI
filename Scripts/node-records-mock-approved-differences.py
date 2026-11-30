@@ -1590,7 +1590,8 @@ def e25(text,walk):
     expression. Both texts are brought to one form and compared byte for byte: in the records' text a name
     mock()'s body binds, bound again to nil, is written nil where it is read beneath that binding; in a copy
     of the walk's text the line that binds an optional label to a name mock()'s body binds is folded into the
-    reads of the label, and a function left with only its return, called once on the line after it, is the
+    reads of the label (but not into a function nested in the reader whose first statement binds the label
+    again, which reads its own binding), and a function left with only its return, called once on the line after it, is the
     expression it returns. Nothing else is forgiven: the pair is equal only if the two results are."""
     if text==walk: return text
     ours=text.split('\n');promoted=bound_by_mock(ours);changed=False;i=0
@@ -1612,9 +1613,18 @@ def e25(text,walk):
             bind=PIN_READ.match(theirs[i+1])
             if not bind or len(bind.group(1))!=indent+4 or bind.group(4) not in promoted_by_walk or bind.group(2)==bind.group(4): break
             label=bind.group(2);end=block_end(theirs,i)
-            if any(re.search(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ',x) for x in theirs[i+2:end]): return text
+            # a function nested in the reader whose first statement binds the label again reads its own binding
+            # throughout, so the fold leaves that function as it is; a binding anywhere else refuses the fold
+            rebinds=re.compile(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ')
+            shadowed=set();k=i+2
+            while k<end:
+                nested=FUNC.match(theirs[k])
+                if nested and k+1<end and re.match(r'^ +(?:let|var) `?'+re.escape(label)+r'`?\b',theirs[k+1]) and len(theirs[k+1])-len(theirs[k+1].lstrip())==len(nested.group(1))+4 and not rebinds.search(nested.group(4)):
+                    shadowed.update(range(k+1,block_end(theirs,k)));k=block_end(theirs,k)+1;continue
+                k+=1
+            if any(rebinds.search(theirs[k]) for k in range(i+2,end) if k not in shadowed): return text
             read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`:])')
-            theirs[i+2:end]=[read.sub(bind.group(4),x) for x in theirs[i+2:end]]
+            theirs[i+2:end]=[x if i+2+n in shadowed else read.sub(bind.group(4),x) for n,x in enumerate(theirs[i+2:end])]
             del theirs[i+1];folded=True;changed=True
         if folded:
             end=block_end(theirs,i)
@@ -2005,7 +2015,9 @@ AWAITING_CELLS = {
     ],
     # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
     # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
-    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart'],
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
+           # the form for a caller whose call sees no sibling declaring the receive, beside a call that sees one
+           'SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],
