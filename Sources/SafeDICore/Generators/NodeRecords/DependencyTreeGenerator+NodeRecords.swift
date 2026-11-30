@@ -277,18 +277,12 @@ extension DependencyTreeGenerator {
 		return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, world: world, observer: observer, declaredTypeNames: declaredTypeNames)
 	}
 
-	/// What a test or the timing prototype observes of `rootInfo`'s facts before its tree is planned. Never inlined, so that
+	/// What a test observes of `rootInfo`'s facts before its tree is planned. Never inlined, so that
 	/// the task that plans the root holds none of these values in its frame.
 	@inline(never)
 	private static func observeFacts(ofTreeOf rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator) {
 		let root = rootInfo.instantiable.concreteInstantiable.asSource
 		if let rootScope = rootInfo.rootScope, rootInfo.ownSeamRoot == nil {
-			// PROTOTYPE (step 3's timing prototype, `FillPrototype`).
-			if FillPrototype.reportPath != nil {
-				var report = FillPrototype.report(ofRoot: root, world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
-				(report.treeFillKeys, report.treeCarrierFillKeys, report.treeDispatcherKeys, report.treeFillSignaturesByKey) = FillPrototype.treeKeys(beneath: scopeGenerator)
-				FillPrototype.append(report)
-			}
 			if FillFactsObservation.observer != nil {
 				// The work of making the facts is no run's, so the tests that count a run's work count none of it.
 				GenerationWork.$observer.withValue(nil) {
