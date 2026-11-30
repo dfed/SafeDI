@@ -2405,7 +2405,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-		@Test
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsInstanceThroughSendableWrapperAsTheWalkWritesIt_whenSendableFunctionReadsLabelPromotedInBothWrapperKinds() async throws {
 		// `Screen`'s tree requires `token` as a `LazilyInstantiated<Token>` (`Panel`, built first) and as a
