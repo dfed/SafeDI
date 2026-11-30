@@ -259,6 +259,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		}
 
 		#expect(reports.filter(\.isMockRoot).map(\.root) == names)
+		// `Feed`'s public mock `Screen` is laid out from its records too.
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
 	}
 
@@ -306,6 +307,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+		// `Feed`'s public mock `Screen` is laid out from its records too.
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(laidOut.generatedFiles)),
@@ -474,7 +476,8 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		// `Feed`'s public mock `Screen` is laid out from its records too.
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
