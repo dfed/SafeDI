@@ -241,8 +241,9 @@ extension DependencyTreeGenerator {
 		reportPlacesDraft(of: rootInfo)
 		guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
 			// A seam's own root is laid out from its node records where they accept its world, holes included: each hole
-			// they accept is reached on one route (`NodeRecords.holesReachedOnSeveralRoutes(in:)`). Its tree is still
-			// built, for its signature and the checks that read it, but its places are not planned.
+			// they accept is reached on one route or placed for each
+			// (`NodeRecords.holesReachedOnSeveralRoutes(in:placedPerPath:)`). Its tree is still built, for its signature
+			// and the checks that read it, but its places are not planned.
 			guard let ownSeamRoot = rootInfo.ownSeamRoot,
 			      let code = laidOutOwnSeamRootCode(of: rootInfo, ownSeamRoot: ownSeamRoot, declaredTypeNames: declaredTypeNames)
 			else { return try await scopeGenerator.generatePlan() }
@@ -360,8 +361,9 @@ extension DependencyTreeGenerator {
 			treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +),
 		)]
 		// A root whose tree's body holds nothing is compared nowhere.
-		// A hole's one record stands for its place only where one route reaches it (`holesReachedOnSeveralRoutes(in:)`).
-		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world).map { "root: node records accept the hole \($0), which more than one route reaches" }
+		// A hole's records stand for its places only where one route reaches it or it is placed for each
+		// (`holesReachedOnSeveralRoutes(in:placedPerPath:)`).
+		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath).map { "root: node records accept the hole \($0), which more than one route reaches" }
 		let codeDifferences = (laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []) + fillLevelDifferences + holeDifferences
 		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
@@ -604,15 +606,13 @@ extension DependencyTreeGenerator {
 				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)
 			}
 			guard let statements = laidOutStatements else { return nil }
-			// Node records make no box of a loop's levels: a seam's own world that makes a loop member again is refused before
-			// (`NodeRecordRefusal.builderLoopBoxed`).
 			return try .text(ScopeGenerator.seamRootCode(
 				of: instantiable,
 				seamRoot: seamRoot,
 				narrowestTierStatements: statements,
 				unavailableProperties: [],
 				typesDeclaredEscaping: nodeRecords.rootTypesDeclaredEscaping,
-				loopLevelsTypesInTree: [:],
+				loopLevelsTypesInTree: nodeRecords.loopLevelsTypesInTree,
 			))
 		}
 	}

@@ -109,7 +109,6 @@ enum TypeKeyBody {
 		layout.rootFunctionNames = hoisting.declaredNames
 		layout.keptRootFunctionNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
-		layout.keysPlacesByForm = declaresLoopMembersAsThePathKeyDoes
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
@@ -118,13 +117,25 @@ enum TypeKeyBody {
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
+		// Where the tree keeps the path key's body, the path key writes an erased place's function apart from that of a place
+		// that builds the type as it is, so a layout that declares loop members as the path key does keys places by form too.
+		// Where the tree lays its body out by type, one function serves both, whichever form a walk reaches first.
+		if declaresLoopMembersAsThePathKeyDoes, !laysOutLoops {
+			layout.keysPlacesByForm = true
+			layout.computeClasses()
+		}
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
+		// A seam's loop that binds its members' payloads before it keeps the path key's body where its members' class has
+		// more than one place, which the type key would declare once with the payloads as parameters: production text stays
+		// the path key's there.
+		guard !laysOutLoops || layout.loopRebindingBodies.isEmpty || !layout.holdsLoopPayloadBindings else { return .failure(.loopPayloadsBoundBeforeLoopBuiltTwice) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.computeOutcomes()
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
+		guard layout.callingFunctionsTakeNoParameters() else { return .failure(.callingFunctionTakesParameter) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
 		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
 		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
@@ -244,6 +255,10 @@ struct TypeKeyLayout {
 		let cycleParameters: [Property]
 		/// The labels of `cycleParameters`, which every look-up through the body reads.
 		let cycleParameterLabels: Set<String>
+		/// The function a statement of `parent` declares (`AliasPlaceRecord.function`), whose body this is: its statements,
+		/// then its returned call, the body's last statement; `nil` for a place's body. Such a body has no place of its own:
+		/// it is declared where its statement is, under its own name, and called by the closers on that name.
+		var callingFunction: CallingFunction?
 
 		/// The parent body and statement index of each of the view's places.
 		var edges: [(parent: Int, position: Int)] {
@@ -311,13 +326,15 @@ struct TypeKeyLayout {
 		let cycleArguments: [KeyedDeclaration]
 	}
 
-	/// A statement of a body: a place built by its own function, a constant built in place, a cycle-closing scope, or a
-	/// rename.
+	/// A statement of a body: a place built by its own function, a constant built in place, a cycle-closing scope, a
+	/// rename, or a place written as text that declares a function of its own before its binding (`function`), whose body
+	/// is `body`.
 	enum Statement {
 		case built(body: Int)
 		case inline(BuiltPlaceRecord)
 		case closer(ClosingPlaceRecord, target: Int)
 		case alias(AliasPlaceRecord)
+		case function(AliasPlaceRecord, body: Int)
 	}
 
 	var bodies = [Body]()
@@ -336,10 +353,16 @@ struct TypeKeyLayout {
 	var rootPassedArgumentNames = Set<String>()
 	/// The views whose bodies wrap a member of a loop of builders again (`ClosingPlaceRecord.rebindsLoopMember`).
 	var loopRebindingBodies = Set<Int>()
+	/// Whether a body binds payloads of a seam's loop of builders before the loop's first member
+	/// (`AliasPlaceRecord.bindsLoopPayloads`).
+	var holdsLoopPayloadBindings = false
 	/// The views other than the root's in post-order of the view DAG.
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
+	/// The statements of each plan node's function's body and their records (`childStatements(of:)`), read once per node
+	/// for its domain and its view, rather than once for each: emptied when the walk ends.
+	var childStatementsByNode = [PlanNode: ChildStatements]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
@@ -378,8 +401,9 @@ struct TypeKeyLayout {
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
 	/// Whether places of one type are one class only where each erases it or none does, as the path key writes an erased
-	/// place's function apart, where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as it does; a mock's
-	/// layout keeps one function for both.
+	/// place's function apart: set where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as the path key does
+	/// and the tree keeps the path key's body (a loop of builders it writes once). A tree laid out by type, and a mock's
+	/// layout, keep one function for both.
 	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()

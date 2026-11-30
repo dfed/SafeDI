@@ -200,12 +200,8 @@ extension DependencyTreeGenerator {
 	/// same error. A hole this module does not fill has no scope, and its world ends there.
 	///
 	/// The per-type facts of the seam's inline world find the labels (`TypeFactsGraph.cycleFunctionParameters(in:)`, read
-	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built. A test builds
-	/// the tree too, and compares the labels and parameters the facts find with those it holds
-	/// (`UnpassableCycleLabelObservation.factsObserver`).
-	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) throws -> [UnpassableCycleLabel] {
-		let factsObserver = UnpassableCycleLabelObservation.factsObserver
-		var constructionMemo = ConstructionMemo()
+	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built.
+	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [UnpassableCycleLabel] {
 		var labels = [UnpassableCycleLabel]()
 		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
 		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
@@ -217,17 +213,6 @@ extension DependencyTreeGenerator {
 			let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
-			}
-			if let factsObserver {
-				let tree = try record.createScopeGenerator(
-					in: table,
-					lazilyInstantiatedInstanceProperties: [],
-					erasedToConcreteExistential: false,
-					validatesForwardedProperties: false,
-					declaredTypeNames: declaredTypeNames,
-					constructionMemo: &constructionMemo,
-				)
-				world.compareCycleFunctionParameters(of: "\(scope.instantiable.concreteInstantiable.asSource) inline in \(seams.currentModule.moduleName ?? "nil")", with: tree, observer: factsObserver.function)
 			}
 		}
 		return labels

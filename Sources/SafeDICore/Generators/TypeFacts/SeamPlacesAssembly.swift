@@ -40,6 +40,8 @@ struct SeamPlacesLevelAssembly {
 	/// Whether some variant's function takes different cycle parameters at different places
 	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
 	let takesDifferentCycleParametersAtSomePlace: Bool
+	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesCycleParameters.solved`).
+	let variantCycleParameters: TypeFactsVariantCycleParameters?
 }
 
 extension SeamPlacesDrafts {
@@ -158,11 +160,17 @@ extension SeamPlacesDrafts {
 			let calledCase: SeamSignature.Places.CalledCase?
 		}
 		var fillEntriesByVariant = [VariantID: [FillEntry]]()
+		// The calls whose fill of a hole is a fill variant another call reached first, each with that first call: both
+		// calls enter the fill at one level.
+		var firstEntryOfFillByCall = [(call: SeamPlacesLevelID, firstEntry: FillEntry)]()
 		for draft in levels + closingLevels {
 			guard let fill = draft.fill, let calledBuilders = node(of: draft.id.variant).scope.calledBuilders, Int(fill.holeIndex) < calledBuilders.holes.count else { continue }
 			let calls = world.calls(of: draft.id.variant)
 			let callee = calls[calls.startIndex + Int(draft.id.edge)]
-			guard !(fillEntriesByVariant[callee] ?? []).contains(where: { $0.fill.holeIndex == fill.holeIndex && $0.fill.calledType == fill.calledType }) else { continue }
+			if let first = (fillEntriesByVariant[callee] ?? []).first(where: { $0.fill.holeIndex == fill.holeIndex && $0.fill.calledType == fill.calledType }) {
+				firstEntryOfFillByCall.append((draft.id, first))
+				continue
+			}
 			let hole = calledBuilders.holes[Int(fill.holeIndex)]
 			let calledType = world.typeTable[Int(fill.calledType)]
 			fillEntriesByVariant[callee, default: []].append(FillEntry(
@@ -295,6 +303,9 @@ extension SeamPlacesDrafts {
 				hasNoNextPosition: true,
 			))
 		}
+		for (call, firstEntry) in firstEntryOfFillByCall {
+			entryLevelByCall[call] = entryLevelByCall[firstEntry.call]
+		}
 		for draft in levels + closingLevels {
 			let variantNode = node(of: draft.id.variant)
 			let instantiable = variantNode.scope.instantiable
@@ -402,6 +413,11 @@ extension SeamPlacesDrafts {
 				assembled[entryLevel].declaredSegmentByParent.append(entry.hole.declaredPathBeforePropertyInItsFill)
 			}
 		}
+		for (call, firstEntry) in firstEntryOfFillByCall {
+			guard let entryLevel = entryLevelByCall[call], let callLevel = inLineLevelByDraft[call], !assembled[entryLevel].parents.contains(callLevel) else { continue }
+			assembled[entryLevel].parents.append(callLevel)
+			assembled[entryLevel].declaredSegmentByParent.append(firstEntry.hole.declaredPathBeforePropertyInItsFill)
+		}
 		// Each level's parents, in the order the drafts reach them, once each.
 		for draft in levels + closingLevels {
 			if let entries = fillEntriesByVariant[draft.id.variant], let entryLevels = entryLevelsByFillVariant[draft.id.variant] {
@@ -465,6 +481,7 @@ extension SeamPlacesDrafts {
 			passingUpLevelByCall: passingUpLevelByCall,
 			entryLevelByCall: entryLevelByCall,
 			takesDifferentCycleParametersAtSomePlace: cycleParameters.takesDifferentParametersAtSomePlace,
+			variantCycleParameters: cycleParameters.solved,
 		)
 	}
 }
@@ -561,11 +578,8 @@ extension SeamPlacesLevelAssembly {
 				}
 				continue
 			}
-			guard let candidates = assembledByKey[spelling.key] else {
-				differences.insert("assembled levels: \(spelling.key): stored, none assembled: \(spelling.declarations.count) declarations, position \(spelling.nextPosition.map(String.init) ?? "none"), segment \(spelling.pathSegment.map(\.label).joined(separator: ".")), types \(spelling.pathTypes.map(\.type.asSource).joined(separator: ".")), parents \(spelling.parents.joined(separator: "; "))")
-				continue
-			}
-			// Name the parts no assembled level of the key shares.
+			// Name the parts no assembled level of the key shares: every part, where none has the key.
+			let candidates = assembledByKey[spelling.key, default: []]
 			let parts: [(String, (Spelling) -> String)] = [
 				("key", { "in fill \($0.fullKey.isInFill) filled \($0.fullKey.filledType?.asSource ?? "none") case \($0.fullKey.filledCase.map { "\($0.caseIndex)" } ?? "none")" }),
 				("fill stack", { "\($0.fillBaseStack.map { "\($0.property.label): \($0.concreteType.asSource)" }) owner \($0.fillOwnerType?.asSource ?? "none")" }),
@@ -579,7 +593,7 @@ extension SeamPlacesLevelAssembly {
 				("parents", { $0.parents.joined(separator: "; ") }),
 			]
 			for (name, part) in parts where !candidates.contains(where: { part($0) == part(spelling) }) {
-				differences.insert("assembled levels: \(spelling.key): \(name): stored \(part(spelling)), assembled \(Set(candidates.map(part)).sorted().joined(separator: " | "))")
+				differences.insert("assembled levels: \(spelling.key): \(name): stored \(part(spelling)), assembled \(candidates.isEmpty ? "none of the key" : Set(candidates.map(part)).sorted().joined(separator: " | "))")
 			}
 		}
 		let inFillCount = places.levels.count(where: \.key.isInFill)

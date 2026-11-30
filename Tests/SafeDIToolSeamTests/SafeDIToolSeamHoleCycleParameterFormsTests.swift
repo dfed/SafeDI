@@ -205,41 +205,8 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			}
 			workByLayerCount.append(work)
 		}
-		#expect(workByLayerCount == [40, 52, 64, 76])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsFromFactsTheLabelTheInlineTreeReports_whenFillReceivesFormTheRequiredParameterCannotCarry() async {
-		// `Reader` requires `tag: Tag` and `LiveApi` receives `tag: LazilyInstantiated<Tag>?`: the facts of `Hub`'s inline
-		// world in `App` find the label with the receive, forms and declaration its inline tree reports.
-		let (stream, continuation) = AsyncStream.makeStream(of: (factsLabels: [String], todaysTreeLabels: [String]).self)
-		let modules = Self.modules(readerReceive: "@Received public let tag: Tag", liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?")
-		var filesToDelete = filesToDelete
-		let threw = await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, factsLabels, todaysTreeLabels, _, _ in
-			if root == "Hub inline in App" {
-				continuation.yield((factsLabels, todaysTreeLabels))
-			}
-		}) {
-			do {
-				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-				return false
-			} catch {
-				return true
-			}
-		}
-		#expect(threw)
-		self.filesToDelete = filesToDelete
-		continuation.finish()
-		var observations = [(factsLabels: [String], todaysTreeLabels: [String])]()
-		for await observation in stream {
-			observations.append(observation)
-		}
-		#expect(!observations.isEmpty)
-		for observation in observations {
-			#expect(observation.factsLabels.count == 1)
-			#expect(observation.factsLabels == observation.todaysTreeLabels)
-		}
+		// The tree's walk, and the seam worlds' the driver builds for the holes of a seam's own sites, each linear in layers.
+		#expect(workByLayerCount == [120, 156, 192, 228])
 	}
 
 	// MARK: Accepted
