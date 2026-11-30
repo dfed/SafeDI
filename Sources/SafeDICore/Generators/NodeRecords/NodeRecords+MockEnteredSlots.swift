@@ -377,9 +377,4 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 struct MockEnteredConfiguration: Hashable, Sendable {
 	let type: TypeDescription
 	let isBuiltWithHandWrittenMock: Bool
-
-	init(type: TypeDescription, isBuiltWithHandWrittenMock: Bool) {
-		self.type = type
-		self.isBuiltWithHandWrittenMock = isBuiltWithHandWrittenMock
-	}
 }
