@@ -411,10 +411,12 @@ struct FillCallerSources {
 	}
 
 	/// The declaration visible where `call`, reached as `variant`, declares the fill `facts` are of, of each label the fill's
-	/// tree reads from above it, in label order: one of the call's own children, else the caller's nearest declaration.
+	/// tree reads from above it, in label order: one of the call's own children, else a value the call is forwarded, which
+	/// the function of a call an instantiator holds takes, else the caller's nearest declaration.
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
 		facts.readLabels.compactMap { label in
 			world.edges(from: call).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+				?? world.scope(of: call).instantiable.dependencies.lazy.filter { $0.source == .forwarded }.map(\.property).first { $0.label == label }
 				?? nearestDeclaration(of: label, above: variant)
 		}
 	}
