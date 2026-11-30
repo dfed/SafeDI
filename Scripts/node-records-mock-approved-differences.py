@@ -2063,6 +2063,26 @@ REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init)
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
+RECEIVED_FUNCTION=re.compile(r'^( *)func (__safeDI_\w+)\(\) -> (.+) \{$')
+RECEIVED_FUNCTION_HANDED=re.compile(r'^( *)(let \w+ = (?:\w+\.)*\w+<(?:[^{]*, )?(.+)>)\((__safeDI_\w+)\)$')
+def e20_received(text):
+    """entry 20 with a loop member's `_received` function: where the walk binds a function that only calls a member
+    of a loop of builders, with the arguments it captures, and hands it by reference once, the records, whose call
+    hands the places their cycles entered, call the member in a closure. The function of one call, read nowhere but
+    where it is handed, is that closure: both read the captured names when the builder is called. Each such function
+    of `text` is written as the closure; a function read anywhere else, or of more than one line, is kept."""
+    lines=text.split('\n');out=[];index=0
+    while index<len(lines):
+        declared=RECEIVED_FUNCTION.match(lines[index])
+        handed=RECEIVED_FUNCTION_HANDED.match(lines[index+3]) if declared and index+3<len(lines) else None
+        if (handed and handed.group(1)==declared.group(1) and handed.group(4)==declared.group(2) and handed.group(3)==declared.group(3)
+                and lines[index+2]==declared.group(1)+'}' and lines[index+1].startswith(declared.group(1)+'    ')
+                and not lines[index+1].startswith(declared.group(1)+'     ')
+                and len(e63_reads(declared.group(2)).findall(text))==2):
+            out+=[declared.group(1)+handed.group(2)+' {',lines[index+1],declared.group(1)+'}']
+            index+=4;continue
+        out.append(lines[index]);index+=1
+    return '\n'.join(out)
 def e63_fits(declared,constant_type):
     """a parameter or binding declared of the type of mock()'s parameter, or of its optional form"""
     declared=declared.strip()
@@ -2457,6 +2477,10 @@ def compare(records_path, walk_path):
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
         return used_none, 'rewrite failed: ' + repr(error)
     text = resolve_ambiguous_plain(text, walk, used)
+    if text != walk and e20_received(text) == e20_received(walk):
+        # entry 20 with a loop member's `_received` function, read only where the texts still differ
+        used.append('20 received')
+        text = walk
     if text != walk:
         # entry 63 is read last, and only where the texts still differ, so a pair equal without it stays so
         ours_63, theirs_63 = e63(text, walk)
@@ -2509,6 +2533,10 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 20 with a loop member's `_received` function: the closure is the function of its one call
+    '20 received': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenLoopMemberOnCycleTakesParameterStepDeclaresAgain',
+    ],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms and with a loop member’s `_received` function, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
@@ -153,6 +153,17 @@ def value_not_constructed(text):
 
 
 CASES = [
+    ('20-received', 'the walk’s `_received` function calls the loop member with another value',
+     once('        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: session)',
+          '        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: Session())'), 'walk'),
+    ('20-received', 'the walk’s `_received` function holds a statement beside its call',
+     once('        func __safeDI_screenBuilder_received() -> Screen {\n',
+          '        func __safeDI_screenBuilder_received() -> Screen {\n            _ = session\n'), 'walk'),
+    ('20-received', 'both read the walk’s `_received` function again',
+     once('        return Root(session: session, screenBuilder: screenBuilder)',
+          '        return Root(session: session, screenBuilder: Instantiator<Screen>(__safeDI_screenBuilder_received))'), 'both'),
+    ('20-received', 'the walk’s `_received` function returns another type than the builder builds',
+     once('        func __safeDI_screenBuilder_received() -> Screen {', '        func __safeDI_screenBuilder_received() -> any Screen {'), 'walk'),
     ('5-placed', 'the binding moves past a read of its name',
      moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
            after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
