@@ -102,8 +102,14 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case readsNotResolved
 	/// A variant's body reads a label it takes no cycle parameter of.
 	case variantReadsLabelItTakesNoParameterOf
+	/// A class beneath a row read as a leaf could share a class with one the layout reads itself
+	/// (`readLeafDescendants()`), which only a walk into the row tells apart: `rowsToWalk` are the rows to walk instead.
+	case leafDescendantMeetsReadClass(rowsToWalk: Set<Int32>)
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce
+	/// A seam's loop of builders that binds its members' payloads before it is written more than once
+	/// (`TypeKeyLayout.holdsLoopPayloadBindings`).
+	case loopPayloadsBoundBeforeLoopBuiltTwice
 	/// A function has no place every call of it sees (`computePlacement`).
 	case functionNotPlaced
 	/// A loop member declared as the path key declares it, or a function that reaches one a place written as text
@@ -148,7 +154,7 @@ extension TypeKeyBody {
 	/// `statements`, the places of body `body`'s root, with each call place `plan` gives the body a closing record of the
 	/// body it calls, at every depth. Throws where a call's path names no place, a place is not one a call place can be, or a
 	/// call is of the root's own body, which no function builds.
-	private static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
+	static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
 		let calls = plan.calls(of: body)
 		var callsByPath = [[Int]: VariantCall]()
 		for call in calls {

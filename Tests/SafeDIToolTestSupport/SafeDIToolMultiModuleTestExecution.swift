@@ -418,6 +418,8 @@ func executeSafeDIToolMultiModuleTest(
 	// respelled, so only runs over module info files have the twin.
 	let comparesUnobservedRun = integration == .moduleInfo && moduleInfoOverrides.isEmpty
 	var outputs = [String: ModuleTestOutput]()
+	// The homes each module's mocks call, recorded with its outputs (`ExpectationRecording.homeClaims(of:among:)`).
+	var homeClaimsByModuleName = [String: [String: MockHomeClaims]]()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
 	for module in writtenModules {
@@ -608,74 +610,16 @@ func executeSafeDIToolMultiModuleTest(
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
 			// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 			let lastSettlingPassPlaces = LastSettlingPassPlaces()
+			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
-				// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
-				// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
-				// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
-				generateOutput = try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-					try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer, comparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)) {
-						try await NodeRecordsChecks.checking {
-							try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
-								try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
-									// Interned in the order `SAFEDI_INTERNER_ORDER` names, if any: the output must not change (`ConstructionInternerOrder`).
-									// Every value a freeze interns must be one the interner is designed to meet there (`ConstructionInternerClosure`).
-									try await ConstructionInternerObservation.$missObserver.withValue(ConstructionInternerClosure.recordingMissesNotExcluded(handingOn: ConstructionInternerObservation.missObserver)) {
-										try await ConstructionInternerOrder.applying(.fromEnvironment) {
-											try await ReusedSeamTreeChecks.comparing(handingOn: SeamTreeReuseObservation.comparesBuiltTrees) {
-												// Every root’s imports from its union fact must equal the walk of its generator tree’s (`TypeFactsImportsChecks`).
-												try await TypeFactsImportsChecks.comparing(handingOn: TypeFactsImportsObservation.comparesWalk) {
-													// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
-													// (`TypeFactsReceivedValueSuppliesChecks`).
-													try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
-														try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
-															try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
-																try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
-																	try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
-																		try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {
-																			try await MockVariantBodyChecks.comparing {
-																				try await TwinIdentityChecks.comparing(handingOn: TwinIdentityObservation.observer) {
-																					try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
-																						try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
-																							try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
-																								// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
-																								try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
-																									// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
-																									try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
-																										// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
-																										try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
-																											// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-																											// (`TypeFactsSendableConfigurationsChecks`).
-																											try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
-																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																													try await tool.generate()
-																												}
-																											}
-																										}
-																									}
-																								}
-																							}
-																						}
-																					}
-																				}
-																			}
-																		}
-																	}
-																}
-															}
-														}
-													}
-												}
-											}
-										}
-									}
-								}
-							}
-						}
+				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+				await lastSettlingPassPlaces.recordMismatches()
+				homeClaimsContinuation.finish()
+				for await claimsByType in homeClaimsStream {
+					for (type, claims) in claimsByType {
+						homeClaimsByModuleName[moduleName, default: [:]][type.asSource] = claims
 					}
 				}
-				await lastSettlingPassPlaces.recordMismatches()
 			} catch {
 				await lastSettlingPassPlaces.recordMismatches()
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
@@ -762,7 +706,7 @@ func executeSafeDIToolMultiModuleTest(
 			let moduleName = module.fixture.name
 			let output = outputs[moduleName]
 			for (fileName, content) in (output?.generatedFiles ?? [:]).sorted(by: { $0.key < $1.key }) {
-				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content))
+				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content, homeClaims: ExpectationRecording.homeClaims(of: content, among: homeClaimsByModuleName[moduleName] ?? [:])))
 			}
 			if let dotTree = output?.dotTree {
 				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: ExpectationRecording.dotTreeOutputName, content: dotTree))
@@ -971,19 +915,46 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// Whether node records lay a root out is no observer but the mode the observed run generated in, a test's or the
-		// sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`), so the unobserved run takes it again.
+		// Whether node records lay a root out, whether they record filled calls, and whether mocks write homes, is no
+		// observer but the mode the observed run generated in, a test's or the sweep's switch's
+		// (`NodeRecordsChecks.laysOutMockRoots`, `NodeRecordsChecks.recordsFilledCalls`,
+		// `MockBuilderHomesObservation.writesHomes`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
+		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
+		let writesHomes = MockBuilderHomesObservation.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
-				let output: Generate.Output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-						try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-							try await Generate.parse(unobservedArguments).generate()
-						}
+				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
+				var observers = [ObserverOfGenerate]()
+				observers.append { generate in
+					try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
+						try await generate()
 					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+						try await generate()
+					}
+				}
+				let output = try await generate(under: observers[...]) {
+					try await Generate.parse(unobservedArguments).generate()
 				}
 				return .success(output)
 			} catch {

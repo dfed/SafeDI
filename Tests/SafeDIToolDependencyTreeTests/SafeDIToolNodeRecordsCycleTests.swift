@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -1578,9 +1578,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreesLayout_whenTwoBodiesNameOneVariantsFunctionApart() async throws {
+	mutating func generate_laysOutRootAsTheTreeDoes_whenTwoBodiesNameOneVariantsFunctionApart() async throws {
 		// `A`'s body names `Leaf`'s `aBuilder` apart from the root's, which `bBuilder`'s tree closes on, and `Other`'s body
-		// keeps the name of the same variant's function.
+		// keeps the name of the same variant's function: the variant's one place takes the name apart, and `Other`'s body
+		// calls it by that name, as the tree's shared generator does.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1649,7 +1650,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleBuilderNameShared"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	func outcome_failsNoDifference_whenTextsAreEqualAndAnotherBodyNamesVariantsFunctionApart() {
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treePlaceCount: 6, treeForcers: [])
+		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
+		let outcome = NodeRecordsChecks.outcome(of: report)
+		#expect(outcome.differences == [])
+		#expect(outcome.approvedEntries == [])
+	}
+
+	@Test(arguments: [
+		(difference: "root.other.aBuilder: functionName of a variant another body names apart is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records", nodeRecordsText: "other text"),
+		(difference: "root.other.aBuilder: functionName is __safeDI_aBuilder_Leaf in the tree, __safeDI_aBuilder by node records", nodeRecordsText: "text"),
+	])
+	func outcome_failsRootsDifferences_whenTextsDifferOrTreesPlaceNamesFunctionApart(difference: String, nodeRecordsText: String) {
+		// A name apart is approved only where the two texts are equal, and only where the tree's place keeps the label.
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treePlaceCount: 6, treeForcers: [])
+		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: nodeRecordsText)
+		let outcome = NodeRecordsChecks.outcome(of: report)
+		#expect(outcome.differences == report.differences)
 	}
 
 	@Test

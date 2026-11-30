@@ -97,6 +97,9 @@ extension SeamSignature.Places {
 		/// holes in the order each walk reaches them, which must be equal. Set only where the seam has facts.
 		public struct SiteWalk: Sendable {
 			public let treeSitePaths: [[Property]]
+			/// The holes of the seam's own sites as the tree's walk of each site's path makes them, in the order the tree reaches
+			/// the sites: what the seam's own holes held before the facts' walk gave their contents.
+			public let treeOwnHoles: [SeamSignature.Hole]
 			public let factsSitePaths: [[Property]]
 			/// Beside each of `factsSitePaths`, its route in `factsPlaces`, `nil` where a level was not assembled.
 			public let factsRoutes: [Route?]
@@ -129,6 +132,64 @@ extension SeamSignature.Places {
 		}
 
 		public internal(set) var siteWalk: SiteWalk?
+
+		/// What the calls of the seam's tree that pass places up present (`DependencyTreeGenerator.presentations(of:…)`),
+		/// from the calls the tree's walk meets and from those the facts walk meets (`SeamSiteWalk.callsPassingUpPlaces`),
+		/// which must be equal. Set only where the seam has facts.
+		public struct PassedUpWalk: Sendable {
+			/// One side's presentation, every value as the signature's code reads it.
+			public struct Presentation: Codable, Sendable {
+				public struct PassedUpPlace: Codable, Sendable {
+					public let innerSeamType: TypeDescription
+					public let typesToCall: [SeamSignature.Hole.PathType]
+					public let route: [SeamSignature.Hole.DeclaredProperty]
+					public let hole: SeamSignature.Hole
+					public let declaringSeamLabel: String
+				}
+
+				/// What the calls that present one of the seam's own sites add to its builder.
+				public struct SiteAddition: Codable, Sendable {
+					public let sitePath: [Property]
+					public let declarations: [SeamSignature.Hole.UncarriedDeclaration]
+					/// The first declaration of each label on the paths to the calls, by label in order.
+					public let declarationsBoundOnPathsToCalls: [SeamSignature.Hole.UncarriedDeclaration]
+					public let reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration]
+					public let reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField]
+					public let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
+					public let isSendable: Bool
+				}
+
+				/// A place one call presents.
+				public struct CallPlace: Codable, Sendable {
+					public let hole: SeamSignature.Hole
+					public let innerCaseIndex: Int
+					public let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+					public let reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration]
+					public let reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField]
+				}
+
+				/// A place a call presents, with the steps to the call, as the place graph reads it.
+				public struct PresentedPlace: Codable, Sendable {
+					public let place: CallPlace
+					public let callRoute: [String]
+					public let calledCase: CalledCase
+					public let isInSendableFunction: Bool
+				}
+
+				public let passedUpPlaces: [PassedUpPlace]
+				/// By the seam's own sites, in the order the tree reaches them.
+				public let siteAdditions: [SiteAddition]
+				/// The places each call presents, the calls in the order the tree's walk meets them.
+				public let placesByCall: [[CallPlace]]
+				public let presentedPlaces: [PresentedPlace]
+			}
+
+			public let tree: Presentation
+			/// `nil` where the facts could not walk a route to a call.
+			public let facts: Presentation?
+		}
+
+		public internal(set) var passedUpWalk: PassedUpWalk?
 
 		/// The seam, or the public mock, whose places these are.
 		public let seamType: TypeDescription

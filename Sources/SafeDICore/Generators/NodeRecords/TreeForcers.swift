@@ -99,7 +99,8 @@ public struct TreeForcerReport: Sendable {
 struct NodeRecordsLayout: Sendable {
 	/// The extension that declares the root's generated initializer.
 	let code: GeneratedCode
-	/// The root's body as node records make it, which a test compares with the tree's.
+	/// The root's body as node records make it, which a test compares with the tree's: empty where no test observes node
+	/// records, since nothing else reads it, and every root's layout lives until every root is planned.
 	let rootBody: [GeneratedCode]
 	/// How many records node records made.
 	let recordCount: Int
@@ -123,7 +124,7 @@ struct NodeRecordsLayout: Sendable {
 	/// The layout `code` writes, of a root whose records are `nodeRecords`.
 	init(code: GeneratedCode, nodeRecords: NodeRecords) {
 		self.code = code
-		rootBody = nodeRecords.rootBody
+		rootBody = NodeRecordsObservation.observer == nil ? [] : nodeRecords.rootBody
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce

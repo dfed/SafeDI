@@ -168,6 +168,13 @@ extension TypeKeyLayout {
 				hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(contentsOf: members)
 			}
 		}
+		firstClassOfComponent = Array(0..<classCount)
+		for members in classesByComponent.values {
+			let first = members.min() ?? 0
+			for member in members {
+				firstClassOfComponent[member] = first
+			}
+		}
 		// Each member is spelled at its own statement, in whichever body holds it, so the function is spelled before every
 		// class one of its statements is in.
 		for owner in callingFunctionClasses {
