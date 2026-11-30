@@ -65,7 +65,13 @@ extension DependencyTreeGenerator {
 		// The place graph rides on the levels' observer, which hands it on at the end, so the tests set no task-local value of
 		// their own around `generate()` (`serialization.md`: one more made the tests' release build abort on Linux).
 		let draftsPlaceLevels = SeamPlaceLevels.observer != nil
-		let (passedUpHoles, ownSiteAdditions, callPresentations, presentedPlaces, placesByCall) = holesPassedUp(in: generator, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: sites.map(\.sitePath), hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels)
+		// The calls that pass places up, walked from the seam's facts; `nil` where the facts walk no route to them.
+		let factsCalls: [CallPassingUpPlaces]? = if let assembledPlaces, let factsView {
+			SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable)
+		} else {
+			nil
+		}
+		let (passedUpHoles, ownSiteAdditions, callPresentations, presentedPlaces, placesByCall, treePresented) = holesPassedUp(in: generator, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: sites.map(\.sitePath), hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels, factsCalls: factsCalls)
 
 		// Every site's fields and what it does not carry.
 		struct SiteContent {
@@ -676,16 +682,15 @@ extension DependencyTreeGenerator {
 				},
 				factsPlaces: assembledPlaces.places,
 			)
-			// The calls that pass places up, from the facts, presented as the tree's are: the two must agree.
-			let ownSitePaths = sites.map(\.sitePath)
-			let factsPresentation = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable).map { factsCalls in
-				let presented = presentations(of: factsCalls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: true)
-				return passedUpWalkPresentation(passedUpHoles: presented.passedUpHoles, ownSiteAdditions: presented.ownSiteAdditions, ownSitePaths: ownSitePaths, placesByCall: presented.placesByCall, presentedPlaces: presented.presentedPlaces)
+			// The calls that pass places up, presented from the facts, which the seam reads, and from the tree's walk, which the
+			// observer makes beside it: the two must agree.
+			if let treePresented {
+				let ownSitePaths = sites.map(\.sitePath)
+				observedPlaceLevels?.placesObservation?.passedUpWalk = SeamSignature.Places.Observation.PassedUpWalk(
+					tree: passedUpWalkPresentation(passedUpHoles: treePresented.passedUpHoles, ownSiteAdditions: treePresented.ownSiteAdditions, ownSitePaths: ownSitePaths, placesByCall: treePresented.placesByCall, presentedPlaces: treePresented.presentedPlaces),
+					facts: factsCalls == nil ? nil : passedUpWalkPresentation(passedUpHoles: passedUpHoles, ownSiteAdditions: ownSiteAdditions, ownSitePaths: ownSitePaths, placesByCall: placesByCall, presentedPlaces: presentedPlaces),
+				)
 			}
-			observedPlaceLevels?.placesObservation?.passedUpWalk = SeamSignature.Places.Observation.PassedUpWalk(
-				tree: passedUpWalkPresentation(passedUpHoles: passedUpHoles, ownSiteAdditions: ownSiteAdditions, ownSitePaths: ownSitePaths, placesByCall: placesByCall, presentedPlaces: presentedPlaces),
-				facts: factsPresentation,
-			)
 		}
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		for (hole, caseIndex) in zip(holes, caseIndexByHole) where caseIndex >= 0 {
@@ -966,8 +971,19 @@ extension DependencyTreeGenerator {
 		ownSitePaths: [[Property]],
 		hiddenByCall: inout [ObjectIdentifier: [String: FillReentryHidings]],
 		draftsPlaceLevels: Bool = false,
-	) -> (passedUpHoles: [PassedUpHole], ownSiteAdditions: [[Property]: SiteAdditions], callPresentations: [CallPresentation], presentedPlaces: [PresentedPlace], placesByCall: [[CallPresentation.Place]]) {
+		factsCalls: [CallPassingUpPlaces]? = nil,
+	) -> (passedUpHoles: [PassedUpHole], ownSiteAdditions: [[Property]: SiteAdditions], callPresentations: [CallPresentation], presentedPlaces: [PresentedPlace], placesByCall: [[CallPresentation.Place]], treePresented: Presentations?) {
+		// The calls the seam's facts walk present what the seam passes up. The tree's walk is made only where the facts walked
+		// no route to the calls, and where a test observes the place graph, whose calls' frames only the tree holds and which
+		// compares the tree's presentation with the facts'.
+		let factsPresented = factsCalls.map { presentations(of: $0, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels) }
+		if let factsPresented, !draftsPlaceLevels {
+			return (factsPresented.passedUpHoles, factsPresented.ownSiteAdditions, [], factsPresented.presentedPlaces, factsPresented.placesByCall, nil)
+		}
 		let (calls, treeCalls) = callsPassingUpPlaces(inTreeRootedAt: generator, seamType: seamType, hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels)
+		// Counted where the tree's walk presents what the seam passes up because the facts walk no route to a call, which the
+		// tests' comparison of the two presentations reports too.
+		GenerationWork.record(factsCalls == nil && !calls.isEmpty ? 1 : 0, by: .presentingPassedUpPlacesByTreeWalk)
 		let presented = presentations(of: calls, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels)
 		var callPresentations = [CallPresentation]()
 		for (call, (treeCall, places)) in zip(calls, zip(treeCalls, presented.placesByCall)) {
@@ -986,8 +1002,12 @@ extension DependencyTreeGenerator {
 				places: places,
 			))
 		}
-		return (presented.passedUpHoles, presented.ownSiteAdditions, callPresentations, presented.presentedPlaces, presented.placesByCall)
+		let given = factsPresented ?? presented
+		return (given.passedUpHoles, given.ownSiteAdditions, callPresentations, given.presentedPlaces, given.placesByCall, draftsPlaceLevels ? presented : nil)
 	}
+
+	/// What `presentations(of:…)` gives.
+	typealias Presentations = (passedUpHoles: [PassedUpHole], ownSiteAdditions: [[Property]: SiteAdditions], placesByCall: [[CallPresentation.Place]], presentedPlaces: [PresentedPlace])
 
 	/// What `presentations(of:…)` gave, as a test compares the tree's walk of the calls that pass places up with the facts'.
 	private static func passedUpWalkPresentation(
@@ -1201,7 +1221,7 @@ extension DependencyTreeGenerator {
 		seamModule: ModuleIdentity,
 		ownSitePaths: [[Property]],
 		draftsPlaceLevels: Bool,
-	) -> (passedUpHoles: [PassedUpHole], ownSiteAdditions: [[Property]: SiteAdditions], placesByCall: [[CallPresentation.Place]], presentedPlaces: [PresentedPlace]) {
+	) -> Presentations {
 		var presentedPlacesOfEveryCall = [PresentedPlace]()
 		var placesByCall = [[CallPresentation.Place]]()
 		var passedUpHoles = [PassedUpHole]()

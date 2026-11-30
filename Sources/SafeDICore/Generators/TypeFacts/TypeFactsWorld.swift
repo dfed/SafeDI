@@ -605,7 +605,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		switch readTable[Int(read)].channel {
 		case .value, .optional, .optionalValue:
 			break
-		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .alias, .optionalRename, .madeAgain, .mock, .carrier, .fill, .family, .override:
 			return nil
 		}
 		let keys = keys(of: variant)

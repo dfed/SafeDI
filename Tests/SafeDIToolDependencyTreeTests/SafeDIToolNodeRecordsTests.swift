@@ -43,6 +43,65 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
+		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
+		// world only while that root's records are made, so the module's type facts keep none of them for the roots after
+		// it: a kept world is alive until the last root is planned, and twenty roots would hold twenty at once.
+		let rootDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+		let rootFile = rootDirectory.appendingPathComponent("Roots.swift")
+		try ((0..<20).map { index in
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root\(index): Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+			    @Instantiated let service: Service
+			}
+			"""
+		} + [
+			"""
+			@Instantiable
+			public struct Service: Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+			    @Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Store: Instantiable {
+			    public init() {}
+			}
+			""",
+		]).joined(separator: "\n").write(to: rootFile, atomically: true, encoding: .utf8)
+		let swiftFileCSV = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try rootFile.relativePath.write(to: swiftFileCSV, atomically: true, encoding: .utf8)
+		let combinedOutput = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString + ".swift")
+		filesToDelete += [rootDirectory, swiftFileCSV, combinedOutput]
+		let arguments = [swiftFileCSV.relativePath, "--combined-output", combinedOutput.relativePath, "--module-name", "Example"]
+
+		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
+		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+		try await Task.detached {
+			try await TypeFactsModuleSetObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await Generate.parse(arguments).run()
+			}
+		}.value
+		continuation.finish()
+		var heldWorldCounts = [Int]()
+		for await heldWorldCount in stream {
+			heldWorldCounts.append(heldWorldCount)
+		}
+		// The observer is handed the count each time it changes, so a run that never holds a world hands it nothing; one that
+		// kept every root's would count up to twenty.
+		#expect(heldWorldCounts == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenOneNodeIsBuiltAtTwoPlaces() async throws {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.sharedLoggerFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -2214,11 +2273,13 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// mock world with a cycle asks which edges its module's configurations leave out (`CycleEdge`), a fact of the module's
 		// types together that the world is made with until an edge fact holds it. A mock world's configuration records
 		// (`NodeRecords+MockConfigurations.swift`) read how a mock builds one type (`MockConstruction`), a fact of that type
-		// alone, as the walk's records read it.
+		// alone, as the walk's records read it. A fill's findings answered from the world (`FillFindingsFromFacts.swift`)
+		// read what a fill declares from its hole alone: the forms of the fields it binds (`fieldForms`) and the property it
+		// builds (`propertiesBeingBuilt`), each a function of the hole's signature.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "fieldForms", "propertiesBeingBuilt"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
