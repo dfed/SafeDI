@@ -132,7 +132,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// The same functions, nested in one text and declared at the top in the other, in a root that holds no rename.
 		let nested = Self.renameNestedBesideItsRead.replacingOccurrences(of: " // Declared as Reader.token", with: "")
 		let flat = Self.renameHandedItsRead.replacingOccurrences(of: " // Declared as Reader.token", with: "")
-		#expect(FlattenedFunctionText(RenameByTypeRewrite.withoutClaimedUnderscores(flat)) == FlattenedFunctionText(RenameByTypeRewrite.withoutClaimedUnderscores(nested)))
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(flat, treeText: nested))
 		#expect(RenameByTypeRewrite.rewritten(flat, treeText: nested) == nil)
 	}
 
@@ -141,6 +141,37 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let nested = Self.renameNestedBesideItsRead.replacingOccurrences(of: "let token: (any Auth)? = token // Declared", with: "let token: (any Auth)? = nil // Declared")
 		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: nested) == nil)
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.renameHandedItsRead, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenLazyWrapperAndBuilderOfARenameShareOneFunction() {
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: Self.functionForEachPropertyNested) == Self.functionForEachPropertyNested)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenSharedFunctionOfARenameReadsAnotherValueThanOneOfTheTreesFunctions() {
+		let nested = Self.functionForEachPropertyNested.replacingOccurrences(of: "                return R0(x0: x0)\n            }\n            let r0 = Lazily", with: "                return R0(x0: nil)\n            }\n            let r0 = Lazily")
+		#expect(nested != Self.functionForEachPropertyNested)
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionOfARenameIsHandedNilWhereTheTreeNestsACopyThatReadsNil() {
+		#expect(RenameByTypeRewrite.rewritten(Self.nilHandedToFunctionOfARename, treeText: Self.nilReadNestedBesideARename) == Self.nilReadNestedBesideARename)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenFunctionOfARenameIsHandedNilWhereTheTreesCopyReadsTheValue() {
+		let nested = Self.nilReadNestedBesideARename.replacingOccurrences(of: "= nil // Declared", with: "= x0.instance // Declared")
+		#expect(RenameByTypeRewrite.rewritten(Self.nilHandedToFunctionOfARename, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenBodyCallsTheFunctionTheTreeNestsInAnotherBody() {
+		// `P1`'s call hands `M0`'s function `x0`, which the tree's `M0` beneath `P1` does not read.
+		let crossed = Self.nilHandedToFunctionOfARename.replacingOccurrences(of: "let m0: M0 = __safeDI_m0(x0: nil)", with: "let m0: M0 = __safeDI_m0(x0: x0)")
+		#expect(crossed != Self.nilHandedToFunctionOfARename)
+		#expect(RenameByTypeRewrite.rewritten(crossed, treeText: Self.nilReadNestedBesideARename) == nil)
 	}
 
 	// MARK: Tests – entry 28, one function for properties of one type
@@ -486,6 +517,113 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        }
 	        let detail: Detail = __safeDI_detail()
 	        self.init(reader: reader, detail: detail)
+	    }
+	"""
+
+	/// `M0` builds `R0` behind a builder and a lazy wrapper, and `R0` renames `x0`: the type key lays `M0` out at the root
+	/// and hands it `x0`, and its wrapper and builder share `R0`'s function.
+	private static let sharedFunctionHandedItsRead = """
+	    public init() {
+	        let x0 = X0()
+	        func __safeDI_m0(x0: X0) -> M0 {
+	            let r0Builder = Instantiator<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            let r0 = LazilyInstantiated<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            return M0(r0Builder: r0Builder, r0: r0)
+	        }
+	        func __safeDI_r0Builder(x0: X0) -> R0 {
+	            let x0: any Q0 = x0 // Declared as R0.x0
+	            return R0(x0: x0)
+	        }
+	        let m0: M0 = __safeDI_m0(x0: x0)
+	        self.init(x0: x0, m0: m0)
+	    }
+	"""
+
+	/// `sharedFunctionHandedItsRead` as the tree writes it: a function for each of `R0`'s properties, nested in `M0`'s.
+	private static let functionForEachPropertyNested = """
+	    public init() {
+	        let x0 = X0()
+	        func __safeDI_m0() -> M0 {
+	            func __safeDI_r0Builder() -> R0 {
+	                let x0: any Q0 = x0 // Declared as R0.x0
+	                return R0(x0: x0)
+	            }
+	            let r0Builder = Instantiator<R0>(__safeDI_r0Builder)
+	            func __safeDI_r0() -> R0 {
+	                let x0: any Q0 = x0 // Declared as R0.x0
+	                return R0(x0: x0)
+	            }
+	            let r0 = LazilyInstantiated<R0>(__safeDI_r0)
+	            return M0(r0Builder: r0Builder, r0: r0)
+	        }
+	        let m0: M0 = __safeDI_m0()
+	        self.init(x0: x0, m0: m0)
+	    }
+	"""
+
+	/// `P0` builds `M0` where `x0` is available and `P1` where it is not: the type key hands `M0`'s function `x0`, and
+	/// `nil` from `P1`, to a function that reads the instance of a lazy wrapper renamed `any Q0`.
+	private static let nilHandedToFunctionOfARename = """
+	    public init() {
+	        let x0 = LazilyInstantiated<X0>(X0.init)
+	        func __safeDI_m0(x0: LazilyInstantiated<X0>?) -> M0 {
+	            let r0: R0 = __safeDI_r0(x0: x0)
+	            return M0(r0: r0)
+	        }
+	        func __safeDI_r0(x0: LazilyInstantiated<X0>?) -> R0 {
+	            let x0: (any Q0)? = x0?.instance // Declared as R0.x0
+	            return R0(x0: x0)
+	        }
+	        func __safeDI_p0() -> P0 {
+	            let m0: M0 = __safeDI_m0(x0: x0)
+	            return P0(m0: m0)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        func __safeDI_p1() -> P1 {
+	            let m0: M0 = __safeDI_m0(x0: nil)
+	            return P1(m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        self.init(p0: p0, p1: p1)
+	    }
+	"""
+
+	/// `nilHandedToFunctionOfARename` as the tree writes it: `M0`'s and `R0`'s functions nested in each of `P0`'s and
+	/// `P1`'s, and those beneath `P1` reading `nil`.
+	private static let nilReadNestedBesideARename = """
+	    public init() {
+	        let x0 = LazilyInstantiated<X0>(X0.init)
+	        func __safeDI_p0() -> P0 {
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r0() -> R0 {
+	                    let x0: (any Q0)? = x0.instance // Declared as R0.x0
+	                    return R0(x0: x0)
+	                }
+	                let r0: R0 = __safeDI_r0()
+	                return M0(r0: r0)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            return P0(m0: m0)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        func __safeDI_p1() -> P1 {
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r0() -> R0 {
+	                    let x0: (any Q0)? = nil // Declared as R0.x0
+	                    return R0(x0: x0)
+	                }
+	                let r0: R0 = __safeDI_r0()
+	                return M0(r0: r0)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            return P1(m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        self.init(p0: p0, p1: p1)
 	    }
 	"""
 
