@@ -1073,6 +1073,7 @@ struct TypeFactsGraph: Sendable {
 			},
 			hidden: noneHidden,
 			followsEdge: followsEdge,
+			countedBy: nil,
 		).rows
 		let typesDeclaredEscaping = ReadsFromAbove(
 			graph: graph,
@@ -1081,6 +1082,7 @@ struct TypeFactsGraph: Sendable {
 			},
 			hidden: noneHidden,
 			followsEdge: followsEdge,
+			countedBy: nil,
 		).rows
 		let holesBeneath = ReadsFromAbove(
 			graph: graph,
@@ -1091,6 +1093,7 @@ struct TypeFactsGraph: Sendable {
 			},
 			hidden: BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in },
 			followsEdge: followsEdge,
+			countedBy: nil,
 		).rows
 		return UnionFacts(typesBeneath: typesBeneath, typesDeclaredEscaping: typesDeclaredEscaping, holesBeneath: holesBeneath)
 	}
@@ -2601,6 +2604,7 @@ struct TypeFactsGraph: Sendable {
 					}
 				},
 				hidden: BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in },
+				countedBy: nil,
 			).rows : BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in }
 			// A hole inside a fill is a place too, whose siblings in the fill's tree start before it.
 			let worldHoldsHoles = holesArePlaces && nodes.contains { $0.key.leaf == .hole }
@@ -3043,7 +3047,9 @@ struct TypeFactsGraph: Sendable {
 			typeTable = ids.types.values
 			moduleNames = ids.modules.values
 			declarationLocations = ids.locations.values
-			let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
+			// Not counted: every declaration but the root reads its own label, which its parent answers, so this fold is never
+			// empty.
+			let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain, countedBy: nil)
 			self.reads = reads
 			// The receives only if available each node's subtree reads from above it, by label: the property each receives, or
 			// an alias only if available is fulfilled by. A node's bindings hide every receive of their labels, as they hide the

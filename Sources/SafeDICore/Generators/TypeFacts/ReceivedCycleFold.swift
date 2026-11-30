@@ -118,7 +118,7 @@ struct ReceivedCycleFold: Sendable {
 			}
 		}
 		let hidden = BitRows(rowCount: graph.nodes.count, columnCount: input.propertyCount * 2) { _, _ in }
-		let rows = ReadsFromAbove(graph: graph, own: own, hidden: hidden).rows
+		let rows = ReadsFromAbove(graph: graph, own: own, hidden: hidden, countedBy: nil).rows
 		func reaches(_ property: Int32, from node: Node) -> Bool {
 			graph.index(of: node).map { rows.contains(property, inRow: $0) } ?? false
 		}
