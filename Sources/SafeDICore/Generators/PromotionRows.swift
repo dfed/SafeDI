@@ -50,6 +50,8 @@ protocol PromotionRows: Sendable {
 	func treeHoldings(of record: ScopeRecord) -> PromotionRecordFacts.TreeHoldings
 	/// The position of `record` in the map's table, which a mock root's record names it by (`FrozenScopeMap.freezing(mockRootOf:ownRecord:promoted:)`).
 	func id(of record: ScopeRecord) -> ScopeID?
+	/// The subtree of each record of the map, as a mock root's cycle validation reads it (`MockRootCycleSubtrees`).
+	var cycleSubtrees: MockRootCycleSubtrees { get }
 	/// Whether this module can construct everything the tree of `record`, built as `property`, constructs, which a mock
 	/// promotes a dependency the calls of other modules' public mocks build when passed `nil` only where it can.
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool
@@ -122,6 +124,10 @@ struct ScopeRecordPromotionRows: PromotionRows {
 
 	func id(of record: ScopeRecord) -> ScopeID? {
 		facts.id(of: record)
+	}
+
+	var cycleSubtrees: MockRootCycleSubtrees {
+		facts.cycleSubtrees
 	}
 
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool {

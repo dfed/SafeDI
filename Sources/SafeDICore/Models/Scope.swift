@@ -218,24 +218,31 @@ final class Scope: Hashable {
 		.dependencies
 		.flatMap(\.receivableProperties)
 
-	private(set) lazy var createdProperties = Set(
-		instantiable
-			.dependencies
-			.filter {
-				switch $0.source {
-				case .instantiated, .forwarded:
-					// The source is being injected into the dependency tree.
-					true
-				case .aliased:
-					// This property is being re-injected into the dependency tree under a new alias.
-					true
-				case .received:
-					false
+	private(set) lazy var createdProperties = Self.createdProperties(of: instantiable)
+
+	/// The properties a scope of `instantiable` creates: those its type instantiates, is forwarded, or declares as an alias,
+	/// each with the by-value form of a lazily instantiated one. A scope's own (`createdProperties`), and a record's, which
+	/// a mock root's cycle validation reads (`DependencyTreeGenerator.closingReceive(of:declaredBy:)`), are this.
+	static func createdProperties(of instantiable: Instantiable) -> Set<Property> {
+		Set(
+			instantiable
+				.dependencies
+				.filter {
+					switch $0.source {
+					case .instantiated, .forwarded:
+						// The source is being injected into the dependency tree.
+						true
+					case .aliased:
+						// This property is being re-injected into the dependency tree under a new alias.
+						true
+					case .received:
+						false
+					}
 				}
-			}
-			// A lazily instantiated property can also be received by value, as the instance it creates.
-			.flatMap(\.receivableProperties),
-	)
+				// A lazily instantiated property can also be received by value, as the instance it creates.
+				.flatMap(\.receivableProperties),
+		)
+	}
 
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.

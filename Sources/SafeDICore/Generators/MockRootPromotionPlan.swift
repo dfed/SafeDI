@@ -56,6 +56,39 @@ struct MockRootPromotionPlan: Sendable {
 	let surfacedByPublicMockCalls: Set<Property>
 	/// The record the mock builds for each required property it can build, whose trees the order walks.
 	let recordsBuiltForRequiredProperties: [Property: ScopeRecord]
+
+	/// Each child the mock root builds, as it builds it, with the record that builds it, in order: the mocked type's own
+	/// instantiated children, each as `ownChildProperties` spells it, then the promoted children.
+	func rootChildren(rows: some PromotionRows) -> [(property: Property, record: ScopeRecord)] {
+		var builtProperties = [Property]()
+		for (propertyToGenerate, builtProperty) in zip(rootRecord.propertiesToGenerate, ownChildProperties) {
+			switch propertyToGenerate {
+			case .instantiated:
+				builtProperties.append(builtProperty)
+			case .hole, .aliased:
+				break
+			}
+		}
+		var children = [(property: Property, record: ScopeRecord)]()
+		for (builtProperty, child) in zip(builtProperties, rows.instantiatedChildren(of: rootRecord)) {
+			children.append((builtProperty, child.record))
+		}
+		for promotedChild in promoted {
+			children.append((promotedChild.property, promotedChild.record))
+		}
+		return children
+	}
+
+	/// The properties of `label` the mock root declares for the children it builds, as cycle validation sees them, in the
+	/// order it declares them (`DependencyTreeGenerator.declarations(of:by:generating:)`): what the mocked type creates,
+	/// then each property it builds besides, its own children as `ownChildProperties` spells them, then the promoted ones.
+	func rootDeclarations(of label: String) -> [Property] {
+		var generatedProperties = ownChildProperties
+		for promotedChild in promoted {
+			generatedProperties.append(promotedChild.property)
+		}
+		return DependencyTreeGenerator.declarations(of: label, by: instantiable, generating: generatedProperties)
+	}
 }
 
 extension DependencyTreeGenerator {

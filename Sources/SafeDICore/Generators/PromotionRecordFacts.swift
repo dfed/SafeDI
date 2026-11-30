@@ -60,6 +60,9 @@ struct PromotionRecordFacts: Sendable {
 		}
 	}
 
+	/// The subtree of each record, as a mock root's cycle validation and its reach of unpassable cycle labels read it.
+	fileprivate(set) var cycleSubtrees = MockRootCycleSubtrees()
+
 	/// The position of each record in the map's table, by record.
 	fileprivate(set) var idByRecord = [ObjectIdentifier: ScopeID]()
 
@@ -112,6 +115,7 @@ extension DependencyTreeGenerator {
 			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: scope, cache: &cache)
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
+		facts.cycleSubtrees = MockRootCycleSubtrees(folding: records, table: frozenScopeMap.table)
 		facts.idByRecord = frozenScopeMap.table.idsByRecord()
 
 		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each

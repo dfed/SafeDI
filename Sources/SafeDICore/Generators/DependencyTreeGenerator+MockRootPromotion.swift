@@ -230,7 +230,7 @@ extension DependencyTreeGenerator {
 		// This catches cycles that only become visible after @Received dependencies
 		// are promoted to the mock root (e.g., B @Receives Instantiator<A> where A
 		// instantiates B — the promotion creates a cycle in the mock root scope).
-		try validateMockRootScopeForCycles(mockRootScope)
+		try validateMockRootForCycles(of: plan, rows: rows, mockRootScope: mockRootScope)
 		// Promotion can also make the mock root's children require one another
 		// (e.g., C @Receives B while B's subtree @Receives C — each must be built
 		// first), which no ancestor stack shows. Detecting that is cheap; production's
@@ -1633,6 +1633,46 @@ extension DependencyTreeGenerator {
 		return properties.union(otherProperties).contains { fulfills($0, properties) && fulfills($0, otherProperties) }
 	}
 
+	/// A record that `validateMockRootRecordsForCycles(of:rows:)` has yet to walk.
+	private struct RecordToWalkForCycles {
+		/// The record, or `nil` for the mock root, which the plan describes.
+		let record: ScopeRecord?
+		/// The properties of the records `record` is built inside, innermost first, as cycle validation sees them.
+		let propertyStack: [Property]
+		/// The records built for the entries of `propertyStack`, beside it: `record` first, then the records it is built
+		/// inside, up to the mock root's child.
+		let recordStack: [ScopeRecord]
+		/// The lazily instantiated properties on `propertyStack`, keyed by the constant each is validated as.
+		let lazilyInstantiatedDeclarations: [Property: Property]
+
+		/// `ScopeToWalkForCycles.nearestDeclaration(of:mockRootScope:)` of a record, where `mockRootDeclarations` gives the
+		/// properties of a label the mock root declares.
+		func nearestDeclaration(of label: String, mockRootDeclarations: (String) -> [Property]) -> (properties: [Property], depth: Int)? {
+			for index in recordStack.indices.dropFirst() {
+				let record = recordStack[index]
+				let properties = DependencyTreeGenerator.declarations(of: label, by: record.instantiable, generating: record.propertiesToGenerate.map(\.property))
+				guard properties.isEmpty else { return (properties, recordStack.count - index) }
+			}
+			let properties = mockRootDeclarations(label)
+			return properties.isEmpty ? nil : (properties, 0)
+		}
+	}
+
+	/// The properties of `label` that a scope of `instantiable` that generates `generatedProperties` declares for the
+	/// scopes it builds, as cycle validation sees them, in the order it declares them: those its type creates, then those
+	/// it generates besides.
+	static func declarations(of label: String, by instantiable: Instantiable, generating generatedProperties: [Property]) -> [Property] {
+		let createdProperties = Scope.createdProperties(of: instantiable)
+		var properties = [Property]()
+		for dependency in instantiable.dependencies where dependency.property.label == label && createdProperties.contains(dependency.property) {
+			properties.append(dependency.property.asValidatedForDependencyCycles)
+		}
+		for property in generatedProperties where property.label == label && !createdProperties.contains(property) {
+			properties.append(property.asValidatedForDependencyCycles)
+		}
+		return properties
+	}
+
 	/// A scope that `validateMockRootScopeForCycles` has yet to walk.
 	private struct ScopeToWalkForCycles {
 		let scope: Scope
@@ -1661,14 +1701,7 @@ extension DependencyTreeGenerator {
 		/// The properties of `label` that `scope` declares for the scopes it builds, as cycle validation sees them, in the
 		/// order it declares them.
 		private static func declarations(of label: String, by scope: Scope) -> [Property] {
-			var properties = [Property]()
-			for dependency in scope.instantiable.dependencies where dependency.property.label == label && scope.createdProperties.contains(dependency.property) {
-				properties.append(dependency.property.asValidatedForDependencyCycles)
-			}
-			for propertyToGenerate in scope.propertiesToGenerate where propertyToGenerate.property.label == label && !scope.createdProperties.contains(propertyToGenerate.property) {
-				properties.append(propertyToGenerate.property.asValidatedForDependencyCycles)
-			}
-			return properties
+			DependencyTreeGenerator.declarations(of: label, by: scope.instantiable, generating: scope.propertiesToGenerate.map(\.property))
 		}
 	}
 
@@ -1770,17 +1803,116 @@ extension DependencyTreeGenerator {
 		return orderedIndices.map { promotedChildren[$0] }
 	}
 
-	/// Walks a post-promotion mock root scope for dependency cycles.
-	/// The mock root scope has @Received dependencies promoted as children,
-	/// which can create cycles not visible in the pre-promotion scope.
+	/// Walks the tree of a mock root's promotion plan for dependency cycles. The mock root has its `@Received`
+	/// dependencies promoted as children, which can create cycles not visible in the pre-promotion scope. The walk reads
+	/// the plan and the map's records, goes depth first, in the order each record declares its children, and keeps its own
+	/// stack of the records left to walk, since a tree can be as deep as the module has types. It skips each subtree that
+	/// closes no cycle beneath the entries above it (`MockRootCycleSubtrees`), so it reports the first error the whole walk
+	/// reports, in the same order; a test compares the two (`MockRootCycleValidationObservation`), the whole walk reading
+	/// the mock root's scope (`validateMockRootScopeForCycles`).
+	private func validateMockRootForCycles(of plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope) throws {
+		let observer = MockRootCycleValidationObservation.comparesWholeWalk
+		var wholeWalkError: String?
+		if observer != nil {
+			do {
+				try validateMockRootScopeForCycles(mockRootScope)
+			} catch {
+				wholeWalkError = String(describing: error)
+			}
+		}
+		let root = plan.instantiable.concreteInstantiable.asSource
+		do {
+			try validateMockRootRecordsForCycles(of: plan, rows: rows)
+			observer?(MockRootCycleValidationComparison(root: root, skippingWalkError: nil, wholeWalkError: wholeWalkError, foldedCycleLabelReach: nil, walkedCycleLabelReach: nil))
+		} catch {
+			observer?(MockRootCycleValidationComparison(root: root, skippingWalkError: String(describing: error), wholeWalkError: wholeWalkError, foldedCycleLabelReach: nil, walkedCycleLabelReach: nil))
+			throw error
+		}
+	}
+
+	/// The walk of `validateMockRootForCycles(of:rows:mockRootScope:)`, over the plan's root and the map's records.
+	private func validateMockRootRecordsForCycles(of plan: MockRootPromotionPlan, rows: some PromotionRows) throws {
+		let cycleSubtrees = rows.cycleSubtrees
+		let rootChildren = plan.rootChildren(rows: rows)
+		var recordsToWalk = [RecordToWalkForCycles(record: nil, propertyStack: [], recordStack: [], lazilyInstantiatedDeclarations: [:])]
+		var recordsWalked = 0
+		defer { GenerationWork.record(recordsWalked, by: .promotingMockRoot) }
+		while let recordToWalk = recordsToWalk.popLast() {
+			recordsWalked += 1
+			let record = recordToWalk.record
+			let instantiable = record?.instantiable ?? plan.instantiable
+			let propertyStack = recordToWalk.propertyStack
+			for dependency in instantiable.dependencies where !dependency.isForwarded {
+				let declaredPropertyForDependency = dependency.source.fulfillingProperty ?? dependency.property
+				let propertyForDependency = declaredPropertyForDependency.asValidatedForDependencyCycles
+				// As in `validateMockRootScopeForCycles`, whose checks this makes of a record.
+				guard dependency.canCloseDependencyCycle,
+				      propertyStack.contains(where: { $0.label == propertyForDependency.label })
+				else { continue }
+				let closingReceive = Self.closingReceive(of: dependency, declaredBy: instantiable)
+				guard closingReceive != nil || propertyForDependency.propertyType.isConstant else { continue }
+				let receivedForms: [Property] = if dependency.isInstantiated {
+					[propertyForDependency]
+				} else {
+					[propertyForDependency, Property(label: propertyForDependency.label, typeDescription: .optional(propertyForDependency.typeDescription))]
+				}
+				guard let cycleIndex = Self.indexOfEntryClosedOn(
+					by: declaredPropertyForDependency,
+					builtType: { property in
+						let children = record.map { rows.instantiatedChildren(of: $0) } ?? rootChildren
+						return children.first { $0.property == property }?.record.instantiable.concreteInstantiable
+					},
+					receivedForms: receivedForms,
+					closesByReceive: closingReceive != nil,
+					propertyStack: propertyStack,
+					concreteTypeOfEntry: { recordToWalk.recordStack[$0].instantiable.concreteInstantiable },
+					nearestDeclaration: { recordToWalk.nearestDeclaration(of: $0, mockRootDeclarations: plan.rootDeclarations(of:)) },
+				) else {
+					continue
+				}
+				let propertiesInCycle = [propertyForDependency] + propertyStack[0...cycleIndex]
+				try throwIfInvalidCycle(
+					propertiesInCycle: propertiesInCycle,
+					declaredProperty: closingReceive == nil ? declaredPropertyForDependency : dependency.property,
+					declarationLocation: dependency.declarationLocation,
+					directParent: instantiable.concreteInstantiable,
+					closingReceive: closingReceive,
+					lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
+						closingCycleWith: declaredPropertyForDependency,
+						validatedPropertiesInCycle: propertiesInCycle,
+						lazilyInstantiatedDeclarations: recordToWalk.lazilyInstantiatedDeclarations,
+					),
+				)
+			}
+
+			// Walk the children next, but for a subtree that closes no cycle beneath the entries above it.
+			let firstChildIndex = recordsToWalk.endIndex
+			for (declaredChildProperty, childRecord) in record.map({ rows.instantiatedChildren(of: $0) }) ?? rootChildren {
+				let childProperty = declaredChildProperty.asValidatedForDependencyCycles
+				let childPropertyStack = [childProperty] + propertyStack
+				let repeatsEntry = propertyStack.indices.contains {
+					propertyStack[$0] == childProperty && recordToWalk.recordStack[$0].instantiable.concreteInstantiable == childRecord.instantiable.concreteInstantiable
+				}
+				guard !repeatsEntry, !cycleSubtrees.canSkip(childRecord, beneath: childPropertyStack) else { continue }
+				recordsToWalk.append(RecordToWalkForCycles(
+					record: childRecord,
+					propertyStack: childPropertyStack,
+					recordStack: [childRecord] + recordToWalk.recordStack,
+					lazilyInstantiatedDeclarations: recordToWalk.lazilyInstantiatedDeclarations.recordingLazilyInstantiated(declaredChildProperty),
+				))
+			}
+			// The record walked next is the last one on the stack, so the first child goes last.
+			recordsToWalk.reverseElements(from: firstChildIndex)
+		}
+	}
+
+	/// Walks a post-promotion mock root scope for dependency cycles, every scope of it: the whole walk a test compares the
+	/// walk of the records with (`validateMockRootForCycles(of:rows:mockRootScope:)`), which counts no work.
 	/// The walk goes depth first, in the order each scope declares its children, and keeps its own stack of
 	/// the scopes left to walk, since a tree can be as deep as the module has types.
 	private func validateMockRootScopeForCycles(_ mockRootScope: Scope) throws {
 		var scopesToWalk = [ScopeToWalkForCycles(scope: mockRootScope, propertyStack: [], scopeStack: [], lazilyInstantiatedDeclarations: [:])]
-		var scopesWalked = 0
-		defer { GenerationWork.record(scopesWalked, by: .promotingMockRoot) }
 		while let scopeToWalk = scopesToWalk.popLast() {
-			scopesWalked += 1
 			let scope = scopeToWalk.scope
 			let propertyStack = scopeToWalk.propertyStack
 			// Check dependencies for cycles (catches @Received references back to ancestors).
@@ -1807,7 +1939,7 @@ extension DependencyTreeGenerator {
 				}
 				guard let cycleIndex = Self.indexOfEntryClosedOn(
 					by: declaredPropertyForDependency,
-					of: scope,
+					builtType: { Self.concreteTypeBuilt(for: $0, by: scope) },
 					receivedForms: receivedForms,
 					closesByReceive: closingReceive != nil,
 					propertyStack: propertyStack,
