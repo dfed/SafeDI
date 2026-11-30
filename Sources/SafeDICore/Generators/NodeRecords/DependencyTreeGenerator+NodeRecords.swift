@@ -58,9 +58,10 @@ extension DependencyTreeGenerator {
 			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, walk.readsValueOnlyIfAvailable || mayHaveUnpassableCycleLabel())
 		}
 		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk) }
-		// The world is read by the records and the layout made here, and kept in the module's type facts for any reader
-		// after them.
-		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk).world
+		// The world is read by the records and the layout made here, and kept in the module's type facts only where a step
+		// after them can read it, which finds it through the root's kept scope (`RootScopeInfo.kept(_:)`). Elsewhere it is
+		// released when this returns, so a finished root's world is never alive beside the roots after it.
+		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, keeps: RootScopeInfo.kept(constructionScope) != nil).world
 		switch NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
