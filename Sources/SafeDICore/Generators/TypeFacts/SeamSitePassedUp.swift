@@ -1,0 +1,310 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// The calls of a seam's tree that pass places up, read off the seam's facts world and its place graph alone, as
+// `SeamBuilderParameters.callsPassingUpPlaces(inTreeRootedAt:…)` reads them off the tree: one pass of the site walk
+// (`SeamSiteWalk`), its calls in the order the tree's walk meets them, each with what the path to it binds, the fills
+// around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
+
+extension SeamSiteWalk {
+	/// The calls of the seam's tree `view` holds that pass places up, in the order the tree's walk meets them, for
+	/// `DependencyTreeGenerator.presentations(of:…)`, read off `places`, the graph assembled from the same facts. `nil` where
+	/// a level on a route to a call was not assembled, or a fill on one holds no hole.
+	///
+	/// The walk visits each route once; the work grows with the routes to calls times their length, as the tree's walk
+	/// does, and the sort of the calls with their number times that length.
+	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
+		let world = view.world
+		var walk = SeamSiteWalk(view: view)
+		struct MetCall {
+			let call: DeclarationID
+			let route: [SeamSiteWalkStep]
+		}
+		struct MetReentry {
+			let call: DeclarationID
+			let reusedFill: Int32
+			let reenteredHole: SeamSignature.Hole?
+			let route: [SeamSiteWalkStep]
+		}
+		var calls = [MetCall]()
+		var reentries = [MetReentry]()
+		while let event = walk.next() {
+			switch event {
+			case let .call(call):
+				guard world.graph.nodes[Int(call)].scope.holeArguments.contains(where: \.passesUp) else { break }
+				calls.append(MetCall(call: call, route: walk.route))
+			case let .reenteringCall(call, reusedFill):
+				reentries.append(MetReentry(call: call, reusedFill: reusedFill, reenteredHole: walk.reenteredHole, route: walk.route))
+			case .place, .enter, .leave:
+				break
+			}
+		}
+		guard !calls.isEmpty else { return [] }
+
+		/// The target node of the edge `level` names.
+		func target(of level: SeamPlacesLevelID) -> TypeFactsDeclaration {
+			let edges = world.edges(from: world.declaration(of: level.variant))
+			return world.graph.nodes[Int(edges[edges.startIndex + Int(level.edge)])]
+		}
+		func instantiable(of variant: VariantID) -> Instantiable {
+			world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable
+		}
+		/// What the levels `route`'s steps leave declare, root first, as `declarationsBound(by:…)` gives them, each with
+		/// reason `.other`; the seam root's parameters left out. `nil` where a level was not assembled.
+		// By variant, the index of each of its type's dependencies in declaration order, which `declarationsBound(by:…)` lists
+		// them in, while a level lists them in the order its type builds them. One entry per variant a route leaves.
+		var dependencyIndexByVariant = [VariantID: [Property: Int]]()
+		func inDeclarationOrder(_ declarations: [SeamSignature.Places.Declaration], of variant: VariantID) -> [SeamSignature.Places.Declaration] {
+			let dependencyIndex = dependencyIndexByVariant[variant] ?? {
+				var dependencyIndex = [Property: Int]()
+				for (index, dependency) in instantiable(of: variant).dependencies.enumerated() where dependencyIndex[dependency.property] == nil {
+					dependencyIndex[dependency.property] = index
+				}
+				return dependencyIndex
+			}()
+			dependencyIndexByVariant[variant] = dependencyIndex
+			// The parameters of the builder function a lazy cycle closes on follow the type's own declarations, in their order.
+			return declarations.enumerated().sorted { first, second in
+				let firstKey = (first.element.isCycleParameter ? 1 : 0, first.element.isCycleParameter ? 0 : dependencyIndex[first.element.field.property, default: Int.max], first.offset)
+				let secondKey = (second.element.isCycleParameter ? 1 : 0, second.element.isCycleParameter ? 0 : dependencyIndex[second.element.field.property, default: Int.max], second.offset)
+				return firstKey < secondKey
+			}.map(\.element)
+		}
+		func declarations(boundAlong route: ArraySlice<SeamSiteWalkStep>, startsAtRoot: Bool) -> [SeamSignature.Hole.UncarriedDeclaration]? {
+			guard let levels = places.levels(of: Array(route)) else { return nil }
+			// The variant of each level that is a type's own: a `.property` step's, and the first of a `.fill` step's two,
+			// whose second is the fill's entry.
+			var variantByLevelPosition = [Int: VariantID]()
+			var levelPosition = 0
+			for step in route {
+				switch step.kind {
+				case .property:
+					variantByLevelPosition[levelPosition] = step.level.variant
+					levelPosition += 1
+				case .fill:
+					variantByLevelPosition[levelPosition] = step.level.variant
+					levelPosition += 2
+				case .filled:
+					break
+				}
+			}
+			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			for (position, level) in levels.enumerated() {
+				let levelDeclarations = places.places.declarationsBeforeAnyNextProperty(ofLevel: level)
+				let ordered = variantByLevelPosition[position].map { inDeclarationOrder(levelDeclarations, of: $0) } ?? levelDeclarations
+				for declaration in ordered where !(startsAtRoot && position == 0 && declaration.isSeamParameter) {
+					declarations.append(SeamSignature.Hole.UncarriedDeclaration(
+						property: declaration.field.property,
+						declaringType: declaration.field.declaringType,
+						declarationLocation: declaration.field.declarationLocation,
+						parameterTakingType: declaration.field.parameterTakingType,
+						builtAfter: nil,
+						reason: .other,
+					))
+				}
+			}
+			return declarations
+		}
+
+		// Each call's fills, the edges of its declaration that are fills, in the order the tree's walk of the fills' trees
+		// visits them (`withFillsSortedByDeclarationLocations`): by their places' declarations, never by their labels.
+		var fillRankByLevel = [SeamPlacesLevelID: Int]()
+		func fillRank(of level: SeamPlacesLevelID) -> Int {
+			if let rank = fillRankByLevel[level] {
+				return rank
+			}
+			let declaration = world.declaration(of: level.variant)
+			let fillEdges = world.edgeFacts(from: declaration).enumerated().compactMap { index, edge in
+				edge.isFill ? SeamPlacesLevelID(variant: level.variant, edge: Int32(index)) : nil
+			}
+			let locations = fillEdges.map { walk.filledHole(ofEdge: $0)?.declarationLocations ?? [] }
+			let sorted = fillEdges.indices.sorted { first, second in
+				for (firstLocation, secondLocation) in zip(locations[first], locations[second]) where firstLocation != secondLocation {
+					return Dependency.DeclarationLocation.precedesInSourceOrder(firstLocation, secondLocation)
+				}
+				return locations[first].count == locations[second].count ? first < second : locations[first].count < locations[second].count
+			}
+			// A fill takes the edge of the fill at its sorted position, among the fill edges only, as the tree swaps fills
+			// among the positions fills hold.
+			for (position, sortedIndex) in sorted.enumerated() {
+				fillRankByLevel[fillEdges[sortedIndex]] = Int(fillEdges[position].edge)
+			}
+			return fillRankByLevel[level] ?? Int(level.edge)
+		}
+
+		// What the calls inside each fill that pass that fill on hide from it, by the world's fill, in the order the tree's
+		// walk of the fills' trees meets the calls (`hiddenByReenteringCalls(ofFills:)`).
+		let orderedReentries = reentries.sorted { first, second in
+			first.route.map { step -> Int in
+				if case .fill = step.kind { fillRank(of: step.level) } else { Int(step.level.edge) }
+			}.lexicographicallyPrecedes(second.route.map { step -> Int in
+				if case .fill = step.kind { fillRank(of: step.level) } else { Int(step.level.edge) }
+			})
+		}
+		var hiddenByFill = [Int32: DependencyTreeGenerator.FillReentryHidings]()
+		for reentry in orderedReentries {
+			guard let fillPosition = reentry.route.lastIndex(where: { step in
+				if case let .fill(fill, _) = step.kind { fill == reentry.reusedFill } else { false }
+			}), let pathHole = walk.filledHole(ofEdge: reentry.route[fillPosition].level) else { continue }
+			var hidden = hiddenByFill.removeValue(forKey: reentry.reusedFill) ?? DependencyTreeGenerator.FillReentryHidings()
+			for declaration in reentry.reenteredHole?.uncarriedDeclarations ?? [] {
+				hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
+			}
+			let callNode = world.graph.nodes[Int(reentry.call)]
+			if let callProperty = callNode.property {
+				let calledSeam = callNode.scope.instantiable.concreteInstantiable
+				// The fill's root declares what is on every path, so a call that is the root itself has no scope above it.
+				let callStep = reentry.route.count - 1
+				if callStep > fillPosition + 1 {
+					let callingType = instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable
+					guard let pathDeclarations = declarations(boundAlong: reentry.route[(fillPosition + 2)...], startsAtRoot: false) else { return nil }
+					var labelsOfThisPath = Set<String>()
+					for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
+					}
+				}
+				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
+				for field in pathHole.fields where !field.isSeamParameter {
+					hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: callProperty, calledSeam: calledSeam))
+				}
+			}
+			hiddenByFill[reentry.reusedFill] = hidden
+		}
+
+		// The calls in the order the tree's walk meets them: each scope's children in the order it lists them, a call
+		// before what its fills build.
+		let orderedCalls = calls.sorted { first, second in
+			first.route.map(\.level.edge).lexicographicallyPrecedes(second.route.map(\.level.edge))
+		}
+		var reentryMemo = SeamCycleReentryMemo()
+		var passingUp = [DependencyTreeGenerator.CallPassingUpPlaces]()
+		for met in orderedCalls {
+			let node = world.graph.nodes[Int(met.call)]
+			var typesToCall = [SeamSignature.Hole.PathType]()
+			var route = [SeamSignature.Hole.DeclaredProperty]()
+			var placesRoute = [SeamPlacesRouteStep]()
+			for step in met.route {
+				switch step.kind {
+				case .property:
+					let built = instantiable(of: step.callee)
+					typesToCall.append(SeamSignature.Hole.PathType(type: built.concreteInstantiable, moduleName: built.moduleName))
+					guard let property = target(of: step.level).property else { return nil }
+					let declaring = instantiable(of: step.level.variant)
+					route.append(SeamSignature.Hole.DeclaredProperty(
+						property: property,
+						declaringType: declaring.concreteInstantiable,
+						declarationLocation: declaring.dependencies.first { $0.property == property }?.declarationLocation,
+					))
+					placesRoute.append(.property(property))
+				case .fill:
+					guard let filledHole = walk.filledHole(ofEdge: step.level),
+					      let fillKey = places.fillKeyByEdge[Int32(world.graph.edgeOffset(of: Int(world.declaration(of: step.level.variant)))) + step.level.edge]
+					else { return nil }
+					typesToCall += filledHole.typesToOwner
+					route += filledHole.declaredPathBeforePropertyInItsFill
+					placesRoute.append(.fill(key: fillKey))
+				case .filled:
+					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
+					let built = instantiable(of: step.callee)
+					typesToCall.append(SeamSignature.Hole.PathType(type: built.concreteInstantiable, moduleName: built.moduleName))
+					route.append(SeamSignature.Hole.DeclaredProperty(property: filledHole.property, declaringType: filledHole.ownerType, declarationLocation: filledHole.declarationLocation))
+				}
+			}
+			guard let pathDeclarations = declarations(boundAlong: met.route[...], startsAtRoot: true) else { return nil }
+
+			// The fills around the call, outermost first, each with what the scopes from its root down to the call declare
+			// (`FillContext.declaring(by:)`): a scope's bindings, and a fill nested inside it the property it builds and the
+			// fields of its hole it binds by value.
+			var fillContexts = [DependencyTreeGenerator.FillContext]()
+			var declaredBeneath = Set<String>()
+			for step in met.route.reversed() {
+				switch step.kind {
+				case let .fill(fill, _):
+					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath))
+					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
+						declaredBeneath.insert(property.label)
+					}
+					for field in filledHole.fields where !field.isDeferredParameter {
+						declaredBeneath.insert(field.property.label)
+					}
+				case .property, .filled:
+					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
+						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
+					}
+				}
+			}
+			fillContexts.reverse()
+
+			// The scopes on the path that a cycle closes on, each with the path's declarations bound above its function.
+			var closedOnScopes = [DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope]()
+			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, memo: &reentryMemo) {
+				guard let declaredAbove = declarations(boundAlong: met.route[..<scope.frame], startsAtRoot: true) else { return nil }
+				closedOnScopes.append(DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope(
+					declarationsBetween: scope.declarationsBetween.map { between in
+						DependencyTreeGenerator.DeclarationBetween(
+							property: between.property,
+							declaringType: between.declaringType,
+							declarationLocation: between.declarationLocation,
+							parameterTakingType: between.parameterTakingType,
+							closedOnProperty: between.closedOnProperty,
+							reenteringType: between.reenteringType,
+						)
+					},
+					builtType: scope.builtType,
+					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
+					firstDeclarationInside: declaredAbove.count,
+				))
+			}
+
+			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
+				innerSeamType: node.scope.instantiable.concreteInstantiable,
+				isPublicMockCall: node.scope.publicMockCall != nil,
+				passedUpHoles: node.scope.holeArguments.compactMap(\.passedUpHole),
+				calledBuilders: node.scope.calledBuilders,
+				typesToCall: typesToCall,
+				route: route,
+				placesRoute: placesRoute,
+				pathDeclarations: pathDeclarations,
+				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
+				fillContexts: fillContexts,
+				closedOnScopes: closedOnScopes,
+			))
+		}
+		return passingUp
+	}
+}
+
+extension ConstructionScope.HoleArgument {
+	/// Whether the call passes the place up rather than filling it.
+	var passesUp: Bool {
+		passedUpHole != nil
+	}
+
+	/// The place the call passes up, `nil` for one it fills.
+	var passedUpHole: SeamSignature.Hole? {
+		switch self {
+		case let .passUp(hole):
+			hole
+		case .fill:
+			nil
+		}
+	}
+}
