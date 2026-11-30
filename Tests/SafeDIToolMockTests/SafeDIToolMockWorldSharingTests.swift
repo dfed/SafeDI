@@ -232,14 +232,186 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			#expect(work.graphDeclarationsBuilt == 3 * k + 2 * k)
 			// Each root's tree names visit its own top graph's declarations, a constant per root.
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
-			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
-			// (`MockWorldsTreeNameListReader`), so they grow with the roots times the shared subtree. Each root's imports
-			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`),
-			// which with no homes are every row beneath its frontier, as its text is; with homes they are its level alone
+			// Each root's names read no shared declaration beneath its frontier: what they would read there is answered by
+			// the names the module's lists hold beneath each declaration that some mock root can ask for
+			// (`MockWorldsTreeNameLists.askedNamesBeneath`), and no link's label is one.
+			#expect(work.sharedDeclarationsReadForNames == 0)
+			// Known debt, quadratic: each root's imports visit the rows its file spells
+			// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`), which with no homes are every
+			// row beneath its frontier, as its text is; with homes they are its level alone
 			// (`generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks`).
-			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
 			#expect(work.sharedDeclarationsVisitedForImports == k * k)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesParameterApartFromLabelDeclaredOnlyBeneathFrontier_whenTwentyRootsShareSubtree() async throws {
+		var fixture = (0..<20).map { root in
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen\(root): Instantiable {
+			    public init(accountView: AccountView, guestHost: GuestHost) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let accountView: AccountView
+			    @Instantiated let guestHost: GuestHost
+			}
+			"""
+		}
+		fixture += [
+			"""
+			public protocol AccountSession {}
+			public protocol GuestSession {}
+
+			@Instantiable
+			public final class AccountView: Instantiable {
+			    public init(session: AccountSession) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let session: AccountSession
+			}
+			""",
+			"""
+			@Instantiable
+			public final class GuestHost: Instantiable {
+			    public init(guestPanel: GuestPanel) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let guestPanel: GuestPanel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class GuestPanel: Instantiable {
+			    public init(guestView: GuestView) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let guestView: GuestView
+			}
+			""",
+			"""
+			@Instantiable
+			public final class GuestView: Instantiable {
+			    public init(session_GuestSession: Banner, prompt: SignInPrompt) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let session_GuestSession: Banner
+			    @Instantiated let prompt: SignInPrompt
+			}
+			""",
+			"""
+			@Instantiable
+			public final class SignInPrompt: Instantiable {
+			    public init(session: GuestSession) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let session: GuestSession
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Banner: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockWorldSharingReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		let report = try #require(reports.first)
+		// Every root is named from its top graph, beneath whose frontier only `GuestView` declares `session_GuestSession`,
+		// which each root's flat parameter of `session: GuestSession` would take: the lists answer the name, so the last
+		// root names its parameter apart as its tree does, and no root reads a shared declaration again.
+		#expect(report.worldsBuiltWholeForNames == 0)
+		#expect(report.sharedDeclarationsReadForNames == 0)
+		#expect(output.mockFiles["Screen19+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Screen19 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            accountView: ((AccountSession) -> AccountView)? = nil,
+		            guestHost: GuestHost.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                accountView: accountView,
+		                guestHost: guestHost
+		            )
+		        }
+
+		        var accountView: ((AccountSession) -> AccountView)? { __safeDI_storage.accountView }
+		        var guestHost: GuestHost.SafeDIMockConfiguration { __safeDI_storage.guestHost }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                accountView: ((AccountSession) -> AccountView)?,
+		                guestHost: GuestHost.SafeDIMockConfiguration
+		            ) {
+		                self.accountView = accountView
+		                self.guestHost = guestHost
+		            }
+
+		            let accountView: ((AccountSession) -> AccountView)?
+		            let guestHost: GuestHost.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        session_AccountSession: AccountSession,
+		        session_GuestSession_: GuestSession,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen19 {
+		        func __safeDI_accountView() -> AccountView {
+		            let session: AccountSession = session_AccountSession
+		            return if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session) } else { AccountView(session: session) }
+		        }
+		        let accountView: AccountView = __safeDI_accountView()
+		        func __safeDI_guestPanel(safeDIOverrides: GuestPanel.SafeDIMockConfiguration) -> GuestPanel {
+		            let guestView: GuestView = __safeDI_guestView(safeDIOverrides: safeDIOverrides.guestView)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(guestView) } else { GuestPanel(guestView: guestView) }
+		        }
+		        func __safeDI_guestView(safeDIOverrides: GuestView.SafeDIMockConfiguration) -> GuestView {
+		            let session_GuestSession = if let safeDIBuilder = safeDIOverrides.session_GuestSession { safeDIBuilder() } else { Banner() }
+		            let prompt: SignInPrompt = __safeDI_prompt(safeDIOverrides: safeDIOverrides.prompt)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
+		        }
+		        func __safeDI_prompt(safeDIOverrides: ((GuestSession) -> SignInPrompt)?) -> SignInPrompt {
+		            let session: GuestSession = session_GuestSession_
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { SignInPrompt(session: session) }
+		        }
+		        func __safeDI_guestHost(safeDIOverrides: GuestHost.SafeDIMockConfiguration) -> GuestHost {
+		            let guestPanel: GuestPanel = __safeDI_guestPanel(safeDIOverrides: safeDIOverrides.guestPanel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(guestPanel) } else { GuestHost(guestPanel: guestPanel) }
+		        }
+		        let guestHost: GuestHost = __safeDI_guestHost(safeDIOverrides: safeDIOverrides.guestHost)
+		        return Screen19(accountView: accountView, guestHost: guestHost)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Screen19+SafeDIMock.swift"] ?? "")")
 	}
 
 	@Test
@@ -1990,6 +2162,481 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWhole_whenRowBeneathFrontierCallsCalleeAcrossEdgeConfigurationsLeaveOut() async throws {
+		var output: TestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolTest(
+				swiftFileContent: Self.typeBuiltWithItsMockAcrossEdgeLeftOut(tickerName: "ShareTicker", tickerLabel: "shareTickerBuilder"),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+			output = made
+			return made
+		}
+		// `ShareTicker` builds `shareApi` with `ShareService`'s hand-written mock, and `ShareService` builds `ShareTicker`, so the
+		// types form a cycle whose edge from `ShareTicker` to `ShareService` the module's configurations leave out. The world
+		// built whole gives `shareApi`, beneath that edge, no configuration, which a row's record cannot tell, so the worlds'
+		// frontier `shareTickerBuilder` has no row, and both worlds are built whole.
+		#expect(report.printed == """
+		rows:
+		1: shareApi: any ShareApi, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		worlds:
+		ShareHolder: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
+		ShareOtherHolder: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
+		differences:
+		""")
+		let files = try #require(output?.mockFiles)
+		#expect(files["ShareHolder+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension ShareHolder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shareService: ShareService.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        var shareService: ShareService.SafeDIMockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: ShareService.SafeDIMockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: ShareService.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> ShareHolder {
+		        func __safeDI_shareTickerBuilder(safeDIOverrides: ShareTicker.SafeDIMockConfiguration) -> ShareTicker {
+		            let shareApi: any ShareApi = __safeDI_shareApi()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareApi) } else { ShareTicker(shareApi: shareApi) }
+		        }
+		        func __safeDI_shareApi() -> any ShareApi {
+		            return ShareService.mock()
+		        }
+		        func __safeDI_shareService(safeDIOverrides: ShareService.SafeDIMockConfiguration) -> ShareService {
+		            let shareTickerBuilder = Instantiator<ShareTicker> {
+		                __safeDI_shareTickerBuilder(safeDIOverrides: safeDIOverrides.shareTickerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareTickerBuilder, safeDIOverrides.shareName) } else { ShareService(shareTickerBuilder: shareTickerBuilder, shareName: safeDIOverrides.shareName) }
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return ShareHolder(shareService: shareService)
+		    }
+		}
+		#endif
+		""")
+		#expect(files["ShareOtherHolder+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension ShareOtherHolder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shareService: ShareService.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        var shareService: ShareService.SafeDIMockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: ShareService.SafeDIMockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: ShareService.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> ShareOtherHolder {
+		        func __safeDI_shareTickerBuilder(safeDIOverrides: ShareTicker.SafeDIMockConfiguration) -> ShareTicker {
+		            let shareApi: any ShareApi = __safeDI_shareApi()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareApi) } else { ShareTicker(shareApi: shareApi) }
+		        }
+		        func __safeDI_shareApi() -> any ShareApi {
+		            return ShareService.mock()
+		        }
+		        func __safeDI_shareService(safeDIOverrides: ShareService.SafeDIMockConfiguration) -> ShareService {
+		            let shareTickerBuilder = Instantiator<ShareTicker> {
+		                __safeDI_shareTickerBuilder(safeDIOverrides: safeDIOverrides.shareTickerBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareTickerBuilder, safeDIOverrides.shareName) } else { ShareService(shareTickerBuilder: shareTickerBuilder, shareName: safeDIOverrides.shareName) }
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return ShareOtherHolder(shareService: shareService)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWhole_whenTopGraphReachesFrontierAcrossEdgeConfigurationsLeaveOut() async throws {
+		var output: TestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolTest(
+				swiftFileContent: Self.typeBuiltWithItsMockAcrossEdgeLeftOut(tickerName: "ShareAlarm", tickerLabel: "shareAlarmBuilder"),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+			output = made
+			return made
+		}
+		// `ShareAlarm` sorts before `ShareService`, so the edge the module's configurations leave out is the one from
+		// `ShareService` to `ShareAlarm`: each world's top graph builds `shareService` and reaches the frontier
+		// `shareAlarmBuilder` across that edge, where the world built whole gives it no configuration, so both worlds are built
+		// whole.
+		#expect(report.printed == """
+		rows:
+		0: shareAlarmBuilder: Instantiator<ShareAlarm>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareService → ShareAlarm]
+		1: shareApi: any ShareApi, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareService → ShareAlarm]
+		worlds:
+		ShareHolder: built whole (reachesFrontierBeneathEdgeConfigurationsLeaveOut), own 3, shared 0, built whole 3
+		ShareOtherHolder: built whole (reachesFrontierBeneathEdgeConfigurationsLeaveOut), own 3, shared 0, built whole 3
+		differences:
+		""")
+		let files = try #require(output?.mockFiles)
+		#expect(files["ShareHolder+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension ShareHolder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shareService: ShareService.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        var shareService: ShareService.SafeDIMockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: ShareService.SafeDIMockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: ShareService.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> ShareHolder {
+		        func __safeDI_shareAlarmBuilder() -> ShareAlarm {
+		            let shareApi: any ShareApi = __safeDI_shareApi()
+		            return ShareAlarm(shareApi: shareApi)
+		        }
+		        func __safeDI_shareApi() -> any ShareApi {
+		            return ShareService.mock()
+		        }
+		        func __safeDI_shareService(safeDIOverrides: ShareService.SafeDIMockConfiguration) -> ShareService {
+		            let shareAlarmBuilder = Instantiator<ShareAlarm>(__safeDI_shareAlarmBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareAlarmBuilder, safeDIOverrides.shareName) } else { ShareService(shareAlarmBuilder: shareAlarmBuilder, shareName: safeDIOverrides.shareName) }
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return ShareHolder(shareService: shareService)
+		    }
+		}
+		#endif
+		""")
+		#expect(files["ShareOtherHolder+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension ShareOtherHolder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shareService: ShareService.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        var shareService: ShareService.SafeDIMockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: ShareService.SafeDIMockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: ShareService.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> ShareOtherHolder {
+		        func __safeDI_shareAlarmBuilder() -> ShareAlarm {
+		            let shareApi: any ShareApi = __safeDI_shareApi()
+		            return ShareAlarm(shareApi: shareApi)
+		        }
+		        func __safeDI_shareApi() -> any ShareApi {
+		            return ShareService.mock()
+		        }
+		        func __safeDI_shareService(safeDIOverrides: ShareService.SafeDIMockConfiguration) -> ShareService {
+		            let shareAlarmBuilder = Instantiator<ShareAlarm>(__safeDI_shareAlarmBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareAlarmBuilder, safeDIOverrides.shareName) } else { ShareService(shareAlarmBuilder: shareAlarmBuilder, shareName: safeDIOverrides.shareName) }
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return ShareOtherHolder(shareService: shareService)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWhole_whenTopGraphReachesFrontierBeneathEdgeConfigurationsLeaveOut() async throws {
+		var output: TestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareFirstHolder: Instantiable {
+					    public init(shareService: ShareService) {
+					        self.shareService = shareService
+					    }
+
+					    @Instantiated let shareService: ShareService
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareSecondHolder: Instantiable {
+					    public init(shareCase: ShareCase) {
+					        self.shareCase = shareCase
+					    }
+
+					    @Instantiated let shareCase: ShareCase
+					}
+					""",
+					"""
+					public protocol ShareApi {}
+
+					public struct ShareStub: ShareApi {}
+
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+					public final class ShareService: ShareApi, Instantiable {
+					    public init(shareAlarmBuilder: Instantiator<ShareAlarm>) {
+					        self.shareAlarmBuilder = shareAlarmBuilder
+					    }
+
+					    @Instantiated let shareAlarmBuilder: Instantiator<ShareAlarm>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ShareAlarm: Instantiable {
+					    public init(shareApi: any ShareApi, shareBell: ShareBell) {
+					        self.shareApi = shareApi
+					        self.shareBell = shareBell
+					    }
+
+					    @Instantiated let shareApi: any ShareApi
+					    @Instantiated let shareBell: ShareBell
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ShareCase: Instantiable {
+					    public init(shareBell: ShareBell) {
+					        self.shareBell = shareBell
+					    }
+
+					    @Instantiated let shareBell: ShareBell
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ShareBell: Instantiable {
+					    public init(bellName: String = "bell") {
+					        self.bellName = bellName
+					    }
+
+					    let bellName: String
+					}
+					""",
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+					extension ShareService {
+					    public static func mock() -> any ShareApi {
+					        ShareStub()
+					    }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+			output = made
+			return made
+		}
+		// `ShareAlarm` sorts before `ShareService`, so the edge the module's configurations leave out is the one from
+		// `ShareService` to `ShareAlarm`. `ShareFirstHolder`'s top graph reaches its frontier `shareBell` only beneath it,
+		// where the world built whole gives `shareBell` no configuration, so that world is built whole; `ShareSecondHolder`'s
+		// reaches the same row not beneath it, and is clean.
+		#expect(report.printed == """
+		rows:
+		0: shareAlarmBuilder: Instantiator<ShareAlarm>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareService → ShareAlarm]
+		1: shareApi: any ShareApi, reading sendableConfigurationTypeNames(): []
+		2: shareBell: ShareBell, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareService → ShareAlarm]
+		worlds:
+		ShareFirstHolder: built whole (reachesFrontierBeneathEdgeConfigurationsLeaveOut), own 4, shared 0, built whole 4
+		ShareSecondHolder: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+		let files = try #require(output?.mockFiles)
+		#expect(files["ShareFirstHolder+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension ShareFirstHolder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shareService: ShareService.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        var shareService: ShareService.SafeDIMockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: ShareService.SafeDIMockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: ShareService.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> ShareFirstHolder {
+		        func __safeDI_shareAlarmBuilder() -> ShareAlarm {
+		            let shareApi = ShareService.mock()
+		            let shareBell: ShareBell = __safeDI_shareBell()
+		            return ShareAlarm(shareApi: shareApi, shareBell: shareBell)
+		        }
+		        func __safeDI_shareBell() -> ShareBell {
+		            return ShareBell()
+		        }
+		        func __safeDI_shareService(safeDIOverrides: ShareService.SafeDIMockConfiguration) -> ShareService {
+		            let shareAlarmBuilder = Instantiator<ShareAlarm>(__safeDI_shareAlarmBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareAlarmBuilder) } else { ShareService(shareAlarmBuilder: shareAlarmBuilder) }
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return ShareFirstHolder(shareService: shareService)
+		    }
+		}
+		#endif
+		""")
+		#expect(files["ShareSecondHolder+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension ShareSecondHolder {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shareCase: ShareCase.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareCase: shareCase
+		            )
+		        }
+
+		        var shareCase: ShareCase.SafeDIMockConfiguration { __safeDI_storage.shareCase }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareCase: ShareCase.SafeDIMockConfiguration
+		            ) {
+		                self.shareCase = shareCase
+		            }
+
+		            let shareCase: ShareCase.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> ShareSecondHolder {
+		        func __safeDI_shareBell(safeDIOverrides: ShareBell.SafeDIMockConfiguration) -> ShareBell {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.bellName) } else { ShareBell(bellName: safeDIOverrides.bellName) }
+		        }
+		        func __safeDI_shareCase(safeDIOverrides: ShareCase.SafeDIMockConfiguration) -> ShareCase {
+		            let shareBell: ShareBell = __safeDI_shareBell(safeDIOverrides: safeDIOverrides.shareBell)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shareBell) } else { ShareCase(shareBell: shareBell) }
+		        }
+		        let shareCase: ShareCase = __safeDI_shareCase(safeDIOverrides: safeDIOverrides.shareCase)
+		        return ShareSecondHolder(shareCase: shareCase)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	@Test
@@ -3825,6 +4472,69 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			elementCount += counted.elementCount
 		}
 		return elementCount
+	}
+
+	/// Two mock roots that each build `shareService: ShareService`, which builds the type named `tickerName` through an instantiator labeled `tickerLabel`,
+	/// which builds `shareApi: any ShareApi` with `ShareService`'s hand-written mock: a type its mock builds two ways, whose
+	/// mock takes one more default than its initializer, so the module is accepted only where the mock-built node is beneath
+	/// the edge of the types' cycle the module's configurations leave out.
+	private static func typeBuiltWithItsMockAcrossEdgeLeftOut(tickerName: String, tickerLabel: String) -> [String] {
+		[
+			"""
+			@Instantiable(generateMock: true)
+			public final class ShareHolder: Instantiable {
+			    public init(shareService: ShareService) {
+			        self.shareService = shareService
+			    }
+
+			    @Instantiated let shareService: ShareService
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class ShareOtherHolder: Instantiable {
+			    public init(shareService: ShareService) {
+			        self.shareService = shareService
+			    }
+
+			    @Instantiated let shareService: ShareService
+			}
+			""",
+			"""
+			public protocol ShareApi {}
+
+			public struct ShareStub: ShareApi {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+			public final class ShareService: ShareApi, Instantiable {
+			    public init(\(tickerLabel): Instantiator<\(tickerName)>, shareName: String = "share") {
+			        self.\(tickerLabel) = \(tickerLabel)
+			        self.shareName = shareName
+			    }
+
+			    @Instantiated let \(tickerLabel): Instantiator<\(tickerName)>
+			    let shareName: String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class \(tickerName): Instantiable {
+			    public init(shareApi: any ShareApi) {
+			        self.shareApi = shareApi
+			    }
+
+			    @Instantiated let shareApi: any ShareApi
+			}
+			""",
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+			extension ShareService {
+			    public static func mock(shareName: String = "share", shareMood: String? = "calm") -> any ShareApi {
+			        ShareStub()
+			    }
+			}
+			""",
+		]
 	}
 
 	/// Two mock roots that build `shell: Shell`, which builds the shared frontier `panel: Panel`, which builds `card: Card`,

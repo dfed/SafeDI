@@ -70,9 +70,11 @@ struct BuiltPlaceRecord: Sendable {
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
 	let isExtension: Bool
-	let target: ConstructionTarget
+	/// What the construction calls: a kind may set another function of the built type, which takes the same arguments
+	/// and more (`NodeRecords+PublicMockRoot.swift`).
+	var target: ConstructionTarget
 	/// The construction's arguments, in the initializer's order.
-	let arguments: [PlaceRead]
+	var arguments: [PlaceRead]
 	/// The properties the place's wrapper forwards, sorted.
 	let forwardedProperties: [Property]
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
@@ -112,6 +114,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
 	/// nothing reads the value.
 	var declaresOnlyItsFunction = false
+	/// Whether a place built in line binds what its construction returns, its binding spelling no type: a place no
+	/// alternative reads before its construction where every such place's binding is spelled so
+	/// (`NodeRecords+MockConstruction.swift`). Every other place built in line spells its property's type where its
+	/// construction builds another (`BindingDeclaration.AnnotationRule.constant`).
+	var bindsAsConstructed = false
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
@@ -449,6 +456,8 @@ struct ConstructionAlternative: Sendable {
 		case calledWithConstructionArguments
 		/// Called with no arguments.
 		case calledWithNoArguments
+		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
+		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.
 		case wrapped(in: TypeDescription)
 	}

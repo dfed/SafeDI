@@ -143,6 +143,7 @@ extension NodeRecords {
 			typeFunctionReturns: boundProperty?.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			boundProperty: boundProperty,
 			argumentsOfOtherValues: fieldArgumentsPassed,
+			argumentsPassedDependencyOfTheirLabel: mockArgumentsPassedDependencyOfTheirLabel(of: declaration, in: world),
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
@@ -154,7 +155,10 @@ extension NodeRecords {
 		record.functionAlwaysWritesReturn = !fieldArguments.isEmpty && record.property.propertyType.isConstant
 		let isConfiguredForChildren = isConfiguredMockNode(declaration, in: world)
 		let isConfigured = isOverriddenByConfiguration(declaration, in: world)
-		let slotType = mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
+		// A public mock's configured node takes its type's module-level configuration (`NodeRecords+PublicMockRoot.swift`).
+		let publicMock = world.mockRootNames.publicMock
+		let slotType = publicMock.flatMap { isConfigured ? $0.configurationType(of: instantiable.concreteInstantiable) : nil }
+			?? mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
 		// A function that takes the places its world's cycles enter is handed its configuration with them, in one argument,
 		// by every call, a call that closes a cycle on it included (`NodeRecords+MockCycle.swift`).
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
@@ -181,16 +185,30 @@ extension NodeRecords {
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
-		guard hasConfiguration, let slot else {
-			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
-			for (position, argument) in fieldArgumentsPassed {
-				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
+		// A node that reads no override is bound as its construction returns it, as the walk binds it
+		// (`MockLowering.ConstantNode.constantBindingLine(overrideRead:indent:)`): only the `if` expression that reads an
+		// override needs the property's type.
+		record.bindsAsConstructed = !hasConfiguration || slot == nil
+		let configuration = if hasConfiguration, let slot {
+			slot.value
+		} else {
+			ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
+		}
+		var fieldLocals = [GeneratedCode]()
+		for (position, argument) in hasConfiguration ? fieldArguments : fieldArgumentsPassed {
+			if MockLowering.isSendableAutoclosure(argument.typeDescription) {
+				// A `@Sendable` autoclosure the construction is passed would capture the configuration its field is read of,
+				// so the function reads the field, a `@Sendable` closure, into a local first, and the autoclosure calls the
+				// local. The walk reads it into a local before the function instead: the same value in other text.
+				let local = mockSendableAutoclosureFieldLocal(of: argument, inFunctionNamed: record.functionName)
+				fieldLocals.append(.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: .member(argument.label, of: configuration))))))
+				record.argumentValues[position] = .spliced([.value(.read(local)), .text("()")])
+			} else {
+				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuration, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
-			return record
 		}
-		for (position, argument) in fieldArguments {
-			record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: slot.value, storesFieldsAsClosures: storesFieldsAsClosures)
-		}
+		record.children = fieldLocals + record.children
+		guard hasConfiguration, let slot else { return record }
 		record.alternatives = [ConstructionAlternative(
 			closure: isConfigured ? .member(ReservedName.configurationBuilderPropertyName, of: slot.value) : slot.value,
 			bindingName: ReservedName.configurationBuilderPropertyName,
@@ -198,6 +216,20 @@ extension NodeRecords {
 			use: .calledWithConstructionArguments,
 			resultWrapper: nil,
 		)]
+		guard let publicMock else { return record }
+		if isConfigured {
+			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
+			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
+			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
+			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
+		}
+		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
+			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)
+		}
 		return record
 	}
 

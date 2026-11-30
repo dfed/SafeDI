@@ -223,9 +223,9 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksStatements_whenRootListsDependencyPromotedAgainFromTreeThatReceivesIt() async throws {
-		// The root lists `shared` again, promoted from `Consumer`’s scope: one node, which keeps its label, so the root names no
-		// child of `shared` apart and keeps the walk’s statements, which build it once, as two children of one label do.
+	mutating func mock_laysOutWalksStatements_whenRootListsDependencyPromotedAgainFromTreeThatReceivesIt() async throws {
+		// The root lists `shared` again, promoted from `Consumer`’s scope: code is generated for the first listing alone, so the
+		// second is no edge of the root’s world, and the records build `shared` once, as the walk does.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
@@ -301,8 +301,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test(.mockEndState)
@@ -2424,51 +2424,38 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [
-		// A `@Sendable` `@autoclosure` parameter is passed a local the node's function reads its configuration into.
-		(
-			"""
-			@Instantiable
-			public final class Leaf: Instantiable, Sendable {
-			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-			        self.tag = tag
-			    }
-
-			    let tag: @Sendable () -> String
-			}
-			""",
-			"mockDefaultValuedParameter",
-		),
-		// A parameter of a `mockOnly` declaration's mock that a dependency's label names is passed that dependency, also where
-		// the dependency's type is another.
-		(
-			"""
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
-			    }
-
-			    @Received let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(shared: Shared? = nil) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
-			}
-
-			@Instantiable
-			public struct Shared: Instantiable {
-			    public init() {}
-			}
-			""",
-			"mockDefaultValuedParameter",
-		),
-	])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenWorldHoldsWhatNoRecordMakesYet(leafDeclarations: String, refusal: String) async throws {
+	mutating func mock_passesDependencyOfItsLabelAsTheWalkDoes_whenMockOnlyMocksDefaultValuedParameterTakesAnotherType() async throws {
+		// `Leaf`'s `mockOnly` mock takes `shared: Shared? = nil`, which the received `shared: Shared` does not fulfill: the
+		// walk passes the dependency of its label, and so do the records.
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockParameterOfDependencysLabelFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockParameterOfDependencysLabelFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.mockParameterOfDependencysLabelFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.mockParameterOfDependencysLabelFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(shared: { marked(Shared(), \"shared\") }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"shared\""), "No value is marked shared:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault() async throws {
+		// A `@Sendable` `@autoclosure` default is passed a local the node's function reads the field into, which the
+		// autoclosure captures in place of the configuration. The walk reads it into a local before the function: the same
+		// values in other text.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
@@ -2480,16 +2467,81 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    @Instantiated let leaf: Leaf
 			}
 			""",
-			leafDeclarations,
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag()
+			    }
+
+			    let tag: String
+			}
+			""",
 		]
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		let rootReports = reports.filter { $0.isMockRoot && $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [refusal])
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf() -> Leaf {
+		            let __safeDI_leaf__tag = safeDIOverrides.leaf.tag
+		            return if let safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Root(leaf: leaf)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Fixture\($0.offset).swift", $0.element) })
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(leaf: .init(tag: \"seven\")))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"seven\""), "No value is marked seven:\n\(comparison.featureDescription)")
 	}
 
 	@Test(.mockEndState)
@@ -3232,6 +3284,55 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A root whose `Leaf` has a `mockOnly` mock taking `shared: Shared? = nil`, beside the `shared: Shared` it receives.
+	/// Each type carries a marker an override's closure sets.
+	private static let mockParameterOfDependencysLabelFixture: [String: String] = [
+		"Marked.swift": """
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+		""",
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable, Marked {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable, Marked {
+		    public init(shared: Shared) {
+		        self.shared = shared
+		    }
+
+		    @Received let shared: Shared
+		    public var marker = ""
+		}
+
+		@Instantiable(mockOnly: true)
+		extension Leaf {
+		    public static func mock(shared: Shared? = nil) -> Leaf {
+		        Leaf(shared: shared ?? Shared())
+		    }
+		}
+
+		@Instantiable
+		public final class Shared: Instantiable, Marked {
+		    public init() {}
+		    public var marker = ""
+		}
+		""",
+	]
 
 	/// A root whose mock builds a node in place, a configured type under two parents, and an `Instantiator` of a leaf
 	/// that forwards a value and of a configured type. Each type carries a marker an override's closure sets.

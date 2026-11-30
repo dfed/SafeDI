@@ -150,6 +150,13 @@ public enum ReservedName: Hashable, Sendable {
 		"\(builderFunctionNamePrefix)\(label)".spelledAsJoinedIdentifier
 	}
 
+	/// The name of the local a mock's builder function named `functionName` reads its configuration's field labeled
+	/// `label` into, where the field is a `@Sendable` closure its construction calls inside a `@Sendable` autoclosure, which
+	/// would otherwise capture the configuration (`NodeRecords.mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`).
+	static func sendableAutoclosureFieldLocalName(ofFunctionNamed functionName: String, label: String) -> String {
+		"\(functionName)__\(label)".spelledAsJoinedIdentifier
+	}
+
 	/// The name of the function a scope declares beside the builder function named `functionName` of a member of a loop of
 	/// builders whose function takes parameters a lazy cycle needs: the function of no such parameters that every wrapper of
 	/// the member hands, which passes them (see `ScopeGenerator.ReceivedBuilderLoops`).
@@ -198,6 +205,14 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the struct such a `mock()` declares beside it, generic over a configuration: what a function on a
 	/// cycle is handed, its configuration with the nearest place entered.
 	static let mockEnteredTypeName = "\(builderFunctionNamePrefix)Entered"
+	/// The names of the `Sendable` twins of those three types, which such a `mock()` declares beside them where the
+	/// places of some of its cycles take their `Sendable` form and the places of others do not
+	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
+	static let mockEnteredSendablePlaceTypeName = "\(builderFunctionNamePrefix)SendablePlace"
+	static let mockEnteredSendableConfiguredTypeName = "\(builderFunctionNamePrefix)SendableConfigured"
+	static let mockEnteredSendableTypeName = "\(builderFunctionNamePrefix)SendableEntered"
+	/// The value of the `Sendable` twin with none entered, which such a `mock()` binds beside `__safeDI_entered`.
+	static let mockEnteredSendablePlacesName = "\(builderFunctionNamePrefix)enteredSendable"
 	/// The member of that struct that holds the configuration.
 	static let mockEnteredConfigurationMemberName = "configuration"
 	/// The function of that struct a call of a function a path can close on hands the function its value with: the place

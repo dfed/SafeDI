@@ -275,20 +275,21 @@ extension MockLowering {
 		// receives of such a builder bound again under their labels, each `@Sendable` autoclosure read into a local, each
 		// value of one the mocked type instantiates, and each override of an internal mock that its tree receives only if
 		// available.
-		var bindingsBeforeNodes = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
+		let sendableAutoclosureCount = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
+		var bindingsBeforeNodes = sendableAutoclosureCount
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
 			bindingsBeforeNodes += 1
 		}
 		let sendableAutoclosureBindings = signature.sendableAutoclosureBindings
-		bindingsBeforeNodes += mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
+		let rootBindingCount = mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
+		bindingsBeforeNodes += rootBindingCount
 		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.count { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 		if instantiable.generateMock != .public {
 			bindingsBeforeNodes += overridesBoundBeforeNodes
 		}
-		// What node records bind there: the mocked type's own places of a seam's own mock, each bound from its builder, and
-		// those overrides.
-		let rootPlaceCount = mockedTypeUncoveredProperties.count { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
+		// What node records bind there too: each `@Sendable` autoclosure's local, the mocked type's own places of a seam's
+		// own mock and values of `@Sendable` autoclosures, each bound from its builder or local, and those overrides.
 		// A parameter or override named apart is a declaration under its name, which the nodes that receive it bind again
 		// under its label (`NodeRecords.mockNamesReadApart(in:)`), and the mocked type's own receive of it is bound
 		// again before the nodes, as the walk binds it.
@@ -298,8 +299,7 @@ extension MockLowering {
 		// (`NodeRecords.mockNamesReadApart(in:)`).
 		// A builder a call passes up is a parameter of `mock()`, bound again under the name the calls read it by, which the
 		// call's node binds again under its label (`NodeRecords.mockNamesReadApart(in:)`); an adapter of one is not.
-		return bindingsBeforeNodes == rootPlaceCount + overridesBoundBeforeNodes
-			&& !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure)
+		return bindingsBeforeNodes == sendableAutoclosureCount + rootBindingCount + overridesBoundBeforeNodes
 			&& callsBindNothing
 			&& signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty)
 	}

@@ -70,8 +70,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [store: SessionStore]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [clock]
-		  builderFunctionNames: [__safeDI_clock, __safeDI_store]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -93,8 +93,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [store: SessionStore]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [clock]
-		  builderFunctionNames: [__safeDI_clock, __safeDI_store]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -132,8 +132,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Logger, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [logger, ticker]
-		  builderFunctionNames: [__safeDI_logger, __safeDI_panel, __safeDI_ticker]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -155,8 +155,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [logger, ticker]
-		  builderFunctionNames: [__safeDI_panel, __safeDI_ticker]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [logger: Logger?], rows read 1
@@ -195,8 +195,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Instantiator<Logger>, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [gauge, logger, ticker]
-		  builderFunctionNames: [__safeDI_gauge, __safeDI_logger, __safeDI_panel, __safeDI_ticker]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -218,8 +218,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Instantiator<Logger>, panel: Panel, tracer: Instantiator<Tracer>, meter: Meter, tracer: Tracer, dial: Dial]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [gauge, logger, probe, ticker, tracer]
-		  builderFunctionNames: [__safeDI_dial, __safeDI_gauge, __safeDI_logger, __safeDI_meter, __safeDI_panel, __safeDI_probe, __safeDI_ticker, __safeDI_tracer]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [clock: Clock], rows read 1
@@ -263,9 +263,10 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// A public mock keeps its tree, so the report lists it with its reason and no projection.
+		// A public mock is in no pre-pass (it is named from its world built whole), so the pre-pass's report lists it with the
+		// roots it does not name, with no reason and no projection.
 		#expect(report.roots.map(\.mockedType) == ["AlphaScreen", "BetaScreen", "DeltaScreen", "GammaScreen"])
-		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("DeltaScreen") } == ["DeltaScreen: keeps tree (publicMock)"])
+		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("DeltaScreen") } == ["DeltaScreen: keeps tree (no reason)"])
 		let alpha = try #require(report.roots.first { $0.mockedType == "AlphaScreen" }?.today)
 		var reversed = alpha
 		reversed.childrenInBuildOrder.reverse()
@@ -614,8 +615,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [detailBuilder: Instantiator<Detail>]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [dashboardBuilder, detailBuilder]
-		  builderFunctionNames: [__safeDI_dashboardBuilder, __safeDI_detailBuilder]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: none
@@ -638,7 +639,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
 		  namesDeclaredInBuilderFunctions: []
-		  builderFunctionNames: [__safeDI_icon]
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 0
@@ -784,8 +785,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Logger, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [consumer, logger, section]
-		  builderFunctionNames: [__safeDI_consumer, __safeDI_logger, __safeDI_panel, __safeDI_section]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: none
@@ -807,8 +808,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Logger, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [consumer, logger, section]
-		  builderFunctionNames: [__safeDI_consumer, __safeDI_logger, __safeDI_panel, __safeDI_section]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: none
@@ -924,11 +925,11 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		}
 		// `panel` declares `gadget`, so `mock()` names the `gadget` `meter` and `dial` instantiate apart, away from every name
 		// the tree's builder functions declare: `holder`, beneath the frontier `section`, declares `gadget_Gadget`, which
-		// reaches the root's allocator only through the frontier's rows.
-		let namesDeclared = ["dial", "gadget", "gadget_Gadget", "holder", "meter", "section", "tracker"]
-		let functionNames = ["__safeDI_dial", "__safeDI_gadget", "__safeDI_gadget_Gadget", "__safeDI_holder", "__safeDI_meter", "__safeDI_panel", "__safeDI_section"]
-		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [namesDeclared, namesDeclared])
-		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [functionNames, functionNames])
+		// reaches the root's allocator only through the frontier's run of the labels a root can ask about, the only label of
+		// the tree with an underscore. Neither root asks about a builder function's name.
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [["gadget_Gadget"], ["gadget_Gadget"]])
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [[], []])
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [0, 0])
 		#expect(report.roots.map { $0.fromFacts?.flatParameters } == [SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.expectedFlatParameters, SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.expectedFlatParameters])
 		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
@@ -1027,9 +1028,31 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// is built in, and the label of the next link it declares, which the last link has none of. So the names held grow
 		// with the shared chain, never with the chain times its depth, nor with the roots.
 		#expect(report.treeNameListsHeld == 2 * depth - 1)
-		// Each root reads every shared declaration strictly beneath its frontier `link1` once: `link2` through the last.
-		#expect(report.roots.map(\.sharedDeclarationsVisited) == [Int](repeating: depth - 1, count: depth))
-		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [[String]](repeating: ((1...depth).map { "__safeDI_link\($0)" } + ["__safeDI_shared"]).sorted(), count: depth))
+		// No root reads a shared declaration beneath its frontier `link1`: no link's label can be asked about, so the run
+		// beneath each link is empty.
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [Int](repeating: 0, count: depth))
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [[String]](repeating: [], count: depth))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsEverySharedDeclarationBeneathFrontier_whenRootGeneratesItsDependencyTree() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil).replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable(generateDependencyTree: true, generateMock: true)")],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// A seam's internal mock asks whether the labels of its builders, which hold no underscore, are declared in its builder
+		// functions, and about their names, so each root reads every shared declaration beneath `link1` once (`link2` through
+		// `link4`), and `link1`, declared in the root’s own builder function, is among the names.
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [3, 3])
+		let functionNames = ["__safeDI_link1", "__safeDI_link2", "__safeDI_link3", "__safeDI_link4", "__safeDI_shared"]
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [functionNames, functionNames])
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [["link1", "link2", "link3", "link4"], ["link1", "link2", "link3", "link4"]])
 	}
 
 	@Test
@@ -1038,7 +1061,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
-				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil)],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil).replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable(generateDependencyTree: true, generateMock: true)")],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
@@ -1047,17 +1070,39 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		let today = try #require(screen.today)
 		var fromFacts = try #require(screen.fromFacts)
 		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [])
-		// `link4` is three declarations beneath the frontier `link1`: its builder function's name reaches the root only
-		// through the union read beneath the frontier.
+		// `link4` is three declarations beneath the frontier `link1`: its builder function's name reaches the root, a seam's
+		// internal mock, which asks about such names, only through the union read beneath the frontier.
 		fromFacts.builderFunctionNames.removeAll { $0 == "__safeDI_link4" }
 		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [
 			"Screen0 builderFunctionNames: today [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_link4, __safeDI_shared], from facts [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_shared]",
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesDeclaredLabelsField_whenLabelDeclaredOnlyBeneathFrontierIsDropped() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.declarations,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let screen = try #require(report.roots.first)
+		let today = try #require(screen.today)
+		var fromFacts = try #require(screen.fromFacts)
+		#expect(today.differences(from: fromFacts, ofMockedType: "AlphaScreen") == [])
+		// `gadget_Gadget`, which `holder` declares beneath the frontier `section`, reaches the root only through the
+		// frontier's run of the labels a root can ask about.
+		fromFacts.namesDeclaredInBuilderFunctions.removeAll { $0 == "gadget_Gadget" }
+		#expect(today.differences(from: fromFacts, ofMockedType: "AlphaScreen") == [
+			"AlphaScreen namesDeclaredInBuilderFunctions: today [gadget_Gadget], from facts []",
+		])
+	}
+
 	@Test(arguments: [2, 4, 8], [ChainUncoveredDependencies.twoInDeepestLink, .oneInEachLink])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsCopyOfSubtreesUncoveredDependenciesPerSharedDeclaration_whenDeepChainLeavesThemUncovered(depth: Int, uncoveredDependencies: ChainUncoveredDependencies) async throws {
+	mutating func generate_holdsEachUncoveredDependencyOnceAndReadsEachRunOncePerRoot_whenDeepChainLeavesThemUncovered(depth: Int, uncoveredDependencies: ChainUncoveredDependencies) async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
@@ -1067,15 +1112,78 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			)
 		}
 		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
-		// Each shared declaration still holds a copy of the uncovered dependencies of its whole subtree: the two of the deepest
-		// link once per link (linear in the depth), or one per link, which every link above it copies (quadratic).
+		// Each uncovered dependency is held once, by the link that leaves it uncovered, and each link above holds a pointer
+		// in each of two orders, so what the module holds grows with the depth, where a copy of each link's subtree grew with
+		// its square. Each root reads each run once per kind of read, and the links above the deepest add no run of their own
+		// where they hold no entry.
 		switch uncoveredDependencies {
 		case .twoInDeepestLink:
-			#expect(report.uncoveredDependencyEntriesHeld == 2 * depth)
+			#expect(report.uncoveredDependencyEntriesHeld == 2 + 2 * (depth - 1))
+			#expect(report.roots.map(\.uncoveredRunsVisited) == [6, 6])
 		case .oneInEachLink:
-			#expect(report.uncoveredDependencyEntriesHeld == depth * (depth + 1) / 2)
+			#expect(report.uncoveredDependencyEntriesHeld == depth + 2 * (depth - 1))
+			#expect(report.roots.map(\.uncoveredRunsVisited) == [2 * depth + 2, 2 * depth + 2])
+		case .oneOnlyIfAvailableInEachLink:
+			#expect(report.uncoveredDependencyEntriesHeld == 0)
 		}
 		#expect(report.unavailablePropertyEntriesHeld == 0)
+	}
+
+	@Test(arguments: [2, 4, 8, 16])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachPropertyBoundToNilOnceAndReadsEachLinkOncePerRoot_whenEveryLinkOfSharedChainInstantiatesOneOnlyIfAvailable(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: depth, uncoveredDependencies: .oneOnlyIfAvailableInEachLink)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// Each link's property bound to `nil` is held once, beside the one link each link goes on to, so what the module holds
+		// grows with the depth, where a copy of each link's subtree grew with its square.
+		#expect(report.unavailablePropertyEntriesHeld == 2 * depth - 1)
+		// Each root reads each link once from its frontier `link1`.
+		#expect(report.roots.map(\.unavailableDeclarationsVisited) == [depth, depth])
+		#expect(report.roots.map { $0.fromFacts?.unavailableDependencyProperties } == [(1...depth).map { "gadget\($0): Gadget\($0)?" }, (1...depth).map { "gadget\($0): Gadget\($0)?" }])
+	}
+
+	@Test(arguments: [2, 4, 8, 16])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachUncoveredDependencyOnceAndReadsEachRunOncePerRoot_whenEveryLinkOfSharedChainBuildsLeafLeavingOneUncovered(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.caterpillarFixture(depth: depth)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// Each leaf's dependency is held once, and each link above the last holds a pointer to the next link and one to its
+		// leaf, in each of two orders; the last link holds one to its leaf. Each root reads each link above the last and each
+		// leaf once for the order of first meeting and once for the creating types, and one run each for the other flags.
+		#expect(report.uncoveredDependencyEntriesHeld == depth + 4 * (depth - 1) + 2)
+		#expect(report.roots.map(\.uncoveredRunsVisited) == [4 * depth, 4 * depth])
+		#expect(report.roots.map { $0.fromFacts?.uncoveredDependencies } == [Self.caterpillarUncoveredDependencies(depth: depth), Self.caterpillarUncoveredDependencies(depth: depth)])
+	}
+
+	@Test(arguments: [2, 3, 4], LadderBranches.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesUncoveredDependenciesAsTreeDoes_whenSharedLadderReachesThemThroughBranches(depth: Int, branches: LadderBranches) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.ladderFixture(depth: depth, branches: branches)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Each rung below the first is reached through both sides of a diamond, one of which may declare its label: the flag
+		// is an OR over the paths, which a union of runs holds exactly, and each dependency is met once.
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		#expect(report.roots.map { $0.fromFacts?.uncoveredDependencies } == [branches.uncoveredDependencies(depth: depth), branches.uncoveredDependencies(depth: depth)])
 	}
 
 	@Test
@@ -1197,8 +1305,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [child: Child]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [missing]
-		  builderFunctionNames: [__safeDI_child]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -1220,8 +1328,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [root: Root]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [child, missing]
-		  builderFunctionNames: [__safeDI_child, __safeDI_root]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -1260,8 +1368,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [child: Child, other: OtherChild]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [missing]
-		  builderFunctionNames: [__safeDI_child, __safeDI_other]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?, missing: Absent?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 2
@@ -1283,8 +1391,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [root: Root]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [child, missing, other]
-		  builderFunctionNames: [__safeDI_child, __safeDI_other, __safeDI_root]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?, missing: Absent?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 2
@@ -1520,9 +1628,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ringBuilder: SendableInstantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
-				// The mocks of this ring do not compile today, with or without this fold, as
-				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
-				skipCompileVerification: true,
 			)
 		}
 		// Entered inside a `Sendable` scope, every place of the ring is inside one, whatever the actor `Ring1` is handed, so
@@ -1557,11 +1662,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
-				// The mocks of this ring do not compile today, with or without this fold, whose names equal the worlds' folded
-				// whole: `__safeDI_Storage`, `Sendable`, stores `Ring0.SafeDIMockConfiguration`, which is not `Sendable`
-				// (Swift 6.2: "stored property 'ring0Builder' of 'Sendable'-conforming class '__safeDI_Storage' has
-				// non-Sendable type"). What this test checks is the names, compared with the worlds' folds whole.
-				skipCompileVerification: true,
 			)
 		}
 		// The actor `Ring1` makes only what it is handed inside: `Ring2`, and the closer of `ring0Builder` beneath it, but
@@ -1580,9 +1680,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1, leafAt: 1)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
-				// The mocks of this ring do not compile today, with or without this fold, as
-				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
-				skipCompileVerification: true,
 			)
 		}
 		// The ring is laid out per path, and `leaf`, which the actor `Ring1` builds, leaves it: the module's fold folds it
@@ -2213,15 +2310,39 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	}
 	"""
 
+	/// The branches each rung of `ladderFixture(depth:branches:)` above the last builds the next rung through.
+	enum LadderBranches: CaseIterable, CustomTestStringConvertible {
+		/// Two instantiators, so each rung below the first is the join of a diamond.
+		case diamonds
+		/// Two instantiators, the first of a type that forwards the next rung's label, so a rung below the first is hidden
+		/// on one path of its diamond and not on the other.
+		case hidingOnOneSide
+
+		var testDescription: String {
+			switch self {
+			case .diamonds: "diamonds"
+			case .hidingOnOneSide: "diamonds with one side that declares the label"
+			}
+		}
+
+		/// What a root leaves uncovered, in the tree's order.
+		func uncoveredDependencies(depth: Int) -> [String] {
+			(1...depth).map { "gadget\($0): Gadget\($0) instantiates Gadget\($0) hidden: \(self == .hidingOnOneSide && $0 > 1) sendable: false creatingTypes: [Rung\($0)]" }
+		}
+	}
+
 	/// Which links of `chainFixture(rootCount:depth:uncoveredDependencies:)` instantiate types nothing builds.
 	enum ChainUncoveredDependencies: CustomTestStringConvertible {
 		case twoInDeepestLink
 		case oneInEachLink
+		/// Each link instantiates, only if available, a type nothing builds, which the mock binds to `nil` there.
+		case oneOnlyIfAvailableInEachLink
 
 		var testDescription: String {
 			switch self {
 			case .twoInDeepestLink: "two in the deepest link"
 			case .oneInEachLink: "one in each link"
+			case .oneOnlyIfAvailableInEachLink: "one only if available in each link"
 			}
 		}
 	}
@@ -2271,6 +2392,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			case .oneInEachLink:
 				properties.append((label: "gadget\(link)", type: "Gadget\(link)"))
 				gadgetNames.append("Gadget\(link)")
+			case .oneOnlyIfAvailableInEachLink:
+				properties.append((label: "gadget\(link)", type: "Gadget\(link)?"))
+				gadgetNames.append("Gadget\(link)")
 			}
 			var lines = ["@Instantiable", "public struct Link\(link): Instantiable {"]
 			lines.append("    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {")
@@ -2280,7 +2404,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			lines.append("    }")
 			for property in properties {
 				lines.append("")
-				lines.append("    @Instantiated let \(property.label): \(property.type)")
+				lines.append(property.type.hasSuffix("?") ? "    @Instantiated(onlyIfAvailable: true) let \(property.label): \(property.type)" : "    @Instantiated let \(property.label): \(property.type)")
 			}
 			lines.append("}")
 			declarations.append(lines.joined(separator: "\n"))
@@ -2289,6 +2413,117 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			declarations.append("public struct \(gadget) {}")
 		}
 		return declarations.joined(separator: "\n\n")
+	}
+
+	/// Two mock roots `Screen0` and `Screen1`, each building `shared: Shared`, which builds a chain of `depth` links,
+	/// `link1: Link1` to `Link<depth>`, each building the next and a leaf `leafN: LeafN`, which instantiates
+	/// `gadgetN: GadgetN`, a type nothing builds; the frontier of both roots is `link1`.
+	private static func caterpillarFixture(depth: Int) -> String {
+		var declarations = ["import SafeDI"]
+		for index in 0..<2 {
+			declarations.append("""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""")
+		}
+		declarations.append("""
+		@Instantiable
+		public struct Shared: Instantiable {
+		    public init(link1: Link1) {
+		        self.link1 = link1
+		    }
+
+		    @Instantiated let link1: Link1
+		}
+		""")
+		for link in 1...depth {
+			var properties = [(label: "leaf\(link)", type: "Leaf\(link)")]
+			if link < depth {
+				properties.append((label: "link\(link + 1)", type: "Link\(link + 1)"))
+			}
+			declarations.append(Self.declaration(of: "Link\(link)", instantiating: properties))
+			declarations.append(Self.declaration(of: "Leaf\(link)", instantiating: [(label: "gadget\(link)", type: "Gadget\(link)")]))
+			declarations.append("public struct Gadget\(link) {}")
+		}
+		return declarations.joined(separator: "\n\n")
+	}
+
+	/// What a root of `caterpillarFixture(depth:)` leaves uncovered, in the tree's order.
+	private static func caterpillarUncoveredDependencies(depth: Int) -> [String] {
+		(1...depth).map { "gadget\($0): Gadget\($0) instantiates Gadget\($0) hidden: false sendable: false creatingTypes: [Leaf\($0)]" }
+	}
+
+	/// Two mock roots `Screen0` and `Screen1`, each building `shared: Shared`, which builds `rung1: Rung1`; each of `depth`
+	/// rungs instantiates `gadgetN: GadgetN`, which nothing builds, and, above the last, builds the next rung through the
+	/// branches `leftN: Instantiator<LeftN>`, whose type forwards the next rung's label in `.hidingOnOneSide`, and
+	/// `rightN: Instantiator<RightN>`.
+	private static func ladderFixture(depth: Int, branches: LadderBranches) -> String {
+		var declarations = ["import SafeDI"]
+		for index in 0..<2 {
+			declarations.append("""
+			@Instantiable(generateMock: true)
+			public struct Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""")
+		}
+		declarations.append("""
+		@Instantiable
+		public struct Shared: Instantiable {
+		    public init(rung1: Rung1) {
+		        self.rung1 = rung1
+		    }
+
+		    @Instantiated let rung1: Rung1
+		}
+		""")
+		for rung in 1...depth {
+			var properties = [(label: "gadget\(rung)", type: "Gadget\(rung)")]
+			if rung < depth {
+				properties.append((label: "left\(rung)", type: "Instantiator<Left\(rung)>"))
+				properties.append((label: "right\(rung)", type: "Instantiator<Right\(rung)>"))
+				declarations.append("""
+				@Instantiable
+				public struct Left\(rung): Instantiable {
+				    public init(\(branches == .hidingOnOneSide ? "gadget\(rung + 1): String, " : "")rung\(rung + 1): Rung\(rung + 1)) {
+				        \(branches == .hidingOnOneSide ? "self.gadget\(rung + 1) = gadget\(rung + 1)\n        " : "")self.rung\(rung + 1) = rung\(rung + 1)
+				    }
+				\(branches == .hidingOnOneSide ? "\n    @Forwarded let gadget\(rung + 1): String" : "")
+				    @Instantiated let rung\(rung + 1): Rung\(rung + 1)
+				}
+				""")
+				declarations.append(Self.declaration(of: "Right\(rung)", instantiating: [(label: "rung\(rung + 1)", type: "Rung\(rung + 1)")]))
+			}
+			declarations.append(Self.declaration(of: "Rung\(rung)", instantiating: properties))
+			declarations.append("public struct Gadget\(rung): Sendable {}")
+		}
+		return declarations.joined(separator: "\n\n")
+	}
+
+	/// An `@Instantiable` struct `name` that instantiates each of `properties`.
+	private static func declaration(of name: String, instantiating properties: [(label: String, type: String)]) -> String {
+		var lines = ["@Instantiable", "public struct \(name): Instantiable {"]
+		lines.append("    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {")
+		for property in properties {
+			lines.append("        self.\(property.label) = \(property.label)")
+		}
+		lines.append("    }")
+		for property in properties {
+			lines.append("")
+			lines.append("    @Instantiated let \(property.label): \(property.type)")
+		}
+		lines.append("}")
+		return lines.joined(separator: "\n")
 	}
 
 	/// `AlphaScreen` and `BetaScreen`, each building `panel`, whose `section` builds `x: Clock` and `holder`, which builds

@@ -128,9 +128,10 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func rootLevelBindings_bindOtherThanNodes_whenMockTakesSendableAutoclosure() async throws {
+	mutating func rootLevelBindings_bindOnlyNodes_whenMockTakesSendableAutoclosure() async throws {
 		// `Car` instantiates an `Engine` nothing fulfills inside a `SendableInstantiator`'s builder function, so `mock()`
-		// takes it as a `@Sendable` autoclosure, read into a local before the nodes.
+		// takes it as a `@Sendable` autoclosure, read into a local before the nodes, which node records read as a
+		// declaration, as `Car`'s function binds the value from it first.
 		let report = try await report(of: "Root", in: [
 			"""
 			public final class Config {}
@@ -159,7 +160,7 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 		])
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
-		#expect(report.worldValue(of: "bindsOnlyNodes") == "false")
+		#expect(report.worldValue(of: "bindsOnlyNodes") == "true")
 	}
 
 	// MARK: Private

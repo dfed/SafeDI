@@ -102,7 +102,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	///   - requiredReceivesBoundAgain: By variant, the required receives a mock root's variant binds again under their
+	///     labels at the top of its builder function, from the names the mock root binds apart
+	///     (`NodeRecords.MockNamesReadApart.receivesBoundAgain`): each the nearest declaration of its label inside the
+	///     function, as the walk binds it there (`ScopeGenerator.mockBindsAgain(receiving:beneath:)`); empty for any other
+	///     root.
+	init(world: some NodeRecordSources, rootParameters: [Property] = [], receivesPassedNil: [Set<Property>] = [], requiredReceivesBoundAgain: [[Property]] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -194,6 +199,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 					contextInside[dependency.property.label] = [binding]
 				}
 			}
+			// A required receive the node binds again under its label is the nearest declaration of the label inside its
+			// function, hiding every declaration above it from the renames beneath. A receive only if available beneath
+			// reads the pin that receive makes instead (`pinsByVariant`).
+			if requiredReceivesBoundAgain.indices.contains(Int(variant)) {
+				for property in requiredReceivesBoundAgain[Int(variant)] where renamedLabels.contains(property.label) {
+					contextInside[property.label] = [Binding(property: property, state: .available)]
+				}
+			}
 			// A variant is read again where a later call answers a label its first call did not.
 			unavailablePropertiesByVariant[Int(variant)] = []
 			pinsOfReceiveByVariant[Int(variant)] = [:]
@@ -256,15 +269,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
 					// statement for every call, so in a production world a label one fulfills is not taken as a parameter. A
-					// mock's world takes it as one: the rename's statement is made from the variant's merged context, so it
-					// reads the parameter, which each call passes its own answer, `nil` where it sees no declaration.
+					// mock's world takes it as one only where the call is made in a cycle member's function or calls one: that
+					// function takes the label as a parameter, which each call passes its own answer, `nil` where it sees no
+					// declaration. Anywhere else the statement is made from the variant's merged context and would bind `nil`
+					// where a call sees the declaration, so the world is refused.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (world.isMockWorld || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
+					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && ((world.isMockWorld && (world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)))) || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)

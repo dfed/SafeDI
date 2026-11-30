@@ -77,21 +77,6 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: SeamPlaceBuilderCell.walked)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksText_whenRecordsDoNotServeBuildersPlace(cell: SeamPlaceBuilderCell) async throws {
-		let modules = cell.modules
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		// A place built inside a `@Sendable` function, and a place the mocked type holds in a wrapper beside a node, keep
-		// the refusal, so the walk writes the mock.
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Service" }.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Service" }.map { $0.everyRefusal.contains("uncoveredDependency") } == [true])
-		#expect(output.modules["Feature"]?.generatedFiles == walkOutput.modules["Feature"]?.generatedFiles)
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -131,9 +116,10 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	let testDescription: String
 	/// The properties `Service` declares.
 	let serviceDeclarations: [String]
-	/// The call of `Service.mock` that sets every builder and override, each marking the value it returns; empty for a cell
-	/// that runs no probe.
+	/// The call of `Service.mock` that sets every builder and override, each marking the value it returns.
 	let overriddenCall: String
+	/// The call of `Service.mock` that sets only the builders, where it is not the one of a plain builder of each hole type.
+	var plainCall: String?
 	/// What each probe returns beside the `Service` it builds, named `service`.
 	var reads = [String]()
 	/// The markers the overridden probe's values hold.
@@ -163,10 +149,9 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 				\(serviceDeclarations.map { "    \($0)" }.joined(separator: "\n"))
 				}
 				""",
-			] + (overriddenCall.isEmpty ? [] : [
 				"""
 				func plainProbe() -> [Any] {
-				    let service = Service.mock(otherServiceBuilder: { LiveOtherService() }, userServiceBuilder: { LiveUserService() })
+				    let service = \(plainCall ?? "Service.mock(otherServiceBuilder: { LiveOtherService() }, userServiceBuilder: { LiveUserService() })")
 				    return [\(returned)]
 				}
 
@@ -175,7 +160,7 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 				    return [\(returned)]
 				}
 				""".replacingOccurrences(of: "otherServiceBuilder: { LiveOtherService() }, ", with: overriddenCall.contains("otherServiceBuilder") ? "otherServiceBuilder: { LiveOtherService() }, " : ""),
-			])),
+			]),
 		]
 	}
 
@@ -248,19 +233,34 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 
 			""",
 		),
-	]
-
-	/// The cells whose mock the walk still writes.
-	static let walked: [SeamPlaceBuilderCell] = [
 		SeamPlaceBuilderCell(
 			testDescription: "the place is beneath a `@Sendable` instantiator",
 			serviceDeclarations: ["@Instantiated public let profileBuilder: SendableInstantiator<SendableProfile>"],
-			overriddenCall: "",
+			overriddenCall: "Service.mock(userServiceSendableBuilder: { marked(LiveUserService(), \"place\") })",
+			plainCall: "Service.mock(userServiceSendableBuilder: { LiveUserService() })",
+			reads: ["service.profileBuilder.instantiate().userService", "service.profileBuilder.instantiate().userService"],
+			markers: ["place"],
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the mocked type holds a place lazily beside a node",
 			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let settings: Settings"],
-			overriddenCall: "",
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }))",
+			reads: ["service.userService.instance", "service.settings.service"],
+			markers: ["place", "settings"],
+		),
+		SeamPlaceBuilderCell(
+			testDescription: "a node receives by value the place the mocked type holds lazily",
+			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let reader: Reader"],
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(reader: { marked(Reader(userService: $0), \"reader\") }))",
+			reads: ["service.userService.instance", "service.reader.userService"],
+			markers: ["place", "reader"],
+		),
+		SeamPlaceBuilderCell(
+			testDescription: "a node receives the mocked type's lazy place",
+			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let lazyReader: LazyReader"],
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(lazyReader: { marked(LazyReader(userService: $0), \"reader\") }))",
+			reads: ["service.userService.instance", "service.lazyReader.userService.instance"],
+			markers: ["place", "reader"],
 		),
 	]
 
@@ -361,6 +361,16 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	    }
 
 	    @Received public let userService: any UserService
+	    public var marker = "built"
+	}
+
+	@Instantiable
+	public final class LazyReader: Instantiable, Marked {
+	    public init(userService: LazilyInstantiated<any UserService>) {
+	        self.userService = userService
+	    }
+
+	    @Received public let userService: LazilyInstantiated<any UserService>
 	    public var marker = "built"
 	}
 
