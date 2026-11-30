@@ -786,6 +786,30 @@ jobs:
           tool/SafeDITool --version
         env:
           RESTORED: ${{ steps.off-tool.outputs.cache-hit }}
+      # The production gate's reader of approved differences, built beside
+      # the on tool so that a shard, which has no Swift, finds it there
+      # (gate.sh). The registry it is compiled with is the commit under
+      # test's, as that commit's tests read it; the reader's own source and
+      # the script that builds it come from the commit the run is dispatched
+      # on, as the other switch-attack scripts do. A commit under test with
+      # no registry builds none, and every differing graph is then a DIFF.
+      - name: Checkout the Approval Reader's Source
+        if: ${{ !inputs.targeted_mocks && matrix.side == 'on' }}
+        uses: actions/checkout@v7
+        with:
+          path: dispatch
+          sparse-checkout: .github/scripts/switch-attack
+      - name: Build the Reader of Approved Production Differences
+        if: ${{ !inputs.targeted_mocks && matrix.side == 'on' }}
+        run: |
+          status=0
+          dispatch/.github/scripts/switch-attack/build-approved-production-differences.sh . tool/approved-production-differences || status=$?
+          rm -rf dispatch
+          case "$status" in
+            0) echo "The reader is built with this commit's registry." ;;
+            3) echo "::warning::No reader of approved production differences was built: every differing graph will be a DIFF." ;;
+            *) echo "::error::The reader of approved production differences did not compile."; exit 1 ;;
+          esac
       - name: Upload the Tool
         uses: actions/upload-artifact@v7
         with:
@@ -862,6 +886,8 @@ jobs:
       - name: Run the Targeted Fuzzer
         run: |
           chmod +x "$RUNNER_TEMP/tools/targeted-tool-on/SafeDITool" "$RUNNER_TEMP/tools/targeted-tool-off/SafeDITool"
+          # The reader of approved production differences, where the build job made one: gate.sh looks beside the on tool.
+          if [ -f "$RUNNER_TEMP/tools/targeted-tool-on/approved-production-differences" ]; then chmod +x "$RUNNER_TEMP/tools/targeted-tool-on/approved-production-differences"; fi
           status=0
           .github/scripts/switch-attack/gate.sh "$RUNNER_TEMP/tools/targeted-tool-on/SafeDITool" "$RUNNER_TEMP/tools/targeted-tool-off/SafeDITool" \
             "$FIRST" "$LAST" "$(nproc)" "$RUNNER_TEMP/targeted" | tee "$RUNNER_TEMP/targeted-result.txt" || status=$?
@@ -1258,7 +1284,13 @@ jobs:
             echo "|---|---|"
             for result in SAME APPROVED ERRSAME DIFF EXITDIFF ERRDIFF; do echo "| $result | $(count "$result") |"; done
             echo
-            if [ "$(count APPROVED)" -gt 0 ]; then
+            if [ "$TARGETED_MOCKS" != "true" ]; then
+              echo "Unexplained graphs: $different. Graphs the registry of approved production differences explains (APPROVED), by entry:"
+              echo '```'
+              grep -o ' entries=[^ ]*' "$RUNNER_TEMP/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn
+              echo '```'
+            fi
+            if [ "$TARGETED_MOCKS" = "true" ] && [ "$(count APPROVED)" -gt 0 ]; then
               echo "Approved mock differences by number (approved-byte-differences.md): sites, and graphs that show it:"
               echo '```'
               grep -o ' [1-6]=[0-9]*' "$RUNNER_TEMP/all.log" | awk -F= '{ sum[$1] += $2; graphs[$1]++ } END { for (k in sum) printf "%s: %d sites in %d graphs\n", k, sum[k], graphs[k] }' | sort
