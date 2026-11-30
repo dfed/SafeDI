@@ -28,20 +28,6 @@ extension TypeFactsGraph {
 		let dependency: Dependency
 	}
 
-	/// The receives only if available a frontier of a top graph reads from above, as the rows of its shared subtree hold
-	/// them, by property ID: exactly, and unwrapped. A struct for the reason `OwnOnlyIfAvailableReceive` gives.
-	struct FrontierOnlyIfAvailable: Sendable {
-		let exact: [Int32]
-		let unwrapped: [Int32]
-	}
-
-	/// A frontier's rows of the pinnable receives, exactly and unwrapped. A struct for the reason
-	/// `OwnOnlyIfAvailableReceive` gives.
-	private struct FrontierPinnableRows {
-		let exact: BitRows
-		let unwrapped: BitRows
-	}
-
 	/// What the root of a mock root's world and each of its children receive from above, with the mock root's pins
 	/// applied (`TypeFactsMockRootPins`): a receive only if available the mock passes `nil` because a required receive
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no
@@ -68,7 +54,6 @@ extension TypeFactsGraph {
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
-		frontierOnlyIfAvailable: [FrontierOnlyIfAvailable?],
 		properties: [Property],
 		unwrapped: [Int32],
 		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
@@ -159,38 +144,14 @@ extension TypeFactsGraph {
 			},
 			followsEdge: followsEdge,
 		).rows
-		// A frontier's rows are a shared subtree's, which no pin reaches: they stay as they are, hidden as the world hides them.
-		let frontierRows: FrontierPinnableRows? = if frontierOnlyIfAvailable.contains(where: { $0 != nil }) {
-			FrontierPinnableRows(
-				exact: ReadsFromAbove(
-					graph: graph,
-					own: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
-						for property in frontierOnlyIfAvailable[node]?.exact ?? [] where isPinnable(property) {
-							insert(property)
-						}
-					},
-					hidden: BitRows(rowCount: nodes.count, columnCount: properties.count, columnsOfRow: hiddenExactly),
-					followsEdge: followsEdge,
-				).rows,
-				unwrapped: ReadsFromAbove(
-					graph: graph,
-					own: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
-						for property in frontierOnlyIfAvailable[node]?.unwrapped ?? [] where isPinnable(property) {
-							insert(property)
-						}
-					},
-					hidden: BitRows(rowCount: nodes.count, columnCount: properties.count, columnsOfRow: hiddenUnwrapped),
-					followsEdge: followsEdge,
-				).rows,
-			)
-		} else {
-			nil
-		}
-
+		// A frontier of a top graph receives nothing only if available of a label the world can pin: the mock worlds' table
+		// shares no declaration whose subtree receives only if available a label some world requires
+		// (`MockWorldsTable.init(worlds:)`'s `pinnableLabels`), and a world pins only labels it requires. So the base rows
+		// hold all a frontier reads from above, and only the world's own nodes have pinnable columns.
 		// The rows of the root's level: each child's, then the root's, which takes each child's less what the root hides.
 		var pinnedByRoot = Set<Int32>()
 		pinnedBeneath(0) { pinnedByRoot.insert($0) }
-		func rootLevelRow(of child: Int, base: BitRows, unpinned: BitRows, frontier: BitRows?, columnProperty: (Int32) -> Int32) -> Set<Int32> {
+		func rootLevelRow(of child: Int, base: BitRows, unpinned: BitRows, columnProperty: (Int32) -> Int32) -> Set<Int32> {
 			var row = Set<Int32>()
 			for property in base.columns(inRow: child) {
 				let label = properties[Int(property)].label
@@ -212,9 +173,6 @@ extension TypeFactsGraph {
 					}
 				}
 			}
-			for property in frontier?.columns(inRow: child) ?? [] {
-				row.insert(property)
-			}
 			return row
 		}
 		let rootEdges = graph.edgeIndices(from: 0).filter(followsEdge)
@@ -222,8 +180,8 @@ extension TypeFactsGraph {
 		var exactRows = [Int: Set<Int32>]()
 		var unwrappedRows = [Int: Set<Int32>]()
 		for child in children {
-			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly, frontier: frontierRows?.exact) { columns[Int($0)].property }
-			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped, frontier: frontierRows?.unwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }
+			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 		}
 		func rootRow(base: BitRows, rows: [Int: Set<Int32>], hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void, columnProperty: (Int32) -> Int32) -> Set<Int32> {
 			var row = Set(base.columns(inRow: 0).filter { !isPinnable($0) })

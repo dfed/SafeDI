@@ -186,7 +186,13 @@ extension TypeKeyLayout {
 				guard let code = spelledFunction(ofClass: owner, functionCode: functionCode) else { return nil }
 				functionCode[owner] = code
 				if let key, let prelaid = prelaidText(ofClass: owner, code) {
-					rowTexts[key] = prelaid.withoutEmptyLines
+					// The class's members build one text, so each member's row takes it, never only the representative's: which
+					// member is first follows the module's row order, and a world names the row it reaches.
+					let text = prelaid.withoutEmptyLines
+					for member in membersByClass[owner] {
+						guard let memberRow = bodies[member].record?.row else { continue }
+						rowTexts[RowTextKey(row: memberRow, isSendable: key.isSendable, parameters: key.parameters)] = text
+					}
 					functionCode[owner] = replayingNames(of: prelaid, inClass: owner)
 				}
 			}

@@ -38,7 +38,7 @@ extension ScopeGenerator {
 	/// The function awaits nothing and is kept out of the frame of the mock's walk, which every root's lowering holds.
 	/// Anything the records throw refuses the world (`NodeRecords.refusingWhatRecordsThrow(_:)`), whose walk reports it.
 	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool)? {
 		var world = TypeFactsGraph(root: worldRoot, forMockGeneration: true, mockRootNames: rootNames)
 		// The names the root binds apart are the world's: what `mock()`'s signature names apart, with each node of the root's
 		// level the level names apart, which the world's edges from the root say.
@@ -53,12 +53,12 @@ extension ScopeGenerator {
 	/// root's tree is built after a refusal, and its walk asks the records again (`lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 	///
 	/// Where `cleanWorld` is given, the pre-pass decided the root's world clean (`MockWorldsSharing.cleanWorld(ofMockedType:)`):
-	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// `world` is then that top graph with the root's names, no world is built whole, and nothing is reported, since a
 	/// refusal there builds the world whole after, whose lowering reports; the actor scan is the pre-pass's
 	/// (`CleanWorld.readsSendableFieldBeneathActor`).
 	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings)? {
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.Home? = nil) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool)? {
 		var world = world
 		world.mockRootNames.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
@@ -84,6 +84,14 @@ extension ScopeGenerator {
 			report.isMockRoot = true
 			NodeRecordsObservation.observer?(report)
 		}
+		// A root whose own type's home builds what its body would, and which binds nothing before its nodes, is one call of
+		// that home, handed a configuration of its overrides' members. Its overrides and the walk of its configured nodes are
+		// the home's row's (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`), so no records of its world are made.
+		// The row enters no cycle, since the rows share nothing a cycle reaches, so the root declares no entered places and
+		// hands none.
+		if let ownHome, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.row) {
+			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.row], homeClaims: nil, callsOwnHome: true)
+		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
 		let laidOutWorld = world
@@ -91,7 +99,7 @@ extension ScopeGenerator {
 		// check.
 		switch NodeRecords.refusingWhatRecordsThrow({
 			if let cleanWorld {
-				try NodeRecords(cleanWorld: laidOutWorld, frontierCalls: cleanWorld.frontierCalls, rows: cleanWorld.rows, rowOfVariant: cleanWorld.rowOfVariant, outerDeclarations: outerDeclarations)
+				try NodeRecords(cleanWorld: laidOutWorld, frontierCalls: cleanWorld.frontierCalls, rows: cleanWorld.rows, rowOfVariant: cleanWorld.rowOfVariant, expandedRows: cleanWorld.expandedRows, outerDeclarations: outerDeclarations)
 			} else {
 				try NodeRecords(world: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil)
 			}
@@ -141,9 +149,9 @@ extension ScopeGenerator {
 		// A clean world reads each row the module's pass laid out (`TypeKeyBody.modulePassOfRows(_:)`), and lays its
 		// records out whole where that read refuses.
 		let layout = surface.flatMap { surface in
-			(prelaidRows.flatMap { prelaid in TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody: nodeRecords.rootBody, leadingStatements: enteredPlaces, outerDeclarations: outerDeclarations, prelaid: prelaid) }
-				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map { GeneratedCode.lines(enteredPlaces + $0).spelled() })
-				.map { (statements: $0, surface: surface, bindings: bindings) }
+			(prelaidRows.flatMap { prelaid in TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody: nodeRecords.rootBody, leadingStatements: enteredPlaces, outerDeclarations: outerDeclarations, prelaid: prelaid, mockAttributes: instantiable.mockAttributes) }
+				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map { (text: GeneratedCode.lines(enteredPlaces + $0).spelled(), calledHomeRows: [], homeClaims: nil) })
+				.map { (statements: $0.text, surface: surface, bindings: bindings, calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false) }
 		}
 		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: { [] }, isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
 		return layout

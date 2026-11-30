@@ -73,10 +73,18 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolCallingMockInlineHoleBuilderTests` counts it on a public mock that holds many places.
 		// Finding the facts producers owe each declaration grows with a world's declarations, not with a seam's places:
 		// `SafeDIToolTypeFactsStorageTests` counts it on a chain of declarations.
-		// Folding the pin columns of the declarations mock roots share, and finding each mock world's pins through them, run
-		// only where mock worlds are shared, which no seam shape here turns on: `SafeDIToolMockWorldSharingTests` counts both
-		// in `generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded`.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs])
+		// Naming the rows beneath homes runs only where a test writes homes: `SafeDIToolMockBuilderHomesTests` counts it on
+		// mock roots that each call one home over a chain of rows. Folding the pin columns of the declarations mock roots
+		// share, and finding each mock world's pins through them, run only where mock worlds are shared, which no seam shape
+		// here turns on: `SafeDIToolMockWorldSharingTests` counts both in
+		// `generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded`. Writing the mock worlds' rows'
+		// columns by variant runs there too: the same suite counts it in
+		// `generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks`.
+		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
+		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
+		// The steps of the loop over a module's mock roots count what each mock root added to a module costs, which grows
+		// with the trees the roots share, not with a seam's paths: `SafeDIToolMockRootLoopWorkTests` counts them.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()

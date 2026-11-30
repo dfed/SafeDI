@@ -19,11 +19,11 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
-/// The mock worlds' pre-pass (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:treeRootRefusals:cycleEdges:sendableConfigurationTypeNames:)`)
+/// The mock worlds' pre-pass (`DependencyTreeGenerator.mockWorldsSharing(graphs:unbuiltMockRoots:treeMockRootsNamedFromWorld:treeRootRefusals:promotedReceivedByType:flatParameterMockDefaults:cycleEdges:sendableConfigurationTypeNames:actorScan:sendableConfigurations:)`)
 /// hands it one report per module, once every root left unbuilt is named and before any root is lowered. Only a test sets
 /// it; unset, the pre-pass makes no projection.
 public enum MockRootNamesFromFactsObservation {
@@ -366,7 +366,7 @@ extension MockRootNamesFromFactsReport {
 			// root keeps reports the mismatch as it is built (`ErasedInstantiatorForwardedPropertiesMismatchError`), which ends
 			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
 			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
-			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names else {
+			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], world.names != nil else {
 				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: [], importsFromFacts: nil)
 			}
 			// Today's names are those of the root's world built whole: where production named the root from its top graph, the
@@ -517,7 +517,7 @@ extension MockRootNamesFromFactsReport {
 		let rowOfVariant = sharing.rows.rowOfVariantByWorld[index]
 		var rowsRead = Set<Int32>()
 		for call in sharedWorld.frontierCalls {
-			guard let row = rowOfVariant[Int(call.sharedVariant)], rowsRead.insert(row).inserted else { continue }
+			guard let row = rowOfVariant.row(of: call.sharedVariant), rowsRead.insert(row).inserted else { continue }
 			let hiddenLabels = rootLabels.union(topGraph.edges(from: topGraph.declaration(of: call.caller)).compactMap { topGraph.property(of: $0)?.label })
 			properties.formUnion(sharing.rows.rows[Int(row)].reads.filter { !hiddenLabels.contains($0.label) }.map(spelling(of:)))
 		}

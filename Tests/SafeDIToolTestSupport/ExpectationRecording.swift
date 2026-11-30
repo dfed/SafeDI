@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 #if canImport(Glibc)
 	import Glibc
@@ -85,6 +86,9 @@ enum ExpectationRecording {
 		let outputName: String
 		/// The output, its run-specific paths replaced by placeholders.
 		let content: String
+		/// Where the output declares or calls a mocked type's home, what each of its `mock()`s, in order, claims of the
+		/// homes it calls (`MockHomeClaims`), which the `review-expectation-diffs` skill's `restoreHomes` step reads.
+		var homeClaims: [RecordedHomeClaims]?
 		/// Whether the call opted out of compile verification, so a changed expectation needs reading for compiling.
 		let skipsCompileVerification: Bool
 		/// The digest of the call's inputs, which tells apart the calls of a parameterized test and repeated calls on one
@@ -273,6 +277,41 @@ enum ExpectationRecording {
 		let module: String?
 		let outputName: String
 		let content: String
+		var homeClaims: [RecordedHomeClaims]?
+	}
+
+	/// What one `mock()` of an output claims of the homes it calls, or `skip` for one that calls none.
+	struct RecordedHomeClaims: Codable, Equatable {
+		var skip: Bool?
+		var order: [[String]]?
+		var calls: [String]?
+		var homes: [String: MockHomeClaims.Home]?
+		var prefix: Int?
+	}
+
+	/// The claims of each `mock()` that `content` declares, in order, from `claimsByType`, the claims of each mocked type's
+	/// `mock()` by the type's spelling, which the extension around it spells; `nil` where `content` declares no home and
+	/// none of its `mock()`s calls one.
+	static func homeClaims(of content: String, among claimsByType: [String: MockHomeClaims]) -> [RecordedHomeClaims]? {
+		var extendedType: String?
+		var worlds = [RecordedHomeClaims]()
+		var holdsHome = false
+		for line in content.split(separator: "\n", omittingEmptySubsequences: false) {
+			if line.hasPrefix("extension "), line.hasSuffix(" {") {
+				extendedType = String(line.dropFirst("extension ".count).dropLast(" {".count))
+			}
+			if line.contains("static func __safeDI_mockBuilder") {
+				holdsHome = true
+			}
+			guard line.hasPrefix("    "), line.contains("static func mock(") else { continue }
+			if let extendedType, let claims = claimsByType[extendedType] {
+				worlds.append(RecordedHomeClaims(order: claims.order, calls: claims.calls, homes: claims.homes, prefix: claims.prefix))
+			} else {
+				worlds.append(RecordedHomeClaims(skip: true))
+			}
+		}
+		guard holdsHome || worlds.contains(where: { $0.skip == nil }) else { return nil }
+		return worlds
 	}
 
 	/// Writes a record of each of `outputs` into `recordDirectory`, unless recording there is refused, which records an
@@ -314,6 +353,7 @@ enum ExpectationRecording {
 					module: output.module,
 					outputName: output.outputName,
 					content: normalization.normalizing(output.content),
+					homeClaims: output.homeClaims,
 					skipsCompileVerification: skipsCompileVerification,
 					inputsDigest: inputsDigest,
 					key: key,

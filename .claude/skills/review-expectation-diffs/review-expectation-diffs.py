@@ -33,7 +33,12 @@ tests with one set are one class.
 
 Approved file. JSON: {"entries": [{"id", "ruling", "summary", "steps": [...], "shapes": [...]}]}. Each step is one
 of {"text"|"line"|"dropLine": PATTERN, "replacement": STRING, "side": "base"|"head"|"both"} or
-{"hoistFunctions": PATTERN} (the pattern matches a stripped header line and its group "name" names the function).
+{"hoistFunctions": PATTERN} (the pattern matches a stripped header line and its group "name" names the function)
+or {"restoreHomes": true}. `restoreHomes` runs on the head's whole output before it is split into members: where the
+head record carries `homeClaims` (what the generator recorded of each `mock()`'s names: its items in class order,
+its local name for each home call in text order, and per restored row its home, captured labels, calls and local
+names), every called home of a mocked type is put back as the local function of each `mock()` that reaches it,
+under the name that `mock()` claims for it, and the homes go. A head output without claims is left as it is.
 An entry with only `shapes` approves what the tool printed for a class a person read; copy the class's `approve`
 snippet from the report into the file. Ids are unique; a pattern that can match the empty string is rejected.
 
@@ -111,6 +116,9 @@ def load_approved(path):
         steps = []
         for step_index, step in enumerate(entry.get("steps", [])):
             where = "%s step %d" % (identifier, step_index)
+            if step.get("restoreHomes") is True and len(step) == 1:
+                steps.append(("restore", None, None, "head", scope))
+                continue
             if "hoistFunctions" in step:
                 expression = compile_pattern(step["hoistFunctions"], where)
                 if "name" not in expression.groupindex:
@@ -119,7 +127,7 @@ def load_approved(path):
                 continue
             kinds = [kind for kind in ("text", "line", "dropLine") if kind in step]
             if len(kinds) != 1:
-                raise ApprovedFileError("%s: one of text, line, dropLine or hoistFunctions" % where)
+                raise ApprovedFileError("%s: one of text, line, dropLine, hoistFunctions or restoreHomes" % where)
             side = step.get("side", "both")
             if side not in SIDES:
                 raise ApprovedFileError("%s: side is base, head or both" % where)
@@ -156,16 +164,24 @@ def test_name(record):
 
 
 def changed_outputs(base, head):
-    """(test, output name, base text, head text) for every output the change alters, in key order."""
+    """(test, output name, base text, head text, head's home claims) for every output the change alters, in key
+    order. An output's claims carry the homes every head output of its test declares, which a claim's home is read
+    from (`HomeClaims`)."""
+    texts_by_test = collections.defaultdict(list)
+    for key in sorted(head):
+        if head[key].get("kind") == "generation":
+            texts_by_test[head[key].get("testName", "")].append(head[key]["content"])
     changes = []
     for key in sorted(head):
         record = head[key]
         if record.get("kind") == "generation":
             old = base.get(key)
             if old is not None and old["content"] != record["content"]:
-                changes.append((test_name(record), record["outputName"], old["content"], record["content"]))
+                worlds = record.get("homeClaims")
+                claims = None if worlds is None else HomeClaims(worlds, declared_homes(texts_by_test[record.get("testName", "")]))
+                changes.append((test_name(record), record["outputName"], old["content"], record["content"], claims))
         elif record.get("kind") == "assertion":
-            changes.append((test_name(record), "diagnostics", record["expected"], record["actual"]))
+            changes.append((test_name(record), "diagnostics", record["expected"], record["actual"], None))
     return changes
 
 
@@ -306,6 +322,197 @@ def residual(base_text, head_text, steps):
     return leftovers
 
 
+# Homes ("one builder per mocked type").
+
+HOME_HEADER = re.compile(r"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$")
+HOME_CALL = re.compile(r"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\(")
+CAPTURED_ARGUMENT = re.compile(r"(\w+): \1, ")
+LOCAL_NAME = re.compile(r"(?<![\w.])(__safeDI_\w+)(\()?")
+LOCAL_FUNCTION = re.compile(r"^ {8}(?:@Sendable nonisolated )?func (\w+)\(.*\) -> .+ \{$")
+
+
+def top_level_parts(text):
+    parts, depth, current = [], 0, ""
+    for character in text:
+        if character in "(<[":
+            depth += 1
+        elif character in ")>]":
+            depth -= 1
+        if character == "," and depth == 0:
+            parts.append(current.strip())
+            current = ""
+        else:
+            current += character
+    if current.strip():
+        parts.append(current.strip())
+    return parts
+
+
+def body_items(lines):
+    """A body as ("function", name, lines) for each function at eight spaces and ("statement", lines) between."""
+    items, index = [], 0
+    while index < len(lines):
+        match = LOCAL_FUNCTION.match(lines[index])
+        if match:
+            end = index + 1
+            while lines[end] != "        }":
+                end += 1
+            items.append(("function", match.group(1), lines[index:end + 1]))
+            index = end + 1
+            continue
+        end = index + 1
+        while end < len(lines) and (lines[end].startswith("         ") or lines[end].startswith("        }") or lines[end] == ""):
+            end += 1
+        items.append(("statement", lines[index:end]))
+        index = end
+    return items
+
+
+def calls_restored(text, names, captured_count):
+    """Each home call in `text` as a call of the local function `names` gives next, its captured arguments gone."""
+    output, position = [], 0
+    while True:
+        match = HOME_CALL.search(text, position)
+        if not match:
+            output.append(text[position:])
+            return "".join(output)
+        output.append(text[position:match.start()])
+        output.append(next(names) + "(")
+        position = match.end()
+        for _ in range(captured_count[(match.group(1), match.group(2))]):
+            argument = CAPTURED_ARGUMENT.match(text, position)
+            if argument is None:
+                raise ValueError("a home call without its captured arguments")
+            position = argument.end()
+
+
+class HomeClaims:
+    """What the head recorded of one output's `mock()`s (`worlds`, one per `mock()`), and `declared`, every home the
+    test's head outputs declare, by (extended type, home name): its whole declaration's lines, as emitted."""
+
+    def __init__(self, worlds, declared):
+        self.worlds = worlds
+        self.declared = declared
+
+
+def declared_homes(texts):
+    """Every home `texts` declare, by (extended type, home name): the lines of its declaration, header to `    }`."""
+    homes = {}
+    for text in texts:
+        lines, extension, index = text.split("\n"), None, 0
+        while index < len(lines):
+            match = re.match(r"(?:\S+ )*extension (\S+) \{$", lines[index])
+            if match:
+                extension = match.group(1)
+            match = HOME_HEADER.match(lines[index])
+            if match:
+                end = index + 1
+                while end < len(lines) and lines[end] != "    }":
+                    end += 1
+                homes[(extension, match.group(1))] = lines[index:end + 1]
+                index = end
+            index += 1
+    return homes
+
+
+def restored_homes(text, claims):
+    """`text` with every home put back as the local functions of each `mock()` that reaches it (see `restoreHomes`);
+    `text` itself where the claims do not fit it: also where a claim's home is declared by no output of the test, or
+    a claim carries a declaration other than the one an output emits."""
+    try:
+        return _restored_homes(text, claims)
+    except (ValueError, KeyError, StopIteration, IndexError):
+        return text
+
+
+def _restored_homes(text, claims):
+    lines = text.split("\n")
+    kept, index = [], 0
+    while index < len(lines):
+        if HOME_HEADER.match(lines[index]):
+            while lines[index] != "    }":
+                index += 1
+            index += 1
+            continue
+        kept.append(lines[index])
+        index += 1
+    worlds = claims.worlds
+    worlds = iter(worlds)
+    result, index = [], 0
+    while index < len(kept):
+        if not MOCK_MEMBER.match(kept[index].strip()) or not re.search(r"\bstatic func mock\b", kept[index]):
+            result.append(kept[index])
+            index += 1
+            continue
+        start = index
+        while not kept[index].rstrip().endswith("{"):
+            index += 1
+        signature = kept[start:index + 1]
+        end = index + 1
+        while kept[end] != "    }":
+            end += 1
+        body = kept[index + 1:end]
+        index = end + 1
+        world = next(worlds)
+        if world.get("skip"):
+            result += signature + body + ["    }"]
+            continue
+        captured_count = {(claim["type"], claim["home"]): len(claim["captures"]) for claim in world["homes"].values()}
+        items = body_items(calls_restored("\n".join(body), iter(world["calls"]), captured_count).split("\n")) if body else []
+        prefix = world.get("prefix") or 0
+        leading = [line for item in items[:prefix] for line in item[-1]]
+        items = items[prefix:]
+        statements = iter(item[1] for item in items if item[0] == "statement")
+        functions = {item[1]: item[2] for item in items if item[0] == "function"}
+        restored = {}
+        for name, claim in world["homes"].items():
+            # The home is read from the output that declares it, never from the claim, which only names it.
+            declaration = claims.declared[(claim["type"], claim["home"])]
+            if "declaration" in claim and claim["declaration"] != "\n".join(declaration):
+                raise ValueError("a claim's declaration is not the one its output emits")
+            parameters, home_body = HOME_HEADER.match(declaration[0]).group(2), declaration[1:-1]
+            home_text = calls_restored("\n".join(home_body), iter(claim["calls"]), captured_count)
+            renamed = claim["renamed"]
+            home_text = LOCAL_NAME.sub(lambda match: renamed[match.group(1)] + (match.group(2) or "")
+                                       if match.group(1) in renamed else match.group(0), home_text)
+            own = []
+            for item in body_items(home_text.split("\n")):
+                if item[0] == "function":
+                    restored.setdefault(item[1], item[2])
+                else:
+                    # A home's own body is one level further out than the local function it restores.
+                    own += ["    " + line if line else line for line in item[1]]
+            own_parameters = top_level_parts(parameters)[len(claim["captures"]):]
+            restored[name] = ["        func %s(%s) -> %s {" % (name, ", ".join(own_parameters), claim["type"])] + own + ["        }"]
+        new_body = leading
+        for entry in world["order"]:
+            if entry[0] == "S":
+                new_body += next(statements)
+            elif entry[0] == "K":
+                new_body += functions[entry[1]]
+            else:
+                new_body += restored[entry[1]]
+        # The statements after the items the claims list, such as the `return`, stay as they are.
+        for statement in statements:
+            new_body += statement
+        result += signature + new_body + ["    }"]
+    if next(worlds, None) is not None:
+        raise ValueError("more claims than mocks")
+    text = "\n".join(result)
+    # An extension that held only homes goes with them, and so does a block that held only such extensions: a mock's
+    # file holds the homes it hosts, each in its type's extension, in one block.
+    return EMPTIED_HOME_BLOCK.sub(_without_emptied_extensions, text)
+
+
+EMPTIED_HOME_BLOCK = re.compile(r"\n\n#if DEBUG\n(.*?)\n#endif(?=\n|$)", re.S)
+EMPTIED_EXTENSION = re.compile(r"(?:\S+ )*extension \S+ \{\n\}")
+
+
+def _without_emptied_extensions(match):
+    chunks = [chunk for chunk in match.group(1).split("\n\n") if not EMPTIED_EXTENSION.fullmatch(chunk)]
+    return "\n\n#if DEBUG\n" + "\n\n".join(chunks) + "\n#endif" if chunks else ""
+
+
 # Shapes.
 
 
@@ -409,20 +616,23 @@ def shapes_of(leftovers):
 # Classification.
 
 
-def judge(base_text, head_text, entries):
+def judge(base_text, head_text, entries, claims=None):
     """(accepted, shapes no entry accepts, every leftover shape) for one output under the given entries."""
     steps = [step for entry in entries for step in entry["steps"]]
+    if claims is not None and any(step[0] == "restore" for step in steps):
+        head_text = restored_homes(head_text, claims)
+    steps = [step for step in steps if step[0] != "restore"]
     approved_shapes = set().union(*(entry["shapes"] for entry in entries)) if entries else set()
     leftovers = residual(base_text, head_text, steps)
     shapes = shapes_of(leftovers)
     return not (shapes - approved_shapes), shapes - approved_shapes, shapes, leftovers
 
 
-def needed_entries(base_text, head_text, entries):
+def needed_entries(base_text, head_text, entries, claims=None):
     kept = list(entries)
     for entry in entries:
         trial = [candidate for candidate in kept if candidate is not entry]
-        if judge(base_text, head_text, trial)[0]:
+        if judge(base_text, head_text, trial, claims)[0]:
             kept = trial
     return [entry["id"] for entry in kept]
 
@@ -431,7 +641,7 @@ def classify(changes, entries, only_tests=None):
     """Each test's outputs judged under the entries that apply to it. An output the approved entries do not accept is
     judged again with the withdrawn ones; its shapes a notApproved entry lists are labeled with that entry."""
     by_test = collections.OrderedDict()
-    for test, output, base_text, head_text in changes:
+    for test, output, base_text, head_text, claims in changes:
         if only_tests is not None and test not in only_tests:
             continue
         applying = [entry for entry in entries if entry["tests"] is None or test in entry["tests"]]
@@ -439,14 +649,14 @@ def classify(changes, entries, only_tests=None):
         withdrawn = [entry for entry in applying if entry["status"] == "withdrawn"]
         item = by_test.setdefault(test, {"outputs": 0, "needed": set(), "new": set(), "labels": set(), "examples": []})
         item["outputs"] += 1
-        accepted, new_shapes, _, leftovers = judge(base_text, head_text, approved)
+        accepted, new_shapes, _, leftovers = judge(base_text, head_text, approved, claims)
         if accepted:
-            item["needed"] |= set(needed_entries(base_text, head_text, approved))
+            item["needed"] |= set(needed_entries(base_text, head_text, approved, claims))
             continue
         # In the file's order, since a withdrawn entry's steps may need to run before an approved one's.
         approved_or_withdrawn = [entry for entry in applying if entry["status"] != "notApproved"]
-        if withdrawn and judge(base_text, head_text, approved_or_withdrawn)[0]:
-            needed = needed_entries(base_text, head_text, approved_or_withdrawn)
+        if withdrawn and judge(base_text, head_text, approved_or_withdrawn, claims)[0]:
+            needed = needed_entries(base_text, head_text, approved_or_withdrawn, claims)
             item["labels"] |= {"withdrawn " + entry["id"] for entry in withdrawn if entry["id"] in needed}
         for entry in applying:
             if entry["status"] == "notApproved" and new_shapes & entry["shapes"]:
@@ -590,9 +800,10 @@ def self_test(directory):
         print("error: %s exists" % directory, file=sys.stderr)
         return 2
     os.makedirs(directory)
-    failures = []
+    failures, cases = [], []
 
     def check(name, condition):
+        cases.append(name)
         if not condition:
             failures.append(name)
 
@@ -627,6 +838,66 @@ def self_test(directory):
                  "            return B()\n        }\n        return A(b: __safeDI_b())\n    }"
     accepted, new, _, _ = judge(moved, moved_head, entries)
     check("a line that moves is one moved shape", new == {"moved: _ = X1 . self //…"})
+    laid_out = "extension A {\n    static func mock() -> A {\n        let x = X()\n" \
+               "        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+               "            return B(x: x)\n        }\n        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)\n" \
+               "        return A(x: x, b: b)\n    }\n}"
+    homed = "extension A {\n    static func mock() -> A {\n        let x = X()\n" \
+            "        let b: B = B.__safeDI_mockBuilder(x: x, safeDIOverrides: safeDIOverrides.b)\n" \
+            "        return A(x: x, b: b)\n    }\n}\n\n#if DEBUG\nextension B {\n" \
+            "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+            "        return B(x: x)\n    }\n}\n#endif"
+    claims = [{"order": [["S"], ["R", "__safeDI_b"], ["S"], ["S"]], "calls": ["__safeDI_b"], "homes": {"__safeDI_b": {
+        "type": "B", "home": "__safeDI_mockBuilder", "captures": ["x"], "calls": [], "renamed": {}}}}]
+    path = os.path.join(directory, "homes.json")
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump({"entries": [{"id": "homes", "steps": [{"restoreHomes": True}]}]}, file)
+    homes_entries = load_approved(path)
+    worlds = claims
+    claims = HomeClaims(worlds, declared_homes([homed]))
+    check("restoring homes from claims gives the laid-out text", restored_homes(homed, claims) == laid_out)
+    check("a home put back is accepted", judge(laid_out, homed, homes_entries, claims)[0])
+    check("a home is not accepted without the entry", not judge(laid_out, homed, [], claims)[0])
+    check("a home is not accepted without claims", not judge(laid_out, homed, homes_entries, None)[0])
+    home_elsewhere = homed[:homed.index("\n\n#if DEBUG")]
+    declaration = "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+                  "        return B(x: x)\n    }"
+    carried_worlds = [{"order": [["R", "__safeDI_b"], ["S"]], "prefix": 1, "calls": ["__safeDI_b"], "homes": {"__safeDI_b": dict(
+        worlds[0]["homes"]["__safeDI_b"], declaration=declaration)}}]
+    other_output = homed[homed.index("#if DEBUG"):]
+    carried = HomeClaims(carried_worlds, declared_homes([home_elsewhere, other_output]))
+    check("a home another output declares is put back from that output", restored_homes(home_elsewhere, carried) == laid_out)
+    undeclared = HomeClaims(carried_worlds, declared_homes([home_elsewhere]))
+    check("a claim whose home no output declares fails", restored_homes(home_elsewhere, undeclared) == home_elsewhere)
+    altered = HomeClaims(carried_worlds, declared_homes([home_elsewhere, other_output.replace("return B(x: x)", "return B(x: X())")]))
+    check("a claim whose declaration differs from the emitted one fails", restored_homes(home_elsewhere, altered) == home_elsewhere)
+    hosted_laid_out = "extension A {\n    static func mock() -> A {\n        let x = X()\n" \
+                      "        func __safeDI_c(safeDIOverrides: C.SafeDIMockConfiguration) -> C {\n" \
+                      "            return C(x: x)\n        }\n" \
+                      "        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+                      "            let c: C = __safeDI_c(safeDIOverrides: safeDIOverrides.c)\n            return B(c: c)\n" \
+                      "        }\n        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)\n" \
+                      "        return A(x: x, b: b)\n    }\n}"
+    hosted = "extension A {\n    static func mock() -> A {\n        let x = X()\n" \
+             "        let b: B = B.__safeDI_mockBuilder(x: x, safeDIOverrides: safeDIOverrides.b)\n" \
+             "        return A(x: x, b: b)\n    }\n}\n\n#if DEBUG\nextension B {\n" \
+             "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: B.SafeDIMockConfiguration) -> B {\n" \
+             "        let c: C = C.__safeDI_mockBuilder(x: x, safeDIOverrides: safeDIOverrides.c)\n" \
+             "        return B(c: c)\n    }\n}\n\nextension C {\n" \
+             "    static func __safeDI_mockBuilder(x: X, safeDIOverrides: C.SafeDIMockConfiguration) -> C {\n" \
+             "        return C(x: x)\n    }\n}\n#endif"
+    hosted_worlds = [{"order": [["S"], ["R", "__safeDI_c"], ["R", "__safeDI_b"], ["S"], ["S"]], "calls": ["__safeDI_b"], "homes": {
+        "__safeDI_b": {"type": "B", "home": "__safeDI_mockBuilder", "captures": ["x"], "calls": ["__safeDI_c"], "renamed": {}},
+        "__safeDI_c": {"type": "C", "home": "__safeDI_mockBuilder", "captures": ["x"], "calls": [], "renamed": {}}}}]
+    hosted_claims = HomeClaims(hosted_worlds, declared_homes([hosted]))
+    check("homes a mock's file hosts in one block are put back, the block with them",
+          restored_homes(hosted, hosted_claims) == hosted_laid_out)
+    check("hosted homes put back are accepted", judge(hosted_laid_out, hosted, homes_entries, hosted_claims)[0])
+    hosted_altered = hosted.replace("return C(x: x)", "return C(x: X())")
+    check("a hosted home whose body differs is not accepted",
+          not judge(hosted_laid_out, hosted_altered, homes_entries, HomeClaims(hosted_worlds, declared_homes([hosted_altered])))[0])
+    wrong = HomeClaims([dict(worlds[0], calls=["__safeDI_c"])], claims.declared)
+    check("a home put back under another name differs", not judge(laid_out, homed, homes_entries, wrong)[0])
     try:
         bad = os.path.join(directory, "bad.json")
         with open(bad, "w", encoding="utf-8") as file:
@@ -637,7 +908,9 @@ def self_test(directory):
         pass
     for name in failures:
         print("self-test failed: " + name, file=sys.stderr)
-    print("self-test: %d of %d cases failed" % (len(failures), 7))
+    for failure in failures:
+        print("failed: " + failure)
+    print("self-test: %d of %d cases failed" % (len(failures), len(cases)))
     return 1 if failures else 0
 
 

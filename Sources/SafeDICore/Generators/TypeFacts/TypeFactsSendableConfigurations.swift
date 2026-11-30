@@ -121,9 +121,12 @@ struct TypeFactsSendableConfigurations: Sendable {
 		// The contexts each declaration was folded in, a bit each.
 		var foldedContexts = [UInt8](repeating: 0, count: graph.nodes.count)
 		var frontiers = [Frontier]()
+		// The (declaration, context) states folded, which `GenerationWork` counts with the declarations.
+		var statesFolded = 0
 		while let (node, parentContext) = declarationsToFold.popLast() {
 			guard foldedContexts[node] & parentContext.bit == 0 else { continue }
 			foldedContexts[node] |= parentContext.bit
+			statesFolded += 1
 			if isShared(graph.nodes[node]) {
 				// A shared declaration's key is on no cycle of keys: two declarations of one key build one scope, so a cycle of
 				// keys through it is a cycle of declarations, which the table shares nothing on or beneath (`MockWorldsTable`).
@@ -138,6 +141,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 				declarationsToFold += graph.edges(from: node).map { (node: Int($0), parentContext: context) }
 			}
 		}
+		GenerationWork.record(graph.nodes.count + statesFolded, by: .foldingMockSendableConfigurations)
 		return (folding.typeNames, frontiers)
 	}
 
