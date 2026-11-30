@@ -74,9 +74,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit
 			// (`MockWorldsSharedColumns`): t (over the world built whole: t − 1 + S).
 			.scanningMockWorldForErased: t,
-			// The fold over the added root's top graph, the frontier a leaf the module's fold of the shared graph starts from:
-			// every declaration of it, and each state but the root's.
-			.foldingMockSendableConfigurations: 2 * t - 1,
+			// No world's fold of its `Sendable` configuration names: the module folds them once for every root left unbuilt.
+			.foldingMockSendableConfigurations: 0,
+			// The module's fold of `Sendable` configuration names opens only the added root's own leaves: `Shared` and the
+			// chain were folded for the first root, in the same context.
+			.foldingMockWorldsSendableNames: t - 3,
 			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
 			.findingMockSendableCapture: t - 1 + s,
 			// Three walks of the promoted scope's whole tree (`MockRootTreeChecks`, `canHoldUnpassableCycleLabel`, the cycle
@@ -158,8 +160,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
 			// instantiators: t (over the world built whole: t + 2 + S).
 			.scanningMockWorldForErased: t,
-			// The fold over the added root's top graph, as without the features.
-			.foldingMockSendableConfigurations: 2 * t - 1,
+			// The module's fold of `Sendable` configuration names, as without the features.
+			.foldingMockSendableConfigurations: 0,
+			.foldingMockWorldsSendableNames: t - 3,
 			// Two capture checks, one with each world that answers the tree's checks, each scanning the world for a
 			// `@Sendable` function, `Chain2`'s `SendableInstantiator` opening one, and visiting its variants: t + 7 + S each.
 			.findingMockSendableCapture: 2 * (t + 7 + s),
@@ -398,6 +401,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.readingMockRootInputs,
 		.scanningMockWorldForErased,
 		.foldingMockSendableConfigurations,
+		.foldingMockWorldsSendableNames,
 		.findingMockSendableCapture,
 		.promotingMockRoot,
 		.collectingTypesOfATree,

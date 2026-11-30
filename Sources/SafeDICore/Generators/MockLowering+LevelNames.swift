@@ -161,7 +161,7 @@ extension MockLowering {
 	/// declarations by its edge's build position. A dependency promoted to the root again, from a tree that receives it, is
 	/// an edge to a property the root already lists: the walk builds it once, under the first
 	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level.
-	static func rootLevelNodes(ofWorld world: some NodeRecordSources) -> [LevelNode] {
+	static func rootLevelNodes(ofWorld world: some NodeRecordVariantFacts) -> [LevelNode] {
 		let edges = world.edges(from: world.rootDeclaration)
 		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
 		let edgeIndices = edges.indices.sorted { (edgeFacts[$0].buildPosition, $0) < (edgeFacts[$1].buildPosition, $1) }

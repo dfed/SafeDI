@@ -971,6 +971,71 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		#expect(try project.generatedCode() == codeFromCache)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_returnsIdenticalModule_whetherOrNotItReadsScanCache_whenProjectRootIsReportedThroughSymbolicLink() async throws {
+		let project = try await scannedProject(files: [
+			"Root.swift": """
+			import SafeDI
+
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(service: Service, factory: Instantiator<Feature>) {
+			        self.service = service
+			        self.factory = factory
+			    }
+
+			    @Instantiated let service: Service
+			    @Instantiated let factory: Instantiator<Feature>
+			}
+			""",
+			"SafeDIConfiguration.swift": """
+			import SafeDI
+
+			#SafeDIConfiguration(additionalImportedModules: ["Foundation"])
+			""",
+			"Service.swift": """
+			import Foundation
+
+			@Instantiable(generateMock: true)
+			public final class Service: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Feature.swift": """
+			@Instantiable(generateMock: true)
+			public struct Feature: Instantiable {
+			    public init(service: Service, title: String) {
+			        self.service = service
+			        self.title = title
+			    }
+
+			    @Received let service: Service
+			    @Forwarded let title: String
+			}
+			""",
+		], reportsProjectRootThroughSymbolicLink: true)
+		// Empty every source but keep the modification time scan recorded, so `generate` succeeds only by reading the cache.
+		var sourcesByPath = [String: String]()
+		for path in project.sourcePaths {
+			sourcesByPath[path] = try String(contentsOfFile: path, encoding: .utf8)
+			let scannedModificationTime = try FileModificationTime(ofItemAtPath: path)
+			try "".write(toFile: path, atomically: true, encoding: .utf8)
+			try scannedModificationTime.apply(toItemAtPath: path)
+		}
+		let moduleFromCache = try await project.generatedModuleBytes()
+
+		for (path, source) in sourcesByPath {
+			try source.write(toFile: path, atomically: true, encoding: .utf8)
+		}
+		// An empty cache cannot be read, so `generate` parses the sources afresh.
+		try Data().write(to: project.cacheURL)
+		let moduleFromFreshParse = try await project.generatedModuleBytes()
+
+		#expect(project.scannedModuleInfo.moduleInfo.instantiables.count == 3)
+		#expect(moduleFromFreshParse == moduleFromCache)
+	}
+
 	// MARK: Dumping
 
 	@Test
@@ -2488,6 +2553,18 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			)
 		}
 
+		/// The bytes of the module `generate` returns, each string written where it is named, with every position.
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+		func generatedModuleBytes() async throws -> [UInt8] {
+			let output = try await Generate.parse([
+				swiftFileCSV.path,
+				"--swift-manifest", manifestFile.path,
+			]).generate()
+			var writer = BinaryWriter.writingStringsInline()
+			writer.write(output.module)
+			return writer.bytes
+		}
+
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		func generate() async throws {
 			try await Generate.parse([
@@ -2910,22 +2987,38 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	/// Writes `files` and scans them.
-	/// - Parameter sourcesInsideProjectRoot: Whether the project root is the directory that holds `files`, so
-	///   that scan names them relative to it, or another directory, so that scan names them as the CSV does.
+	/// - Parameters:
+	///   - sourcesInsideProjectRoot: Whether the project root is the directory that holds `files`, so that scan names
+	///     them relative to it, or another directory, so that scan names them as the CSV does.
+	///   - reportsProjectRootThroughSymbolicLink: Whether the project root and the CSV's paths go through a symbolic link
+	///     to the directory that holds `files`, as a script can report them, so that scan parses each file under the
+	///     resolved root while the CSV spells it under the link.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func scannedProject(files: [String: String], sourcesInsideProjectRoot: Bool = true) async throws -> ScannedProject {
+	private mutating func scannedProject(
+		files: [String: String],
+		sourcesInsideProjectRoot: Bool = true,
+		reportsProjectRootThroughSymbolicLink: Bool = false,
+	) async throws -> ScannedProject {
 		let sourceDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
 		try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
-		let projectRoot = if sourcesInsideProjectRoot {
+		let reportedSourceDirectory = if reportsProjectRootThroughSymbolicLink {
+			TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		} else {
 			sourceDirectory
+		}
+		if reportsProjectRootThroughSymbolicLink {
+			try FileManager.default.createSymbolicLink(at: reportedSourceDirectory, withDestinationURL: sourceDirectory)
+			filesToDelete.append(reportedSourceDirectory)
+		}
+		let projectRoot = if sourcesInsideProjectRoot {
+			reportedSourceDirectory
 		} else {
 			TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
 		}
 		var filePaths = [String]()
 		for (fileName, content) in files.sorted(by: { $0.key < $1.key }) {
-			let file = sourceDirectory.appendingPathComponent(fileName)
-			try content.write(to: file, atomically: true, encoding: .utf8)
-			filePaths.append(file.path)
+			try content.write(to: sourceDirectory.appendingPathComponent(fileName), atomically: true, encoding: .utf8)
+			filePaths.append(reportedSourceDirectory.appendingPathComponent(fileName).path)
 		}
 		let swiftFileCSV = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
 		try filePaths.joined(separator: ",").write(to: swiftFileCSV, atomically: true, encoding: .utf8)

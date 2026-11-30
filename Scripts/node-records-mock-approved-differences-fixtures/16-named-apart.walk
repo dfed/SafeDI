@@ -1,0 +1,52 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            holder: Holder.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                holder: holder
+            )
+        }
+
+        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                holder: Holder.SafeDIMockConfiguration
+            ) {
+                self.holder = holder
+            }
+
+            let holder: Holder.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        func __safeDI_holder() -> Holder {
+            func __safeDI_aBuilder() -> A {
+                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+                return if let safeDIBuilder = safeDIOverrides.holder.aBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
+            }
+            func __safeDI_bBuilder() -> B {
+                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+                return if let safeDIBuilder = safeDIOverrides.holder.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+            }
+            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+            func __safeDI_Holder_loopConfiguration() -> Leaf {
+                if let safeDIBuilder = safeDIOverrides.holder.Holder_loopConfiguration { safeDIBuilder() } else { Leaf() }
+            }
+            let Holder_loopConfiguration = Instantiator<Leaf>(__safeDI_Holder_loopConfiguration)
+            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder, Holder_loopConfiguration) } else { Holder(aBuilder: aBuilder, bBuilder: bBuilder, Holder_loopConfiguration: Holder_loopConfiguration) }
+        }
+        let holder: Holder = __safeDI_holder()
+        return Root(holder: holder)
+    }
+}
+#endif

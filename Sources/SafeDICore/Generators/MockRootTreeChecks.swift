@@ -140,14 +140,15 @@ struct MockRootTreeChecks: Sendable {
 }
 
 /// What a mock root's world answers of the checks of its tree, where its scopes ask it (`MockRootTreeChecks`) or a test
-/// compares the tree's checks (`MockRootTreeChecksObservation`).
+/// compares the tree's checks (`MockRootTreeChecksObservation`): no where the module's fold clears the question
+/// (`TypeFactsWorldAnswersFold`), else what the world finds.
 struct MockRootWorldAnswers: Sendable {
 	/// Whether the world's capture check finds a `Sendable` capture (`DeclarationsAnsweringReads`); `nil` where neither
 	/// the root's scopes nor a test ask it.
 	let findsSendableCapture: Bool?
 	/// Whether the world may hold a label no one parameter of a cycle's function can pass
-	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`); `nil` where the tree holds a call or a fill, whose receives the
-	/// world's rows do not hold.
+	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`); `nil` where neither the root's scopes nor a test ask it, and where
+	/// the tree holds a call or a fill, whose receives the world's rows do not hold.
 	let mayHoldUnpassableCycleLabel: Bool?
 }
 
@@ -157,6 +158,24 @@ struct MockRootWorldAnswers: Sendable {
 /// set.
 public enum MockRootTreeChecksObservation {
 	@TaskLocal public static var comparesTree: TaskLocalFunction<@Sendable (MockRootTreeChecksComparison) -> Void>?
+	/// Handed, where it is set and `comparesTree` is too, each mock root's world answers beside the module's fold's
+	/// (`TypeFactsWorldAnswersFold`), each time the world is asked: a question the fold clears must be one the world
+	/// answers no to, on every test graph. The tests set it, never the tool.
+	@TaskLocal public static var comparesFold: TaskLocalFunction<@Sendable (MockRootWorldAnswersFoldComparison) -> Void>?
+}
+
+/// One mock root's world answers, as the module's fold clears them and as its world finds them.
+public struct MockRootWorldAnswersFoldComparison: Sendable {
+	/// The mocked type.
+	public let root: String
+	/// Whether the root's scopes ask its world each question, as the tool does without a test.
+	public let scopesAsk: (sendableCapture: Bool, cycleLabel: Bool)
+	/// Whether the fold clears the `Sendable` capture check, and whether the world finds a capture; the world's is `nil`
+	/// where no one asks it.
+	public let sendableCapture: (foldClears: Bool, worldFinds: Bool?)
+	/// Whether the fold clears the cycle label check, and whether the world may hold an unpassable label; the world's is
+	/// `nil` where no one asks it, or the tree holds a call.
+	public let cycleLabel: (foldClears: Bool, worldFinds: Bool?)
 }
 
 /// One mock root's tree checks, as its scopes answered them and as its tree does.
