@@ -405,8 +405,19 @@ enum NodeRecordsChecks {
 		// are equal fails (`ApprovedDifferencesTests`).
 		if texts.nodeRecords == texts.tree, report.differences.allSatisfy(NodeRecordsReport.isApprovedWhereTextsAreEqual) {
 			return (report.differencesNoTextShows, [])
+		} else if texts.nodeRecords == texts.tree, report.writesSharedPlaceOnce {
+			// A shared place written once beneath a twin's place above, where one function lays out both twins: the records'
+			// places differ from the tree's, which builds the place again, and the comparison projects them onto the texts,
+			// which are equal. It is counted under no entry.
+			return (report.differencesNoTextShows, [])
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree, by: approvedDifferences) {
 			return (report.differencesNoTextShows, normalized.entries)
+		} else if report.closesSharedPlaceOnItsOwnVariant {
+			// A shared place written once beneath a place of another variant of the declaration it builds, closing its cycle
+			// on its own variant, where the tree builds the place again closing on the variant above (approved difference
+			// 62). No rewrite turns one text into the other, so the difference is proven by the values the two build: the
+			// tests of the shape compare them (`SafeDIToolNodeRecordsCycleTests`, `PlanValueGraph`'s shared place roll).
+			return (report.differencesNoTextShows, [62])
 		} else {
 			return (report.differences, [])
 		}

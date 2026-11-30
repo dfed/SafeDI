@@ -37,11 +37,10 @@ extension DependencyTreeGenerator {
 		// A root every tree's reader forces is built from its tree, so only a test that observes node records makes its
 		// world, to name what they refuse.
 		guard readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil else { return (nil, readersOfEveryTree, nil) }
-		// A world that holds a cycle is laid out from its records where they accept it, but it keeps its tree where a cycle
-		// member may be built two ways while a declaration reads a value only if available, which the plan answers alike at
-		// every call, or where a label may be passed around a cycle in forms no one parameter can take, which only the tree
-		// reports (`unpassableCycleLabelsInTree`). A run no test observes then builds neither the world's facts nor its
-		// records for such a root: it would pay for both and then for the tree. The walk that decides it is the world's own,
+		// A world that holds a cycle is laid out from its records where they accept it, but it keeps its tree where a label
+		// may be passed around a cycle in forms no one parameter can take, which only the tree reports
+		// (`unpassableCycleLabelsInTree`). A run no test observes then builds neither the world's facts nor its records for
+		// such a root: it would pay for both and then for the tree. The walk that decides it is the world's own,
 		// handed to the world and the imports, so a root without a cycle pays nothing for it. A test fails where the plan
 		// finds a member built two ways the walk missed (`NodeRecordsObservation.cycleVariantsWalkObserver`).
 		let walk = TypeFactsWalk(root: constructionScope)
@@ -55,7 +54,7 @@ extension DependencyTreeGenerator {
 		case .everyMemberBuiltOneWay:
 			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, false, mayHaveUnpassableCycleLabel())
 		case .memberMayBeBuiltTwoWays:
-			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, walk.readsValueOnlyIfAvailable || mayHaveUnpassableCycleLabel())
+			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, mayHaveUnpassableCycleLabel())
 		}
 		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk) }
 		// The world is read by the records and the layout made here, and kept in the module's type facts for any reader
@@ -225,8 +224,9 @@ extension DependencyTreeGenerator {
 				if let comparisonTree {
 					try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
 				} else {
-					// No tree is built beside the records of a production root, so its report names only that it is laid out.
-					observer(NodeRecordsReport(
+					// No tree is built beside the records of a production root, so its report names only that it is laid out,
+					// and where its records write a shared place once, as the tree would not (approved difference 62).
+					var report = NodeRecordsReport(
 						root: rootInfo.instantiable.concreteInstantiable.asSource,
 						refusal: nil,
 						everyRefusal: [],
@@ -235,7 +235,10 @@ extension DependencyTreeGenerator {
 						recordCount: layout.recordCount,
 						treePlaceCount: 0,
 						treeForcers: [],
-					))
+					)
+					report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
+					report.closesSharedPlaceOnItsOwnVariant = layout.closesSharedPlaceOnItsOwnVariant
+					observer(report)
 				}
 			}
 			return layout.code
@@ -256,7 +259,7 @@ extension DependencyTreeGenerator {
 		guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
 			// A seam's own root is laid out from its node records where they accept its world, holes included: each hole
 			// they accept is reached on one route or placed for each
-			// (`NodeRecords.holesReachedOnSeveralRoutes(in:placedPerPath:)`). Its tree is still built, for its signature
+			// (`NodeRecords.holesReachedOnSeveralRoutes(in:placedPerPath:isPlaced:)`). Its tree is still built, for its signature
 			// and the checks that read it, but its places are not planned.
 			guard let ownSeamRoot = rootInfo.ownSeamRoot,
 			      let code = laidOutOwnSeamRootCode(of: rootInfo, ownSeamRoot: ownSeamRoot, declaredTypeNames: declaredTypeNames)
@@ -376,8 +379,8 @@ extension DependencyTreeGenerator {
 		)]
 		// A root whose tree's body holds nothing is compared nowhere.
 		// A hole's records stand for its places only where one route reaches it or it is placed for each
-		// (`holesReachedOnSeveralRoutes(in:placedPerPath:)`).
-		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath).map { "root: node records accept the hole \($0), which more than one route reaches" }
+		// (`holesReachedOnSeveralRoutes(in:placedPerPath:isPlaced:)`).
+		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath, isPlaced: { nodeRecords.records[Int($0)] != nil }).map { "root: node records accept the hole \($0), which more than one route reaches" }
 		let codeDifferences = (laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []) + fillLevelDifferences + holeDifferences
 		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
@@ -418,6 +421,8 @@ extension DependencyTreeGenerator {
 				treeForcers: rootInfo.treeForcers,
 			)
 			report.comparedTexts = comparedCode.map { NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: $0.spelled()) }
+			report.writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
+			report.closesSharedPlaceOnItsOwnVariant = nodeRecords.closesSharedPlaceOnItsOwnVariant
 			observer(report)
 		}
 		return laidOutCode ?? treeCode
@@ -513,6 +518,8 @@ extension DependencyTreeGenerator {
 		)
 		report.comparedTexts = texts
 		report.differencesNoTextShows = differencesNoTextShows
+		report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
+		report.closesSharedPlaceOnItsOwnVariant = layout.closesSharedPlaceOnItsOwnVariant
 		return report
 	}
 

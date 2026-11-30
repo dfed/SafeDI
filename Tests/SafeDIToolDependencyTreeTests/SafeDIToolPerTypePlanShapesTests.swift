@@ -274,7 +274,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		// `A` builds `home: Home` and `B` builds `home: LazilyInstantiated<Home>`, twins beneath two siblings that each declare
 		// the `theme` a type beneath `Home` receives: the one function of the identity takes it as a parameter.
 		// Release 2.4.0 generated the text below. The test fails the day the lift that takes this reason lands, and from then
-		// on the text must hold on the plan.
+		// on the text must hold on the plan. Node records lay this root out with that text, so the run draws its trees to
+		// ask the plan.
 		let (choices, files) = try await choicesAndFilesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let aBuilder: Instantiator<A>
@@ -311,7 +312,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		@Instantiable public final class Theme: Instantiable { public init() {} }
-		""")
+		""", drawingTrees: true)
 
 		#expect(choices == ["Root": .receivesLabelDeclaredOutsideItsCycle])
 		#expect(files["Root+SafeDI.swift"] == """

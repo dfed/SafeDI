@@ -111,6 +111,53 @@ struct SafeDIToolPerTypePlanValueTests: ~Copyable {
 		#expect(failures.isEmpty, "\(failures.joined(separator: "\n\n"))")
 	}
 
+	/// Approved difference 62: in the first graphs that draw `SharedRoot`'s tree, node records write `SharedMid`'s place
+	/// once beneath the root's variant of `SharedA`, closing its cycle on its own variant, where today's tree builds it
+	/// again closing on the root's. The code differs, and the root builds today's values, the same instances shared, in
+	/// today's order.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTodaysValues_whenSharedPlaceIsReachedBeneathAnotherVariantOfDeclarationItBuilds() async throws {
+		let drawnSeeds = (0..<UInt64(1_000)).lazy
+			.filter { PlanValueGraph(seed: $0).shapes.contains("sharedPlaceBeneathOtherVariant") }
+			.prefix(Self.sharedPlaceDrawnSeedCount)
+		var graphs = [DifferentialValueGraph]()
+		var seedsClosingOnOwnVariant = [UInt64]()
+		for seed in drawnSeeds {
+			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			let generated = await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				await PlanValueGraph.generated(seed: seed, laysOutRoots: true)
+			}
+			continuation.finish()
+			// Another draw of the graph may have the tool reject it, never `SharedRoot`'s, whose shape the tool accepts.
+			guard let generatedGraph = generated else { continue }
+			let sharedRoot = generatedGraph.graph.rootNames.last ?? ""
+			for await report in stream where report.root == sharedRoot && report.isLaidOutFromNodeRecords && report.closesSharedPlaceOnItsOwnVariant {
+				seedsClosingOnOwnVariant.append(seed)
+				break
+			}
+			#expect(generatedGraph.planCode != generatedGraph.todaysCode, "seed \(seed) writes today's code")
+			graphs.append(DifferentialValueGraph(
+				name: "seed \(seed)",
+				feature: DifferentialValuePath(fixtureFiles: [generatedGraph.graph.fileName: generatedGraph.graph.source], generatedFiles: ["SafeDI.swift": generatedGraph.planCode]),
+				knownRight: DifferentialValuePath(fixtureFiles: [generatedGraph.graph.fileName: generatedGraph.graph.source], generatedFiles: ["SafeDI.swift": generatedGraph.todaysCode]),
+				probes: [DifferentialValueProbe("\(sharedRoot)()")],
+				samples: generatedGraph.graph.samples,
+			))
+		}
+		#expect(seedsClosingOnOwnVariant.count == graphs.count, "laid out closing on its own variant: \(seedsClosingOnOwnVariant) of \(graphs.map(\.name))")
+		#expect(graphs.count >= 10, "accepted: \(graphs.map(\.name))")
+		guard let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete) else { return }
+		for comparison in comparisons {
+			switch comparison.result {
+			case let .success(result):
+				#expect(result.differences.isEmpty, "\(comparison.name): \(result.differences.map(\.description).joined(separator: "\n"))")
+			case let .failure(error):
+				Issue.record("\(comparison.name): \(error)")
+			}
+		}
+	}
+
 	/// The graphs `SAFEDI_PLAN_VALUE_SEEDS` lists, each compared alone with one probe per property of each root, at the
 	/// batch's limits, so that a graph whose root spent its traversals on both paths is compared a property at a time.
 	@Test
@@ -566,6 +613,10 @@ struct SafeDIToolPerTypePlanValueTests: ~Copyable {
 	/// erased are accepted and 50 laid out from their plans, and two write other code than today's, 190 and 211, both
 	/// pinned. Of seeds 0..<1,500, 65 graphs that receive a builder are accepted; the three whose code differs, 414, 692
 	/// and 1,423, spend the batch's traversals alike on both paths.
+	/// How many of the first graphs that draw `SharedRoot`'s tree its test generates, of which the tool accepts at least
+	/// the ten a draw stands in for unit tests with.
+	private static let sharedPlaceDrawnSeedCount = 16
+
 	private static let pinnedSeeds: [UInt64] = [
 		190, 211, 335, 576, 1_100, 1_311, 1_321, 1_981, 2_394, 3_074, 3_930, 4_235, 4_574, 4_648, 6_607,
 		6_798, 8_112, 8_776, 9_172, 9_746, 10_419, 10_499, 11_225, 11_856, 13_584, 14_751, 15_247,
@@ -603,7 +654,8 @@ struct PlanValueGraph {
 	/// `twoRoots`, `renames` (a screen renames a service) `escapingName` (a screen forwards a typealiased closure
 	/// `@escaping`) `erases` (a screen opens another through an erased instantiator)
 	/// `receivesBuilder` (a screen receives a builder the root declares) and `sendableWrapper` (a screen opens another
-	/// through a `SendableInstantiator`).
+	/// through a `SendableInstantiator`), and `sharedPlaceBeneathOtherVariant` (`SharedRoot`'s tree, approved difference
+	/// 62's shape, which `pinnedSeeds` leaves to its own test).
 	let shapes: [String]
 
 	/// A value of each forwarding type's forwarded properties, for the comparator to build its screens with.
@@ -624,15 +676,17 @@ struct PlanValueGraph {
 	}
 
 	/// The graph of `seed` generated both ways, or `nil` where the tool rejects it.
-	static func generated(seed: UInt64) async -> Generated? {
+	/// - Parameter laysOutRoots: Whether the first way lays every root its node records accept out from them
+	///   (`NodeRecordsObservation.laysOutRoots`), as the driver will once today's tree is gone.
+	static func generated(seed: UInt64, laysOutRoots: Bool = false) async -> Generated? {
 		let graph = PlanValueGraph(seed: seed)
-		guard let code = await generatedCode(ofSource: graph.source, fileName: graph.fileName) else { return nil }
+		guard let code = await generatedCode(ofSource: graph.source, fileName: graph.fileName, laysOutRoots: laysOutRoots) else { return nil }
 		return Generated(graph: graph, planCode: code.planCode, todaysCode: code.todaysCode, rootsLaidOutFromPlan: code.rootsLaidOutFromPlan)
 	}
 
 	/// The code of one fixture file generated as the driver chooses with the limit at 0 and with every root kept on
 	/// today's tree, and the roots the first laid out from their plans, or `nil` where the tool rejects the fixture.
-	static func generatedCode(ofSource source: String, fileName: String) async -> (planCode: String, todaysCode: String, rootsLaidOutFromPlan: Set<String>)? {
+	static func generatedCode(ofSource source: String, fileName: String, laysOutRoots: Bool = false) async -> (planCode: String, todaysCode: String, rootsLaidOutFromPlan: Set<String>)? {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "plan-value-\(fileName)-")
 		defer { try? FileManager.default.removeItem(at: directory) }
 		do {
@@ -646,7 +700,9 @@ struct PlanValueGraph {
 				continuation.yield((root, perPathReason))
 			}) {
 				try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
-					try await generate(csv: csv, output: directory.appendingPathComponent("plan.swift"))
+					try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
+						try await generate(csv: csv, output: directory.appendingPathComponent("plan.swift"))
+					}
 				}
 			}
 			continuation.finish()
@@ -654,8 +710,11 @@ struct PlanValueGraph {
 			for await (root, perPathReason) in stream where perPathReason == nil {
 				rootsLaidOutFromPlan.insert(root)
 			}
+			// Where the first way lays roots out from their node records, the second draws every root's tree as a DOT graph,
+			// which keeps each root on today's tree (`TreeForcer.reader`), since a production run lays out from its records
+			// every root nothing forces.
 			let todaysCode = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(.max) {
-				try await generate(csv: csv, output: directory.appendingPathComponent("today.swift"))
+				try await generate(csv: csv, output: directory.appendingPathComponent("today.swift"), dotFileOutput: laysOutRoots ? directory.appendingPathComponent("today.dot") : nil)
 			}
 			return (planCode, todaysCode, rootsLaidOutFromPlan)
 		} catch {
@@ -663,8 +722,8 @@ struct PlanValueGraph {
 		}
 	}
 
-	private static func generate(csv: URL, output: URL) async throws -> String {
-		let tool = try Generate.parse([csv.path, "--combined-output", output.path, "--active-compilation-conditions", "DEBUG"])
+	private static func generate(csv: URL, output: URL, dotFileOutput: URL? = nil) async throws -> String {
+		let tool = try Generate.parse([csv.path, "--combined-output", output.path, "--active-compilation-conditions", "DEBUG"] + (dotFileOutput.map { ["--dot-file-output", $0.path] } ?? []))
 		_ = try await tool.generate()
 		return try String(contentsOf: output, encoding: .utf8)
 	}
@@ -839,6 +898,34 @@ struct PlanValueGraph {
 			declarations = declarations.map { $0.replacingOccurrences(of: ": Instantiable {", with: ": Instantiable, @unchecked Sendable {") }
 		}
 		random.shuffle(&declarations)
+		// One graph in ten, from a stream of its own so that every other draw stays as it was, draws approved difference
+		// 62's shape beside the screens: `SharedRoot` holds a lazy `sharedX`, then opens `SharedMid`, whose `sharedX` is a
+		// value and which opens `SharedA`, then opens `SharedA` itself. `SharedA` opens `SharedMid` and builds `SharedD`,
+		// which receives `sharedX`, through an instantiator or by value. Today's tree builds `SharedMid`'s place again
+		// beneath the root's variant of `SharedA`, closing its cycle on that variant; node records write it once, closing
+		// on its own, so each `SharedD` reads the nearest `SharedMid`'s value in both.
+		var sharedPlaceRandom = SplitMix64(seed: seed ^ Self.sharedPlaceRandomSeedMask)
+		let drawsSharedPlace = sharedPlaceRandom.chance(0.1)
+		if drawsSharedPlace {
+			let reader = sharedPlaceRandom.chance(0.5)
+				? Property(attribute: "@Instantiated", label: "sharedDBuilder", type: "Instantiator<\(name("SharedD"))>")
+				: Property(attribute: "@Instantiated", label: "sharedD", type: name("SharedD"))
+			declare("SharedX", [])
+			declare("SharedD", [.received("sharedX", name("SharedX"))])
+			declare("SharedA", [Property(attribute: "@Instantiated", label: "sharedMidBuilder", type: "Instantiator<\(name("SharedMid"))>"), reader])
+			declare("SharedMid", [Property(attribute: "@Instantiated", label: "sharedX", type: name("SharedX")), Property(attribute: "@Instantiated", label: "sharedABuilder", type: "Instantiator<\(name("SharedA"))>")])
+			let sharedRootProperties = [
+				Property(attribute: "@Instantiated", label: "sharedX", type: "LazilyInstantiated<\(name("SharedX"))>"),
+				Property(attribute: "@Instantiated", label: "sharedMidBuilder", type: "Instantiator<\(name("SharedMid"))>"),
+				Property(attribute: "@Instantiated", label: "sharedABuilder", type: "Instantiator<\(name("SharedA"))>"),
+			]
+			declare("SharedRoot", sharedRootProperties, attribute: "@Instantiable(isRoot: true)")
+			rootNames.append(name("SharedRoot"))
+			rootPropertyLabels[name("SharedRoot")] = sharedRootProperties.map(\.label)
+			if holdsSendableWrapper {
+				declarations = declarations.map { $0.replacingOccurrences(of: ": Instantiable {", with: ": Instantiable, @unchecked Sendable {") }
+			}
+		}
 		declarations.append(DifferentialValueCreationStamp.counterDeclaration(named: stampCounter))
 		declarations.append(DifferentialValueCreationStamp.counterDeclaration(named: orderCounter))
 		source = declarations.joined(separator: "\n\n") + "\n"
@@ -883,8 +970,14 @@ struct PlanValueGraph {
 		if holdsSendableWrapper {
 			shapes.append("sendableWrapper")
 		}
+		if drawsSharedPlace {
+			shapes.append("sharedPlaceBeneathOtherVariant")
+		}
 		self.shapes = shapes
 	}
+
+	/// The mask of the stream that draws approved difference 62's shape (`sharedPlaceBeneathOtherVariant`).
+	private static let sharedPlaceRandomSeedMask: UInt64 = 0x5368617265644D69
 
 	private struct Property {
 		let attribute: String
