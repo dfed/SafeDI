@@ -764,6 +764,7 @@ extension DependencyTreeGenerator {
 		return MockRootWorldAnswers(
 			findsSendableCapture: findsSendableCapture,
 			mayHoldUnpassableCycleLabel: checks.holdsCall ? nil : world.mayHoldUnpassableCycleLabel,
+			worldComparedForFillFindings: FillFindingsObservation.observer == nil ? nil : world,
 		)
 	}
 
