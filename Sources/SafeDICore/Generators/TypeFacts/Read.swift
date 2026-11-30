@@ -84,7 +84,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue:
 			true
-		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+		case .alias, .optionalRename, .madeAgain, .mock, .carrier, .fill, .family, .override:
 			false
 		}
 	}

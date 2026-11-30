@@ -517,7 +517,7 @@ extension MockRootNamesFromFactsReport {
 				if !rootLabels.contains(label) {
 					properties.insert(spelling(of: RowRead(label: label, isPassed: false, type: topGraph.receivedForm(of: readID, by: topGraph.rootDeclaration)?.typeDescription)))
 				}
-			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			case .alias, .optionalRename, .madeAgain, .mock, .carrier, .fill, .family, .override:
 				continue
 			}
 		}
