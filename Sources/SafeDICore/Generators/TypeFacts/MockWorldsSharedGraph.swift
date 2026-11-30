@@ -497,11 +497,6 @@ struct MockWorldsSharedGraph: Sendable {
 		return scratch.worldSlots.map { $0?.builtWholeReason }
 	}
 
-	/// How many seeds the rounds so far added: of the worlds laid out alone.
-	var seedsAdded: Int {
-		seedCount
-	}
-
 	/// Makes the facts joined over every world added (`TypeFactsGraph.SeededRounds.finishingJoinedFacts()`) and, where
 	/// every world of the table was added, sets `worlds`: once, after the last round.
 	mutating func finishJoinedFacts() {
