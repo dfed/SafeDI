@@ -177,6 +177,9 @@ public struct Generate: AsyncParsableCommand {
 		/// The plans of its module’s public mocks as the run computed them and handed them to its module info, or `nil` for
 		/// a run that wrote no module info. The tests read it, never the tool, as they read the signatures above.
 		public let publicMockPlansWrittenToModuleInfo: [StoredPublicMockPlan]?
+		/// Whether the run read its module from scan's cache rather than parsing its files afresh. The tests read it, never
+		/// the tool: the two give the same module, so nothing else shows which one a run took.
+		public let readsScanCache: Bool
 		/// The modules whose info this run read, in the order it combined their declarations.
 		let dependentModuleNames: [String?]
 		/// What the run built on its way to its outputs, which nothing reads: held here so that `run()` can keep it from
@@ -412,7 +415,7 @@ public struct Generate: AsyncParsableCommand {
 		let evaluator = parsed.module.conditionalCompilationEvaluator
 		// Derived from the configuration rather than from how this run parsed, so a module loaded from
 		// scan's cache warns too. Only `generate` warns, so a build that runs `scan` first warns once.
-		var warnings = deprecationWarnings
+		let warnings = deprecationWarnings
 			+ [sourceConfiguration?.placementWarning].compactMap(\.self)
 			// Judged at the paths the module's additional files were found at: as scan resolved them when the module
 			// comes from scan's cache, and as this run resolved them otherwise.
@@ -477,6 +480,57 @@ public struct Generate: AsyncParsableCommand {
 			by: membership,
 			dependingOn: dependentModuleInfoFiles.map(\.file.moduleName),
 		)
+		return try await generate(
+			from: GenerationInputs(
+				module: module,
+				dependentModuleInfoFiles: dependentModuleInfoFiles,
+				dependentModuleInfo: dependentModuleInfo,
+				references: references,
+				pathsBeneathOpened: pathsBeneathOpened,
+				listedModuleInfoFiles: listedModuleInfoFiles,
+				listedModuleInfoPaths: listedModuleInfoPaths,
+				referenceResolver: referenceResolver,
+				membership: membership,
+				manifest: manifest,
+				moduleInfoDestination: moduleInfoDestination,
+				projectFilePaths: projectFilePaths,
+				comparisonFilePaths: comparisonFilePaths,
+				inputFilePaths: inputFilePaths,
+				ownProjectFilePaths: ownProjectFilePaths,
+				sourceConfiguration: sourceConfiguration,
+				evaluator: evaluator,
+				resolvedAdditionalImportedModules: resolvedAdditionalImportedModules,
+				warnings: warnings,
+				readsScanCache: initialModuleIsFromCache,
+			),
+			readsStoredSeamSignatures: readsStoredSeamSignatures,
+			readStoredSeamSignatures: &readStoredSeamSignatures,
+		)
+	}
+
+	/// See `generate(buildLog:)`: every step after the module is assembled, which reads of the run before it only `inputs`,
+	/// beside the command’s options.
+	private func generate(from inputs: GenerationInputs, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool) async throws -> Output {
+		let module = inputs.module
+		let dependentModuleInfoFiles = inputs.dependentModuleInfoFiles
+		let dependentModuleInfo = inputs.dependentModuleInfo
+		let references = inputs.references
+		let pathsBeneathOpened = inputs.pathsBeneathOpened
+		let listedModuleInfoFiles = inputs.listedModuleInfoFiles
+		let listedModuleInfoPaths = inputs.listedModuleInfoPaths
+		let referenceResolver = inputs.referenceResolver
+		let membership = inputs.membership
+		let manifest = inputs.manifest
+		let moduleInfoDestination = inputs.moduleInfoDestination
+		let projectFilePaths = inputs.projectFilePaths
+		let comparisonFilePaths = inputs.comparisonFilePaths
+		let inputFilePaths = inputs.inputFilePaths
+		let ownProjectFilePaths = inputs.ownProjectFilePaths
+		let sourceConfiguration = inputs.sourceConfiguration
+		let evaluator = inputs.evaluator
+		let resolvedAdditionalImportedModules = inputs.resolvedAdditionalImportedModules
+		var warnings = inputs.warnings
+		let initialModuleIsFromCache = inputs.readsScanCache
 		// The modules the given module info files describe, and the modules their views carry, each once.
 		let moduleInfoView = try MergedModuleInfoView(
 			directModules: dependentModuleInfoFiles,
@@ -1094,10 +1148,55 @@ public struct Generate: AsyncParsableCommand {
 			module: module,
 			seamSignaturesWrittenToModuleInfo: moduleInfoDestination.map { _ in storedSeamSignatures },
 			publicMockPlansWrittenToModuleInfo: moduleInfoDestination.map { _ in storedPublicMockPlans },
+			readsScanCache: initialModuleIsFromCache,
 			dependentModuleNames: dependentModuleNames,
 			// Only what the run reads until its end: holding a value it is done with sooner would raise its peak memory.
 			builtValues: [generator, moduleInfoViewToWrite],
 		)
+	}
+
+	/// What the steps of `generate` after its module is assembled read of the steps before them.
+	private struct GenerationInputs {
+		/// The module this run generates code for, with the module that declares each of its declarations.
+		let module: ModuleInfo
+		/// The module info files this run reads, the listed ones and those read from beneath, in the order it combines them.
+		let dependentModuleInfoFiles: [(file: ModuleInfoFile, path: String)]
+		/// The modules those files describe, each once.
+		let dependentModuleInfo: [ModuleInfo]
+		/// The module entries the files’ views refer to, each resolved once.
+		let references: ResolvedModuleReferences
+		/// The module info files opened beneath the listed ones.
+		let pathsBeneathOpened: [String]
+		/// The module info files the build system listed.
+		let listedModuleInfoFiles: [(file: ModuleInfoFile, path: String)]
+		/// The paths of the module info files the build system listed.
+		let listedModuleInfoPaths: [String]
+		/// What resolves the module entries the views refer to.
+		let referenceResolver: ModuleReferenceResolver
+		/// The module that declares each file, as the build system tells this run, if it does.
+		let membership: ModuleMembership?
+		/// The manifest this run writes the outputs of.
+		let manifest: SafeDIToolManifest?
+		/// Where the module info this run writes goes, and the module it names.
+		let moduleInfoDestination: (path: String, moduleName: String)?
+		/// How the manifest’s project spells its files, or `nil` without a project root.
+		let projectFilePaths: ProjectFilePaths?
+		/// How this run compares paths.
+		let comparisonFilePaths: ProjectFilePaths
+		/// The files this run was given.
+		let inputFilePaths: Set<String>
+		/// The module’s own files.
+		let ownProjectFilePaths: Set<ProjectFilePath>
+		/// The configuration the module’s own files declare.
+		let sourceConfiguration: SafeDIConfiguration?
+		/// The conditions the module’s files were walked under.
+		let evaluator: ConditionalCompilationEvaluator
+		/// The modules every generated file imports, from the options and the configuration.
+		let resolvedAdditionalImportedModules: [String]
+		/// The warnings reported so far.
+		let warnings: [SourceDiagnostic]
+		/// Whether the module was read from scan’s cache.
+		let readsScanCache: Bool
 	}
 
 	// MARK: Private
@@ -1847,15 +1946,39 @@ public struct Generate: AsyncParsableCommand {
 			} else {
 				{ _ in true }
 			}
+			// The manifest's configuration files, matched among the CSV's paths.
+			let configurationFilePaths = manifest.map { $0.configurationFilePaths(among: inputFilePaths, in: projectFilePaths) } ?? inputFilePaths
+			guard let projectFilePaths else {
+				// Without a project root, a fresh parse names each file as the CSV does.
+				return try await (
+					parseModule(
+						filePaths: inputFilePaths,
+						configurationFilePaths: configurationFilePaths,
+						activeCompilationConditions: activeCompilationConditions,
+						keepsTypeDeclarationsOtherModulesCanName: writesModuleInfoWithoutTargetGraph,
+						isReadingModuleFile: isReadingModuleFile,
+					).module,
+					false,
+				)
+			}
+			// With one, each file is parsed under the path scan parses it under and named as the manifest names it, as
+			// scan's cache names it, so the module is the same whether `generate` reads the cache or parses afresh.
+			// Spelling a path goes through the file system, so the paths are spelled concurrently, as scan spells them.
+			let projectFilePathsByInputPath = await Array(inputFilePaths).concurrentlyMapped { ($0, projectFilePaths.projectFilePath(of: $0)) }
+			var scannedPathsByInputPath = [String: String]()
+			var fileNamesByScannedPath = [String: String]()
+			for (inputPath, projectFilePath) in projectFilePathsByInputPath {
+				scannedPathsByInputPath[inputPath] = projectFilePath.path
+				fileNamesByScannedPath[projectFilePath.path] = projectFilePaths.manifestPath(of: projectFilePath)
+			}
 			return try await (
 				parseModule(
-					filePaths: inputFilePaths,
-					// A fresh parse names files as the CSV does, so the manifest's configuration
-					// files are matched among the CSV's paths.
-					configurationFilePaths: manifest.map { $0.configurationFilePaths(among: inputFilePaths, in: projectFilePaths) } ?? inputFilePaths,
+					filePaths: Set(scannedPathsByInputPath.values),
+					configurationFilePaths: Set(configurationFilePaths.compactMap { scannedPathsByInputPath[$0] }),
 					activeCompilationConditions: activeCompilationConditions,
 					keepsTypeDeclarationsOtherModulesCanName: writesModuleInfoWithoutTargetGraph,
 					isReadingModuleFile: isReadingModuleFile,
+					fileNamesByParsedPath: fileNamesByScannedPath,
 				).module,
 				false,
 			)
