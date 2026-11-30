@@ -93,8 +93,9 @@ extension TypeFactsGraph {
 		let node = Int(variants.node(of: variant))
 		var entries = [Seed.Entry]()
 		let seedOutcomes = outcomes.forms(of: Int32(variant)).map(Seed.Outcome.init(form:))
+		let reads = readRow(ofNode: node)
 		for (position, key) in variants.keys(of: variant).enumerated() {
-			let read = readTable[Int(readColumn[Int(readOffsets[node]) + position])]
+			let read = readTable[Int(reads[reads.startIndex + position])]
 			let seedRead = Seed.Read(channel: read.channel, label: read.label >= 0 ? labelTexts[Int(read.label)] : nil)
 			guard key >= 0 else {
 				entries.append(Seed.Entry(read: seedRead, key: .parameter(key)))
@@ -116,7 +117,7 @@ extension TypeFactsGraph {
 	/// The outcomes each seed offers the variant it is, in that variant's read order, matched to the seed's entries by
 	/// read: a statement is the one that binds the read's label in the answer its key names (`Seed.Outcome`), one
 	/// statement of the shared graph's for every world that offers it.
-	static func seedOutcomes(of seeds: [Seed], variants: TypeFactsVariants, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
+	static func seedOutcomes(of seeds: [Seed], variants: TypeFactsVariants, readTable: [Read], labels: [String], readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
 		var statements = TypeFactsInterner<Seed.Entry>()
 		return zip(seeds, variants.seedVariants).map { seed, variant in
 			var offeredByRead = [Seed.Read: (entry: Seed.Entry, outcome: Seed.Outcome)]()
@@ -124,7 +125,7 @@ extension TypeFactsGraph {
 				offeredByRead[entry.read] = (entry, outcome)
 			}
 			let node = Int(variants.node(of: Int(variant)))
-			let offered = readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])].map { readID -> TypeFactsOutcomes.Outcome in
+			let offered = readRow(node).map { readID -> TypeFactsOutcomes.Outcome in
 				let read = readTable[Int(readID)]
 				guard let (entry, outcome) = offeredByRead[Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)] else { return .none }
 				return switch outcome.form {

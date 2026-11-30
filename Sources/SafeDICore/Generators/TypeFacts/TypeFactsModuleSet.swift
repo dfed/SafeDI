@@ -44,6 +44,9 @@ struct TypeFactsModuleSet: Sendable {
 		let world: TypeFactsGraph
 		/// The module ID of each value and declaration the world gives an ID of its own (`TypeFactsModuleIDs`).
 		let moduleIDs: TypeFactsWorldModuleIDs
+		/// The module's columns of the world's mode, which every world of the mode reads (`TypeFactsFrozenModuleColumns`):
+		/// `nil` until the set freezes.
+		var columns: TypeFactsFrozenModuleColumns?
 	}
 
 	/// The module's IDs, which mean one value in every world of the set.
@@ -104,6 +107,10 @@ struct TypeFactsModuleSet: Sendable {
 				recordFacts: &recordFacts,
 			)
 			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
+			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
+			let held = moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount
+			moduleColumns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
@@ -113,12 +120,23 @@ struct TypeFactsModuleSet: Sendable {
 
 		/// The set, which takes no more worlds.
 		func frozen() -> TypeFactsModuleSet {
-			TypeFactsModuleSet(viewsByRoot: viewsByRoot, moduleIDs: moduleIDs.frozen())
+			// Each world of the set reads the module's columns of its mode from here on, through one reference.
+			let frozenColumns = moduleColumns.map(TypeFactsFrozenModuleColumns.init)
+			return TypeFactsModuleSet(
+				viewsByRoot: viewsByRoot.mapValues { entry in
+					let columns = frozenColumns[entry.view.world.forMockGeneration ? 1 : 0]
+					return Entry(record: entry.record, view: View(world: entry.view.world.attaching(columns), moduleIDs: entry.view.moduleIDs, columns: columns))
+				},
+				moduleIDs: moduleIDs.frozen(),
+			)
 		}
 
 		private var viewsByRoot = [Key: Entry]()
 		/// The module IDs of every world built here, given as each is built.
 		private var moduleIDs: TypeFactsModuleIDs.Builder
+		/// The module's columns of the worlds built here, production's and then mocks' (`TypeFactsModuleColumns`): a world is
+		/// only ever in one mode.
+		private var moduleColumns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}
