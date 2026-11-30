@@ -1,6 +1,9 @@
 import random, sys
-def gen(seed, reverse=False, mocks=False):
+def gen(seed, reverse=False, mocks=False, autoclosure=False):
     r = random.Random(seed)
+    # The autoclosure mode (flag a) gives half the X types, from a stream of its own so every other draw is as without
+    # it, a default-valued `@Sendable` `@autoclosure` parameter, which a mock reads from its configuration.
+    pr = random.Random(seed ^ 0x61757463)
     # The mocks mode decides which types generate a mock from a stream of its own, so every other draw is the
     # production mode's: most types are mocked, the parents and the root too, which the production mode never mocks.
     mr = random.Random(seed ^ 0x6D6F636B)
@@ -13,20 +16,21 @@ def gen(seed, reverse=False, mocks=False):
         if mocks: return "(generateMock: true)" if mr.random() < 0.7 else ""
         return "(generateMock: true)" if drawn else ""
     L = ["import SafeDI"]
-    def cls(name, deps, attrs="", conf=", Sendable", order=True):
+    def cls(name, deps, attrs="", conf=", Sendable", order=True, polls=False):
         if reverse and order: deps = list(reversed(deps))
-        params = ", ".join(f"{l}: {t}" for _, l, t in deps)
-        body = " ".join(f"self.{l} = {l};" for _, l, t in deps)
+        params = ", ".join([f"{l}: {t}" for _, l, t in deps] + (["pollInterval: @autoclosure @escaping @Sendable () -> Int = 3"] if polls else []))
+        body = " ".join([f"self.{l} = {l};" for _, l, t in deps] + (["self.pollInterval = pollInterval();"] if polls else []))
         L.append(f"@Instantiable{attrs} public final class {name}: Instantiable{conf} {{")
         L.append(f"    public init({params}) {{ {body} }}")
         for m, l, t in deps: L.append(f"    {m} let {l}: {t}")
+        if polls: L.append("    let pollInterval: Int")
         L.append("}")
     nx = r.randint(1, 2)
     labels = [f"x{i}" for i in range(nx)]
     base = []   # per label: ("X", type) or ("P", protocol)
     for i in range(nx):
         L.append(f"public protocol Q{i}: Sendable {{}}")
-        cls(f"X{i}", [], conf=f", Q{i}")
+        cls(f"X{i}", [], conf=f", Q{i}", polls=autoclosure and pr.random() < 0.5)
         base.append(f"Q{i}" if r.random() < 0.25 else f"X{i}")
     cls("Other", [])
     fam = [("builder" if r.random() < 0.25 else "value") for _ in range(nx)]
@@ -156,5 +160,5 @@ def gen(seed, reverse=False, mocks=False):
         cls("ReuseRoot", rootdeps2, "(isRoot: true)")
     return "\n".join(L) + "\n"
 if __name__ == "__main__":
-    flags = sys.argv[2:]
-    print(gen(int(sys.argv[1]), "r" in flags, "m" in flags), end="")
+    flags = "".join(sys.argv[2:])
+    print(gen(int(sys.argv[1]), "r" in flags, "m" in flags, "a" in flags), end="")
