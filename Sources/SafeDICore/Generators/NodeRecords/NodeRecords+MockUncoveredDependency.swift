@@ -27,8 +27,7 @@ extension NodeRecords {
 	/// calls before its nodes for the mocked type's own, a declaration the nodes read.
 	static func mockUncoveredDependencyDischarges(of declaration: DeclarationID, in world: some NodeRecordSources) -> Set<NodeRecordRefusal> {
 		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
-		guard !uncoveredDependencies.isEmpty else { return [] }
-		guard uncoveredDependencies.allSatisfy({ dependency in
+		guard !uncoveredDependencies.isEmpty, uncoveredDependencies.allSatisfy({ dependency in
 			world.mockRootNames.uncoveredParameterName(of: dependency.property) != nil
 				|| world.mockRootNames.placeBuilderBinding(of: dependency.property) != nil
 		}) else { return [] }
