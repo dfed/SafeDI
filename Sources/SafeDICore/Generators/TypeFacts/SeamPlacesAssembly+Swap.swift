@@ -90,7 +90,7 @@ struct SeamAssembledPlaces {
 				break
 			}
 		}
-		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)])
+		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
 	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family

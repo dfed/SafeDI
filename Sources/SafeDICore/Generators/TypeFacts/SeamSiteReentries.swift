@@ -24,7 +24,7 @@
 // place a cycle closes on (`TypeFactsCycleFunctionParameters.Place`), each site's own read along its route.
 
 /// One build of a declaration on the way down from a place a cycle closes on: its variant beneath the members of its
-/// cycle group built above it that its place keeps (`TypeFactsVariantCycleParameters.placeMembers(of:in:)`), outermost
+/// cycle group built above it that its place keeps (`TypeFactsVariantCycleParameters.placeMembers(of:in:world:)`), outermost
 /// first. A way down that reaches a call closing a cycle on the place passes only members of the place's group, and
 /// the members kept are every one a call beneath can close on, so they tell every build on it apart as the tree does.
 struct SeamCycleReentryScope: Hashable {
@@ -109,7 +109,7 @@ extension SeamAssembledPlaces {
 			let declaration = world.declaration(of: variant)
 			let group = cycles.cycleGroups[Int(declaration)]
 			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []]))
+			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], world: world))
 			membersAboveByGroup[group, default: []].append(declaration)
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
@@ -224,7 +224,7 @@ extension SeamAssembledPlaces {
 			} else if let member = path.first(where: { world.closesCycle(target, on: $0) }) {
 				.closing(on: member)
 			} else {
-				.scope(SeamCycleReentryScope(variant: callee, membersAbove: cycles.placeMembers(of: target, in: path)))
+				.scope(SeamCycleReentryScope(variant: callee, membersAbove: cycles.placeMembers(of: target, in: path, world: world)))
 			}
 		}
 	}
