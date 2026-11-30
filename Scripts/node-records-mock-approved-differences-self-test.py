@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, and 49), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 49, and 50), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -416,6 +416,13 @@ CASES = [
      once('func __safeDI_t3Builder(lazyT5: S16_T5) -> S16_T3 {', 'func __safeDI_t3Builder(lazyT5: LazilyInstantiated<S16_T5>) -> S16_T3 {'), 'walk'),
     ('49', 'a function along the cycle binds the label again, in both texts',
      bound_again_in('__safeDI_t2Builder', 'let lazyT5 = S16_T5()'), 'both'),
+    # entry 50 (proposed 11-30): the walk's function on a cycle declares a parameter its first line binds again
+    ('50', 'the records’ function binds the name to another value',
+     once('            let t6: S3_Unbuildable1? = t6_S3_Unbuildable1\n            let t1Builder', '            let t6: S3_Unbuildable1? = nil\n            let t1Builder')),
+    ('50', 'a call in the walk hands the parameter another value',
+     last('__safeDI_t2Builder(t6: t6_S3_Unbuildable1)', '__safeDI_t2Builder(t6: nil)'), 'walk'),
+    ('50', 'the walk’s parameter is of another type than the binding of its name',
+     once('func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {', 'func __safeDI_t2Builder(t6: S3_Unbuildable1) -> S3_T2 {'), 'walk'),
 ]
 
 
