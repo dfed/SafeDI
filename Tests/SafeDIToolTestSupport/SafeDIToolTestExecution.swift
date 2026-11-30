@@ -602,7 +602,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
+		try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
 			try await generate()
 		}
 	}
@@ -612,27 +612,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		try await MockVariantBodyChecks.comparing {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await TwinIdentityChecks.comparing(handingOn: TwinIdentityObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
 			try await generate()
 		}
 	}

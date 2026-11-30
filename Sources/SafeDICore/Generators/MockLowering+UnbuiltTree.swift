@@ -90,9 +90,6 @@ struct UnbuiltMockRoot: Sendable {
 
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
 	enum Refusal: String, Sendable {
-		/// A public mock: its tree is built with the builders for its holes, and its findings and plan are read from it. A root
-		/// whose tree holds a call keeps it as `treeCheck` (`MockRootTreeChecks.holdsCall`).
-		case publicMock
 		/// A check of the tree the root's scopes say can find something there (`MockRootTreeChecks.needingTree`).
 		case treeCheck
 		/// The world does not answer the tree's names, or its signature (`MockTreeNamesFromWorld`).
@@ -113,9 +110,12 @@ struct UnbuiltMockRoot: Sendable {
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
 	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
+	/// A public mock left unbuilt reads its plan and findings from its world
+	/// (`DependencyTreeGenerator.publicMockOfWorld(of:unbuilt:mockDefaults:publicMockContext:)`); one whose tree holds a call, a hole or
+	/// a fill, or takes a wrapper, keeps its tree (`MockRootTreeChecks.callsThatNeedTree`, `MockTreeNamesFromWorld`).
 	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, filledCalls: (answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool), flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, join: MockWorldJoin?, topGraphNaming: inout MockWorldsTopGraphNaming?, worldsBuiltWhole: inout Int) -> Outcome {
 		let instantiable = promoted.instantiable
-		guard instantiable.generateMock != .public else { return .keepsTree(.publicMock) }
+		let isPublicMock = instantiable.generateMock == .public
 		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		// The calls that fill builders are left to the world the root is named from, which answers whether they need the
 		// tree once it is built (`namedFromWorld`), so the root's world is built once for both.
@@ -123,11 +123,11 @@ struct UnbuiltMockRoot: Sendable {
 		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else { return .keepsTree(.treeCheck) }
 		// A root whose world the pre-pass can decide clean before it is named is named from its top graph, with no world
 		// built whole, but a root that holds a call, which the top graphs' naming was not shown to name: its world is built
-		// whole.
-		if !treeChecks.holdsCall, let outcome = topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) {
+		// whole. A public mock is named from its world built whole, which its plan and findings read.
+		if !isPublicMock, !treeChecks.holdsCall, let outcome = topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) {
 			return outcome
 		}
-		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, worldsBuiltWhole: &worldsBuiltWhole)
+		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, answersPublicMockRoot: isPublicMock, worldsBuiltWhole: &worldsBuiltWhole)
 	}
 
 	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root
@@ -141,7 +141,7 @@ struct UnbuiltMockRoot: Sendable {
 	/// world (`MockWorldsGraph.holdsErasedInstantiatorForwardingOtherProperties`); where it is `true`, the root's own world
 	/// answers, from `join`, its world's join with the columns, where the module built them, and else from its world built
 	/// whole. `worldsBuiltWhole` counts the world this builds whole.
-	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, join: MockWorldJoin?, filledCalls: (answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)? = nil, worldsBuiltWhole: inout Int) -> Outcome {
+	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, join: MockWorldJoin?, filledCalls: (answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)? = nil, answersPublicMockRoot: Bool = false, worldsBuiltWhole: inout Int) -> Outcome {
 		let world = worldBuiltWhole(of: promoted.worldRoot)
 		worldsBuiltWhole += 1
 		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
@@ -167,6 +167,7 @@ struct UnbuiltMockRoot: Sendable {
 			}),
 			declarationVisits: &declarationVisits,
 			nameListReader: &noNameListReader,
+			answersPublicMockRoot: answersPublicMockRoot,
 		) else { return .keepsTree(.treeNames) }
 		// A builder `mock()` takes for the places its calls fill that it binds apart from its label is bound before its
 		// nodes, which the walk writes (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
@@ -197,10 +198,11 @@ struct UnbuiltMockRoot: Sendable {
 		foreignPublicMockTypesBuiltInline: Set<TypeDescription>,
 		declarationVisits: inout Int,
 		nameListReader: inout MockWorldsTreeNameListReader?,
+		answersPublicMockRoot: Bool = false,
 	) -> UnbuiltMockRoot? {
 		let world = graph.graph
 		GenerationWork.record(1, by: .namingMockRoots)
-		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader) else { return nil }
+		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
 		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
@@ -277,80 +279,6 @@ struct UnbuiltMockRoot: Sendable {
 			return property
 		})
 	}
-}
-
-/// The naming of the mock roots left unbuilt whose worlds the mock worlds' pre-pass can decide clean before any root is
-/// named, from each world's top graph, where the module shares its mock worlds (`MockWorldsGraph`). A root is
-/// such a root where its world's own graph holds no hole and no cycle through its root
-/// (`MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of:)`) and the table shares its calls into the shared graph
-/// (`MockWorldsSharedGraph.World.builtWholeReason` is `nil`); every other root is named from its world built whole
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`).
-/// Its refusals are decided before any facts are built for the root: a public mock and a check of its tree from its
-/// promotion, an erased instantiator from one pass over the graphs, which, where it finds one, names every root from its
-/// world built whole (`init(graphs:scansForErasedInstantiators:)` is `nil`), and its tree's names from its top graph,
-/// each frontier answering for its shared subtree (`TypeFactsGraph.FrontierRows.TreeNames`). Where the mocks call their
-/// types' homes, a root the facts say may be one call of its own type's home (`MockWorldsCandidacies`) and whose reach
-/// refuses nothing (`MockTreeNamesFromWorld.reachesBeforeNames(of:world:)`) is not named here: it is made before names
-/// (`UnbuiltMockRoot.beforeNames(_:worldRoot:topGraph:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`),
-/// and named only where its world is laid out (`MockWorldsSharing`).
-/// It holds the graphs, the candidacies and the module's one reader of the names beneath the frontiers, for as long as
-/// `generateMockCode` names its roots.
-struct MockWorldsTopGraphNaming {
-	/// `nil` where the module shares no mock worlds, or where `scansForErasedInstantiators` says some world holds an erased
-	/// instantiator whose first generic argument is not the forwarded properties of the type it builds.
-	init?(graphs: MockWorldsGraph?, scansForErasedInstantiators: Bool) {
-		guard let graphs, !scansForErasedInstantiators else { return nil }
-		self.graphs = graphs
-		candidacies = MockWorldsCandidacies(graphs: graphs, scansForErasedInstantiators: scansForErasedInstantiators)
-		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists)
-		var indexByMockedType = [TypeDescription: Int]()
-		for (index, world) in graphs.worlds.enumerated() {
-			indexByMockedType[world.mockedType] = index
-		}
-		self.indexByMockedType = indexByMockedType
-	}
-
-	/// The mock root `promoted` holds, named from its world's top graph, or why it keeps its tree; `nil` where its world is
-	/// not one the pre-pass can decide clean before it is named, which its world built whole names.
-	/// `foreignPublicMockTypes` are the types whose public mocks other modules declare that this module sees: those its
-	/// world builds inline are read from the types built beneath its top graph's root, a frontier's from its shared subtree.
-	mutating func named(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypes: Set<TypeDescription>) -> UnbuiltMockRoot.Outcome? {
-		guard let index = indexByMockedType[promoted.instantiable.concreteInstantiable] else { return nil }
-		let sharedWorld = graphs.standInWorld(ofWorld: index)
-		guard MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, let topGraph = graphs.topGraph(ofWorld: index) else { return nil }
-		let foreignPublicMockTypesBuiltInline: Set<TypeDescription> = foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.unionFacts().typesBeneath.columns(inRow: 0).compactMap { type in
-			foreignPublicMockTypes.contains(topGraph.typeTable[Int(type)]) ? topGraph.typeTable[Int(type)] : nil
-		})
-		let worldRoot = MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil)
-		// A candidate is named only once its world is laid out.
-		if candidacies?.beforeNames(of: promoted)?.isCandidate == true, MockTreeNamesFromWorld.reachesBeforeNames(of: promoted.instantiable, world: topGraph) {
-			return .leftUnbuilt(UnbuiltMockRoot.beforeNames(promoted.instantiable, worldRoot: worldRoot, topGraph: topGraph, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline))
-		}
-		let named = UnbuiltMockRoot.named(
-			promoted.instantiable,
-			worldRoot: worldRoot,
-			spelledAs: promoted.allReceived,
-			from: .topGraph(topGraph),
-			flatParameterMockDefaults: flatParameterMockDefaults,
-			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,
-			declarationVisits: &treeNamesDeclarationVisits,
-			nameListReader: &nameListReader,
-		)
-		// The reader holds only the reads of the root it last started.
-		sharedDeclarationsRead += nameListReader?.sharedDeclarationsVisited ?? 0
-		return named.map(UnbuiltMockRoot.Outcome.leftUnbuilt) ?? .keepsTree(.treeNames)
-	}
-
-	/// How many declarations the top graphs' tree names visited.
-	private(set) var treeNamesDeclarationVisits = 0
-	/// How many shared declarations the top graphs' tree names read beneath their frontiers, each once per root
-	/// (`MockWorldsTreeNameListReader`): the subtree beneath a frontier is read again for every root that reaches it.
-	private(set) var sharedDeclarationsRead = 0
-
-	private let graphs: MockWorldsGraph
-	private let candidacies: MockWorldsCandidacies?
-	private let indexByMockedType: [TypeDescription: Int]
-	private var nameListReader: MockWorldsTreeNameListReader?
 }
 
 /// The complete names of a mock root left unbuilt (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`): what the records of
@@ -498,9 +426,13 @@ extension ScopeGenerator {
 	/// (`MockLowering.rootLevelDeclarations(of:signature:rootLevelNodes:)`), and no record of its world is made; `nil`
 	/// where that call does not lay it out, and the root is named.
 	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil, prelaidRows: PrelaidRows? = nil, enteredSlots: MockModuleEnteredSlots? = nil) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?)? {
-		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`).
-		if instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
+		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`),
+		// but for a public mock, whose tiers and guard its plan writes.
+		if instantiable.generateMock != .public, instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
 			return (MockLowering.Result(code: mockWithoutTree(of: instantiable, context: context)), nil)
+		}
+		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext, let lowered = publicMockWithoutTree(ifBuildingNothingButTypeOf: instantiable, publicMockContext: publicMockContext, context: context) {
+			return (lowered, nil)
 		}
 		let signature = root.signature
 		let bodyIndent = "\(standardIndent)\(standardIndent)"
@@ -522,6 +454,23 @@ extension ScopeGenerator {
 		world.publicMockCallParts = context.publicMockCallParts
 		// The module's numbering of its entered slots, where the mock worlds' pre-pass made one.
 		world.moduleEnteredSlots = enteredSlots
+		// A public mock's plan, from the names its level binds its children under, as the walk of a tree plans it
+		// (`lowerMockRootWithTree(of:context:worldRoot:)`), and the names its records read of it. Its root is named from its
+		// world built whole (`UnbuiltMockRoot.leavingTreeUnbuilt`), so no clean world lays it out.
+		let publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)? = if let publicMockContext = context.publicMockContext {
+			publicMockRoot(of: instantiable, root: root, publicMockContext: publicMockContext, context: context)
+		} else {
+			nil
+		}
+		var outerDeclarations = MockLowering.outerDeclarations(of: signature)
+		if let publicMockRoot {
+			world.mockRootNames.publicMock = publicMockRoot.names
+			// It takes each child it promotes as an optional parameter, which the child reads first
+			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
+			outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
+				Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+			}
+		}
 		// A root of a clean world whose type has a home it may call, and whose `mock()` takes and binds nothing beside its
 		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
 		// root's body, so the call builds what that body would, in the same order, from the same overrides' members. A home whose
@@ -544,13 +493,14 @@ extension ScopeGenerator {
 				MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 			},
 			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-			outerDeclarations: MockLowering.outerDeclarations(of: signature),
+			outerDeclarations: outerDeclarations,
 			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			reportsRefusal: false,
 			cleanWorld: cleanWorld,
 			prelaidRows: cleanWorld == nil ? nil : prelaidRows,
 			ownHome: ownHome,
-			declaresEnteredPlacesInModule: true,
+			// A public mock declares its entered places itself: its body is emitted per tier.
+			declaresEnteredPlacesInModule: publicMockRoot == nil,
 			requiresOwnHomeCall: names == nil,
 		) else { return nil }
 		var bindingLines = overridesBoundBeforeNodes.map { override in
@@ -575,6 +525,11 @@ extension ScopeGenerator {
 			case .other: nil
 			}
 		}))
+		if let publicMockRoot {
+			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
+			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
+			return (MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, homeClaims: homeClaims, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse), nil)
+		}
 		return (
 			MockLowering.Result(
 				code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context, returnsFromBindingLines: layout.callsOwnHome),
@@ -584,6 +539,44 @@ extension ScopeGenerator {
 				moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,
 			),
 			layout.surface.cleanConfigurationWalk,
+		)
+	}
+
+	/// The plan of the public mock of `instantiable`, a root left unbuilt as `root`, and the names its records read of it
+	/// (`PublicMockRootNames`), or `nil` for a root that is no public mock. Its world holds no hole and no call
+	/// (`MockTreeNamesFromWorld`), so the plan takes no builder and fills no family; its children are its level's nodes,
+	/// bound under the names its level binds them by, as the walk binds a tree's children.
+	private static func publicMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, publicMockContext: PublicMockContext, context: MockContext) -> (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)? {
+		guard instantiable.generateMock == .public else { return nil }
+		let signature = root.signature
+		var builtProperties = [Property?]()
+		for node in root.rootLevelNodes {
+			if case let .property(property, isUnavailableDependency: false) = node {
+				builtProperties.append(property)
+			} else {
+				builtProperties.append(nil)
+			}
+		}
+		let promotedProperties = Set(publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: builtProperties.compactMap(\.self)))
+		let rootBindingNames = MockLowering.levelBindingNames(of: root.rootLevelNodes, besideParametersKeepingTheirLabels: MockLowering.RootLevelNamesTaken(of: signature).parametersKeepingTheirLabels)
+		let plan = publicMockPlan(
+			of: instantiable,
+			signature: signature,
+			promotedNodes: zip(builtProperties, rootBindingNames).compactMap { property, bindingName in
+				guard let property, let bindingName, promotedProperties.contains(property) else { return nil }
+				return (property: property, name: bindingName)
+			},
+			builders: nil,
+			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole()), context: publicMockContext),
+			filledFamilies: nil,
+			hasOverrides: builtProperties.contains { $0 != nil },
+			context: context,
+			publicMockContext: publicMockContext,
+		)
+		return (
+			plan,
+			publicMockContext,
+			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames),
 		)
 	}
 }

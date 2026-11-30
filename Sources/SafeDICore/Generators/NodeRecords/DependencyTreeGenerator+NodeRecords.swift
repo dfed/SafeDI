@@ -220,8 +220,22 @@ extension DependencyTreeGenerator {
 			// Before the comparison, as for a root laid out from its tree, so that a reader that keeps a root's last report
 			// keeps the comparison.
 			reportPlacesDraft(of: rootInfo)
-			if let comparisonTree, let observer = NodeRecordsObservation.observer {
-				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
+			if let observer = NodeRecordsObservation.observer {
+				if let comparisonTree {
+					try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
+				} else {
+					// No tree is built beside the records of a production root, so its report names only that it is laid out.
+					observer(NodeRecordsReport(
+						root: rootInfo.instantiable.concreteInstantiable.asSource,
+						refusal: nil,
+						everyRefusal: [],
+						isLaidOutFromNodeRecords: true,
+						differences: [],
+						recordCount: layout.recordCount,
+						treePlaceCount: 0,
+						treeForcers: [],
+					))
+				}
 			}
 			return layout.code
 		case let .tree(scopeGenerator):
