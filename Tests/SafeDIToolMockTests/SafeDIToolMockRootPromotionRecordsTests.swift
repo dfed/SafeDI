@@ -1004,6 +1004,192 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func promoteMockRoot_decidesScopePathsPromotionInOrderTreeFirstReceives_whenEachMockedTypeInstantiatesCycleOfInstantiatorsFromAnotherMember() async throws {
+		// `First`, `Second` and `Third` instantiate an instantiator of the next, around a cycle, and each receives a value of
+		// its own, so each mock's tree receives all three, its own first and then those of the members after it around the
+		// cycle. The fold walks the cycle from each member, so each mock root's own list holds what its tree receives in
+		// that order, whichever member the cycle was entered from.
+		let promotions = try await promotionsByMockedType(of: [
+			seamFixtureType(named: "Alpha", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Bravo", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Charlie", isFinalClass: true, declarations: []),
+			"""
+			@Instantiable(generateMock: true)
+			public final class First: Instantiable {
+			    public init(charlie: Charlie, secondBuilder: Instantiator<Second>) {
+			        self.charlie = charlie
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Received let charlie: Charlie
+			    @Instantiated let secondBuilder: Instantiator<Second>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Second: Instantiable {
+			    public init(alpha: Alpha, thirdBuilder: Instantiator<Third>) {
+			        self.alpha = alpha
+			        self.thirdBuilder = thirdBuilder
+			    }
+
+			    @Received let alpha: Alpha
+			    @Instantiated let thirdBuilder: Instantiator<Third>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Third: Instantiable {
+			    public init(bravo: Bravo, firstBuilder: Instantiator<First>) {
+			        self.bravo = bravo
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Received let bravo: Bravo
+			    @Instantiated let firstBuilder: Instantiator<First>
+			}
+			""",
+		])
+		#expect(promotions == [
+			"First": """
+			mock of First
+			own: secondBuilder: Instantiator<Second>
+			promoted charlie: Charlie -> Charlie
+			promoted alpha: Alpha -> Alpha
+			promoted bravo: Bravo -> Bravo
+			received: alpha: Alpha, bravo: Bravo, charlie: Charlie
+			only if available:
+			required: alpha: Alpha, bravo: Bravo, charlie: Charlie
+			surfaced by public mock calls:
+			""",
+			"Second": """
+			mock of Second
+			own: thirdBuilder: Instantiator<Third>
+			promoted alpha: Alpha -> Alpha
+			promoted bravo: Bravo -> Bravo
+			promoted charlie: Charlie -> Charlie
+			received: alpha: Alpha, bravo: Bravo, charlie: Charlie
+			only if available:
+			required: alpha: Alpha, bravo: Bravo, charlie: Charlie
+			surfaced by public mock calls:
+			""",
+			"Third": """
+			mock of Third
+			own: firstBuilder: Instantiator<First>
+			promoted bravo: Bravo -> Bravo
+			promoted charlie: Charlie -> Charlie
+			promoted alpha: Alpha -> Alpha
+			received: alpha: Alpha, bravo: Bravo, charlie: Charlie
+			only if available:
+			required: alpha: Alpha, bravo: Bravo, charlie: Charlie
+			surfaced by public mock calls:
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func promoteMockRoot_decidesScopePathsPromotionInOrderTreeFirstReceives_whenOnlyFillOfCalledPublicMockReceivesValue() async throws {
+		// `Root`'s mock calls `Outer`'s public mock, whose place inside the fill of `Inner`'s `service` `App` fills with
+		// `LiveGadget`, which receives `token`: only that fill's tree receives it, so the order meets it last, in the fill.
+		func publicMockType(named name: String, declarations: [String]) -> String {
+			seamFixtureType(named: name, declarations: declarations)
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+				.replacingOccurrences(of: "    public init(", with: "    package init(")
+		}
+		func fulfillingType(named name: String, fulfilling fulfilledType: String, declarations: [String]) -> String {
+			seamFixtureType(named: name, declarations: declarations, conformances: ", \(fulfilledType)")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilledType).self])\n")
+		}
+		let feature = [
+			"public protocol Service {}\npublic protocol Gadget {}",
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Model", declarations: ["@Instantiated public let service: any Service"]),
+			seamFixtureType(named: "Page", declarations: ["@Instantiated public let token: Token", "@Instantiated public let model: Model"]),
+			publicMockType(named: "Inner", declarations: ["@Instantiated public let page: Page", "@Instantiated public let model: Model"]),
+		]
+		let middle = [
+			fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+			publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		let app = [
+			fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let token: Token"]),
+			seamFixtureType(named: "Root", declarations: ["@Instantiated public let outer: Outer"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+		]
+		let promotions = try await promotionsByMockedType(of: [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: middle.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+		])
+		#expect(promotions == [
+			"Inner": """
+			mock of Inner
+			own: page: Page, model: Model
+			received:
+			only if available:
+			required:
+			surfaced by public mock calls:
+			""",
+			"Outer": """
+			mock of Outer
+			own: inner: Inner
+			received:
+			only if available:
+			required:
+			surfaced by public mock calls:
+			""",
+			"Root": """
+			mock of Root
+			own: outer: Outer
+			promoted token: Token -> Token
+			received: token: Token
+			only if available:
+			required: token: Token
+			surfaced by public mock calls:
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func promoteMockRoot_ordersPromotedChildrenInWorkThatDoesNotGrowWithChain_whenChainBeneathTwoMockRootsGrows() async throws {
+		// Two mock roots each instantiate the first link of a chain of `length` links, whose last link receives `service`,
+		// so each root promotes `service` and finds where its tree first receives it at the chain's end. The order reads,
+		// for each root, the list the fold made of its own record and of the record it builds `service` from: one property,
+		// however long the chain, where a walk of the records read every link for each root. The fold reads each record of
+		// the map once, with its lists and children, so its work grows with the chain, linearly.
+		var orderingWorkByLength = [Int: [Int]]()
+		var foldingWorkByLength = [Int: [Int]]()
+		for length in [16, 64, 256] {
+			var types = [
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			]
+			for root in 1...2 {
+				types.append("""
+				@Instantiable(generateMock: true)
+				public final class Screen\(root): Instantiable {
+				    public init(link0: Link0) { self.link0 = link0 }
+				    @Instantiated let link0: Link0
+				}
+				""")
+			}
+			for link in 0..<length {
+				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : ["@Received let service: Service"]
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let work = try await promotionWork(of: types)
+			orderingWorkByLength[length] = work[.orderingPromotedChildren, default: []]
+			foldingWorkByLength[length] = work[.foldingPromotionRecordFacts, default: []]
+		}
+		#expect(orderingWorkByLength == [16: [1, 1], 64: [1, 1], 256: [1, 1]])
+		// Three reads for each screen and each link but the last (its dependency, its child, and its child's list of one
+		// property), and one for the last link's dependency: 3 × (length + 1) + 1.
+		#expect(foldingWorkByLength == [16: [3 * 17 + 1], 64: [3 * 65 + 1], 256: [3 * 257 + 1]])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1035,6 +1221,27 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		}
 		continuation.finish()
 		return await Self.promotionsByMockedType(of: comparisons)
+	}
+
+	/// The work each counted step of promotion's records path did over `swiftFileContent`, in the order the steps ran.
+	@inline(never)
+	@_optimize(none)
+	private mutating func promotionWork(of swiftFileContent: [String]) async throws -> [GenerationWork.Step: [Int]] {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: swiftFileContent,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+		}
+		continuation.finish()
+		var workByStep = [GenerationWork.Step: [Int]]()
+		for await work in stream where work.step == .orderingPromotedChildren || work.step == .foldingPromotionRecordFacts {
+			workByStep[work.step, default: []].append(work.elementCount)
+		}
+		return workByStep
 	}
 
 	/// The promotion both paths decide for each mock root `comparisons` compares, by mocked type, recording an issue for a

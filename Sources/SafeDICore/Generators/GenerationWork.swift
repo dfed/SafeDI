@@ -181,6 +181,16 @@ public struct GenerationWork: Sendable {
 		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
+		/// Ordering the dependencies a mock root promotes on promotion's records path
+		/// (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`), where a test compares it with the Scope path: each property
+		/// and fill the order reads of the rows of the mock root and of the records it builds for required properties, each
+		/// list once (`PromotionRecordFacts`). A walk of the records instead read every record the root's tree reaches, so a
+		/// chain beneath a mock root was walked again for each root.
+		case orderingPromotedChildren
+		/// Folding, once per frozen mock scope map, what promotion's records path reads of each record
+		/// (`PromotionRecordFacts`): each property and fill each record's lists hold and each child it reads, for every
+		/// record of the map.
+		case foldingPromotionRecordFacts
 	}
 
 	/// The step that did the work.

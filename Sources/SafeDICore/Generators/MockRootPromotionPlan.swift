@@ -21,8 +21,7 @@
 /// What promotion decides of one mock root before any check of it runs (sections A and B of `promoteMockRootScope`): the
 /// dependencies it promotes, in order, with their spellings, and what its tree receives. Computed from the rows of one
 /// frozen map (`PromotionRows`) by `DependencyTreeGenerator.promoteMockRoot(_:rows:)`, which reads the root's own row,
-/// the rows of what it promotes and their received properties. Only the order of the promoted children still walks
-/// records, as the Scope path walks scopes, until the rows give where each record's tree first receives a property.
+/// the rows of what it promotes and their facts, folded once for the map (`PromotionRecordFacts`).
 ///
 /// Generation reads none of it yet: it is computed only where a test compares it with the Scope path's
 /// (`MockRootPromotionObservation.comparesRecords`).
@@ -210,7 +209,12 @@ extension DependencyTreeGenerator {
 	}
 
 	/// `promoted` in the order the mock's tree first receives them, as `inOrderTheMockTreeFirstReceives(_:walkingFrom:scopesBuiltForRequiredProperties:)`
-	/// orders the Scope path's promoted children, walking records.
+	/// orders the Scope path's promoted children: that walk visits the root's tree, then the tree of the record built for
+	/// each required property its walks meet, in the order met, and last the tree of each fill they meet, skipping a record
+	/// a walk already visited. Each walk's properties and fills are the list the rows folded of the record it starts from
+	/// (`PromotionRows.receivesInTreeOrder(of:)`): a record a walk would skip was visited by an earlier walk, with every
+	/// record it reaches, so what its list repeats was met before and changes no order. So the order reads the lists of
+	/// the root and of the records it builds, never their trees.
 	private static func inOrderTheMockTreeFirstReceives(
 		_ promoted: [MockRootPromotionPlan.PromotedChild],
 		walkingFrom rootRecord: ScopeRecord,
@@ -229,31 +233,20 @@ extension DependencyTreeGenerator {
 		var walkedRecords = Set<ObjectIdentifier>()
 		var receivedProperties = [Property]()
 		var fillRecords = [ScopeRecord]()
-		func walk(_ walkRoot: ScopeRecord) {
-			var recordsToWalk = [walkRoot]
-			while let record = recordsToWalk.popLast() {
-				guard orderedIndices.count < promoted.count else { return }
-				guard walkedRecords.insert(ObjectIdentifier(record)).inserted else { continue }
-				for dependency in rows.dependencies(of: record) {
-					let receivedProperty: Property? = switch dependency.source {
-					case .received:
-						dependency.property
-					case let .aliased(fulfillingProperty, _, _):
-						fulfillingProperty
-					case .instantiated, .forwarded:
-						nil
-					}
-					if let receivedProperty {
-						receivedProperties.append(receivedProperty)
-						if let index = promotedChildIndexByReceivedProperty[receivedProperty.asUnwrappedProperty], orderedIndexSet.insert(index).inserted {
-							orderedIndices.append(index)
-						}
-					}
+		var readCount = 0
+		defer { GenerationWork.record(readCount, by: .orderingPromotedChildren) }
+		func walk(_ record: ScopeRecord) {
+			guard orderedIndices.count < promoted.count, walkedRecords.insert(ObjectIdentifier(record)).inserted else { return }
+			let receives = rows.receivesInTreeOrder(of: record)
+			let fills = rows.fillsInTreeOrder(of: record)
+			readCount += receives.count + fills.count
+			for receivedProperty in receives {
+				receivedProperties.append(receivedProperty)
+				if let index = promotedChildIndexByReceivedProperty[receivedProperty.asUnwrappedProperty], orderedIndexSet.insert(index).inserted {
+					orderedIndices.append(index)
 				}
-				// The record walked next is the last one on the stack, so the first child goes last.
-				recordsToWalk.append(contentsOf: rows.children(of: record).reversed())
-				fillRecords.append(contentsOf: rows.fills(of: record))
 			}
+			fillRecords.append(contentsOf: fills)
 		}
 		walk(rootRecord)
 		var receivedPropertyIndex = 0

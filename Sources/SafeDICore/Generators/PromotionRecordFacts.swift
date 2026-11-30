@@ -1,0 +1,276 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// What promotion's records path reads of each record of one frozen mock scope map, folded once for the map, before any
+/// mock root is promoted (`DependencyTreeGenerator.promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
+/// so that a mock root's promotion reads its own record's facts and those of the records it promotes, and walks nothing.
+///
+/// No fold of the facts core gives a record's received properties yet, so they are folded here with today's walk
+/// (`collectReceivedProperties`), over a copy of the cache the map's validation filled, one scope after another in
+/// `ScopeID` order; the facts core takes them over when the records path stands on it.
+///
+/// Held beside the frozen map in `MockScopes`, for as long as the mock scopes live, and made only where a test compares the
+/// records path with the Scope path (`MockRootPromotionObservation.comparesRecords`), since generation reads none of it yet.
+struct PromotionRecordFacts: Sendable {
+	/// What the tree of each record receives from above it, by record.
+	fileprivate(set) var receivedPropertiesByRecord = [ObjectIdentifier: DependencyTreeGenerator.ReceivedProperties]()
+	/// Each property the tree of each record receives or renames from above, in the order a walk of the tree first meets
+	/// it (its own dependencies in declaration order, then each instantiated child's tree depth first), each once, by
+	/// record. Listed debt: each record's list holds every distinct property its tree receives, so a chain of n records
+	/// that each receive a property of their own holds n² entries.
+	fileprivate(set) var receivesInTreeOrderByRecord = [ObjectIdentifier: [Property]]()
+	/// The fills the calls of other modules' public mocks in the tree of each record pass, in the order the same walk meets
+	/// the calls, each once, by record.
+	fileprivate(set) var fillsInTreeOrderByRecord = [ObjectIdentifier: [ScopeRecord]]()
+	/// Whether the module the mocks compile in can construct everything the tree of a record a call builds when passed
+	/// `nil` constructs, by record and by whether the record's root is built with its hand-written mock. Only those
+	/// records are asked; empty where no module's access is checked.
+	fileprivate(set) var constructsAccessiblyByRecord = [ObjectIdentifier: [Bool: Bool]]()
+
+	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties? {
+		receivedPropertiesByRecord[ObjectIdentifier(record)]
+	}
+
+	func receivesInTreeOrder(of record: ScopeRecord) -> [Property] {
+		receivesInTreeOrderByRecord[ObjectIdentifier(record), default: []]
+	}
+
+	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord] {
+		fillsInTreeOrderByRecord[ObjectIdentifier(record), default: []]
+	}
+
+	func constructsAccessibly(_ record: ScopeRecord, rootIsConstructedWithMockMethod: Bool) -> Bool? {
+		constructsAccessiblyByRecord[ObjectIdentifier(record)]?[rootIsConstructedWithMockMethod]
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// The facts promotion's records path reads of the records of `frozenScopeMap`, frozen from `typeDescriptionToScopeMap`.
+	/// - Parameters:
+	///   - emittingModule: The module the mocks compile in, whose access decides which dependency a call builds when passed
+	///     `nil` a mock promotes, or `nil` when no access is checked.
+	///   - receivedPropertiesCache: The cache the map's validation filled, which is copied, so that the Scope path's own
+	///     cache is left as it was.
+	func promotionRecordFacts(
+		of frozenScopeMap: FrozenScopeMap,
+		in typeDescriptionToScopeMap: [TypeDescription: Scope],
+		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
+		emittingModule: EmittingModule?,
+		receivedPropertiesCache: ReceivedPropertiesCache,
+	) -> PromotionRecordFacts {
+		var facts = PromotionRecordFacts()
+		var cache = receivedPropertiesCache
+		cache.observer = nil
+		var records = [ScopeRecord]()
+		for scope in frozenScopeMap.scopesInIDOrder {
+			guard let record = frozenScopeMap.record(of: scope) else { continue }
+			records.append(record)
+			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: scope, cache: &cache)
+		}
+		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
+
+		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each
+		// (`promoteMockRoot(_:rows:)`), each asked once for each way its root is built.
+		if let emittingModule {
+			var builtWhenNilByPublicMockCalls = Set<Property>()
+			for receivedProperties in facts.receivedPropertiesByRecord.values {
+				builtWhenNilByPublicMockCalls.formUnion(receivedProperties.builtWhenNilByPublicMockCalls)
+			}
+			for property in builtWhenNilByPublicMockCalls.sorted() {
+				guard let promotedScope = Self.scopeToPromote(for: property, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap)?.scope,
+				      let record = frozenScopeMap.record(of: promotedScope)
+				else { continue }
+				let rootIsConstructedWithMockMethod = promotedScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)
+				guard facts.constructsAccessibly(record, rootIsConstructedWithMockMethod: rootIsConstructedWithMockMethod) == nil else { continue }
+				let constructions = Self.constructions(
+					inTreeRootedAt: promotedScope,
+					rootIsConstructedWithMockMethod: rootIsConstructedWithMockMethod,
+					rootReferenceLocation: nil,
+					isMock: true,
+					emittingModule: emittingModule,
+					extendedTypes: extendedTypeDeclarations,
+					walksFillsOfPublicMockCalls: compilesGeneratedMocks,
+				)
+				facts.constructsAccessiblyByRecord[ObjectIdentifier(record), default: [:]][rootIsConstructedWithMockMethod] = Self.inaccessibleConstructions(constructions, from: emittingModule, extendedTypes: extendedTypeDeclarations).isEmpty
+			}
+		}
+		return facts
+	}
+
+	/// Folds, into `facts`, the order in which a walk of each record's tree first meets each property it receives and each
+	/// fill its calls pass: the walk `inOrderTheMockTreeFirstReceives` makes from a record, which visits the record, then
+	/// each instantiated child's tree in order, and skips a record it already visited. A record outside every cycle of
+	/// `records` lists its own, then each child's list less what it already holds: every record a child's walk skips was
+	/// visited by an earlier child's walk, with every record it reaches, so it adds nothing. A record of a cycle walks its
+	/// cycle's records from itself, taking the list of each record outside the cycle it meets whole, by the same argument.
+	/// The cycles are the strongly connected components of the records and their instantiated children, which Tarjan's
+	/// algorithm finds, on an explicit stack, each before every component that reaches it. Listed debt: a cycle of k
+	/// records walks it once from each, k² visits.
+	private static func foldTreeOrders(of records: [ScopeRecord], table: ScopeTable, into facts: inout PromotionRecordFacts) {
+		var indexByRecord = [ObjectIdentifier: Int]()
+		for (index, record) in records.enumerated() {
+			indexByRecord[ObjectIdentifier(record)] = index
+		}
+		var work = 0
+		var childIndices = [[Int]]()
+		var ownReceives = [[Property]]()
+		var ownFills = [[ScopeRecord]]()
+		for record in records {
+			var children = [Int]()
+			for case let .instantiated(_, childID, _, _) in record.propertiesToGenerate {
+				if let childIndex = indexByRecord[ObjectIdentifier(table[childID])] {
+					children.append(childIndex)
+				}
+			}
+			childIndices.append(children)
+			var receives = [Property]()
+			for dependency in record.instantiable.dependencies {
+				switch dependency.source {
+				case .received:
+					receives.append(dependency.property)
+				case let .aliased(fulfillingProperty, _, _):
+					receives.append(fulfillingProperty)
+				case .instantiated, .forwarded:
+					break
+				}
+			}
+			work += record.instantiable.dependencies.count + children.count
+			ownReceives.append(receives)
+			var fills = [ScopeRecord]()
+			if record.publicMockCall != nil {
+				for case let .fill(_, fillID, _) in record.holeArguments {
+					fills.append(table[fillID])
+				}
+			}
+			ownFills.append(fills)
+		}
+
+		var receivesByIndex = [[Property]](repeating: [], count: records.count)
+		var fillsByIndex = [[ScopeRecord]](repeating: [], count: records.count)
+		/// One record's lists as they are made: each property and fill once, in the order first added.
+		struct Lists {
+			var receives = [Property]()
+			var fills = [ScopeRecord]()
+			var listedReceives = Set<Property>()
+			var listedFills = Set<ObjectIdentifier>()
+
+			mutating func add(receives receivesToAdd: [Property], fills fillsToAdd: [ScopeRecord]) {
+				for receive in receivesToAdd where listedReceives.insert(receive).inserted {
+					receives.append(receive)
+				}
+				for fill in fillsToAdd where listedFills.insert(ObjectIdentifier(fill)).inserted {
+					fills.append(fill)
+				}
+			}
+		}
+		func finish(_ component: [Int]) {
+			if component.count == 1 {
+				let index = component[0]
+				var lists = Lists()
+				lists.add(receives: ownReceives[index], fills: ownFills[index])
+				// A record that instantiates itself has visited itself.
+				for childIndex in childIndices[index] where childIndex != index {
+					work += receivesByIndex[childIndex].count + fillsByIndex[childIndex].count
+					lists.add(receives: receivesByIndex[childIndex], fills: fillsByIndex[childIndex])
+				}
+				receivesByIndex[index] = lists.receives
+				fillsByIndex[index] = lists.fills
+			} else {
+				let componentIndices = Set(component)
+				for start in component {
+					var lists = Lists()
+					var visited = Set<Int>()
+					var indicesToWalk = [start]
+					while let index = indicesToWalk.popLast() {
+						guard visited.insert(index).inserted else { continue }
+						if componentIndices.contains(index) {
+							work += ownReceives[index].count + ownFills[index].count + childIndices[index].count
+							lists.add(receives: ownReceives[index], fills: ownFills[index])
+							// The record walked next is the last one on the stack, so the first child goes last.
+							indicesToWalk.append(contentsOf: childIndices[index].reversed())
+						} else {
+							work += receivesByIndex[index].count + fillsByIndex[index].count
+							lists.add(receives: receivesByIndex[index], fills: fillsByIndex[index])
+						}
+					}
+					receivesByIndex[start] = lists.receives
+					fillsByIndex[start] = lists.fills
+				}
+			}
+		}
+
+		// Tarjan's algorithm on an explicit stack: each component is finished once every component it reaches is.
+		struct Visit {
+			let index: Int
+			var nextChildPosition = 0
+		}
+		var orderByIndex = [Int?](repeating: nil, count: records.count)
+		var lowestReachedByIndex = [Int](repeating: 0, count: records.count)
+		var isOnStack = [Bool](repeating: false, count: records.count)
+		var componentStack = [Int]()
+		var nextOrder = 0
+		for rootIndex in records.indices where orderByIndex[rootIndex] == nil {
+			var visits = [Visit(index: rootIndex)]
+			orderByIndex[rootIndex] = nextOrder
+			lowestReachedByIndex[rootIndex] = nextOrder
+			nextOrder += 1
+			componentStack.append(rootIndex)
+			isOnStack[rootIndex] = true
+			while let visit = visits.last {
+				let index = visit.index
+				if visit.nextChildPosition < childIndices[index].count {
+					let childIndex = childIndices[index][visit.nextChildPosition]
+					visits[visits.count - 1].nextChildPosition += 1
+					if let childOrder = orderByIndex[childIndex] {
+						if isOnStack[childIndex] {
+							lowestReachedByIndex[index] = min(lowestReachedByIndex[index], childOrder)
+						}
+					} else {
+						orderByIndex[childIndex] = nextOrder
+						lowestReachedByIndex[childIndex] = nextOrder
+						nextOrder += 1
+						componentStack.append(childIndex)
+						isOnStack[childIndex] = true
+						visits.append(Visit(index: childIndex))
+					}
+				} else {
+					visits.removeLast()
+					if let parent = visits.last {
+						lowestReachedByIndex[parent.index] = min(lowestReachedByIndex[parent.index], lowestReachedByIndex[index])
+					}
+					if lowestReachedByIndex[index] == orderByIndex[index] {
+						var component = [Int]()
+						while component.last != index, let member = componentStack.popLast() {
+							isOnStack[member] = false
+							component.append(member)
+						}
+						finish(component)
+					}
+				}
+			}
+		}
+
+		for (index, record) in records.enumerated() {
+			facts.receivesInTreeOrderByRecord[ObjectIdentifier(record)] = receivesByIndex[index]
+			facts.fillsInTreeOrderByRecord[ObjectIdentifier(record)] = fillsByIndex[index]
+		}
+		GenerationWork.record(work, by: .foldingPromotionRecordFacts)
+	}
+}

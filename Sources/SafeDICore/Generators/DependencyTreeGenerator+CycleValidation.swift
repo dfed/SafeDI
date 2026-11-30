@@ -967,9 +967,11 @@ extension DependencyTreeGenerator {
 		/// reach one.
 		var scopesLeftToWalk = Set<ObjectIdentifier>()
 		/// Whether a scope's received properties are completed by component before any walk, and what is told of each
-		/// scope whose received properties are collected: both the tests', read once per cache.
+		/// scope whose received properties are collected: both the tests', read once per cache. A copy that collects for a
+		/// test's comparison alone tells nothing (`promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
+		/// so the collections a test counts are generation's.
 		let completesByComponent = ValidationWalkObservation.completesReceivedPropertiesByComponent
-		let observer = ValidationWalkObservation.observer
+		var observer = ValidationWalkObservation.observer
 	}
 
 	/// A scope's received properties as one walk found them.

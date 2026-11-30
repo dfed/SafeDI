@@ -904,6 +904,7 @@ extension DependencyTreeGenerator {
 			var mockScopes = self
 			mockScopes.typeDescriptionToScopeMap = publicMockTypeDescriptionToScopeMap
 			mockScopes.frozenScopeMap = frozenPublicMockScopeMap
+			mockScopes.promotionFacts = publicMockPromotionFacts
 			return mockScopes
 		}
 
@@ -923,6 +924,11 @@ extension DependencyTreeGenerator {
 		var frozenScopeMap: FrozenScopeMap
 		/// `publicMockTypeDescriptionToScopeMap`, frozen.
 		let frozenPublicMockScopeMap: FrozenScopeMap?
+		/// What promotion's records path reads of `frozenScopeMap`'s records, folded once for the map, or `nil` where no
+		/// test compares that path with the Scope path (`MockRootPromotionObservation.comparesRecords`).
+		var promotionFacts: PromotionRecordFacts?
+		/// What promotion's records path reads of `frozenPublicMockScopeMap`'s records, likewise.
+		let publicMockPromotionFacts: PromotionRecordFacts?
 		/// The hand-written mock a flat parameter of `mock()` of each type defaults to
 		/// (`flatParameterMockDefaults(in:emittingModule:)`).
 		var flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]
@@ -1061,13 +1067,27 @@ extension DependencyTreeGenerator {
 		let publicMockTypeDescriptionToScopeMap = generatesPublicMock
 			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, buildsHoles: true)
 			: nil
+		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) }
+		// Promotion's records path reads each map's facts, folded once here, before any mock root is promoted, only where a
+		// test compares it with the Scope path.
+		var promotionFacts: PromotionRecordFacts?
+		var publicMockPromotionFacts: PromotionRecordFacts?
+		if MockRootPromotionObservation.comparesRecords != nil {
+			promotionFacts = promotionRecordFacts(of: frozenScopeMap, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
+			if let frozenPublicMockScopeMap, let publicMockTypeDescriptionToScopeMap {
+				publicMockPromotionFacts = promotionRecordFacts(of: frozenPublicMockScopeMap, in: publicMockTypeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
+			}
+		}
 		return MockScopes(
 			erasureDeclarations: erasureDeclarations,
 			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			publicMockTypeDescriptionToScopeMap: publicMockTypeDescriptionToScopeMap,
-			frozenScopeMap: FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace),
-			frozenPublicMockScopeMap: publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) },
+			frozenScopeMap: frozenScopeMap,
+			frozenPublicMockScopeMap: frozenPublicMockScopeMap,
+			promotionFacts: promotionFacts,
+			publicMockPromotionFacts: publicMockPromotionFacts,
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
@@ -1208,6 +1228,7 @@ extension DependencyTreeGenerator {
 			scope: scope,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			frozenScopeMap: mockScopes.frozenScopeMap,
+			promotionFacts: mockScopes.promotionFacts,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,
 			publicMockContext: publicMockContext,
@@ -1242,6 +1263,7 @@ extension DependencyTreeGenerator {
 			scope: scope,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			frozenScopeMap: mockScopes.frozenScopeMap,
+			promotionFacts: mockScopes.promotionFacts,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,
 			publicMockContext: publicMockContext,
