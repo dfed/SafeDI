@@ -348,6 +348,68 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsDeclaredEdgesOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
+		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link: the module
+		// holds each link's declared edges once, so four times the roots add only their own declarations.
+		let length = 256
+		var elementsPerDeclaration = [Double]()
+		for rootCount in [4, 16] {
+			var types = [String]()
+			for root in 0..<rootCount {
+				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
+			}
+			for link in 0..<length {
+				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var elements = 0
+			for await work in stream where work.step == .holdingModuleGraphColumns {
+				elements += work.elementCount
+			}
+			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
+		}
+		#expect(elementsPerDeclaration[0] > 0)
+		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesRecordTheSameDeclaredEdgesInEveryWorld_whenOneRootInstantiatesAnother() async throws {
+		// `Outer` instantiates the root `Inner`, so `Inner`'s record is a world's root and another world's child, and the
+		// shared `Shared` a declaration both worlds reach.
+		let types = [
+			seamFixtureType(named: "Outer", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
+			seamFixtureType(named: "Inner", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shared: Shared", "@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleGraphObservation.self)
+		_ = try await TypeFactsModuleGraphObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var comparisons = [(declaration: String, comparison: TypeFactsModuleGraphObservation.Comparison, held: [String])]()
+		for await observation in stream {
+			#expect(observation.held == observation.taken, "\(observation.declaration) \(observation.comparison)")
+			comparisons.append((observation.declaration, observation.comparison, observation.held))
+		}
+		#expect(comparisons.contains { $0.comparison == .rootAgainstChild && $0.held.count == 2 })
+		#expect(comparisons.contains { $0.comparison == .laterWorld && $0.held.count == 1 })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsReadColumnsOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link. What the
 		// links read and receive from above is the same in every world, so the module holds it once per link: four times

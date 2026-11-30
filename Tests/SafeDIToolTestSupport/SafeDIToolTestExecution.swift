@@ -604,6 +604,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 			try await generate()
