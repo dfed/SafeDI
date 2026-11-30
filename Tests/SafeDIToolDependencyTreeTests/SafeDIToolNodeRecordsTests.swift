@@ -2202,6 +2202,42 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_owesNoFactOfProductionFillOnCycle_whenTestRecordsFilledCalls() async throws {
+		// `Root` builds `A` again through `P1`, and `A` calls `Feature`'s seam `Service`, whose hole `userService` `App` fills
+		// with `DefaultUserService`, which builds `C` and so `A` again: the fill channel refuses that fill (`closer`) and owes
+		// `fillBeingBuilt` beneath it. Under records of filled calls the filled call reads nothing of its caller's scope in its
+		// fills, so the world is not refused as answered two ways.
+		let feature = [
+			"public protocol UserService {}",
+			seamFixtureType(named: "C", declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
+			seamFixtureType(named: "P1", declarations: ["@Instantiated let a: A"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let c: C", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let userService: any UserService"]),
+		]
+		let app = [
+			"import Feature\n\n" + seamFixtureType(named: "DefaultUserService", declarations: ["@Instantiated let c: C"], conformances: ", UserService")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [UserService.self])\n"),
+			"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
+		]
+		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: feature, dependencies: []),
+						ModuleFixture(name: "App", packageName: "App", swiftFileContent: app, dependencies: ["Feature"]),
+					],
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		let rootRefusals = reports.filter { $0.root == "Root" }.map(\.everyRefusal)
+		#expect(!rootRefusals.isEmpty)
+		#expect(rootRefusals.allSatisfy { !$0.contains("readAnsweredTwoWays") })
+	}
+
+	@Test
 	func nodeRecordsFiles_callNoScopeGeneratorAndReadNoText_whenReadAsSource() throws {
 		// Soundness rule 2: a record is made from per-type facts, never from a tree's generator or text it spelled. Only
 		// the static helpers of `ScopeGenerator` listed here are called, until they move: a new one is a decision. The
