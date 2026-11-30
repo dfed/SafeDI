@@ -137,23 +137,75 @@ struct TypeFactsRecordFacts {
 	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
 	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
-	/// Each record's facts, made the first time a world being built reaches the record, by the record's identity: a
+	/// Each record's facts, and the dispatchers of each call record (`fillSendabilityDispatchers(of:)`), made the first
+	/// time a world being built reaches the record, by the record's identity: a
 	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
-	/// the same facts. It keeps each record alive, so no other record takes its address while it lives, and it lives as
-	/// long as the world being built, or the module's type facts that hand it to every world they build
-	/// (`TypeFactsModuleSet.Builder`).
+	/// the same facts, and the order records are reached in reaches no fact. It keeps each record alive, so no other record
+	/// takes its address while it lives, and it lives as long as the world being built, or its owner that hands it to every
+	/// world it builds: the module's type facts (`TypeFactsModuleSet.Builder`), and the mock driver's serial phase, which
+	/// hands one to the mock worlds' shared graph and every world it names a root from, then freezes it for the lowering
+	/// (`frozen()`).
 	struct ByRecord {
+		init() {
+			module = nil
+		}
+
+		/// A store that reads `module`'s facts first and makes, for this store alone, only those of a record `module` lacks,
+		/// each counted (`GenerationWork.Step.makingRecordFactsMissingFromModule`): a lowering task's, which stores nothing
+		/// in the module's.
+		init(reading module: Frozen) {
+			self.module = module
+		}
+
 		mutating func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
+			if let facts = module?.facts(of: scope) {
+				return facts
+			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = factsByRecord[key] {
 				return entry.facts
 			}
 			let facts = TypeFactsRecordFacts(of: scope)
+			GenerationWork.record(1, by: module == nil ? .makingRecordFacts : .makingRecordFactsMissingFromModule)
 			factsByRecord[key] = (scope.identity, facts)
 			return facts
 		}
 
+		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
+		/// first time a walk reaches the record, as its facts are. They are not frozen: a lowering task's store makes those
+		/// of the calls its world reaches, which the serial phase's worlds already decided.
+		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
+			let key = ObjectIdentifier(scope.identity)
+			if let entry = dispatchersByRecord[key] {
+				return entry.dispatchers
+			}
+			let dispatchers = TypeFactsFillSendability.recordDispatchers(of: scope)
+			dispatchersByRecord[key] = (scope.identity, dispatchers)
+			return dispatchers
+		}
+
+		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
+		func frozen() -> Frozen {
+			var factsByRecord = module?.factsByRecord ?? [:]
+			factsByRecord.merge(self.factsByRecord) { module, _ in module }
+			return Frozen(factsByRecord: factsByRecord)
+		}
+
+		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
+		/// keeps this. The mock driver's lives until its last lowering task returns.
+		struct Frozen: Sendable {
+			/// The facts of `scope`'s record, or `nil` where no world the store built reached it.
+			func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts? {
+				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
+			}
+
+			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
+		}
+
+		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
+		/// The dispatchers of each call record a walk this store served reached, each kept with its record, as the facts are.
+		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]()
 	}
 
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in

@@ -84,7 +84,12 @@ extension MockWorldsSharing {
 		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
 		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
 		for (index, (world, pins)) in zip(worlds, pinsByWorld).enumerated() {
-			let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root)
+			// The oracle's world built whole makes its records' facts apart from every other world, counting no step, as the
+			// other oracles' worlds built whole count none.
+			let whole = GenerationWork.$observer.withValue(nil) {
+				var recordFacts = TypeFactsRecordFacts.ByRecord()
+				return UnbuiltMockRoot.worldBuiltWhole(of: world.root, recordFacts: &recordFacts)
+			}
 			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
 			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()
 			differences += Self.difference(if: !differingLabels.isEmpty, "\(world.mockedType.asSource): the receives pinned wherever their type is built of \(differingLabels) differ from the world built whole’s")

@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
@@ -429,16 +429,17 @@ extension MockRootNamesFromFactsReport {
 	}
 
 	/// The root of `instantiable` that production named from its top graph, `root`, named again from its world built whole
-	/// (`UnbuiltMockRoot.worldBuiltWhole(of:)`), as the oracle's today, or `nil` where that world refuses its tree names.
+	/// (`UnbuiltMockRoot.worldBuiltWhole(of:recordFacts:)`), as the oracle's today, or `nil` where that world refuses its tree names.
 	private static func namedFromWorldBuiltWhole(of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> UnbuiltMockRoot? {
 		GenerationWork.$observer.withValue(nil) {
 			var declarationVisits = 0
 			var noNameListReader: MockWorldsTreeNameListReader?
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
 			return UnbuiltMockRoot.named(
 				instantiable,
 				worldRoot: root.worldRoot,
 				spelledAs: promotedReceived,
-				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope)),
+				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope, recordFacts: &recordFacts)),
 				flatParameterMockDefaults: naming.flatParameterMockDefaults,
 				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
 				declarationVisits: &declarationVisits,
