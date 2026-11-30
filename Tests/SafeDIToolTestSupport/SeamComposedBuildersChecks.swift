@@ -20,8 +20,8 @@
 
 import Foundation
 import SafeDICore
-import Testing
 import SafeDIToolLibrary
+import Testing
 
 extension SeamComposedBuildersComparison {
 	/// The parts the builders shaped from the seam's facts hold otherwise than the tree's, each by name: those a signature
