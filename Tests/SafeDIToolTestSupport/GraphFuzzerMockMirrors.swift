@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 
 // MARK: - Properties and types as a fixture spells them
 
@@ -2269,6 +2270,11 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// The claims of each `mock()` that calls homes, by the mocked type's spelling, that the corpus run recorded
+	/// (`MockHomeClaimsObservation`), which put its homes back for R6 (`GraphFuzzerRestoredHomes`).
+	var drawnHomeClaims: [String: MockHomeClaims] = [:]
+	/// The same claims of the value-oracle run.
+	var valueOracleHomeClaims: [String: MockHomeClaims] = [:]
 
 	/// The graph the comparator compares: the value-oracle fixture drawn storing every parameter, with what the tool
 	/// generated for it, and the plan's pairs followed by the override oracle's, or `nil` when the tool did not accept the
@@ -2309,9 +2315,10 @@ struct GraphFuzzerValueOracleRun {
 	/// `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them, or not at all (R6): the oracle would judge
 	/// other code than the corpus's.
 	var drawnMockFileNamesChanged: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			valueOracleFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks) != plan.drawnMockFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks)
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
+			return GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) != GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
 	}
 
@@ -2319,12 +2326,24 @@ struct GraphFuzzerValueOracleRun {
 	/// as `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them: the files R6's allowance passes, which the
 	/// corpus pins by count so that the allowance stays visible when a generator change widens it.
 	var drawnMockFileNamesMatchingOnlyAfterNormalization: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = plan.drawnMockFiles[fileName] else { return false }
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
 			return valueOracleFile != drawnFile
-				&& GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+				&& GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
+	}
+
+	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
+	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
+	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
+		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
+		return (
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+		)
 	}
 }
 
@@ -2335,6 +2354,40 @@ extension GraphFuzzerMockOverrides {
 		contents.components(separatedBy: "\n#if DEBUG\n").enumerated().compactMap { index, block in
 			index > 0 && block.contains("struct SafeDIMockConfiguration") && !block.contains("static func mock(") ? nil : block
 		}.joined(separator: "\n#if DEBUG\n").trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	/// `valueOracleFile`, a mock file of the value-oracle run, as `comparableWithAnotherRunsMocks(_:)` reads it, and
+	/// without each type's home (an extension that declares its `__safeDI_mockBuilder`) where the corpus run's file of the
+	/// same name, `corpusFile`, declares neither that home nor that type's configuration: a home takes its type's
+	/// configuration, so a root's mock that needs the configuration where no drawn mock did can need its home too (base
+	/// corpus seed 0, `S0_Ext`). Keyed by type: a home whose configuration the corpus run also declares stays compared.
+	static func comparableWithAnotherRunsMocks(_ valueOracleFile: String, againstCorpusRuns corpusFile: String) -> String {
+		let corpusConfiguredTypes = Set(blocks(of: corpusFile).compactMap { declaresConfiguration($0) ? extendedTypeName(of: $0) : nil })
+		let corpusHomedTypes = Set(blocks(of: corpusFile).compactMap { declaresHome($0) ? extendedTypeName(of: $0) : nil })
+		let kept = blocks(of: valueOracleFile).enumerated().compactMap { index, block -> String? in
+			guard index > 0, declaresHome(block), let typeName = extendedTypeName(of: block), !corpusHomedTypes.contains(typeName), !corpusConfiguredTypes.contains(typeName) else { return block }
+			return nil
+		}
+		return comparableWithAnotherRunsMocks(kept.joined(separator: blockSeparator))
+	}
+
+	private static let blockSeparator = "\n#if DEBUG\n"
+
+	private static func blocks(of contents: String) -> [String] {
+		contents.components(separatedBy: blockSeparator)
+	}
+
+	private static func declaresConfiguration(_ block: String) -> Bool {
+		block.contains("struct SafeDIMockConfiguration") && !block.contains("static func mock(")
+	}
+
+	private static func declaresHome(_ block: String) -> Bool {
+		block.contains("static func __safeDI_mockBuilder(") && !block.contains("static func mock(") && !block.contains("struct SafeDIMockConfiguration")
+	}
+
+	private static func extendedTypeName(of block: String) -> String? {
+		guard block.hasPrefix("extension ") else { return nil }
+		return block.dropFirst("extension ".count).prefix { $0 != " " && $0 != "{" }.description
 	}
 
 	/// `contents`, a generated mock file, as the corpus run and the value-oracle run of one graph both generate it: without

@@ -95,6 +95,7 @@ Everything SafeDI produces must be identical on every run over the same inputs: 
   - A tree emits a node for each path to a type, so an inline tree's code, and the time and memory to write it, grow with the paths; building each type once from node records and per-type facts removes it.
   - A type read in more than one form (as a value and through `LazilyInstantiated` or `SendableLazilyInstantiated`, under a rename or an only-if-available read) is written once per combination of the forms its labels are bound in, which can double with each such label. Production code and mocks both write it so, as released versions’ production code already does; the graph fuzzer draws such graphs, and the lifelike benchmark graphs have none.
   - Each mock root writes its own tree, so a module's mock code grows with its mock roots times their types.
+  - Where mocks call a mocked type's home, each mock root still names every row beneath the homes it calls (`GenerationWork.Step.claimingNamesBeneathHomes`), so that work grows with the mock roots times those rows; worlds that stop naming them remove it.
   - A mock root's tree build grows faster than its types.
   - The layout engine computes a partition twice.
   - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.

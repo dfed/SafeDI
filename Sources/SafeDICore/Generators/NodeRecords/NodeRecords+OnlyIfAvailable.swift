@@ -77,7 +77,7 @@ extension NodeRecords {
 ///
 /// Rule 1 of the per-type facts keys a read only if available alike whether it is `nil` or a value, so one variant can be
 /// called where the read is `nil` and where it is a value. Such a variant reads the value: its function takes the label
-/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:)`). A member of
+/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:isMockWorld:)`). A member of
 /// a production cycle does so only where its function takes each such label as a parameter (`TypeFactsOutcome.parameter`);
 /// a mock's, like any other, whose calls around the cycle hand the parameter on. So does a variant one call of which
 /// sees a declaration and another that declaration's optional form, as beneath a mock root's override of a receive only
@@ -125,6 +125,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		guard !labels.isEmpty else {
+			oneVariantsAnswers = nil
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 			self.renameBindingByVariant = renameBindingByVariant
 			variantsPinningReceiveByVariant = []
@@ -216,13 +217,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					childBindingsByLabel[property.label, default: []].append(Binding(property: property, state: state))
 				}
 				for (label, bindings) in childBindingsByLabel {
-					if bindsLevelBesideParameters {
-						// A child built after the call is no declaration the call sees (`nearestBindings`).
-						let besideParameters = bindings.filter { $0.state == .available } + (contextInside[label] ?? [])
-						calleeContext[label] = besideParameters.isEmpty ? nil : besideParameters
-					} else {
-						calleeContext[label] = Self.nearestBindings(bindings, shadowing: contextInside[label], keepsInstantiatorsBuiltLater: !world.isMockWorld)
-					}
+					calleeContext[label] = Self.bindingsSeenByCall(amongChildren: bindings, inside: contextInside[label], besideParameters: bindsLevelBesideParameters, isMockWorld: world.isMockWorld)
 				}
 				if receivesPassedNil.indices.contains(Int(callee)) {
 					for property in receivesPassedNil[Int(callee)] {
@@ -337,6 +332,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
+		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
@@ -375,7 +371,28 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
 	func renameBinding(of variant: VariantID) -> RenameBinding? {
-		renameBindingByVariant[Int(variant)]
+		if let oneVariantsAnswers {
+			oneVariantsAnswers.variant == variant ? oneVariantsAnswers.renameBinding : nil
+		} else {
+			renameBindingByVariant[Int(variant)]
+		}
+	}
+
+	/// What a call sees of a label its caller's children declare as `children`, each built before, during or after the
+	/// call's branch, where the caller's construction sees `inside` of it (its own context, or the forwarded property or
+	/// dependency its scope does not build that replaces it): on a mock root's level (`besideParameters`), which binds its
+	/// children beside what `mock()` binds, every child built before the call, a child built after it being no
+	/// declaration the call sees, followed by `inside`; beneath any other node, the nearest of them
+	/// (`nearestBindings(_:shadowing:keepsInstantiatorsBuiltLater:)`), which keeps an `Instantiator` not built yet
+	/// outside a mock's world. `nil` where it sees none. The rows' walk above a read only if available
+	/// (`MockWorldParents`) reads it too, for what each path's call sees.
+	static func bindingsSeenByCall(amongChildren children: [Binding], inside: [Binding]?, besideParameters: Bool, isMockWorld: Bool) -> [Binding]? {
+		if besideParameters {
+			let besideParameters = children.filter { $0.state == .available } + (inside ?? [])
+			return besideParameters.isEmpty ? nil : besideParameters
+		} else {
+			return nearestBindings(children, shadowing: inside, keepsInstantiatorsBuiltLater: !isMockWorld)
+		}
 	}
 
 	/// What a call sees of a label its caller's children declare as `bindings`, which are nearer than `shadowed`, what the
@@ -411,16 +428,26 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				if isMockWorld, isHidden(existingBindings) != isHidden(bindings) {
-					merged[label] = isHidden(existingBindings) ? bindings : existingBindings
-				} else {
-					merged[label] = try Self.bindings(merging: existingBindings, with: bindings, mergesDeclarationsOneCallLacks: isMockWorld)
-				}
+				merged[label] = try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
 			} else {
 				merged[label] = bindings
 			}
 		}
 		return merged
+	}
+
+	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
+	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
+	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
+	/// (`bindings(merging:with:mergesDeclarationsOneCallLacks:)`). The rows' walk above a read only if available folds
+	/// what each path's call sees with it (`MockWorldParents`), so a row refuses where the world built whole does.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations that differ otherwise.
+	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) throws(NodeRecordRefusal) -> [Binding] {
+		if isMockWorld, isHidden(existing) != isHidden(other) {
+			isHidden(existing) ? other : existing
+		} else {
+			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
+		}
 	}
 
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
@@ -486,7 +513,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// The properties `variant`'s construction is passed `nil` for.
 	func unavailableProperties(of variant: VariantID) -> Set<Property> {
-		unavailablePropertiesByVariant[Int(variant)]
+		if let oneVariantsAnswers {
+			oneVariantsAnswers.variant == variant ? oneVariantsAnswers.unavailableProperties : []
+		} else {
+			unavailablePropertiesByVariant[Int(variant)]
+		}
 	}
 
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins
@@ -497,9 +528,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
+	/// Answers of one variant, every other variant finding every receive only if available available and binding no
+	/// rename: those a row of the mock worlds' shared graph makes for the one variant it is of, answered for the world it
+	/// is made for (`MockWorldsRows`). They hold the one variant's answers alone, with no column by variant, since a row is
+	/// made per variant and a column per row would grow with the rows times the variants.
+	init(answering variant: VariantID, unavailableProperties: Set<Property>, renameBinding: RenameBinding?) {
+		oneVariantsAnswers = (variant, unavailableProperties, renameBinding)
+		unavailablePropertiesByVariant = []
+		renameBindingByVariant = []
+		variantsPinningReceiveByVariant = []
+	}
+
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.
-	private struct Binding: Hashable {
-		enum State: Hashable {
+	/// A declaration of a followed label a call sees, and how it is built where the call is made. The rows' walk above a
+	/// read only if available makes them as the world built whole does (`MockWorldParents`).
+	struct Binding: Hashable, Sendable {
+		enum State: Hashable, Sendable {
 			/// Built before the call's branch, or forwarded.
 			case available
 			/// The property the call's branch builds, or a property of a scope it is built inside.
@@ -519,6 +563,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// The answers of the one variant a row is of, where these answer for a row (`init(answering:unavailableProperties:renameBinding:)`);
+	/// `nil` for a world's, whose columns below are by variant.
+	private let oneVariantsAnswers: (variant: VariantID, unavailableProperties: Set<Property>, renameBinding: RenameBinding?)?
 	/// By variant.
 	private let unavailablePropertiesByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.

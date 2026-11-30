@@ -88,12 +88,24 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
+  RT20-roots-over-tree one module with no mock, seam or cycle: 1,000 types in a tree of three children each, every
+                       type instantiating its children by value, and twenty roots, each instantiating the tree's
+                       first type, so every root builds all of it. 2.4.4 kept each root's tree, records and layout
+                       until the process ended, beside every root after it: 1.69 times 2.4.3's peak memory here
+                       (159 MB against 94 MB on a four-core Linux machine).
+  RT100-roots-over-tree
+                       the same with a hundred roots: 2.4.4 took 2.16 times 2.4.3's peak (562 MB against 260 MB).
   APP100x800x3         a module shaped as an app is: a root holding 60 values above a tree of 100 features, three
                        to a feature, each holding three values, and 800 leaf screens with a child each, every one
                        opened by three features drawn from a fixed seed.
   APP300x3000x3        the same at 300 features, two to a feature, and 3,000 leaf screens.
-The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), the others at the
-limits above.
+  MR20x1000-many-roots one module with no seam or mock and twenty roots, as an app with extensions writes its graph:
+                       1,000 screens in a binary tree of `Instantiator`s, each receiving `Service`, and twenty roots
+                       that each instantiate `Service` and hold an `Instantiator` of the first screen. Every other
+                       shape has one root, so a release that held each root's work until the module was done grew
+                       this shape's peak memory 1.8 times and no shape saw it.
+The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
+at 1.15 times its peak memory, the others at the limits above.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -280,6 +292,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  LPB-lifelike-chain-with-back-edges
+                               LP's chain (`shape_lifelike_chain` with `back_edges`) in which a tenth of the screens
+                               below a feature's first layer hold an `Instantiator` of a screen of a layer above,
+                               and each feature's last screen opens itself: the navigation cycles of an app, which
+                               most mock roots of the chain then enter.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -632,6 +649,8 @@ def shape_public_mock_seam_chain(depth, fan=3):
 
 # How often, in a hundred screens, a screen of `shape_lifelike_chain` has each trait.
 LIFELIKE_TRAITS = {"forwarded": 33, "sendable-worker": 25, "lazy": 30, "default-valued": 30, "optional": 15, "erased": 10, "hand-written": 40}
+# How often, in a hundred screens below the first layer, a screen of the chain with back edges opens a screen of a layer above.
+LIFELIKE_BACK_EDGES = 10
 
 
 def lifelike_declaration(attribute, name, properties, conformances="Instantiable", defaults=(), members=""):
@@ -643,7 +662,7 @@ def lifelike_declaration(attribute, name, properties, conformances="Instantiable
     return f"{attribute}\npublic final class {name}: {conformances} {{\n    public init({', '.join(parameters)}) {{\n{body}\n    }}\n\n{stored}\n{members}}}\n\n"
 
 
-def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
+def shape_lifelike_chain(features, screens=30, layers=4, seed=11, back_edges=False):
     """An app as its authors would write one: module `Core`, feature modules `F0` to `F{features-1}`, each depending
     on `Core` and on every feature before it, and `App`. A chain of fewer features is the same modules without the
     last ones, so `F4` is one module in a chain of five and in a chain of ten.
@@ -657,8 +676,14 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
     `SendableInstantiator` of a worker, a `LazilyInstantiated` formatter, a parameter with a default value, or a
     `Session` received only if available; it opens a child through an `ErasedInstantiator`; its repository receives
     the logger and the analytics client. `App`: the type that fulfills `any AnalyticsClient` and a mocked root that
-    opens every entry."""
+    opens every entry.
+
+    With `back_edges`, screens also open screens above them, as an app's screens open the one they came from: in each
+    feature a share of the screens below the first layer (`LIFELIKE_BACK_EDGES`) holds an `Instantiator` of a screen
+    of an earlier layer, and the feature's last screen opens itself, so most mock roots enter a cycle. Those draws
+    come from a stream of their own, so every other part of the graph is the chain's without them."""
     generator = random.Random(seed)
+    back_edge_generator = random.Random(seed + 1)
     drawn = lambda trait: generator.randrange(100) < LIFELIKE_TRAITS[trait]
     core = "import SafeDI\n\n"
     for service in ("Network", "Database", "Session", "ImageCache"):
@@ -709,6 +734,13 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
                     properties.append((f'@Instantiated(fulfilledByType: "Screen{feature}_{child}")', f"screen{child}Builder", "ErasedInstantiator<(), any ScreenProtocol>"))
                 else:
                     properties.append(("@Instantiated", f"screen{child}Builder", f"Instantiator<Screen{feature}_{child}>"))
+            if back_edges:
+                earlier = [other for other in range(screens) if layer_of[other] < layer_of[screen]]
+                if earlier and back_edge_generator.randrange(100) < LIFELIKE_BACK_EDGES:
+                    above = back_edge_generator.choice(earlier)
+                    properties.append(("@Instantiated", f"screen{above}BackBuilder", f"Instantiator<Screen{feature}_{above}>"))
+                if screen == screens - 1:
+                    properties.append(("@Instantiated", "sameScreenBuilder", f"Instantiator<Screen{name}>"))
             source += lifelike_declaration("@Instantiable(generateMock: true)", f"Screen{name}", properties, conformances="Instantiable, ScreenProtocol")
         entry = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Received", "logger", "Logger"),
                  ("@Received", "analytics", "any AnalyticsClient"), ("@Instantiated", "session", "Session")]
@@ -1182,6 +1214,19 @@ def shape_app(features, leaves, reach, fan, values, root_values, seed=1):
     return [("App", [], source)]
 
 
+def shape_roots_over_tree(roots, types=1000, fan=3):
+    """One module with no mock, seam or cycle: `types` types in a tree of `fan` children each, every type instantiating
+    its children by value, and `roots` roots, each instantiating the tree's first type, so every root builds all of
+    it."""
+    source = "import SafeDI\n\n"
+    for node in range(types):
+        children = [child for child in range(fan * node + 1, fan * node + fan + 1) if child < types]
+        source += declaration("@Instantiable", f"Node{node}", [("@Instantiated", f"node{child}", f"Node{child}") for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "node0", "Node0")])
+    return [("App", [], source)]
+
+
 def shape_ring(screens):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
@@ -1208,6 +1253,18 @@ def shape_ring_receiving_labels(screens, labels=400):
     return [("App", [], source)]
 
 
+def shape_many_roots(roots, types):
+    """One module with no seam or mock: `types` screens in a binary tree of `Instantiator`s, screen i opening screens
+    2i + 1 and 2i + 2, each receiving `service`, and `roots` roots that each instantiate `service` and hold an
+    `Instantiator` of screen 0, so each root's tree holds every screen."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
+    for screen in range(types):
+        children = [child for child in (2 * screen + 1, 2 * screen + 2) if child < types]
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service")] + [builder(child) for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
 SHAPES = {
     "E16-seam": lambda: shape_e(16, seam=True),
     "E24-seam": lambda: shape_e(24, seam=True),
@@ -1229,14 +1286,19 @@ SHAPES = {
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
     "ORD400-ordinary": lambda: shape_ordinary(400),
+    "RT20-roots-over-tree": lambda: shape_roots_over_tree(20),
+    "RT100-roots-over-tree": lambda: shape_roots_over_tree(100),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
+    "MR20x1000-many-roots": lambda: shape_many_roots(20, 1000),
 }
 
 # The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
 # An ordinary module and an app-shaped one are what most adopters generate, so a change that makes either slower or
 # larger by more than noise fails.
 SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
+# A module's memory must not grow with its roots: each root's work is released once its code is written.
+SHAPE_LIMITS["MR20x1000-many-roots"] = {"memory": 1.15}
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
 # (`--module-info-views-refer-to-modules`) instead of copying their declarations.
@@ -1389,6 +1451,14 @@ GROWTH_ROWS = {
     # time limit is that reading plus 15% for noise: this row is the acceptance test of a mock that calls the public
     # mock of the feature beneath, since no feature's plan may be worked out again in the module above it.
     "LP-lifelike-chain-under-the-plugin": (lambda features: shape_lifelike_chain(features), (5, 10), {"time": 2.35, "code": 2.2}, lambda features: f"F{features - 1}"),
+    # LPB: LP's chain whose screens also open screens above them, as an app's navigation does, so most mock roots
+    # enter a cycle. `F4` of five features and `F9` of ten, in a four-core container, three runs: the 2.4.4 release
+    # built from source measured 1.82 s and 3.45 s (1.90 times), 131 MB and 216 MB (1.65), and 15.7 MB and 26.4 MB of
+    # code (1.68); a tool that lays mocks out from per-type facts 2.14 s and 4.11 s (1.92), 147 MB and 249 MB (1.70),
+    # and 15.4 MB and 26.0 MB (1.68). Its limits are a doubling's. LP's `F4` writes 3.4 MB: a tenth of the screens
+    # opening a screen above makes the same module write nearly five times the code, the tree a mock root writes for
+    # each path into a cycle, listed debt.
+    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3

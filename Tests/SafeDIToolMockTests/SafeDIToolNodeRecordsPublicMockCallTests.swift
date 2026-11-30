@@ -2405,7 +2405,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.everyRefusal) == [["mockOverrideNotParentField", "sendable"]])
+		// A child of the `@Sendable` node with another parent is handed each parent's configuration, so the call's refusal
+		// is the only one.
+		#expect(reports.map(\.everyRefusal) == [["mockOverrideNotParentField"]])
 	}
 
 	@Test

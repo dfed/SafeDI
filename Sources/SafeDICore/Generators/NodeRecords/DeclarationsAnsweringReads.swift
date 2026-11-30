@@ -82,17 +82,24 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     then resolve by label and type, as its tree resolves them: each receive beneath a call reads the first
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
-	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
+	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a lazily
+	///     instantiated property or a `@Sendable` function, and each variant it visits; `nil` where it counts none.
+	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
 		// A world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable`
 		// function reads no wrapper's instance and captures nothing.
+		var declarationsScanned = 0
 		guard !rootLazilyInstantiatedInstanceProperties.isEmpty || (0..<Int32(world.declarationCount)).contains(where: { declaration in
-			!world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
+			declarationsScanned += 1
+			return !world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
 				|| world.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
 		}) else {
+			GenerationWork.record(declarationsScanned, by: step)
 			sendableFunctionCapturesWrapper = false
 			lazilyInstantiatedInstancePropertiesByVariant = []
 			return
 		}
+		var variantsVisited = 0
+		defer { GenerationWork.record(declarationsScanned + variantsVisited, by: step) }
 		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// The root's own body reads what it is handed.
 		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
@@ -111,6 +118,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		// A stack, since a tree can be as deep as the module has types.
 		var stack: [VariantID] = [world.rootVariant]
 		while let caller = stack.popLast() {
+			variantsVisited += 1
 			let callerAnsweringDeclarations = answeringDeclarations[Int(caller)] ?? []
 			let edgeFacts = world.edgeFacts(from: world.declaration(of: caller))
 			for (edgeIndex, callee) in world.calls(of: caller).enumerated() {
@@ -285,7 +293,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	}
 
 	/// Whether `property` is a wrapper that is not `Sendable`, read as itself or through its instance.
-	private static func isNonSendableWrapper(_ property: Property) -> Bool {
+	static func isNonSendableWrapper(_ property: Property) -> Bool {
 		!property.asUnwrappedProperty.propertyType.isConstant && !property.asUnwrappedProperty.propertyType.isSendable
 	}
 

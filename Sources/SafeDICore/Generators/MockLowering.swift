@@ -26,10 +26,16 @@ public enum MockLowering {
 	public struct Result: Sendable, Equatable {
 		let code: String
 		let configurations: [ConfigurationRecord]
+		/// The rows whose homes (`MockHomes`) the code calls, which the module declares in their types' extensions.
+		let calledHomeRows: [Int32]
+		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
+		let homeClaims: MockHomeClaims?
 
-		init(code: String, configurations: [ConfigurationRecord] = []) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil) {
 			self.code = code
 			self.configurations = configurations
+			self.calledHomeRows = calledHomeRows
+			self.homeClaims = homeClaims
 		}
 	}
 
@@ -41,7 +47,12 @@ public enum MockLowering {
 		let hasNodes: Bool
 		let buildsPropertyNode: Bool
 		let overridesFields: [OverridesField]
+		/// The records, none for a root laid out from its clean world, whose records the module makes once every root is
+		/// lowered, from `cleanConfigurationWalk`.
 		let configurations: [ConfigurationRecord]
+		/// For a root laid out from its clean world, the walk of its configured nodes, whose frontier positions take the
+		/// entries of the module's configuration records (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
+		var cleanConfigurationWalk: MockConfigurationWalk?
 	}
 
 	/// A configuration a node of a mock's tree is configured by: what the `SafeDIMockConfiguration` of its concrete type,

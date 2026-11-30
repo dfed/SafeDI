@@ -152,6 +152,7 @@ struct TypeFactsGraph: Sendable {
 	///   - walk: The walk of the world's declarations, which a caller that asked its cycle shape first hands on.
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), seeds: [Seed]? = nil, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
 		let graph = walk.graph
+		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		let edgeEntries = walk.edgeEntries
 		let edgeIsFill = walk.edgeIsFill
 		let fillHoles = walk.fillHoles
@@ -468,6 +469,7 @@ struct TypeFactsGraph: Sendable {
 			ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
 			properties: properties.values,
 			unwrapped: propertyFactsOfNodes.unwrapped,
+			requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] },
 			hiddenExactly: { node, insert in
 				provided(by: node, insert)
 				providesAFormRead(by: node, insert)
@@ -664,30 +666,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		bindingOffsets.append(Int32(bindings.count))
 
-		// Each node's cycle identity: the property as cycle validation sees it, by the run's ID, and the concrete type
-		// built, in first-reach order. A leaf builds no scope and closes no cycle, so its identity is its own.
-		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
-		let cycleIDs = nodes.enumerated().map { index, node -> Int32 in
-			guard node.key.leaf == .none else {
-				return cycleIdentities.id(of: CycleIdentity(property: -2 - Int32(index), concreteType: -1))
-			}
-			let property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
-			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: node.scope.concreteTypeID.raw))
-		}
-		// Twins: the first other node of a node's cycle identity, a constant and a lazy wrapper of one label and type.
-		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		var secondNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		for (index, identity) in cycleIDs.enumerated() {
-			if firstNodeByIdentity[Int(identity)] < 0 {
-				firstNodeByIdentity[Int(identity)] = Int32(index)
-			} else if secondNodeByIdentity[Int(identity)] < 0 {
-				secondNodeByIdentity[Int(identity)] = Int32(index)
-			}
-		}
-		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
-			let first = firstNodeByIdentity[Int(identity)]
-			return first == Int32(index) ? secondNodeByIdentity[Int(identity)] : first
-		}
+		let (cycleIDs, twins) = Self.cycleIdentitiesAndTwins(count: nodes.count) { nodes[$0] }
 
 		// The edges' facts.
 		var edgeFacts = [TypeFactsEdge]()
@@ -960,7 +939,11 @@ struct TypeFactsGraph: Sendable {
 			onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 			typesBeneath: typesBeneath,
 			typesDeclaredEscaping: typesDeclaredEscaping,
+			kinds: kinds,
 		)
+		frontierBuildsMockChildWithOverride = frontiers.contains { $0 != nil } ? frontiers.map { $0?.buildsMockChildWithOverride } : []
+		frontierTreeNames = frontiers.contains { $0 != nil } ? frontiers.map { $0?.treeNames } : []
+		frontierRequiredSetsBeneath = frontiers.contains { $0 != nil } ? frontiers.map { $0?.requiredSetsBeneath ?? [] } : []
 		let edgeOpens = edgeFacts.map(\.opens)
 		let answers = Self.answers(
 			of: graph,
@@ -1045,7 +1028,8 @@ struct TypeFactsGraph: Sendable {
 	/// Each answer ID's key: the answer without what a parameter carries.
 	let answerKeys: [Int32]
 
-	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares.
+	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares. -1 for
+	/// the key of a twin being built, which stands for every twin of its cycle identity.
 	let answerProperties: [Int32]
 
 	/// Each answer ID's declared kind, by its position among `Property.PropertyType.allCases`, which is not `Sendable`,
@@ -1057,6 +1041,36 @@ struct TypeFactsGraph: Sendable {
 	/// Each node's rows by value where the graph is the mock worlds' shared graph, which a mock world's top graph copies
 	/// into a frontier of it (`FrontierRows`); empty for any other graph.
 	let frontierRowsByNode: [FrontierRows]
+	/// Whether each frontier of a mock world's top graph builds a child with an override of its own, as the shared graph's
+	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
+	/// frontier.
+	let frontierBuildsMockChildWithOverride: [Bool?]
+	/// What a mock root's tree names read beneath each frontier of a mock world's top graph, as the shared graph computed it
+	/// (`FrontierRows.treeNames`), `nil` for a node of the world's own; empty for a graph with no frontier.
+	let frontierTreeNames: [FrontierRows.TreeNames?]
+
+	/// What a mock root's tree names read beneath `declaration` where it is a frontier of a mock world's top graph, a leaf
+	/// there (`FrontierRows.TreeNames`); `nil` for a declaration of the world's own and in every other graph.
+	func frontierTreeNames(of declaration: DeclarationID) -> FrontierRows.TreeNames? {
+		frontierTreeNames.isEmpty ? nil : frontierTreeNames[Int(declaration)]
+	}
+
+	/// The required receives' sets beneath each frontier of a mock world's top graph, as the mock worlds' pin columns fold
+	/// them (`FrontierRows.requiredSetsBeneath`), empty for a node of the world's own; empty for a graph with no frontier.
+	private let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
+
+	/// The required receives' sets beneath the node at `node` where it is a frontier of a mock world's top graph, which a
+	/// world's pins read in place of the shared subtree the frontier stands for (`TypeFactsMockRootPins`); else none.
+	func frontierRequiredSetsBeneath(of node: Int) -> [MockWorldsPinColumns.RequiredSet] {
+		frontierRequiredSetsBeneath.isEmpty ? [] : frontierRequiredSetsBeneath[node]
+	}
+
+	/// What a mock world's top graph answers of the parents of each of its declarations the world also reaches through a
+	/// parent of the mock worlds' shared graph (`MockWorldsSharedGraph.ParentsAcrossSharedGraph`), which its own
+	/// `parents(of:)` lacks: a frontier a shared declaration builds too, or a declaration the world keeps top that a shared
+	/// one builds. `nil` for every other declaration; empty for any other graph. Set once, when the shared graph makes the
+	/// world, from the parents it found the world reaches each shared declaration through.
+	var parentsAcrossSharedGraph = [MockWorldsSharedGraph.ParentsAcrossSharedGraph?]()
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	let variants: TypeFactsVariants
@@ -1236,7 +1250,9 @@ struct TypeFactsGraph: Sendable {
 		var answerProperties = [Int32]()
 		// Whether a wrapper answering a read only if available is in the one form the callee's subtree reads the label in.
 		var isInReadForm = [Bool]()
-		func answer(text: String, beingBuilt: Bool, madeAgain: Bool = false, keyText: String, kind: Property.PropertyType, property: Int32, inReadForm: Bool = false) -> Int32 {
+		// A key stands for every twin of a cycle identity being built where `standsForTwins`: it then carries no payload of
+		// the answer that first met it, but the constant's kind, no property and no read form, alike for every twin.
+		func answer(text: String, beingBuilt: Bool, madeAgain: Bool = false, keyText: String, kind: Property.PropertyType, property: Int32, inReadForm: Bool = false, standsForTwins: Bool = false) -> Int32 {
 			let keyID: Int32
 			if let existing = answerIDByText[keyText] {
 				keyID = existing
@@ -1247,10 +1263,10 @@ struct TypeFactsGraph: Sendable {
 				// A constant's key text is its full text, so this entry is the answer itself where the texts are equal.
 				isBeingBuilt.append(text == keyText && beingBuilt)
 				isMadeAgain.append(text == keyText && madeAgain)
-				kinds.append(kind)
-				isInReadForm.append(inReadForm)
+				kinds.append(standsForTwins ? .constant : kind)
+				isInReadForm.append(standsForTwins ? false : inReadForm)
 				keys.append(keyID)
-				answerProperties.append(property)
+				answerProperties.append(standsForTwins ? -1 : property)
 			}
 			guard text != keyText else {
 				return keyID
@@ -1358,18 +1374,20 @@ struct TypeFactsGraph: Sendable {
 			}
 			let text = "\(read.channel.name) \(declarationForms)\(beingBuilt ? " being built" : "")\(inReadForm ? " in the form read" : "")"
 			// Rule 3, case 2: a value, `LazilyInstantiated` or `SendableLazilyInstantiated` being built is one cycle
-			// identity whichever twin the path entered, which 2.4.0 builds in one function and passes no parameter. The
-			// key names the label alone, not the type and label a cycle identity names elsewhere: a node declares a label
-			// once, and a being-built answer gives no parameter whose type could tell two keys apart.
-			let keyText: String = if beingBuilt, isTwin(kind) {
-				"\(read.channel.name) twin \(bound.label) being built"
+			// identity whichever twin the path entered, which 2.4.0 builds in one function. The key names that identity's
+			// property as cycle validation sees it, the wrapper mapped to its constant, so twins share it and two
+			// declarations of one label with other types do not. It carries no property: a key's property would be that of
+			// whichever twin met it first, and a production function's parameter reads it (`TypeFactsWorld.parameterType`).
+			let isTwinBeingBuilt = beingBuilt && isTwin(kind)
+			let keyText: String = if isTwinBeingBuilt {
+				"\(read.channel.name) twin \(declaration.property.asValidatedForDependencyCycles.asSource) being built"
 			} else if kind.isConstant {
 				text
 			} else {
 				// Rule 2: a wrapper still being built is passed and made again at the call, so it keys as the wrapper.
 				"\(read.channel.name) \(declarationForms)\(inReadForm ? " in the form read" : "")"
 			}
-			return VariantBinding(answer: answer(text: text, beingBuilt: beingBuilt, keyText: keyText, kind: kind, property: property, inReadForm: inReadForm), declaration: Int32(node))
+			return VariantBinding(answer: answer(text: text, beingBuilt: beingBuilt, keyText: keyText, kind: kind, property: property, inReadForm: inReadForm, standsForTwins: isTwinBeingBuilt), declaration: Int32(node))
 		}
 		// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 		// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the
@@ -1852,6 +1870,67 @@ struct TypeFactsGraph: Sendable {
 		let concreteType: Int32
 	}
 
+	/// A declaration's key without its record: what two records of one declaration in two scope maps share.
+	private struct BuiltDeclaration: Equatable {
+		init(of key: TypeFactsDeclaration.Key) {
+			property = key.property
+			erasedToConcreteExistential = key.erasedToConcreteExistential
+			isFill = key.isFill
+			leaf = key.leaf
+			leafIndex = key.leafIndex
+		}
+
+		let property: Int32
+		let erasedToConcreteExistential: Bool
+		let isFill: Bool
+		let leaf: TypeFactsDeclaration.Leaf
+		let leafIndex: Int32
+	}
+
+	/// Each of `count` nodes' cycle identity, the property as cycle validation sees it, by the run's ID, and the concrete
+	/// type built, in first-reach order, and its twin, the first other node of its identity whose key differs in more than
+	/// its record (`BuiltDeclaration`), or -1: a constant and a lazy wrapper of one label and type, the two kinds of lazy
+	/// wrapper, or one property built erased and not, or as a fill and as a child. A leaf builds no scope
+	/// and closes no cycle, nor does a node `declaration` gives none of, so its identity is its own. The one definition of
+	/// twins, which a world's graph reads (`MockTreeNamesFromWorld.Refusal.twin`) and the mock worlds' table reads over the
+	/// union of the worlds (`MockWorldsTable`).
+	///
+	/// Two nodes of one identity whose keys differ only in their records are no twins. A tree is built over one scope
+	/// table, whose scopes are one record each, so the graph of one tree or one world never holds two such nodes: it holds
+	/// one node, which a cycle repeating it closes on through an edge. Only the union of the worlds holds two, the records
+	/// of one type in the internal mocks' scope map and in the public mocks' (`MockScopes.forMockRoot`), which no one world
+	/// reaches both of, so no tree closes a cycle from one on the other (`SafeDIToolMockWorldSharingTests`'
+	/// `…InTwoScopeMaps…` cells). Both maps intern into the generator's one `ConstructionInternerSpace`
+	/// (`DependencyTreeGenerator.internerSpace`), which never renumbers, so a raw `PropertyID` names one property in either,
+	/// as the identity above already reads it.
+	static func cycleIdentitiesAndTwins(count: Int, declaration: (Int) -> TypeFactsDeclaration?) -> (cycleIDs: [CycleID], twins: [Int32]) {
+		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
+		let cycleIDs = (0..<count).map { index -> Int32 in
+			guard let node = declaration(index), node.key.leaf == .none else {
+				return cycleIdentities.id(of: CycleIdentity(property: -2 - Int32(index), concreteType: -1))
+			}
+			let property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
+			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: node.scope.concreteTypeID.raw))
+		}
+		// Each identity's first node, and its first node whose key differs from that one's in more than its record.
+		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		var firstNodeOfOtherDeclarationByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		let builtDeclarations = (0..<count).map { declaration($0).map { BuiltDeclaration(of: $0.key) } }
+		for (index, identity) in cycleIDs.enumerated() {
+			let first = firstNodeByIdentity[Int(identity)]
+			if first < 0 {
+				firstNodeByIdentity[Int(identity)] = Int32(index)
+			} else if firstNodeOfOtherDeclarationByIdentity[Int(identity)] < 0, builtDeclarations[index] != builtDeclarations[Int(first)] {
+				firstNodeOfOtherDeclarationByIdentity[Int(identity)] = Int32(index)
+			}
+		}
+		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
+			let first = firstNodeByIdentity[Int(identity)]
+			return builtDeclarations[index] == builtDeclarations[Int(first)] ? firstNodeOfOtherDeclarationByIdentity[Int(identity)] : first
+		}
+		return (cycleIDs, twins)
+	}
+
 	/// The node an edge leaves.
 	static func source(ofEdge edge: Int, in graph: OrderedGraph<TypeFactsDeclaration>) -> Int {
 		// Edges are in node order, so the source is the first node whose edges end after the edge: a node with no edges
@@ -1899,7 +1978,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// How the declaration's type comes to exist: a fill, a call of another module's seam or public mock, in a mock's world
 	/// the type's hand-written mock, else its initializer. A leaf builds no type, and reads as `initializer`.
-	private static func construction(of node: TypeFactsDeclaration, forMockGeneration: Bool) -> TypeFactsConstruction {
+	static func construction(of node: TypeFactsDeclaration, forMockGeneration: Bool) -> TypeFactsConstruction {
 		let scope = node.scope
 		if node.key.isFill {
 			return .fill
@@ -2159,7 +2238,7 @@ struct TypeFactsGraph: Sendable {
 		}
 	}
 
-	private static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
+	static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
 		guard node.key.leaf == .none, let property = node.property else { return .none }
 		switch property.propertyType {
 		case .constant:
