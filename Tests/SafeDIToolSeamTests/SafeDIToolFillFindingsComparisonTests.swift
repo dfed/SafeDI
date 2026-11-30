@@ -173,9 +173,47 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declinesRootNamingReason_whenFillHoldsCallOfSeam() async {
-		// `Live` builds `Panel`, another seam of `Feat`, so the fill of `api` holds a call, whose values the world does not
-		// make yet: it answers nothing of `Root`, and the tree's finding is the tree's alone.
+	mutating func generate_answersFindingAtCallOfSeam_whenFillHoldsCallThatPassesValueCycleDeclaresAgain() async {
+		// `Live` builds `Panel`, another seam of `Feat`, which receives `cache`: the call inside the fill of `api` passes it on,
+		// so the fill reads the `cache` that `Screen` declares again on the cycle, at the call.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			otherSeam: """
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+			    init(cache: Cache, store: Cache) {
+			        self.cache = cache
+			        self.store = store
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let store: Cache
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(ofRoot.map(\.declined) == [nil, nil])
+		#expect(ofRoot.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(ofRoot.flatMap(\.facts) == ofRoot.flatMap(\.tree))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersFindingOfFillsOwnReceiveAlone_whenFillOfCallInsideFillBindsValueItsTypeReceives() async {
+		// `Live` builds `Panel`, another seam of `Feat`, whose place `tool` `LiveTool` fills. `LiveTool` receives `cache`, a
+		// field of that place, so that receive never leaves the fill of `api`, whose cycle declares `cache` again: only
+		// `Live`'s own receive of `cache` is a finding.
 		let comparisons = await fillFindingsComparisons(
 			homeAttribute: "@Instantiable(generateDependencyTree: true)",
 			rootAttribute: "@Instantiable(isRoot: true)",
@@ -190,21 +228,60 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			    @Received let cache: Cache
 			    @Instantiated let panel: Panel
 			}
-			""",
-			otherSeam: """
-			@Instantiable(generateDependencyTree: true)
-			public final class Panel: Instantiable {
-			    init(store: Cache) {
-			        self.store = store
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Tool).self])
+			public final class LiveTool: Instantiable, Tool {
+			    public init(cache: Cache) {
+			        self.cache = cache
 			    }
 
-			    @Instantiated let store: Cache
+			    @Received let cache: Cache
+			}
+			""",
+			otherSeam: """
+			public protocol Tool {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+			    init(cache: Cache, tool: any Tool) {
+			        self.cache = cache
+			        self.tool = tool
+			    }
+
+			    @Instantiated public let cache: Cache
+			    @Instantiated let tool: any Tool
 			}
 			""",
 		)
 		let ofRoot = comparisons.filter { $0.root == "Root" }
-		#expect(ofRoot.map(\.declined) == ["a fill holds a call", "a fill holds a call"])
+		#expect(ofRoot.map(\.declined) == [nil, nil])
 		#expect(ofRoot.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(ofRoot.flatMap(\.facts) == ofRoot.flatMap(\.tree))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesRootNamingReason_whenCallInsideFillPassesEnclosingFillOn() async {
+		// `Live` builds `Home` again, so the call inside the fill of `api` passes that fill on: what such a call hides from
+		// the fill is not the world's to answer yet.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, homeBuilder: Instantiator<Home>) {
+			        self.cache = cache
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(Set(ofRoot.map(\.declined)) == ["a call inside a fill passes an enclosing fill on"])
 		#expect(ofRoot.flatMap(\.facts) == [])
 	}
 
@@ -267,7 +344,7 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 	@Test
 	func issues_isEmpty_whenWorldDeclinesRoot() {
 		let finding = FillFindingsComparison.Finding(kindName: "fieldNotReadable", diagnostics: ["File.swift:1:1: error: unreadable"])
-		#expect(FillFindingsOracle.issues(of: FillFindingsComparison(root: "Root", answeredKindNames: ["fieldNotReadable"], tree: [finding], facts: [], declined: "a fill holds a call")) == [])
+		#expect(FillFindingsOracle.issues(of: FillFindingsComparison(root: "Root", answeredKindNames: ["fieldNotReadable"], tree: [finding], facts: [], declined: "a route hands a fill a memo")) == [])
 	}
 
 	@Test
