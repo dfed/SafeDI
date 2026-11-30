@@ -15165,8 +15165,22 @@ enum GraphFuzzerToolOutcome: Equatable {
 		switch (outcome, otherOutcome) {
 		case let (.rejected(diagnostics), .rejected(otherDiagnostics)):
 			return diagnosticEntries(of: reduce(diagnostics)) == diagnosticEntries(of: reduce(otherDiagnostics)) ? [] : [GraphFuzzerOutcomeDifference(aspect: .diagnostics)]
-		case let (.accepted(generatedFiles, warnings), .accepted(otherGeneratedFiles, otherWarnings)):
+		case let (.accepted(acceptedFiles, warnings), .accepted(otherAcceptedFiles, otherWarnings)):
 			var differences = [GraphFuzzerOutcomeDifference]()
+			// Under a renaming, a home of a type with no mock of its own sits in the file of the first of its callers in source
+			// order, which follows the files' names where two callers are twins: each module's such homes are compared as one
+			// set across its files, the same texts the same number of times, and every other line per file.
+			var generatedFiles = acceptedFiles
+			var otherGeneratedFiles = otherAcceptedFiles
+			if renaming != nil {
+				let (files, homes) = GraphFuzzerHostedHomes.separatingHomesOfTypesWithNoMock(from: acceptedFiles, reduce: reduce)
+				let (otherFiles, otherHomes) = GraphFuzzerHostedHomes.separatingHomesOfTypesWithNoMock(from: otherAcceptedFiles, reduce: reduce)
+				generatedFiles = files
+				otherGeneratedFiles = otherFiles
+				for module in Set(homes.keys).union(otherHomes.keys).sorted() where homes[module] != otherHomes[module] {
+					differences.append(GraphFuzzerOutcomeDifference(aspect: .mockCode, fileName: module.isEmpty ? "the homes written for types with no mock of their own" : "the homes module \(module) writes for types with no mock of their own"))
+				}
+			}
 			lazy var mockDifference = GraphFuzzerMockDifference(generatedFiles: generatedFiles, otherGeneratedFiles: otherGeneratedFiles, renaming: renaming, instantiableTypeNames: fixture?.instantiableTypeNames ?? [])
 			if Set(generatedFiles.keys) != Set(otherGeneratedFiles.keys) {
 				differences.append(GraphFuzzerOutcomeDifference(aspect: .generatedFileNames))
@@ -18210,7 +18224,10 @@ enum GraphFuzzerOracle {
 		// The call of `addingPlacesOfOneCaseShapes`' seam must build one fill for its case
 		// (`placesJudgedByAnotherPlacesFillFailure`).
 		let (fillsOfCallsStream, fillsOfCallsContinuation) = AsyncStream.makeStream(of: SeamFillSharing.FillsOfCall.self)
-		let (((firstRun, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
+		// A base corpus graph the tool accepts is run again as its value-oracle fixture (below), whose R6 check reads the
+		// homes of both runs' mocks put back inline, from the claims each run records (`GraphFuzzerRestoredHomes`).
+		let runsValueOracle = compileVerificationIsEnabled && GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty && fixture.modules == nil
+		let (((firstRunAndClaims, placeLevelDisagreements), placeFacts), rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
 			try await collectingPlaceFacts(during: {
 				try await collectingPlaceLevelDisagreements(comparesLastSettlingPassOnly: comparesLastSettlingPassOnly, during: {
 					try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
@@ -18219,12 +18236,13 @@ enum GraphFuzzerOracle {
 						}
 					}) {
 						try await SeamFillSharing.$observer.withValue(TaskLocalFunction { fillsOfCallsContinuation.yield($0) }) {
-							try await toolRun(of: fixture)
+							try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
 						}
 					}
 				})
 			})
 		})
+		let (firstRun, drawnHomeClaims) = firstRunAndClaims
 		let firstOutcome = firstRun.outcome
 		fillsOfCallsContinuation.finish()
 		var fillsOfCalls = [SeamFillSharing.FillsOfCall]()
@@ -18287,18 +18305,20 @@ enum GraphFuzzerOracle {
 		// A base corpus graph the tool accepts is run again as its value-oracle fixture, whose root mocks and mirrors the
 		// value oracle compares with their production builds (`valueFailures`).
 		var valueOracle: GraphFuzzerValueOracleRun?
-		if compileVerificationIsEnabled, GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty, fixture.modules == nil, case let .accepted(generatedFiles, _) = firstOutcome {
+		if runsValueOracle, case let .accepted(generatedFiles, _) = firstOutcome {
 			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles)
-			let outcome = try await plan.modelFailures.isEmpty ? toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) : nil
+			let (valueOracleOutcome, valueOracleHomeClaims) = plan.modelFailures.isEmpty
+				? try await collectingHomeClaims(if: true) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
+				: (nil, [:])
 			// Where mock roots are laid out from node records, the fixture is generated again with every mock built by the
 			// tree, whose mocks are 2.4.4's, which the records' mocks must match in values and creation order. That run's
 			// mock roots are none of the run observed, so it reports to no observer.
-			let treeOutcome = outcome != nil && NodeRecordsChecks.laysOutMockRoots
+			let treeOutcome = valueOracleOutcome != nil && NodeRecordsChecks.laysOutMockRoots
 				? try await NodeRecordsObservation.$observer.withValue(nil) {
 					try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
 				}
 				: nil
-			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: outcome, treeOutcome: treeOutcome)
+			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, drawnHomeClaims: drawnHomeClaims, valueOracleHomeClaims: valueOracleHomeClaims, treeOutcome: treeOutcome)
 		}
 		// A graph with a hole drawn with a second place of it is run again without that place, which must leave every builder
 		// label and case name the tool generates as it is (`holeNameStabilityFailure`). Regenerated from the seed, so only a
@@ -18425,6 +18445,25 @@ enum GraphFuzzerOracle {
 	///     seam or public mock would.
 	///   - discardingStoredSeamSignatures: Whether each module of a graph split across modules computes the signatures of
 	///     the seams it calls from the declarations, rather than reading them from their modules' `.safedi` files.
+	/// What `body` returns, with the claims of each `mock()` that calls homes the tool recorded while it ran
+	/// (`MockHomeClaimsObservation`), by the mocked type's spelling; none where `collects` is `false`, so a run that reads
+	/// none computes none.
+	static func collectingHomeClaims<T>(if collects: Bool, during body: () async throws -> T) async throws -> (T, [String: MockHomeClaims]) {
+		guard collects else { return try await (body(), [:]) }
+		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
+		let value = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body()
+		}
+		continuation.finish()
+		var claimsByType = [String: MockHomeClaims]()
+		for await claims in stream {
+			for (type, claim) in claims {
+				claimsByType[type.asSource] = claim
+			}
+		}
+		return (value, claimsByType)
+	}
+
 	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false) async throws -> GraphFuzzerToolOutcome {
 		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures).outcome
 	}
@@ -19644,5 +19683,56 @@ enum GeneratedTextDelimiters {
 			end += 1
 		}
 		return end
+	}
+}
+
+/// The homes a module hosts for types with no mock of their own (`MockHomes.declarationsByHost(callers:selfHostedTypes:)`),
+/// which the renaming oracle compares as one set per module rather than per file.
+enum GraphFuzzerHostedHomes {
+	/// `files` with each home extension of a type that has no mock file of its own taken out, and the extensions taken out,
+	/// each reduced by `reduce`, sorted, by module: a module's files are those whose names share what precedes their first `/`,
+	/// and the files of a run of one module name none.
+	/// A `#if` block left holding nothing is taken out with them.
+	static func separatingHomesOfTypesWithNoMock(from files: [String: String], reduce: (String) -> String) -> (files: [String: String], homesByModule: [Substring: [String]]) {
+		let mockFileSuffix = "+SafeDIMock.swift"
+		let mockedTypes = Set(files.keys.compactMap { name -> Substring? in
+			let fileName = name.split(separator: "/").last ?? Substring(name)
+			return fileName.hasSuffix(mockFileSuffix) ? fileName.dropLast(mockFileSuffix.count) : nil
+		})
+		var separated = [String: String]()
+		var homesByModule = [Substring: [String]]()
+		for (name, code) in files {
+			let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
+			var kept = [Substring]()
+			var index = 0
+			while index < lines.count {
+				let line = lines[index]
+				if line.hasPrefix("extension "), line.hasSuffix(" {"), index + 1 < lines.count, lines[index + 1].contains("static func __safeDI_mockBuilder("), !mockedTypes.contains(line.dropFirst("extension ".count).dropLast(" {".count)), let end = lines[index...].firstIndex(of: "}") {
+					homesByModule[name.contains("/") ? name.prefix { $0 != "/" } : "", default: []].append(reduce(lines[index...end].joined(separator: "\n")))
+					index = end + 1
+					// The blank line that separated it from the next extension of its block.
+					if index < lines.count, lines[index].isEmpty, index + 1 < lines.count, lines[index + 1].hasPrefix("extension ") {
+						index += 1
+					}
+					continue
+				}
+				kept.append(line)
+				index += 1
+			}
+			// A conditional block whose extensions were all taken out, with the blank line before it.
+			var compacted = [Substring]()
+			for line in kept {
+				if line == "#endif", compacted.last?.hasPrefix("#if ") == true {
+					compacted.removeLast()
+					if compacted.last?.isEmpty == true {
+						compacted.removeLast()
+					}
+					continue
+				}
+				compacted.append(line)
+			}
+			separated[name] = compacted.joined(separator: "\n")
+		}
+		return (separated, homesByModule.mapValues { $0.sorted() })
 	}
 }

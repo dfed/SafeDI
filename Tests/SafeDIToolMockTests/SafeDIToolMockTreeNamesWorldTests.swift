@@ -674,13 +674,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "flatReceivedParameters") == "shared: any Service = none for shared: any Service")
 	}
 
-	// MARK: Refused
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenTreeReceivesValueTheMockedTypeForwards() async throws {
+	mutating func treeNames_equalTreesNames_whenTreeReceivesValueTheMockedTypeForwards() async throws {
 		// `Child` receives the `name` `Root` forwards, which the mock root binds as `mock()`'s forwarded parameter and so
-		// never among what it binds of its tree's receives: the world has no spelling of it to hand the signature.
+		// never among what it binds of its tree's receives: the world takes the receive's own spelling, which the
+		// classification reads as forwarded, as it reads the tree's.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -704,9 +703,13 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == "spelling")
-		#expect(report.fields == [])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "forwardedParameters") == "name: String = none for name: String")
+		#expect(report.worldValue(of: "flatReceivedParameters") == "")
 	}
+
+	// MARK: Refused
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1124,7 +1127,8 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenTreeCallsAnotherModulesPublicMock() async throws {
+	mutating func treeNames_answers_whenTreeCallsAnotherModulesPublicMockThatBindsNothing() async throws {
+		// The call fills no builder, passes none up and receives nothing only if available, so the world names it as a leaf.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -1160,7 +1164,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		let reports = try await observingReports { filesToDelete in
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["callOrPlace"])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
 	}
 
 	// MARK: Private
