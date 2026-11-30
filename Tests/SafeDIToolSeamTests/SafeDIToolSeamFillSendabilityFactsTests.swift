@@ -153,7 +153,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let credential: Credential", "@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
 		]
 		let report = try await Self.report(ofRoot: "Root") {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
@@ -185,7 +186,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			let report = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await Self.report(ofRoot: "Root") {
-					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
 				}
 			}
 			continuation.finish()

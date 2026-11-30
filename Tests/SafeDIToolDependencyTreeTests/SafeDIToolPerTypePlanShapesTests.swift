@@ -1094,7 +1094,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		""")
 
 		#expect(choices == [:])
-		#expect(rootsLaidOutFromNodeRecords == ["Worker", "Root"])
+		// Roots are generated concurrently, so their reports come in no set order.
+		#expect(rootsLaidOutFromNodeRecords.sorted() == ["Root", "Worker"])
 	}
 
 	@Test
@@ -3418,12 +3419,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		continuation.finish()
 		reportContinuation.finish()
 		rootsLaidOutFromNodeRecords = []
-		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
 		for await report in reportStream where report.isLaidOutFromNodeRecords {
 			rootsLaidOutFromNodeRecords.append(report.root)
-			if let texts = report.comparedTexts {
-				textsOfRootsLaidOutFromNodeRecords.append(texts)
-			}
 		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {
@@ -3437,12 +3434,6 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
 			)
 			#expect(output.dependencyTreeFiles != todaysOutput.dependencyTreeFiles)
-		} else {
-			// Node records take such a root in every run, so today's tree is the one built beside them for the comparison.
-			#expect(textsOfRootsLaidOutFromNodeRecords.count == rootsLaidOutFromNodeRecords.count)
-			for texts in textsOfRootsLaidOutFromNodeRecords {
-				#expect(texts.nodeRecords != texts.tree)
-			}
 		}
 		return (choices, output.dependencyTreeFiles)
 	}
@@ -3499,12 +3490,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		continuation.finish()
 		reportContinuation.finish()
 		rootsLaidOutFromNodeRecords = []
-		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
 		for await report in reportStream where report.isLaidOutFromNodeRecords {
 			rootsLaidOutFromNodeRecords.append(report.root)
-			if let texts = report.comparedTexts {
-				textsOfRootsLaidOutFromNodeRecords.append(texts)
-			}
 		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {
