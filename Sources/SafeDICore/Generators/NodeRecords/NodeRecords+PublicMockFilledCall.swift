@@ -146,7 +146,7 @@ struct PublicMockFilledCallRecords: Sendable {
 		}
 		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, facts: allFacts, in: world) else { throw .fillReadsCallersOwnValue }
 		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
-		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
+		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsPublicMockCall }
 		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then
 		// in `Property` order, as `ScopeGenerator.publicMockLevelFunctions` chooses it.
 		var callerReadFormsByLabel = [String: [Property: (field: SeamSignature.Hole.Field, argument: String)]]()

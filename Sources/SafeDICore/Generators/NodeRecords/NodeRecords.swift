@@ -68,14 +68,29 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fill
 	/// The node's call fills a place of another module's public mock.
 	case fillPublicMockCall
-	/// The node's call fills a place, and a fill encloses it.
-	case fillInsideFill
+	/// The node's call fills a place, and a call whose fill encloses it reaches a level it reaches too, whose function it
+	/// re-enters by name (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`): form A of
+	/// `lanes/public-mock-calls/call-roots/fill-holds-call-design-1130.md`, outside every `@Sendable` function.
+	case fillReentersEnclosingCall
+	/// As `fillReentersEnclosingCall`, where some route builds the call inside a `@Sendable` function, which makes the
+	/// enclosing call's functions it reuses `@Sendable` too.
+	case fillReentersEnclosingCallInSendableFunction
 	/// The node's call fills a place, and is on a cycle.
 	case fillCycleMember
 	/// The node's call fills a place, and is reached on more than one route, whose caller's declarations may differ.
 	case fillCallSeveralVariants
-	/// A fill of the node's call makes a call of a seam or a public mock, which may re-enter the call's levels.
-	case fillHoldsCall
+	/// A fill's tree of the node's call holds a seam call that re-enters the call's levels and fills a place: form A, the
+	/// enclosing call's side of `fillReentersEnclosingCall`.
+	case fillHoldsReenteringFill
+	/// A fill's tree of the node's call holds a seam call that re-enters the call's levels and passes a place up, which hands
+	/// the fill's level struct on: form B.
+	case fillHoldsReenteringPassUp
+	/// A fill's own node of the node's call is a seam call that passes a place up: form C.
+	case fillNodeCallsSeamPassingUp
+	/// A fill's own node of the node's call is a seam call passed a builder, every one of which it fills: form C.
+	case fillNodeCallsSeamFilling
+	/// A fill of the node's call holds a call of a public mock, at its node or beneath it: form D.
+	case fillHoldsPublicMockCall
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
 	case fillFinding
@@ -290,6 +305,8 @@ protocol NodeRecordCycleFacts {
 /// The route the root's body first reaches a declaration by.
 protocol NodeRecordRouteFacts {
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
+	/// Whether some route builds `declaration` inside a `@Sendable` function: its own, or one around it.
+	func isBuiltInsideSendableFunction(_ declaration: DeclarationID) -> Bool
 }
 
 /// The fills a world's seam calls pass, and the fields each binds: what a seam call's fill levels read.
