@@ -6207,6 +6207,32 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFillOfFulfillerThatRenames_whenNodeRecordsRecordFilledCalls() async throws {
+		// `DefaultUserService`, the fill, renames `analytics`: its rename is a node of its own, which the rename's claim
+		// lays out, so the fill's own node is laid out as its type's initializer builds it, as the tree writes it.
+		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: [#"@Received(fulfilledByDependencyNamed: "analytics", ofType: Analytics.self) let renamedAnalytics: Analytics"#])]
+		let modules = Self.modules(feature: Self.canonicalFeature, app: fulfillers + [Self.canonicalRoot])
+		let treeOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var rootReports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Root" && report.placesDraftDifferences == nil {
+			rootReports.append(report)
+		}
+		#expect(output.modules["App"]?.generatedFiles == treeOutput.modules["App"]?.generatedFiles)
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenFillReadsSiblingThatRequiresHolesCarrier() async {
 		// H3, H7 (2)(2): `Badge` requires `profile`, which holds the hole, so `Service` builds it after `profile` and the
 		// struct does not carry it; `DefaultUserService` receives it only if available.
