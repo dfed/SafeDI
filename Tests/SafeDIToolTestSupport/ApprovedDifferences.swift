@@ -586,8 +586,7 @@ enum RenameByTypeRewrite {
 					searchStart = range.upperBound
 					let before: Character? = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
 					guard before.map(isIdentifierCharacter) != true else { continue }
-					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])) else { return false }
-					guard arguments.count == labels.count else { return false }
+					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])), arguments.count == labels.count else { return false }
 					// A call `otherText` makes too, with the same arguments, hands the same values on both sides.
 					let spelledName = name.replacingOccurrences(of: "__declaration[0-9]+(__nil[0-9]+)?$", with: "", options: .regularExpression)
 					guard !otherCalls.contains(spelledName + "(" + arguments.joined(separator: ", ") + ")") else { continue }
