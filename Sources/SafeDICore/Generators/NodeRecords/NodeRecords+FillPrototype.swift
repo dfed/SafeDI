@@ -198,7 +198,7 @@ enum FillPrototype {
 						switch read.channel {
 						case .value, .optional, .optionalValue, .fill:
 							readLabels.insert(world.labelTexts[Int(read.label)])
-						case .alias, .madeAgain, .mock, .carrier, .family, .override:
+						case .alias, .madeAgain, .mock, .optionalRename, .carrier, .family, .override:
 							break
 						}
 					}
