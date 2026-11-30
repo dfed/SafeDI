@@ -149,11 +149,10 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_callsFunctionOfTwinPlanNamesAndPlanNamesNoTwins_whenConstantTwinIsOffCycleOfLazyTwin() async throws {
-		// `Root` builds `home: Home` and `Panel` builds `home: LazilyInstantiated<Home>`: one identity, so the order shadow
-		// names them twins. The plan's twins are declarations of one component, and `Root`'s constant is off the cycle
-		// `Panel`'s wrapper is on, so the plan names none. `Panel`'s call of the value runs the function of `Root`'s
-		// constant, the twin its path is building, as the plan's call does.
+	mutating func generate_observesNoTwins_whenNodeRecordsLayOutConstantTwinOffCycleOfLazyTwin() async throws {
+		// `Root` builds `home: Home` and `Panel` builds `home: LazilyInstantiated<Home>`: one identity. `Panel`'s call of
+		// the value closes on `Root`'s constant, the twin its path is building, in the records' walk as in today's tree,
+		// so the root is laid out from its records and neither the order shadow nor a plan is asked about twins.
 		var observations = [TwinObservation]()
 		let (stream, continuation) = AsyncStream.makeStream(of: TwinObservation.self)
 		try await TwinIdentityObservation.$observer.withValue(TaskLocalFunction { root, shadowsTwinValues, plansTwinValues, callsOfOtherFunction in
@@ -187,9 +186,7 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 			observations.append(observation)
 		}
 
-		#expect(observations == [
-			TwinObservation(root: "Root", shadowsTwinValues: ["Home as home: Home"], plansTwinValues: [], callsOfOtherFunction: []),
-		])
+		#expect(observations == [])
 	}
 
 	@Test

@@ -251,11 +251,10 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_callsFunctionOfTwinPathIsBuilding_whenLazilyInstantiatedDependencyClosesCycleOnConstant() async throws {
+	mutating func generate_plansNoBodies_whenNodeRecordsLayOutLazilyInstantiatedDependencyClosingCycleOnConstant() async throws {
 		// `Root` and `Detail` build `home: Home` and `Panel` builds `home: LazilyInstantiated<Home>`, twins: `Panel`'s
-		// closes the cycle on the function of `Root`'s constant, the twin its path is building. The plan's call there is
-		// of that property, beneath `Panel`'s declarations, as today's place for the call is: a second body of `Home`,
-		// since the nearest declaration of `home` there is `Panel`'s. `Detail`'s call is answered as `Root`'s is.
+		// closes the cycle on the function of `Root`'s constant, the twin its path is building. The records' walk closes
+		// it there too, so the root is laid out from its records before any plan is made.
 		var plans = [Plan]()
 		let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, bodiesOfPlan, todaysBodiesPlanLacks, twinValues in
@@ -294,19 +293,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 		for await plan in stream {
 			plans.append(plan)
 		}
-		#expect(plans == [
-			Plan(
-				root: "Root",
-				bodiesOfPlan: [
-					"Home as home: Home [home = home: Home, being built] [building home: Home]",
-					"Detail as detailBuilder: Instantiator<Detail> [detailBuilder = detailBuilder: Instantiator<Detail>, being built] [building home: Home]",
-					"Panel as panelBuilder: Instantiator<Panel> [panelBuilder = panelBuilder: Instantiator<Panel>, being built] [building home: Home]",
-					"Home as home: Home [home = home: LazilyInstantiated<Home>, being built] [building home: Home]",
-				],
-				todaysBodiesPlanLacks: [],
-				twinValues: ["Home as home: Home"],
-			),
-		])
+		#expect(plans == [])
 	}
 
 	@Test
