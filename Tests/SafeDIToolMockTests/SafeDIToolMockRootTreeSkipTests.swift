@@ -755,6 +755,98 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall() async throws {
+		// Every root calls `Screen`'s mock with the same fill, so the call and the fill's tree are records every root's world
+		// reaches. The module's mock graphs (the shared graph, each world's top graph, each world built whole to name a root)
+		// share one store of record facts, which the lowering reads frozen, so each root added makes the facts of its own
+		// record alone, and no lowering makes one the store lacks.
+		func work(rootCount: Int) async throws -> (made: Int, missing: Int, reports: [MockRootTreeSkipReport]) {
+			let roots = (0..<rootCount).map { index in
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root\(index): Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+
+				    @Instantiated let screen: Screen
+				}
+				"""
+			}.joined(separator: "\n\n")
+			let modules = [
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+				import SafeDI
+
+				public protocol Service {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(service: Service) {
+				        self.service = service
+				    }
+
+				    @Instantiated let service: Service
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+				import Feed
+				import SafeDI
+
+				\(roots)
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+
+				@Instantiable
+				public final class Store: Instantiable {
+				    public init(cache: Cache) {
+				        self.cache = cache
+				    }
+
+				    @Instantiated let cache: Cache
+				}
+
+				@Instantiable
+				public final class Cache: Instantiable {
+				    public init() {}
+				}
+				"""], dependencies: ["Feed"]),
+			]
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+					}
+				}
+			}
+			workContinuation.finish()
+			var made = 0
+			var missing = 0
+			for await work in workStream {
+				if work.step == .makingRecordFacts {
+					made += work.elementCount
+				} else if work.step == .makingRecordFactsMissingFromModule {
+					missing += work.elementCount
+				}
+			}
+			return (made, missing, reports.filter { $0.root.hasPrefix("Root") })
+		}
+		let fewer = try await work(rootCount: 20)
+		let more = try await work(rootCount: 21)
+		#expect(more.reports.sorted { $0.root < $1.root } == (0..<21).map { MockRootTreeSkipReport(root: "Root\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) }.sorted { $0.root < $1.root })
+		// The record of the root added.
+		#expect(more.made - fewer.made == 1)
+		#expect(more.missing == 0)
+	}
+
+	@Test
 	mutating func mock_buildsTreesAfterAll_whenTwoCallsOfEachRootFillBuildersOfOneType() async throws {
 		// `Screen`'s and `Panel`'s builders of `Service` are one family of `mock()`'s builders, which the world names, and
 		// both calls' parts are made in the first root's world; the records then refuse two fills that build one type, whose

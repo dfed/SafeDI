@@ -137,7 +137,7 @@ public struct GenerationWork: Sendable {
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
+		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
 		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
@@ -158,7 +158,7 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
-		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`):
+		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
 		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
 		/// subtree with its column's bit (`MockWorldJoin`).
 		case scanningMockWorldForErased
@@ -310,6 +310,12 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
 		/// member of a cycle again only once a member it builds grew.
 		case foldingMockRootWorldAnswers
+		/// Making a record's facts (`TypeFactsRecordFacts.ByRecord`): once per record for each store, so once per record
+		/// for the module's mock graphs, which share one store, however many worlds reach the record.
+		case makingRecordFacts
+		/// Making, in a lowering task, the facts of a record the module's frozen store lacks
+		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
+		case makingRecordFactsMissingFromModule
 	}
 
 	/// The step that did the work.
