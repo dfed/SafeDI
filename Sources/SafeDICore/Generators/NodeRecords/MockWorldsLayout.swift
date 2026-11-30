@@ -130,7 +130,7 @@ extension MockWorldsSharing {
 	/// Where `sharing` leaves some world out of the rows, the pre-pass made with every world laid out and its pass of rows,
 	/// from which the clean lowering's oracle lays out a root left out without homes, as the module did before any world
 	/// was left out: no work of generation's.
-	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: MockWorldsActorScan?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
+	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
 		guard let sharing, sharing.isLaidOut.contains(false), let graphs, let actorScan else { return nil }
 		return GenerationWork.$observer.withValue(nil) {
 			let everyWorld = MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
@@ -142,7 +142,7 @@ extension MockWorldsSharing {
 extension MockLowering {
 	/// Whether the mock of `instantiable`, whose tree `root` leaves unbuilt and which is named `names`, is one call of its
 	/// own type's home wherever the module's rows give that type a home it may call (`mayCallOwnHome(capturing:homeAttributes:of:)`) and its
-	/// world's actor scan reads no field of a configuration of the `Sendable` form beneath an actor: its `mock()` takes and
+	/// world's actor fold reads no field of a configuration of the `Sendable` form beneath an actor: its `mock()` takes and
 	/// binds nothing beside its overrides (`NodeRecords`' own-home statements). What the root's lowering reads to call its
 	/// home and what the mock worlds' pre-pass reads to leave the root's world out of the rows
 	/// (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:adding:)`), so the two never disagree; read from the

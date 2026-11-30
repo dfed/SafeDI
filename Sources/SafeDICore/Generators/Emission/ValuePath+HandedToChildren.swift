@@ -31,13 +31,15 @@ extension ValuePath {
 			members.append(name)
 			current = base.value
 		}
+		let resolved: ValuePath
 		switch current {
 		case .rootDeclaration(ReservedName.handedToChildrenByPlacingBody):
-			var resolved = handed
-			for member in members.reversed() {
-				resolved = .member(member, of: resolved)
-			}
-			return resolved
+			resolved = handed
+		// A field of the configuration stored as a closure is called where the node is built
+		// (`NodeRecords.mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`), so the term is beneath the call,
+		// itself beneath no more than the member reads above it.
+		case let .call(name, base, arguments, argumentsWrapper):
+			resolved = .call(name, of: base.resolvingHandedToChildrenByPlacingBody(to: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
 		// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
 		// place, calls the field of its configuration that makes the called mock's overrides
 		// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
@@ -51,27 +53,22 @@ extension ValuePath {
 					segment
 				}
 			})
-		// A call of a field of the configuration, an `@autoclosure` default the type is built with, reads the field
-		// through the term: a node built in a `@Sendable` builder function reads its configuration from the local that
-		// function's extractor binds, so the field the call reads resolves too.
-		case let .call(name, of: base, arguments: arguments, argumentsWrapper: argumentsWrapper) where members.isEmpty:
-			return .call(name, of: base.resolvingHandedToChildrenByPlacingBody(to: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
-		// No record holds the term beneath any other splice: a record reads its configuration's field
-		// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
-		// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
-		// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
-		// argument instead, but for the call above, inside a `@Sendable` builder function.
+		// No record holds the term beneath any other splice or path.
 		// The loop above leaves no member read.
 		case .memberRead,
 		     .rootDeclaration,
 		     .read,
 		     .passedArgument,
-		     .call,
 		     .implicitMemberCall,
 		     .emptyInitialization,
 		     .spliced:
 			return self
 		}
+		var wrapped = resolved
+		for member in members.reversed() {
+			wrapped = .member(member, of: wrapped)
+		}
+		return wrapped
 	}
 }
 
@@ -89,13 +86,16 @@ extension ConstructionAlternative {
 	/// The alternative with `.handedToChildrenByPlacingBody` resolved to `handed`
 	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`) in its closure and in each value that must be absent.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ConstructionAlternative {
-		ConstructionAlternative(
+		var alternative = ConstructionAlternative(
 			closure: closure.resolvingHandedToChildrenByPlacingBody(to: handed),
 			bindingName: bindingName,
 			requiresAbsent: requiresAbsent.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			use: use,
 			resultWrapper: resultWrapper,
 		)
+		alternative.positionsCalledWithArgumentAsRead = positionsCalledWithArgumentAsRead
+		alternative.argumentsMadeOfOtherArguments = argumentsMadeOfOtherArguments
+		return alternative
 	}
 }
 
@@ -112,6 +112,22 @@ extension BuiltPlaceRecord {
 			alternatives: sharingFields.alternatives.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			argumentValues: sharingFields.argumentValues.mapValues { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			functionReturnType: sharingFields.functionReturnType,
+		)
+		return record
+	}
+}
+
+extension AliasPlaceRecord {
+	/// The record with `.handedToChildrenByPlacingBody` resolved to `handed` in the call it writes where its place is
+	/// (`InPlaceCall`), whose function captures the configuration of the body that holds it. A record with no such call
+	/// is itself.
+	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> AliasPlaceRecord {
+		guard let call else { return self }
+		var record = self
+		record.call = InPlaceCall(
+			record: call.record.resolvingHandedToChildrenByPlacingBody(to: handed),
+			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
+			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
 		)
 		return record
 	}

@@ -175,7 +175,7 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// `Badge` is built inside `first`, before `session`, which requires `first`, and inside `second`, after it: one
 		// variant under rule 1, whose read is the value. Its place is inline at both calls, so the call inside `first`
 		// writes `nil`, as the tree writes it.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				"""
 				@Instantiable(isRoot: true)
@@ -230,8 +230,24 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 				""",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public init() {
+		        func __safeDI_first() -> First {
+		            let badge = Badge(session: nil)
+		            return First(badge: badge)
+		        }
+		        let first: First = __safeDI_first()
+		        let session = Session(first: first)
+		        func __safeDI_second() -> Second {
+		            let badge = Badge(session: session)
+		            return Second(session: session, badge: badge)
+		        }
+		        let second: Second = __safeDI_second()
+		        self.init(first: first, session: session, second: second)
+		    }
+		}
+		"""])
 	}
 
 	@Test

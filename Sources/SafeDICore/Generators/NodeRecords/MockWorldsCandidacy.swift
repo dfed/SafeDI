@@ -22,7 +22,7 @@
 /// own (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`), decided from facts that
 /// exist before any root is named: its declaration and promotion, its world's top graph with the per-declaration fold
 /// of what a root's tree names read beneath each frontier (`TypeFactsGraph.FrontierRows.TreeNames`), the shared graph,
-/// and, once the module's `Sendable` configuration names are folded, those names and the actor scan. A candidate is a
+/// and, once the module's `Sendable` configuration names are folded, those names and the actor fold. A candidate is a
 /// root whose `mock()` takes and binds nothing beside its overrides, which is what `MockLowering.mayBeOneCallOfOwnHome(_:of:names:sendableConfigurationTypeNames:)`
 /// reads from the root's names; where a test observes the layout, its report compares the two for every root
 /// (`MockWorldsLayoutReport.differences`).
@@ -57,7 +57,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		case typeNotBuiltByShared
 		/// The root's type takes the `Sendable` form of configuration.
 		case sendableConfiguration
-		/// The world's actor scan reads a field of a configuration of the `Sendable` form beneath an actor.
+		/// The world's actor fold reads a field of a configuration of the `Sendable` form beneath an actor.
 		case readsSendableFieldBeneathActor
 	}
 
@@ -90,11 +90,12 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 	}
 
 	/// The candidacy once the module's `Sendable` configuration names are folded: a candidate before them stays one unless
-	/// its type takes the `Sendable` form or its world's actor scan reads such a field beneath an actor.
-	func afterSendableConfigurations(of instantiable: Instantiable, sharedWorld: MockWorldsSharedGraph.World, sendableConfigurationTypeNames: Set<String>, actorScan: MockWorldsActorScan) -> Self {
+	/// its type takes the `Sendable` form or the actor fold of its world, rooted at `worldRoot`, reads such a field beneath an
+	/// actor.
+	func afterSendableConfigurations(of instantiable: Instantiable, worldRoot: ConstructionScope, sendableConfigurationTypeNames: Set<String>, actorScan: TypeFactsActorFold) -> Self {
 		guard isCandidate else { return self }
 		guard !sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) else { return .laidOut(.sendableConfiguration) }
-		guard !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return .laidOut(.readsSendableFieldBeneathActor) }
+		guard !actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: worldRoot) else { return .laidOut(.readsSendableFieldBeneathActor) }
 		return self
 	}
 

@@ -109,7 +109,7 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldAnswers` are the world's
-	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`).
+	/// answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`).
 	/// `declaredTypeNames` are the names of the types the module sees, through which the tree's build compares an erased
 	/// instantiator's first generic argument with the forwarded properties of the type it builds. `foreignPublicMockTypes` are
 	/// the types whose public mocks other modules declare that this module sees, which the world may build inline.
@@ -187,9 +187,8 @@ struct UnbuiltMockRoot: Sendable {
 	) -> UnbuiltMockRoot? {
 		let world = graph.graph
 		GenerationWork.record(1, by: .namingMockRoots)
-		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader),
-		      let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived)
-		else { return nil }
+		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader) else { return nil }
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
 			namedFrom: graph,
@@ -212,9 +211,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// members bound nowhere are read off the root's edges, as they are for a root named from its top graph. Its names are
 	/// read only where its world is laid out (`MockWorldsSharing`), and a root left out of the rows is lowered as one call
 	/// of its own type's home from this signature (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
-	/// `nil` where its root receives a property, which a candidate does not.
-	static func beforeNames(_ instantiable: Instantiable, worldRoot: MockWorldRoot, topGraph: TypeFactsGraph, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypesBuiltInline: Set<TypeDescription>) -> UnbuiltMockRoot? {
-		guard let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: []) else { return nil }
+	static func beforeNames(_ instantiable: Instantiable, worldRoot: MockWorldRoot, topGraph: TypeFactsGraph, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypesBuiltInline: Set<TypeDescription>) -> UnbuiltMockRoot {
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: [])
 		let noTreeNames = ScopeGenerator.TreeNames(
 			names: ScopeGenerator.MockTreeNames(rootProperties: [], mockedTypeUncoveredDependencies: [], uncoveredDependencies: [], namesDeclaredInBuilderFunctions: [], builderFunctionNames: []),
 			mockedTypeUncoveredProperties: [],
@@ -307,16 +305,13 @@ struct MockWorldsTopGraphNaming {
 		guard let index = indexByMockedType[promoted.instantiable.concreteInstantiable] else { return nil }
 		let sharedWorld = graphs.shared.worlds[index]
 		guard MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, let topGraph = graphs.topGraph(ofWorld: index) else { return nil }
-		let foreignPublicMockTypesBuiltInline: Set<TypeDescription> = foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.typesBeneath.columns(inRow: 0).compactMap { type in
+		let foreignPublicMockTypesBuiltInline: Set<TypeDescription> = foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.unionFacts().typesBeneath.columns(inRow: 0).compactMap { type in
 			foreignPublicMockTypes.contains(topGraph.typeTable[Int(type)]) ? topGraph.typeTable[Int(type)] : nil
 		})
 		let worldRoot = MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil)
 		// A candidate is named only once its world is laid out.
-		if candidacies?.beforeNames(of: promoted)?.isCandidate == true,
-		   MockTreeNamesFromWorld.reachesBeforeNames(of: promoted.instantiable, world: topGraph),
-		   let root = UnbuiltMockRoot.beforeNames(promoted.instantiable, worldRoot: worldRoot, topGraph: topGraph, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline)
-		{
-			return .leftUnbuilt(root)
+		if candidacies?.beforeNames(of: promoted)?.isCandidate == true, MockTreeNamesFromWorld.reachesBeforeNames(of: promoted.instantiable, world: topGraph) {
+			return .leftUnbuilt(UnbuiltMockRoot.beforeNames(promoted.instantiable, worldRoot: worldRoot, topGraph: topGraph, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline))
 		}
 		let named = UnbuiltMockRoot.named(
 			promoted.instantiable,
