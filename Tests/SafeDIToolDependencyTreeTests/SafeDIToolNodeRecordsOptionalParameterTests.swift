@@ -963,39 +963,11 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	}
 
 	enum ShapeRefused: CaseIterable {
-		/// `Avatar` is built inside the root's `session`, which nothing answers; inside `A`'s `session`, whose being built hides
-		/// the root's; and inside `B`, which reads the root's. One function taking the root's would be handed it inside `A` too.
-		case declarationAboveIsHidden
 		/// `Holder` renames `session` only if available, which only `B` declares: the rename is one statement, bound to `nil` or not.
 		case labelFulfillsRename
 
 		var fixture: String {
 			switch self {
-			case .declarationAboveIsHidden:
-				"""
-				@Instantiable(isRoot: true) public final class Root: Instantiable {
-				    @Instantiated let session: Session
-				    @Instantiated let a: A
-				    @Instantiated let b: B
-				    public init(session: Session, a: A, b: B) { self.session = session; self.a = a; self.b = b }
-				}
-				@Instantiable public final class A: Instantiable {
-				    @Instantiated let session: Session
-				    public init(session: Session) { self.session = session }
-				}
-				@Instantiable public final class B: Instantiable {
-				    @Instantiated let avatar: Avatar
-				    public init(avatar: Avatar) { self.avatar = avatar }
-				}
-				@Instantiable public final class Session: Instantiable {
-				    @Instantiated let avatar: Avatar
-				    public init(avatar: Avatar) { self.avatar = avatar }
-				}
-				@Instantiable public final class Avatar: Instantiable {
-				    @Received(onlyIfAvailable: true) let session: Session?
-				    public init(session: Session?) { self.session = session }
-				}
-				"""
 			case .labelFulfillsRename:
 				"""
 				@Instantiable(isRoot: true) public final class Root: Instantiable {

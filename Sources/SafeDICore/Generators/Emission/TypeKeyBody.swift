@@ -39,8 +39,8 @@ enum TypeKeyBody {
 	/// root's body may name each of `rootPassedArgumentNames`, the parameters of the function the body is written in that
 	/// its places read as a function's place reads a passed argument; the layout takes each as a name in scope too. A mock,
 	/// whose body the type key's layout replaces whatever it holds, lays out every loop of builders (`laysOutEveryLoop`);
-	/// production keeps the path key's body where it writes each member's function once. A mock's layout takes a body
-	/// that declares a label after a read of it as answering the read (`hidesDeclarationsAboveLaterOnes`). Where
+	/// production keeps the path key's body where it writes each member's function once. Every layout takes a body
+	/// that declares a label after a read of it as answering the read, as the tree does (`bodyAnswers`). Where
 	/// `declaresLoopMembersAsThePathKeyDoes` is set, the function of each member of a loop of builders that one statement of
 	/// the root's body builds is declared right before that statement, as the path key declares a loop it writes once,
 	/// rather than with the loop's other functions, and every other function is declared in the body that calls it, as the
@@ -58,14 +58,12 @@ enum TypeKeyBody {
 		namesInScope: Set<String> = [],
 		rootPassedArgumentNames: Set<String> = [],
 		laysOutEveryLoop: Bool = false,
-		hidesDeclarationsAboveLaterOnes: Bool = false,
 		declaresLoopMembersAsThePathKeyDoes: Bool = false,
 		nestsFunctionsWhereNoLoopIs: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
-		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
@@ -346,11 +344,6 @@ struct TypeKeyLayout {
 	var keptRootFunctionNames = Set<String>()
 	/// The names bound around the root's body, which no function the layout declares takes.
 	var namesInScope = Set<String>()
-	/// Whether a body that declares a label after a read of it answers the read, as the tree does (`bodyAnswers`), so that
-	/// the read finds no declaration above the body: a mock's layout, where one variant's calls may see a declaration and
-	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
-	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
-	var hidesDeclarationsAboveLaterOnes = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
@@ -372,6 +365,14 @@ struct TypeKeyLayout {
 	var reads = [[String]]()
 	/// The labels of each body's reads that some read inside it requires a value of.
 	var requiredReads = [Set<String>]()
+	/// For each label of a body's reads that two declarations of the root declare with different types, the types its
+	/// reads inside the body read it as; empty for every body where no label is declared so (`servesNoRead(_:of:readInBody:)`).
+	var readTypes = [[String: Set<TypeDescription>]]()
+	/// The labels of each body's reads that some read inside it reads as a value, and those some read inside it reads as
+	/// a lazy wrapper; empty for every body where no body binds a rename as an optional lazy wrapper
+	/// (`servesNoRead(_:of:readInBody:)`).
+	var valueReads = [Set<String>]()
+	var lazyWrapperReads = [Set<String>]()
 	/// For each body, a declaration outside it each label it reads resolves to, `.none` where every such read is `nil`:
 	/// only which labels are `.none` is read (`resolution(of:atPlace:edge:)`), since a view a body holds can stand for
 	/// places beneath other bodies, whose declarations it holds alike, not the same.

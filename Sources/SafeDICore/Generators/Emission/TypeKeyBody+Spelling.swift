@@ -619,7 +619,8 @@ extension TypeKeyLayout {
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {
-					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
+					// A rename bound as an optional lazy wrapper offers no instance, so a read of the instance is passed `nil`.
+					if !bindsOptionalLazyWrapperRename(declaration, whoseInstanceIsReadBy: read), let spelled = Self.spelledRead(read, declaredAs: declaredType) {
 						value = spelled
 					} else {
 						// A read only if available that the declaration found cannot serve (another type, or an instantiator of

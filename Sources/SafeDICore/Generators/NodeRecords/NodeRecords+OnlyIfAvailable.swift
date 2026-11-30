@@ -73,7 +73,7 @@ extension NodeRecords {
 ///
 /// Rule 1 of the per-type facts keys a read only if available alike whether it is `nil` or a value, so one variant can be
 /// called where the read is `nil` and where it is a value. Such a variant reads the value: its function takes the label
-/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:isMockWorld:)`). A member of
+/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:isMockWorld:renamedLabels:comparesEveryLabel:)`). A member of
 /// a production cycle does so only where its function takes each such label as a parameter (`TypeFactsOutcome.parameter`);
 /// a mock's, like any other, whose calls around the cycle hand the parameter on. So does a variant one call of which
 /// sees a declaration and another that declaration's optional form, as beneath a mock root's override of a receive only
@@ -105,14 +105,20 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
+		// The properties the world's types receive only if available.
+		var receivesOnlyIfAvailable = Set<Property>()
 		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
+		// A seam's call spells one argument for every place of its variant, and a world with a hole or a fill writes the
+		// places beneath them from its sites' code, so neither world merges declarations its calls see apart.
+		let comparesEveryLabel = holdsHoleOrFill || (0..<Int32(world.declarationCount)).contains { world.construction(of: $0) == .seamCall }
 		for declaration in 0..<Int32(world.declarationCount) where world.kind(of: declaration) != .alias && world.kind(of: declaration) != .hole {
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				switch dependency.source {
 				case .received(onlyIfAvailable: true):
 					labels.insert(dependency.property.label)
+					receivesOnlyIfAvailable.insert(dependency.property)
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable: true):
 					labels.insert(fulfillingProperty.label)
 					renamedLabels.insert(fulfillingProperty.label)
@@ -133,6 +139,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 			variantsPinningReceiveByVariant = []
 			return
 		}
+		// Whether some call hands each receive a value, read from the facts' source of each call. The facts seed nothing of
+		// what a mock root binds, so a mock root's world still reads the declarations this walk finds (below).
+		let callSources: OnlyIfAvailableCallSources? = world.isMockWorld ? nil : OnlyIfAvailableCallSources(world: world, receives: receivesOnlyIfAvailable, rootParameters: rootParameters)
 		// What each variant's construction sees of each followed label: what the call that reaches it sees, with the
 		// declarations of the node that calls it, in the order that node builds its children.
 		var contextByVariant = [[String: [Binding]]?](repeating: nil, count: world.variantCount)
@@ -297,7 +306,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && ((world.isMockWorld && (world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)))) || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld, renamedLabels: renamedLabels, comparesEveryLabel: comparesEveryLabel)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -317,15 +326,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let pinning = try Self.pins(of: dependency, among: pinsByVariant[Int(variant)][dependency.property.label] ?? [])
 					if pinning.isPinnedAtEveryCall {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
-					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
-						if try binding.readsRootWrappersInstance(dependency.property) {
-							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
-						}
-						if !pinning.pins.isEmpty {
-							pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
-						}
 					} else {
-						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
+						// In a production or seam world, the receive is passed `nil` only where no call hands it a value: its
+						// function reads the label, and each call spells what its own look-up finds.
+						// A seam's call spells one argument for every place of its variant, from what this walk finds.
+						let binding = Self.declaration(reading: dependency.property, in: context)
+						let callHandsValue = world.construction(of: declaration) == .seamCall ? nil : callSources?.someCallHandsValue(to: dependency.property, of: variant)
+						if callHandsValue ?? (binding != nil) {
+							if let binding, try binding.readsRootWrappersInstance(dependency.property) {
+								receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
+							}
+							if !pinning.pins.isEmpty {
+								pinsOfReceiveByVariant[Int(variant)][dependency.property] = pinning.pins
+							}
+						} else {
+							unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
+						}
 					}
 				}
 			}
@@ -470,12 +486,27 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// is a parameter the other call passes `nil`. Each merge only adds a label or such a declaration, or makes a
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	///
+	/// In a production or seam world, calls that see declarations of a label that differ otherwise see all of them: each
+	/// call hands the variant what its own source of the read says (`OnlyIfAvailableCallSources`), so no rule merges
+	/// them per call, and the receives read no declaration here. A label a rename only if available is fulfilled by
+	/// (`renamedLabels`) is still compared, since a rename is one statement that binds what this walk finds, and so is
+	/// every label of a world with a hole or a fill, whose sites' code writes the places beneath them, or with a seam's
+	/// call, which spells one argument for every place of its variant (`comparesEveryLabel`).
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise,
+	///   in a mock's world, in a world with a hole, a fill or a seam's call, or of a label a rename only if available
+	///   is fulfilled by.
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool, renamedLabels: Set<String>, comparesEveryLabel: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
-			if let existingBindings = existing[label] {
+			if let existingBindings = existing[label], isMockWorld || comparesEveryLabel || renamedLabels.contains(label) {
 				merged[label] = try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+			} else if let existingBindings = existing[label] {
+				do {
+					merged[label] = try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+				} catch {
+					merged[label] = existingBindings + bindings.filter { !existingBindings.contains($0) }
+				}
 			} else {
 				merged[label] = bindings
 			}
@@ -484,7 +515,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
-	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
+	/// declarations of it (`context(merging:with:isMockWorld:renamedLabels:comparesEveryLabel:)`). In a mock's world, a call that sees the label only
 	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
 	/// (`bindings(merging:with:mergesDeclarationsOneCallLacks:)`). The rows' walk above a read only if available folds
 	/// what each path's call sees with it (`MockWorldParents`), so a row refuses where the world built whole does.

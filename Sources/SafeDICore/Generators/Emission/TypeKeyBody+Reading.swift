@@ -653,7 +653,7 @@ extension TypeKeyLayout {
 			return bodies[built].record?.property.label == label
 		case let .inline(record):
 			return record.property.label == label
-		case .closer, .alias, .function:
+		case .closer, .alias:
 			return false
 		}
 	}
@@ -694,14 +694,15 @@ extension TypeKeyLayout {
 	/// to none.
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
 		if bodies[body].cycleParameterLabels.contains(label) {
-			bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
+			return bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
 				pathValue(of: $0, inBody: edge.parent, before: edge.position)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
-			.none
+			return .none
 		} else {
 			// The walk looked up each label the view reads outside it at each of its places (`outerDeclarationsByEdge`).
-			outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position)
+			let declaration = outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position)
+			return servesNoRead(declaration, of: label, readInBody: body) ? .none : declaration
 		}
 	}
 
