@@ -67,6 +67,7 @@ struct MockRootTreeChecks: Sendable {
 			holdsCall = true
 			callsThatNeedTree = true
 			self.readsScopes = false
+			keepsTreeForPublicMock = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
 			return
@@ -138,10 +139,12 @@ struct MockRootTreeChecks: Sendable {
 		if holdsFillOrPlace || holdsSendableWrapper {
 			needingTree.insert(.sendableCaptures)
 		}
-		self.needingTree = needingTree
+		// A public mock that keeps its tree for what its world does not hold yet keeps every check of it.
+		self.needingTree = publicMockNeedsTree ? Set(MockRootTreeCheck.allCases) : needingTree
 		self.holdsCall = holdsCall
 		self.callsThatNeedTree = callsThatNeedTree || holdsFillOrPlace || publicMockNeedsTree
 		self.readsScopes = true
+		keepsTreeForPublicMock = publicMockNeedsTree
 		// What needs the tree once the world answers for the fills: the checks the scopes alone say need it.
 		var needingTreeBesideFills = Set<MockRootTreeCheck>()
 		if DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope) {
@@ -185,14 +188,18 @@ struct MockRootTreeChecks: Sendable {
 	/// Whether the scopes were read (`init(mockRootScope:readsScopes:isPublicMock:)`): where they are not, every check walks the tree.
 	let readsScopes: Bool
 
+	/// Whether a public mock keeps its tree for a call, a hole, a fill or a wrapper its world does not hold yet: its tree's
+	/// checks answer for it, and its world is asked nothing.
+	private let keepsTreeForPublicMock: Bool
+
 	/// Whether the root's world must answer the `Sendable` capture check: its scopes, read, say the check needs the tree.
 	var asksWorldForSendableCaptures: Bool {
-		needingTree.contains(.sendableCaptures) && readsScopes
+		needingTree.contains(.sendableCaptures) && readsScopes && !keepsTreeForPublicMock
 	}
 
 	/// Whether the root's world must answer the cycle label check: its scopes, read, say the check needs the tree.
 	var asksWorldForCycleLabels: Bool {
-		needingTree.contains(.cycleLabels) && readsScopes
+		needingTree.contains(.cycleLabels) && readsScopes && !keepsTreeForPublicMock
 	}
 
 	/// These checks, with each check the root's world is asked for left out where the world finds nothing: the `Sendable`
