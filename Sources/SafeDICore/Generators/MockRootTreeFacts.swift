@@ -39,7 +39,14 @@ enum MockRootTreeFacts: Sendable {
 		/// The facts of the mock of `instantiable`, folded over its world, rooted at `worldRoot`.
 		init(worldRoot: ConstructionScope, of instantiable: Instantiable) {
 			fulfillers = TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
-			sendableConfigurationTypeNames = TypeFactsSendableConfigurations(root: worldRoot, mockedTypeIsActor: instantiable.declarationType == .actorType).typeNames
+			sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(ofWorldRoot: worldRoot, of: instantiable)
+		}
+
+		/// The concrete types whose configuration the mock of `instantiable` reads in a `Sendable` scope, folded over its world,
+		/// rooted at `worldRoot`: what a root left with no tree reads where the module shares its mock worlds, whose imports a
+		/// clean root reads from the shared graph instead (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`).
+		static func sendableConfigurationTypeNames(ofWorldRoot worldRoot: ConstructionScope, of instantiable: Instantiable) -> Set<String> {
+			TypeFactsSendableConfigurations(root: worldRoot, mockedTypeIsActor: instantiable.declarationType == .actorType).typeNames
 		}
 
 		/// The modules the mock imports for the types its world builds, each with the type it is needed for.

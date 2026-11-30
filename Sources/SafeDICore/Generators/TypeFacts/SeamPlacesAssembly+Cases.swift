@@ -59,12 +59,13 @@ extension SeamPlacesLevelAssembly {
 		return assembledRoute
 	}
 
-	/// The cases of `drafts`, whose levels these are: its own cases in builder-label order, then the cases its calls pass
-	/// up, in the order of the calls. A passed-up case is owned by the level of the called seam its call encloses. Cases
-	/// that present the same places, those whose references lead to one own case of one seam (`origin(of:through:)`),
-	/// name the first of them, and only that first one has a naming route: the least route to its owner. The cases whose
-	/// levels were not assembled are left out, and named in `unassembled`. With `access`, each case holds the narrowest
-	/// access of its places' builders, with the cause of the first place in site order that has it.
+	/// The cases of `drafts`, whose levels these are: its own cases in the order the walk reaches their sites, then the
+	/// cases its calls pass up, in the order of the calls. A passed-up case is owned by the level of the called seam
+	/// its call encloses. Cases that present the same places, those whose references lead to one own case of one seam
+	/// (`origin(of:through:)`), name the first of them, and only that first one has a naming route: the least route to
+	/// its owner. The cases whose levels were not assembled are left out, and named in `unassembled`. With `access`,
+	/// each case holds the narrowest access of its places' builders, with the cause of the first place in site order
+	/// that has it.
 	func cases(of drafts: SeamPlacesDrafts, access: SeamPlacesFieldAccess? = nil) -> SeamPlacesCaseAssembly {
 		var cases = [SeamSignature.Places.Case]()
 		var unassembled = [String]()
@@ -120,8 +121,14 @@ extension SeamPlacesLevelAssembly {
 			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
 			if let access {
+				// The holes of a called case are its places' sites, which share one place type and one scope, and whose owners
+				// share a few modules: a hole whose builder's access is decided as the one's before it has that one's access.
+				var previous: SeamPlacesFieldAccess.PassedUpBuilder?
 				for (hole, caseIndex) in zip(calledBuilders.holes, calledBuilders.caseIndexByHole) where caseIndex == calledCase.caseIndex {
-					let placeAccess = access.builderAccess(passingUp: hole)
+					let builder = access.passedUpBuilder(of: hole)
+					defer { previous = builder }
+					guard previous != builder else { continue }
+					let placeAccess = access.builderAccess(passingUp: builder)
 					if narrowestAccess.map({ placeAccess.level < $0.level }) ?? true {
 						narrowestAccess = placeAccess
 					}
@@ -353,7 +360,7 @@ extension SeamPlacesLevelAssembly {
 		let alike = storedCounts.reduce(0) { $0 + min($1.value, assembledCounts[$1.key] ?? 0) }
 		// What the stored cases carry beyond these fields, which the assembly does not give yet.
 		let withAdditions = places.cases.count { placeCase in
-			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.uncarriedReplacedOnPathsToCalls.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
+			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
 		}
 		let order = stored == assembled ? "same order" : Set(stored) == Set(assembled) && stored.count == assembled.count ? "order differs" : "cases differ"
 		var lapDifferences = [String]()

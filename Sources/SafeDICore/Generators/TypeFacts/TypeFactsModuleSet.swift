@@ -50,6 +50,8 @@ actor TypeFactsModuleSet {
 
 	/// A step after the trees that reads a root's world, each counted once per root when the set freezes.
 	enum Reader: Hashable, Sendable {
+		/// The fill findings a test compares (`DependencyTreeGenerator.validateBeforeGeneratingCode(of:typeFacts:)`).
+		case fillFindings
 		/// The report of what node records refuse of a seam world's root
 		/// (`DependencyTreeGenerator.nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
 		case refusalReport
@@ -118,7 +120,6 @@ actor TypeFactsModuleSet {
 				forMockGeneration: forMockGeneration,
 				mockRootNames: MockRootNames(),
 				seeds: nil,
-				frontierRows: { _ in nil },
 				recordFacts: &recordFacts,
 			))
 			if holds {
@@ -132,6 +133,12 @@ actor TypeFactsModuleSet {
 		/// unless the builder holds it already.
 		mutating func read(rootedAt scope: ConstructionScope, forMockGeneration: Bool, by reader: Reader) {
 			build(rootedAt: scope, forMockGeneration: forMockGeneration)
+			viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.readers.insert(reader)
+		}
+
+		/// Counts `reader` among the readers of the world `scope` roots after the set freezes where the builder holds that
+		/// world, and builds none: a reader that reads a world only where a step before it built one.
+		mutating func readIfHeld(rootedAt scope: ConstructionScope, forMockGeneration: Bool, by reader: Reader) {
 			viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.readers.insert(reader)
 		}
 

@@ -45,7 +45,7 @@ struct SeamCycleReentryMemo {
 }
 
 /// One declaration between the function of a place a cycle closes on and a call beneath that closes it.
-private struct SeamCycleReentryBetween {
+struct SeamCycleReentryBetween {
 	let property: Property
 	let declaringType: TypeDescription
 	let declarationLocation: Dependency.DeclarationLocation?
@@ -133,6 +133,54 @@ extension SeamAssembledPlaces {
 			}
 		}
 		return reentries
+	}
+
+	/// A scope on a route down the seam's tree that a cycle in its tree closes on: where it is on the route, the type it
+	/// builds, the declaration whose type declares its property (`-1` beneath a fill), and the declarations between its
+	/// function and the calls beneath that close on it.
+	struct ScopeClosedOnAlongRoute {
+		/// The index of the scope among the route's frames: the scopes the route's steps leave, then the scope at its end.
+		let frame: Int
+		let builtType: TypeDescription
+		let declaringDeclaration: DeclarationID
+		let declarationsBetween: [SeamCycleReentryBetween]
+	}
+
+	/// The scopes on `route`, a route the walk holds, and the scope at its end, `lastVariant`, that a cycle in their trees
+	/// closes on, outermost first, as `SeamBuilderParameters.holesPassedUp` meets them on the way to a call
+	/// (`declarationACycleClosesOn`), each with the declarations between its function and the calls that close on it,
+	/// before any site's filter. A scope no call beneath closes on has none and is left out.
+	func scopesClosedOn(along route: [SeamSiteWalkStep], endingAt lastVariant: VariantID, memo: inout SeamCycleReentryMemo) -> [ScopeClosedOnAlongRoute] {
+		let world = drafts.world
+		guard let cycles = variantCycleParameters else { return [] }
+		var frameVariants: [VariantID?] = route.map { step in
+			if case .filled = step.kind {
+				nil
+			} else {
+				step.level.variant
+			}
+		}
+		frameVariants.append(lastVariant)
+		var membersAboveByGroup = [Int32: [DeclarationID]]()
+		var scopes = [ScopeClosedOnAlongRoute]()
+		for (frame, variant) in frameVariants.enumerated() {
+			guard let variant else { continue }
+			let declaration = world.declaration(of: variant)
+			let group = cycles.cycleGroups[Int(declaration)]
+			guard group >= 0 else { continue }
+			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
+			membersAboveByGroup[group, default: []].append(declaration)
+			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
+			let declarationsBetween = declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
+			guard !declarationsBetween.isEmpty else { continue }
+			scopes.append(ScopeClosedOnAlongRoute(
+				frame: frame,
+				builtType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable,
+				declaringDeclaration: route[frame - 1].declaringDeclaration,
+				declarationsBetween: declarationsBetween,
+			))
+		}
+		return scopes
 	}
 
 	/// Whether the scope of the type that declares `dependency` binds it for the scopes beneath: an instantiated, aliased or

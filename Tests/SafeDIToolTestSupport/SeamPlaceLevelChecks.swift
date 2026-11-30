@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import SafeDICore
 import Testing
 
@@ -202,11 +203,36 @@ extension SeamPlaceLevels {
 					routeAnswerMismatches = placeLevels.placeVariantMismatches
 				}
 			}
-			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches {
+			for mismatch in placeLevels.pathStructMismatches + routeAnswerMismatches + placeLevels.routeStepMismatches + placeLevels.placeCaseFactMismatches + placeLevels.storedCaseHoleMismatches {
 				Issue.record(Comment(rawValue: mismatch))
 			}
+			if let comparison = placeLevels.placesAndCallsFromFacts {
+				appendPlacesAndCallsReportLine(of: comparison, seamType: placeLevels.seamType)
+			}
+			placeLevels.composedFromFacts?.appendReportLine(seamType: placeLevels.seamType)
 			enclosingObserver?(placeLevels)
 		}
+	}
+
+	/// Appends one tab-separated line to the file `SAFEDI_SEAM_WALK_REPORT` names, when it names one: the test, the seam, how
+	/// many places and calls the tree and the facts walk reach, and the first that differ, or `=` where none does. The
+	/// composed byte gate's first class, deleted once the builders are shaped from the walk.
+	private static func appendPlacesAndCallsReportLine(of comparison: SeamPlacesAndCallsComparison, seamType: TypeDescription) {
+		guard let path = ProcessInfo.processInfo.environment["SAFEDI_SEAM_WALK_REPORT"], !path.isEmpty else { return }
+		let firstDifference = zip(comparison.tree, comparison.facts).enumerated().first { $0.element.0 != $0.element.1 }
+		let difference = if let firstDifference {
+			"\(firstDifference.offset)\t\(firstDifference.element.0)\t\(firstDifference.element.1)"
+		} else if comparison.tree.count != comparison.facts.count {
+			"\(min(comparison.tree.count, comparison.facts.count))\t\(comparison.tree.dropFirst(comparison.facts.count).first ?? "")\t\(comparison.facts.dropFirst(comparison.tree.count).first ?? "")"
+		} else {
+			"="
+		}
+		let line = [Test.current?.name ?? "", seamType.asSource, "\(comparison.tree.count)", "\(comparison.facts.count)", difference].joined(separator: "\t") + "\n"
+		// Opened to append, so that the lines of tests running at once never overwrite each other.
+		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+		guard descriptor >= 0 else { return }
+		let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+		try? handle.write(contentsOf: Data(line.utf8))
 	}
 
 	private static func pathDescription(of place: Place) -> String {

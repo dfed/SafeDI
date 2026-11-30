@@ -456,12 +456,15 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
-	/// records of its world, which no fact reads, hold more.
+	/// records of its world, which no fact reads, and the module's store of filled public mock calls' parts, which the
+	/// records of each world read and no fact does, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
 			// A per-root map that no fold reads.
 			"mockRootNames",
+			// The module's store of call parts, which no fold reads.
+			"publicMockCallParts",
 		]
 		var columnCount = 0
 		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }

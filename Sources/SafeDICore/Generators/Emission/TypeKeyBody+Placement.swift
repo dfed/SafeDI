@@ -96,7 +96,9 @@ extension TypeKeyLayout {
 		// members of its class spell one function, each at its own statement (`spelledStatement`), and a read its function
 		// would take from its callers it cannot take (`callingFunctionsTakeNoParameters`). Every member's statement counts
 		// for the functions it calls (`declaringSites(of:)`) and for what it captures (`declarationSites(ofClass:)`).
-		let callingFunctionClasses = (1..<max(classCount, 1)).filter(isCallingFunctionClass)
+		// A closure rather than a method reference (`filter(isCallingFunctionClass)`), which in this mutating method copied
+		// the whole layout for every class.
+		let callingFunctionClasses = (1..<max(classCount, 1)).filter { isCallingFunctionClass($0) }
 		for owner in callingFunctionClasses {
 			let member = membersByClass[owner][0]
 			placementOwner[owner] = classByBody[bodies[member].parent]
@@ -112,7 +114,13 @@ extension TypeKeyLayout {
 			let allSites = members.flatMap { callSitesByClass[$0] }.filter { !memberSet.contains($0.owner) || !isCallingFunctionClass($0.owner) }
 			// A call made in a function a place written as text declares is made, for placement, where that function's
 			// statement is.
-			let externalSites = Set(allSites.filter { !memberSet.contains($0.owner) }.flatMap(declaringSites(of:)).filter { !memberSet.contains($0.owner) })
+			// A loop rather than `flatMap`, whose closure in this mutating method copied the whole layout for every component.
+			var externalSites = Set<CallSite>()
+			for site in allSites where !memberSet.contains(site.owner) {
+				for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
+					externalSites.insert(declaringSite)
+				}
+			}
 			// Every function is declared in the root's body, never nested in another, but under
 			// `declaresLoopMembersAsThePathKeyDoes`: Swift 6.2's compile time doubles with each level of nested local functions
 			// past about twenty. Under the flag the nesting is the path key's own, a cycle's functions included, which the tree
@@ -166,6 +174,13 @@ extension TypeKeyLayout {
 				attachedFunction[CallSite(owner: owner, index: index)] = members[0]
 			} else {
 				hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(contentsOf: members)
+			}
+		}
+		firstClassOfComponent = Array(0..<classCount)
+		for members in classesByComponent.values {
+			let first = members.min() ?? 0
+			for member in members {
+				firstClassOfComponent[member] = first
 			}
 		}
 		// Each member is spelled at its own statement, in whichever body holds it, so the function is spelled before every
@@ -259,8 +274,11 @@ extension TypeKeyLayout {
 	/// declared where `computePlacement()` puts it, so each class whose function reaches one (`classesReachingCallingFunctions()`)
 	/// is checked the same way.
 	func keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() -> Bool {
+		let checkedClasses = loopMembersDeclaredAsThePathKeyDoes + classesReachingCallingFunctions()
+		// Most layouts hold neither, and join nothing of what their functions capture.
+		guard !checkedClasses.isEmpty else { return true }
 		let latestCaptures = latestCapturesInReach()
-		return (loopMembersDeclaredAsThePathKeyDoes + classesReachingCallingFunctions()).allSatisfy { member in
+		return checkedClasses.allSatisfy { member in
 			latestCaptures[member][placementOwner[member]].map { $0 < placementIndex[member] } ?? true
 		}
 	}
@@ -303,6 +321,8 @@ extension TypeKeyLayout {
 	/// The classes whose functions call a function a place written as text declares, directly or through other functions,
 	/// in class order.
 	func classesReachingCallingFunctions() -> [Int] {
+		var pending = membersByClass.indices.filter { isCallingFunctionClass($0) }
+		guard !pending.isEmpty else { return [] }
 		var callersByClass = [[Int]](repeating: [], count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			for callee in calleesByClass[owner] {
@@ -310,7 +330,6 @@ extension TypeKeyLayout {
 			}
 		}
 		var reached = Set<Int>()
-		var pending = membersByClass.indices.filter(isCallingFunctionClass)
 		while let callee = pending.popLast() {
 			for caller in callersByClass[callee] where reached.insert(caller).inserted {
 				pending.append(caller)

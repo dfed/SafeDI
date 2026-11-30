@@ -302,6 +302,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  LPB-lifelike-chain-with-back-edges
+                               LP's chain (`shape_lifelike_chain` with `back_edges`) in which a tenth of the screens
+                               below a feature's first layer hold an `Instantiator` of a screen of a layer above,
+                               and each feature's last screen opens itself: the navigation cycles of an app, which
+                               most mock roots of the chain then enter.
   MB-calling-mocks-of-many-hole-types
                                `shape_m`: eighty mocks in module `App` that each call the public mock of `F` in
                                `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
@@ -659,6 +664,8 @@ def shape_public_mock_seam_chain(depth, fan=3):
 
 # How often, in a hundred screens, a screen of `shape_lifelike_chain` has each trait.
 LIFELIKE_TRAITS = {"forwarded": 33, "sendable-worker": 25, "lazy": 30, "default-valued": 30, "optional": 15, "erased": 10, "hand-written": 40}
+# How often, in a hundred screens below the first layer, a screen of the chain with back edges opens a screen of a layer above.
+LIFELIKE_BACK_EDGES = 10
 
 
 def lifelike_declaration(attribute, name, properties, conformances="Instantiable", defaults=(), members=""):
@@ -670,7 +677,7 @@ def lifelike_declaration(attribute, name, properties, conformances="Instantiable
     return f"{attribute}\npublic final class {name}: {conformances} {{\n    public init({', '.join(parameters)}) {{\n{body}\n    }}\n\n{stored}\n{members}}}\n\n"
 
 
-def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
+def shape_lifelike_chain(features, screens=30, layers=4, seed=11, back_edges=False):
     """An app as its authors would write one: module `Core`, feature modules `F0` to `F{features-1}`, each depending
     on `Core` and on every feature before it, and `App`. A chain of fewer features is the same modules without the
     last ones, so `F4` is one module in a chain of five and in a chain of ten.
@@ -684,8 +691,14 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
     `SendableInstantiator` of a worker, a `LazilyInstantiated` formatter, a parameter with a default value, or a
     `Session` received only if available; it opens a child through an `ErasedInstantiator`; its repository receives
     the logger and the analytics client. `App`: the type that fulfills `any AnalyticsClient` and a mocked root that
-    opens every entry."""
+    opens every entry.
+
+    With `back_edges`, screens also open screens above them, as an app's screens open the one they came from: in each
+    feature a share of the screens below the first layer (`LIFELIKE_BACK_EDGES`) holds an `Instantiator` of a screen
+    of an earlier layer, and the feature's last screen opens itself, so most mock roots enter a cycle. Those draws
+    come from a stream of their own, so every other part of the graph is the chain's without them."""
     generator = random.Random(seed)
+    back_edge_generator = random.Random(seed + 1)
     drawn = lambda trait: generator.randrange(100) < LIFELIKE_TRAITS[trait]
     core = "import SafeDI\n\n"
     for service in ("Network", "Database", "Session", "ImageCache"):
@@ -736,6 +749,13 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
                     properties.append((f'@Instantiated(fulfilledByType: "Screen{feature}_{child}")', f"screen{child}Builder", "ErasedInstantiator<(), any ScreenProtocol>"))
                 else:
                     properties.append(("@Instantiated", f"screen{child}Builder", f"Instantiator<Screen{feature}_{child}>"))
+            if back_edges:
+                earlier = [other for other in range(screens) if layer_of[other] < layer_of[screen]]
+                if earlier and back_edge_generator.randrange(100) < LIFELIKE_BACK_EDGES:
+                    above = back_edge_generator.choice(earlier)
+                    properties.append(("@Instantiated", f"screen{above}BackBuilder", f"Instantiator<Screen{feature}_{above}>"))
+                if screen == screens - 1:
+                    properties.append(("@Instantiated", "sameScreenBuilder", f"Instantiator<Screen{name}>"))
             source += lifelike_declaration("@Instantiable(generateMock: true)", f"Screen{name}", properties, conformances="Instantiable, ScreenProtocol")
         entry = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Received", "logger", "Logger"),
                  ("@Received", "analytics", "any AnalyticsClient"), ("@Instantiated", "session", "Session")]
@@ -1500,6 +1520,14 @@ GROWTH_ROWS = {
     # dispatchers of such a call asked, for each enum and place case, for its family's root enum by scanning every builder.
     "MB-calling-mocks-of-many-hole-types": (lambda builders: shape_m(builders, 80), (40, 80), {"time": 2.2, "code": 2.2}),
     "LP-lifelike-chain-under-the-plugin": (lambda features: shape_lifelike_chain(features), (5, 10), {"time": 2.35, "code": 2.2}, lambda features: f"F{features - 1}"),
+    # LPB: LP's chain whose screens also open screens above them, as an app's navigation does, so most mock roots
+    # enter a cycle. `F4` of five features and `F9` of ten, in a four-core container, three runs: the 2.4.4 release
+    # built from source measured 1.82 s and 3.45 s (1.90 times), 131 MB and 216 MB (1.65), and 15.7 MB and 26.4 MB of
+    # code (1.68); a tool that lays mocks out from per-type facts 2.14 s and 4.11 s (1.92), 147 MB and 249 MB (1.70),
+    # and 15.4 MB and 26.0 MB (1.68). Its limits are a doubling's. LP's `F4` writes 3.4 MB: a tenth of the screens
+    # opening a screen above makes the same module write nearly five times the code, the tree a mock root writes for
+    # each path into a cycle, listed debt.
+    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3

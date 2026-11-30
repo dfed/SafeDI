@@ -90,7 +90,7 @@ extension NodeRecords {
 		entries: [[BodyEntry]],
 		kinds: [NodeRecordKind],
 		seamHoles: SeamHoles,
-		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		heldInstanceProperties: HeldInstanceProperties,
 		in world: some NodeRecordSources,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: GeneratedCode], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
@@ -133,10 +133,14 @@ extension NodeRecords {
 			stack.append(SeamHolePathFrame(
 				variant: callee,
 				sitePathCount: sitePathCount,
-				instancePropertiesAbove: lazilyInstantiatedInstanceProperties(handedBy: world.scope(of: world.declaration(of: frame.variant)), holding: frame.instancePropertiesAbove),
+				instancePropertiesAbove: lazilyInstantiatedInstanceProperties(
+					handedBy: world.scope(of: world.declaration(of: frame.variant)),
+					takingCycleParameters: heldInstanceProperties.cycleParameters(ofVariant: frame.variant),
+					holding: frame.instancePropertiesAbove,
+				),
 			))
 		}
-		var root = SeamHolePathFrame(variant: world.rootVariant, instancePropertiesAbove: rootLazilyInstantiatedInstanceProperties)
+		var root = SeamHolePathFrame(variant: world.rootVariant, instancePropertiesAbove: heldInstanceProperties.root)
 		for entry in entries[Int(world.rootVariant)] {
 			enter(entry, beneath: root)
 			while let top = stack.last {
