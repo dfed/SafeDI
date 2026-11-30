@@ -21,7 +21,20 @@
 /// What the module's type facts hold once per declaration for every world of one mode, rather than once per world:
 /// filled in the driver's serial phase as worlds are built (`TypeFactsModuleSet.Builder`), by the module's IDs
 /// (`TypeFactsModuleIDs`), and handed to each world's build.
-struct TypeFactsModuleColumns {
+struct TypeFactsModuleColumns: Sendable {
 	/// The rows of what clean declarations read and receive from above.
 	var reads = TypeFactsModuleReads()
+}
+
+/// A mode's module columns once the driver builds no more worlds (`TypeFactsModuleSet.Builder.frozen()`): only lets, so
+/// every world of the mode reads one instance without a lock. Each world of the module's set holds a reference to it
+/// (`TypeFactsGraph.moduleColumns`), attached when the set freezes, never while the columns still grow, so no world
+/// copies them. It holds each clean declaration's rows once, as many elements as `TypeFactsModuleReads.elementCount`
+/// counts, and lives as long as the last world of the set that holds it: the module's run.
+final class TypeFactsFrozenModuleColumns: Sendable {
+	init(_ columns: TypeFactsModuleColumns) {
+		reads = columns.reads
+	}
+
+	let reads: TypeFactsModuleReads
 }
