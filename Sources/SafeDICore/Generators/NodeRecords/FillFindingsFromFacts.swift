@@ -794,14 +794,21 @@ public struct FillFindingsComparison: Sendable {
 	public let declined: String?
 	/// The declarations the world's answer visited, which a test counts the growth of; 0 where it declines.
 	public let factsWork: Int
+	/// What the calls inside each seam call's fills hide from those fills (`DependencyTreeGenerator.FillReentryHidings`), as
+	/// the root's tree finds it, one printed block per call, sorted.
+	public let treeReentryHidings: [String]
+	/// The same, as the root's world answers it (`TypeFactsGraph.projectedFillReentryHidings`).
+	public let factsReentryHidings: [String]
 
-	public init(root: String, answeredKindNames: [String], tree: [Finding], facts: [Finding], declined: String? = nil, factsWork: Int = 0) {
+	public init(root: String, answeredKindNames: [String], tree: [Finding], facts: [Finding], declined: String? = nil, factsWork: Int = 0, treeReentryHidings: [String] = [], factsReentryHidings: [String] = []) {
 		self.root = root
 		self.answeredKindNames = answeredKindNames
 		self.tree = tree
 		self.facts = facts
 		self.declined = declined
 		self.factsWork = factsWork
+		self.treeReentryHidings = treeReentryHidings
+		self.factsReentryHidings = factsReentryHidings
 	}
 }
 
@@ -810,13 +817,15 @@ public struct FillFindingsComparison: Sendable {
 public enum FillFindingsObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>?
 
-	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers.
+	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers. A seam's own
+	/// root compares only the hidings of re-entering calls (`comparesFindings` false): its findings stay the tree's.
 	static func observe(
 		root: String,
 		tree: ScopeGenerator,
 		world: TypeFactsGraph,
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
+		comparesFindings: Bool,
 		handingTo observer: @Sendable (FillFindingsComparison) -> Void,
 	) {
 		// The work of comparing is no run's, so the tests that count a run's work count none of it.
@@ -837,10 +846,12 @@ public enum FillFindingsObservation {
 			observer(FillFindingsComparison(
 				root: root,
 				answeredKindNames: FillFindingsFromFacts.answeredKindNames.sorted(),
-				tree: DependencyTreeGenerator.fillFindings(inTreesRootedAt: [tree], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) },
-				facts: facts,
-				declined: declined,
-				factsWork: factsWork,
+				tree: comparesFindings ? DependencyTreeGenerator.fillFindings(inTreesRootedAt: [tree], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) } : [],
+				facts: comparesFindings ? facts : [],
+				declined: comparesFindings ? declined : nil,
+				factsWork: comparesFindings ? factsWork : 0,
+				treeReentryHidings: DependencyTreeGenerator.projectedFillReentryHidings(inTreeRootedAt: tree),
+				factsReentryHidings: world.projectedFillReentryHidings,
 			))
 		}
 	}

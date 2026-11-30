@@ -28,8 +28,9 @@ import Testing
 /// throws, so every test that expects a fill finding is a case. A finding of a kind the world does not answer yet is the
 /// tree's alone. A run that sets `SAFEDI_FILL_FINDINGS_LOG` to a file appends a line to it for each finding of each
 /// root, with its kind and which side reports it, and a line for each root saying whether its world answered or
-/// declined it, why, and in which test, from which a sweep counts the kinds and the declines a corpus reaches. A world that
-/// declines a root (`FillFindingsComparison.declined`) is not compared.
+/// declined it, why, and in which test, from which a sweep counts the kinds and the declines a corpus reaches, and a
+/// line for each root whose calls' fills are hidden anything by re-entering calls, with how many calls each side finds.
+/// A world that declines a root (`FillFindingsComparison.declined`) is not compared.
 enum FillFindingsOracle {
 	/// Runs `operation` while comparing the fill findings of every root it makes, handing each comparison to
 	/// `enclosingObserver` too, and records an issue for each root whose world and tree disagree.
@@ -58,6 +59,9 @@ enum FillFindingsOracle {
 				}
 				// Each root's outcome, with the test that made it, so a sweep names the tests that reach each decline.
 				TypeFactsChecks.append("fill finding \(comparison.declined.map { "declined (\($0))" } ?? "answered") \(comparison.root) in \(Test.current?.name ?? "no test")\n", toFileAt: path)
+				if !comparison.treeReentryHidings.isEmpty || !comparison.factsReentryHidings.isEmpty {
+					TypeFactsChecks.append("fill reentry hidings tree \(comparison.treeReentryHidings.count) facts \(comparison.factsReentryHidings.count) \(comparison.root)\n", toFileAt: path)
+				}
 			}
 			for issue in issues(of: comparison) {
 				Issue.record(Comment(rawValue: issue))
@@ -69,9 +73,14 @@ enum FillFindingsOracle {
 	/// What is wrong with `comparison`: the world reports a finding of a kind it does not answer, or its findings of the
 	/// kinds it answers are not the tree's.
 	static func issues(of comparison: FillFindingsComparison) -> [String] {
-		// A world that declines a root answers nothing to compare: its reason is logged, and no root declines at the cut.
-		guard comparison.declined == nil else { return [] }
 		var issues = [String]()
+		// The hidings of re-entering calls are compared whether the world answers the findings or not.
+		if comparison.treeReentryHidings != comparison.factsReentryHidings {
+			let lines = ["The world of \(comparison.root) answers other hidings of re-entering calls than its tree finds.", "tree:"] + comparison.treeReentryHidings + ["world:"] + comparison.factsReentryHidings
+			issues.append(lines.joined(separator: "\n"))
+		}
+		// A world that declines a root answers no findings to compare: its reason is logged, and no root declines at the cut.
+		guard comparison.declined == nil else { return issues }
 		let answered = Set(comparison.answeredKindNames)
 		let unanswered = comparison.facts.filter { !answered.contains($0.kindName) }
 		if !unanswered.isEmpty {
