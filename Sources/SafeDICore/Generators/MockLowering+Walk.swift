@@ -290,15 +290,8 @@ extension ScopeGenerator {
 			let mockRootHoles = mockBuilders.flatMap { builders in
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
-			// A public mock's root has its calls' level functions observed from its records, and is laid out from them where
-			// they hold every form it builds (`NodeRecords.publicMockRootRefusal(in:)`).
-			if publicMockRoot != nil {
-				LevelFunctionRecordsObservation.observe(
-					root: instantiable.concreteInstantiable.asSource,
-					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
-					mockRootHoles: mockRootHoles,
-				)
-			}
+			// A public mock's root is laid out from its records where they hold every form it builds
+			// (`NodeRecords.publicMockRootRefusal(in:)`); its calls' level functions are observed from them either way.
 			if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
