@@ -78,7 +78,7 @@ enum ApprovedProductionDifferences {
 		var entries = [Int]()
 		func applying(_ text: String, _ target: String) -> String {
 			var text = text
-			for difference in ApprovedDifferences.all {
+			for difference in ApprovedDifferences.all where text != target {
 				guard let next = difference.rewrite(text, target) else { continue }
 				text = next
 				if !entries.contains(difference.entry) { entries.append(difference.entry) }
