@@ -20,7 +20,7 @@
 
 extension MockWorldsGraph {
 	/// Makes, into `callParts`, the call part of each filled call of another module's public mock that two worlds or more
-	/// make, once for the module: in the world of the first of them in the order of the worlds, at its first call of the
+	/// make, once for the module: in the top graph of the first of them in the order of the worlds, at its first call of the
 	/// key outside any fill, in the order of that world's declarations. A call whose fills read the caller's scope, or
 	/// whose part is refused, is left to each world, as is a key one world alone makes, which no other world would read.
 	/// Called once, in the driver's serial phase, before any root is named.
@@ -43,10 +43,12 @@ extension MockWorldsGraph {
 				}
 			}
 		}
-		// Each world a part is made in is built whole once, with its first call of each key outside any fill.
+		// Each world a part is made in is read from its top graph, which the module already built, with its first call of
+		// each key outside any fill: a world holds its calls of another module's public mock and their fills among its own
+		// declarations, and the frontier rows answer what they read of the shared graph, as for a clean world's records.
 		var callsByWorld = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
 		for (key, firstWorld) in keys where worldCountByKey[key, default: 0] >= 2 {
-			let made = callsByWorld[firstWorld] ?? Self.calls(inWorldOf: worlds[firstWorld].root)
+			guard let made = callsByWorld[firstWorld] ?? topGraph(ofWorld: firstWorld).map(Self.calls(in:)) else { continue }
 			callsByWorld[firstWorld] = made
 			guard let call = made.callByKey[key] else { continue }
 			let world = made.world
@@ -71,10 +73,8 @@ extension MockWorldsGraph {
 		return PublicMockCallKey(callOf: declaration.scope)
 	}
 
-	/// The world of the mock root whose world root is `root`, built whole, with its first call of each key outside any
-	/// fill, in the order of its declarations.
-	private static func calls(inWorldOf root: ConstructionScope) -> (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID]) {
-		let world = TypeFactsGraph(root: root, forMockGeneration: true)
+	/// `world`, with its first call of each key outside any fill, in the order of its declarations.
+	private static func calls(in world: TypeFactsGraph) -> (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID]) {
 		var callByKey = [PublicMockCallKey: DeclarationID]()
 		for call in 0..<DeclarationID(world.declarationCount) {
 			if let key = keyOfFilledCall(in: world, call), callByKey[key] == nil, !FillInnerScopes.isInsideFill(call, in: world) {
