@@ -370,10 +370,11 @@ enum MockTreeNamesFromWorld {
 	/// would from being left unnamed.
 	static func reachesBeforeNames(of instantiable: Instantiable, world: TypeFactsGraph) -> Bool {
 		var reachVisits = 0
+		var fillVisits = 0
 		defer {
 			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
 		}
-		guard case .reached = reach(of: instantiable, world: world, visits: &reachVisits) else { return false }
+		guard case .reached = reach(of: instantiable, world: world, visits: &reachVisits, fillVisits: &fillVisits) else { return false }
 		return true
 	}
 
