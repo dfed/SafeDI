@@ -19,23 +19,23 @@
 // SOFTWARE.
 
 #if os(macOS) || os(Linux) || os(Windows)
-import ArgumentParser
-import SafeDIToolLibrary
+	import ArgumentParser
+	import SafeDIToolLibrary
 
-@main
-@available(macOS 13.0, *)
-enum SafeDIToolMain {
-	static func main() async {
-		await SafeDITool.$processEndsWithCommand.withValue(true) {
-			await SafeDIToolCommandLine.rootCommand.main()
+	@main
+	@available(macOS 13.0, *)
+	enum SafeDIToolMain {
+		static func main() async {
+			await SafeDITool.$processEndsWithCommand.withValue(true) {
+				await SafeDIToolCommandLine.rootCommand.main()
+			}
 		}
 	}
-}
 #else
-// A device never runs the tool, but Xcode builds it for one with the rest of the package, without the commands
-// (see `whereSafeDIToolRuns` in Package.swift).
-@main
-enum SafeDIToolMain {
-	static func main() {}
-}
+	// A device never runs the tool, but Xcode builds it for one with the rest of the package, without the commands
+	// (see `whereSafeDIToolRuns` in Package.swift).
+	@main
+	enum SafeDIToolMain {
+		static func main() {}
+	}
 #endif
