@@ -3607,13 +3607,14 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// One label: `leafBuilder` is a row that `panel` reaches and that the row `card`, beneath `frameBuilder`, reaches too.
-	/// The clean world lays the row out once for each call, the second a copy named apart, where the world built whole
-	/// shares one function: approved difference 43, which the check of node records approves and the generated files, with
-	/// the copy removed, match with sharing off. The report lists it twice: the comparison of the world reading the
-	/// module's prelaid rows carries no text to approve it by, and the clean world's carries both texts.
+	/// `Frame` calls `cardBuilder` at its frontier and `Root` calls `leafBuilder` beneath it, so the module's pass of rows
+	/// lays `leafBuilder` out beneath `cardBuilder` alone, and the clean world shares one function for both calls, as the
+	/// world built whole does: no difference. Before a row beneath another input of the pass was dropped as an input of its
+	/// own, the pass laid `leafBuilder` out a second time and the clean world copied it for its second call (approved
+	/// difference 43), under one order of the worlds only.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_approvesRowFunctionCopiedForSecondCall_whenTwoCallsOfRowShareOneLabel() async throws {
+	mutating func generate_sharesRowFunctionForSecondCall_whenTwoCallsOfRowShareOneLabel() async throws {
 		let (report, approvedEntries) = try await rowCopyApprovals(fixture: """
 		@Instantiable(generateMock: true)
 		public struct Root: Instantiable {
@@ -3677,158 +3678,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		Frame: clean, own 2, shared 1, built whole 3
 		Root: clean, own 3, shared 2, built whole 5
 		differences:
-		Root: the world reading the module’s prelaid rows lays out otherwise than the world built whole
-		Root: its clean world lays out otherwise than its world built whole, configurations alike:
-		#if DEBUG
-		extension Root {
-		    /// Overrides for the mock dependency tree.
-		    struct SafeDIOverrides {
-		        init(
-		            session: (() -> Session)? = nil,
-		            panel: Panel.SafeDIMockConfiguration = .init(),
-		            frameBuilder: Frame.SafeDIMockConfiguration = .init()
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                session: session,
-		                panel: panel,
-		                frameBuilder: frameBuilder
-		            )
-		        }
-
-		        var session: (() -> Session)? { __safeDI_storage.session }
-		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
-		        var frameBuilder: Frame.SafeDIMockConfiguration { __safeDI_storage.frameBuilder }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                session: (() -> Session)?,
-		                panel: Panel.SafeDIMockConfiguration,
-		                frameBuilder: Frame.SafeDIMockConfiguration
-		            ) {
-		                self.session = session
-		                self.panel = panel
-		                self.frameBuilder = frameBuilder
-		            }
-
-		            let session: (() -> Session)?
-		            let panel: Panel.SafeDIMockConfiguration
-		            let frameBuilder: Frame.SafeDIMockConfiguration
-		        }
-		    }
-
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Root {
-		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        func __safeDI_leafBuilder(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
-		        }
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Panel(leafBuilder: leafBuilder) }
-		        }
-		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        func __safeDI_cardBuilder(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
-		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Card(leafBuilder: leafBuilder) }
-		        }
-		        func __safeDI_leafBuilder_(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
-		        }
-		        func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
-		            let cardBuilder = Instantiator<Card> {
-		                __safeDI_cardBuilder(safeDIOverrides: safeDIOverrides.cardBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Frame(cardBuilder: cardBuilder) }
-		        }
-		        let frameBuilder = Instantiator<Frame> {
-		            __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
-		        }
-		        return Root(session: session, panel: panel, frameBuilder: frameBuilder)
-		    }
-		}
-		#endif
-		against
-		#if DEBUG
-		extension Root {
-		    /// Overrides for the mock dependency tree.
-		    struct SafeDIOverrides {
-		        init(
-		            session: (() -> Session)? = nil,
-		            panel: Panel.SafeDIMockConfiguration = .init(),
-		            frameBuilder: Frame.SafeDIMockConfiguration = .init()
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                session: session,
-		                panel: panel,
-		                frameBuilder: frameBuilder
-		            )
-		        }
-
-		        var session: (() -> Session)? { __safeDI_storage.session }
-		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
-		        var frameBuilder: Frame.SafeDIMockConfiguration { __safeDI_storage.frameBuilder }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                session: (() -> Session)?,
-		                panel: Panel.SafeDIMockConfiguration,
-		                frameBuilder: Frame.SafeDIMockConfiguration
-		            ) {
-		                self.session = session
-		                self.panel = panel
-		                self.frameBuilder = frameBuilder
-		            }
-
-		            let session: (() -> Session)?
-		            let panel: Panel.SafeDIMockConfiguration
-		            let frameBuilder: Frame.SafeDIMockConfiguration
-		        }
-		    }
-
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Root {
-		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        func __safeDI_leafBuilder(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
-		        }
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Panel(leafBuilder: leafBuilder) }
-		        }
-		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        func __safeDI_cardBuilder(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
-		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Card(leafBuilder: leafBuilder) }
-		        }
-		        func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
-		            let cardBuilder = Instantiator<Card> {
-		                __safeDI_cardBuilder(safeDIOverrides: safeDIOverrides.cardBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Frame(cardBuilder: cardBuilder) }
-		        }
-		        let frameBuilder = Instantiator<Frame> {
-		            __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
-		        }
-		        return Root(session: session, panel: panel, frameBuilder: frameBuilder)
-		    }
-		}
-		#endif
 		""")
-		#expect(approvedEntries == [[43]])
+		#expect(approvedEntries == [])
 	}
 
 	/// Two labels: `panelLeafBuilder` and `cardLeafBuilder` are rows of one type, which the clean world declares for each
@@ -4022,6 +3873,156 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#endif
 		""")
 		#expect(approvedEntries == [[43]])
+	}
+
+	/// `Store`'s frontier row `shelf` calls the row `frameBuilder` beneath it, which the other mocked type calls at its own
+	/// frontier. The worlds are ordered by their mocked types' names, so `Gallery` comes before `Store` and `Window` after
+	/// it, while the files, and so the source order, stay the same. The module's pass of rows lays out `frameBuilder`
+	/// beneath `shelf` alone either way, so `Store`'s clean world declares one function for each label of `Leaf` under
+	/// both namings: the copy approved difference 43 approves, never one under one naming and a shared function under the
+	/// other (seed 1544's shape).
+	@Test(arguments: ["Gallery", "Window"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRowsAlike_whenWorldsOrderedEitherWayCallRowAndRowBeneathIt(otherMockedType: String) async throws {
+		let output = try await Self.bindingSharingSwitches(sharesMockWorlds: true) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: [
+					"Store.swift": """
+					@Instantiable(generateMock: true)
+					public struct Store: Instantiable {
+					    public init(session: Session, shelf: Shelf) {
+					        self.session = session
+					        self.shelf = shelf
+					    }
+
+					    @Instantiated let session: Session
+					    @Instantiated let shelf: Shelf
+					}
+					""",
+					"Other.swift": """
+					@Instantiable(generateMock: true)
+					public struct \(otherMockedType): Instantiable {
+					    public init(session: Session, frameBuilder: Instantiator<Frame>) {
+					        self.session = session
+					        self.frameBuilder = frameBuilder
+					    }
+
+					    @Instantiated let session: Session
+					    @Instantiated let frameBuilder: Instantiator<Frame>
+					}
+					""",
+					"Parts.swift": """
+					@Instantiable
+					public struct Shelf: Instantiable {
+					    public init(frameBuilder: Instantiator<Frame>, cardLeafBuilder: Instantiator<Leaf>) {
+					        self.frameBuilder = frameBuilder
+					        self.cardLeafBuilder = cardLeafBuilder
+					    }
+
+					    @Instantiated let frameBuilder: Instantiator<Frame>
+					    @Instantiated let cardLeafBuilder: Instantiator<Leaf>
+					}
+
+					@Instantiable
+					public struct Frame: Instantiable {
+					    public init(panelLeafBuilder: Instantiator<Leaf>) {
+					        self.panelLeafBuilder = panelLeafBuilder
+					    }
+
+					    @Instantiated let panelLeafBuilder: Instantiator<Leaf>
+					}
+
+					@Instantiable
+					public struct Leaf: Instantiable {
+					    public init(name: String, session: Session) {
+					        self.name = name
+					        self.session = session
+					    }
+
+					    @Forwarded let name: String
+					    @Received let session: Session
+					}
+
+					@Instantiable
+					public struct Session: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["Store+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Store {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            shelf: Shelf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                shelf: shelf
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var shelf: Shelf.SafeDIMockConfiguration { __safeDI_storage.shelf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                shelf: Shelf.SafeDIMockConfiguration
+		            ) {
+		                self.session = session
+		                self.shelf = shelf
+		            }
+
+		            let session: (() -> Session)?
+		            let shelf: Shelf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Store {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
+		            let panelLeafBuilder = Instantiator<Leaf> {
+		                __safeDI_panelLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
+		        }
+		        func __safeDI_panelLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
+		        }
+		        func __safeDI_cardLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
+		        }
+		        func __safeDI_shelf(safeDIOverrides: Shelf.SafeDIMockConfiguration) -> Shelf {
+		            let frameBuilder = Instantiator<Frame> {
+		                __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
+		            }
+		            let cardLeafBuilder = Instantiator<Leaf> {
+		                __safeDI_cardLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Shelf(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
+		        }
+		        let shelf: Shelf = __safeDI_shelf(safeDIOverrides: safeDIOverrides.shelf)
+		        return Store(session: session, shelf: shelf)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	/// Generates `fixture` with sharing on and off, approving entry 43 where the files are compared, and returns the
