@@ -382,9 +382,9 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsFillOnePlaceAndPassAnotherUp() async throws {
-		// Each root fills `F`'s place of `Api0` and passes its place of `Api1` up, which no type of `App` fulfills: the
-		// call's key holds a fill and a place passed up, and the part one root's world makes writes what each world makes.
+	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsPassOnePlaceUpAndFillAnother() async throws {
+		// Each root passes `F`'s place of `Api0` up, which no type of `App` fulfills, and fills its place of `Api1`: the
+		// call's key holds a place passed up before a fill, and the part one root's world makes writes what each world makes.
 		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 2, holeTypesPassedUp: 1)
 		var files = [Bool: [String: String]]()
 		for sharesMockWorlds in [true, false] {
@@ -437,11 +437,11 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 
 	/// `F`, in module `Feat`, with a public mock, instantiating one value of each of `holeTypeCount` protocols of module
 	/// `Base`; and `rootCount` mock roots of module `App` that each instantiate `F`, beside a fulfilling type of each
-	/// protocol but the last `holeTypesPassedUp`, whose places each call passes up. Each root also instantiates `Live`
+	/// protocol but the first `holeTypesPassedUp`, whose places each call passes up. Each root also instantiates `Live`
 	/// values labeled as `F`'s fills and their builders are, each root in an order of its own.
 	private static func modulesOfRootsCallingMockFillingEveryHoleType(rootCount: Int, holeTypeCount: Int, holeTypesPassedUp: Int = 0) -> [ModuleFixture] {
 		let holeTypes = 0..<holeTypeCount
-		let filledHoleTypes = 0..<(holeTypeCount - holeTypesPassedUp)
+		let filledHoleTypes = holeTypesPassedUp..<holeTypeCount
 		let protocols = holeTypes.map { "public protocol Api\($0): Sendable {}" }.joined(separator: "\n")
 		let parameters = holeTypes.map { "api\($0): any Api\($0)" }.joined(separator: ", ")
 		let assignments = holeTypes.map { "\n        self.api\($0) = api\($0)" }.joined()
