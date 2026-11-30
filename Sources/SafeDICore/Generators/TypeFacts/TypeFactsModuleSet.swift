@@ -42,7 +42,12 @@ struct TypeFactsModuleSet: Sendable {
 	struct View: Sendable {
 		/// The world the root builds: every declaration it reaches, and their facts.
 		let world: TypeFactsGraph
+		/// The module ID of each value and declaration the world gives an ID of its own (`TypeFactsModuleIDs`).
+		let moduleIDs: TypeFactsWorldModuleIDs
 	}
+
+	/// The module's IDs, which mean one value in every world of the set.
+	let moduleIDs: TypeFactsModuleIDs
 
 	/// The facts of the world `scope` roots, as a mock root's where `forMockGeneration` holds, or `nil` where the driver
 	/// built no such world. Reads only: the set is frozen.
@@ -70,9 +75,16 @@ struct TypeFactsModuleSet: Sendable {
 
 	fileprivate let viewsByRoot: [Key: Entry]
 
+	fileprivate init(viewsByRoot: [Key: Entry], moduleIDs: TypeFactsModuleIDs) {
+		self.viewsByRoot = viewsByRoot
+		self.moduleIDs = moduleIDs
+	}
+
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
-		init() {}
+		init(internerSpace: ConstructionInternerSpace) {
+			moduleIDs = TypeFactsModuleIDs.Builder(internerSpace: internerSpace)
+		}
 
 		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
 		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
@@ -83,24 +95,30 @@ struct TypeFactsModuleSet: Sendable {
 			if let entry = viewsByRoot[key] {
 				return entry.view
 			}
-			let view = View(world: TypeFactsGraph(
+			let world = TypeFactsGraph(
 				walk: walk ?? TypeFactsWalk(root: scope),
 				forMockGeneration: forMockGeneration,
 				mockRootNames: MockRootNames(),
 				seeds: nil,
 				frontierRows: { _ in nil },
 				recordFacts: &recordFacts,
-			))
+			)
+			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
+			if let observer = TypeFactsModuleIDsObservation.observer {
+				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
+			}
 			viewsByRoot[key] = Entry(record: scope.identity, view: view)
 			return view
 		}
 
 		/// The set, which takes no more worlds.
 		func frozen() -> TypeFactsModuleSet {
-			TypeFactsModuleSet(viewsByRoot: viewsByRoot)
+			TypeFactsModuleSet(viewsByRoot: viewsByRoot, moduleIDs: moduleIDs.frozen())
 		}
 
 		private var viewsByRoot = [Key: Entry]()
+		/// The module IDs of every world built here, given as each is built.
+		private var moduleIDs: TypeFactsModuleIDs.Builder
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}

@@ -935,7 +935,7 @@ public actor DependencyTreeGenerator {
 		var storedSeamSignatures = [StoredSeamSignature]()
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
-		var typeFacts = TypeFactsModuleSet.Builder()
+		var typeFacts = TypeFactsModuleSet.Builder(internerSpace: internerSpace)
 		do {
 			// The roots' trees and the generated seams' trees build exactly the reachable types, the foreign seams
 			// their trees call included. First, before any seam signature is computed: a seam's parameters are keyed

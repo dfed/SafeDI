@@ -1234,6 +1234,7 @@ struct TypeFactsGraph: Sendable {
 			seedOutcomes: Self.seedOutcomes(of: seeds ?? [], variants: answers.variants, readTable: readInterner.values, labels: ids.labels.values, readColumn: readColumn, readOffsets: readOffsets),
 		))
 		self.cycleIDs = cycleIDs
+		valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs, labels: ids.labels.globalIDs)
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 	}
@@ -2109,6 +2110,10 @@ struct TypeFactsGraph: Sendable {
 
 	/// The facts producers still owe each node's answers (`TypeFactsOwedFacts`), found once for the whole world.
 	let owedFactsByNode: [TypeFactsOwedFacts]
+
+	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
+	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
+	let valueGlobalIDs: TypeFactsWorldGlobalIDs
 
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where
 	/// a fill reaches it. Each node and each node a walk from a fill reaches counts as one visit of `findingOwedFacts`;
