@@ -147,6 +147,10 @@ public struct GenerationWork: Sendable {
 		/// already visited with the same context, as far as the generator's subtree reads it, is skipped and its children
 		/// are not reached, so the generators and the contexts their parents are visited in count, not the paths to them.
 		case findingSeamReceivers
+		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts walk no
+		/// route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for each seam. Each place that walk gives no
+		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
+		case presentingPassedUpPlacesByTreeWalk
 		/// Finding the values a seam tier a tree calls omits (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`):
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
