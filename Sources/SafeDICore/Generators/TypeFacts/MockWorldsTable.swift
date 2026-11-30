@@ -58,7 +58,7 @@
 /// are facts of the run, known before any world is built, so no world decides another's.
 ///
 /// Built only where a test observes the mock worlds' sharing, so a plain `generate` does no more work. It holds each
-/// declaration and its edges as 32-bit IDs and a flag per declaration for as long as `generateMockCode` keeps it: one
+/// declaration and its edges as 32-bit IDs and two flags per declaration for as long as `generateMockCode` keeps it: one
 /// run's mock generation. Nothing of it is stored between runs.
 struct MockWorldsTable: Sendable {
 	/// - Parameter worlds: Each mock root's mocked type and the root of its world, in the order the module lowers them.
@@ -89,6 +89,7 @@ struct MockWorldsTable: Sendable {
 		self.edgeTargets = edgeTargets
 		mockedTypes = worlds.map(\.mockedType)
 		self.worldRootDeclarations = worldRootDeclarations
+		isOnCycleByDeclaration = (1..<graph.nodes.count).map(graph.isOnCycle)
 
 		var nodesByComponent = [[Int]](repeating: [], count: graph.componentCount)
 		for node in graph.nodes.indices {
@@ -296,6 +297,18 @@ struct MockWorldsTable: Sendable {
 		edgeTargets[Int(edgeOffsets[Int(declaration)])..<Int(edgeOffsets[Int(declaration) + 1])]
 	}
 
+	/// How many declarations the table holds, each by its ID, in the order the worlds first reach them.
+	var declarationCount: Int {
+		isOnCycleByDeclaration.count
+	}
+
+	/// Whether the declaration `declaration`, an ID of this table, is on a cycle of the union of the worlds: one of some
+	/// world's, since a declaration's edges are the same in every world that reaches it, so a world that reaches one
+	/// declaration of a cycle reaches all of them.
+	func isOnCycle(_ declaration: Int32) -> Bool {
+		isOnCycleByDeclaration[Int(declaration)]
+	}
+
 	/// How many worlds the table is built over.
 	var worldCount: Int {
 		worldRootDeclarations.count
@@ -375,7 +388,7 @@ struct MockWorldsTable: Sendable {
 					topDeclarationCount: top.count,
 					frontierDeclarationCount: frontier.count,
 					sharedVariantsCalled: shared.worlds[world].frontierCalls.map { Int($0.sharedVariant) },
-					sharedDeclarationParents: shared.worlds[world].parentsByDeclaration.map { declaration, parents in
+					sharedDeclarationParents: shared.worlds[world].parentsInWalkOrder(in: shared).shared.map { declaration, parents in
 						let parentTexts = parents.map { parent in
 							switch parent {
 							case let .top(id):
@@ -430,6 +443,8 @@ struct MockWorldsTable: Sendable {
 	private let edgeTargets: [Int32]
 	/// Whether each declaration is shareable.
 	private let shareableByDeclaration: [Bool]
+	/// Whether each declaration is on a cycle of the union of the worlds (`isOnCycle(_:)`).
+	private let isOnCycleByDeclaration: [Bool]
 	private let mockedTypes: [TypeDescription]
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]

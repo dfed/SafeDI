@@ -366,18 +366,41 @@ struct FrozenScopeMap {
 			}
 			firstKeyByScope[identifier] = entry
 		}
-		let keyedScopes = firstKeyByScope.values.map { entry in
+		// The sort compares positions over keys made once, never the entries themselves, which are costly to copy: each scope's
+		// concrete type is spelled once, two concrete types are compared for equality as the numbers of their groups, and a
+		// key is spelled only for a scope that shares its concrete type with another, the only ones whose keys are compared.
+		let firstEntries = Array(firstKeyByScope.values)
+		var groupByConcreteType = [TypeDescription: Int]()
+		var scopeCountByGroup = [Int]()
+		var groups = [Int]()
+		var concreteTypeOrders = [TypeDescription.ScopeOrderKey]()
+		groups.reserveCapacity(firstEntries.count)
+		concreteTypeOrders.reserveCapacity(firstEntries.count)
+		for entry in firstEntries {
 			let concreteType = entry.scope.instantiable.concreteInstantiable
-			return (concreteType: concreteType, concreteTypeOrder: TypeDescription.ScopeOrderKey(concreteType), keyOrder: TypeDescription.ScopeOrderKey(entry.key), scope: entry.scope)
-		}.sorted { lhs, rhs in
-			if lhs.concreteType == rhs.concreteType {
-				lhs.keyOrder.precedes(rhs.keyOrder)
+			if let group = groupByConcreteType[concreteType] {
+				groups.append(group)
+				scopeCountByGroup[group] += 1
 			} else {
-				lhs.concreteTypeOrder.precedes(rhs.concreteTypeOrder)
+				groupByConcreteType[concreteType] = scopeCountByGroup.count
+				groups.append(scopeCountByGroup.count)
+				scopeCountByGroup.append(1)
+			}
+			concreteTypeOrders.append(TypeDescription.ScopeOrderKey(concreteType))
+		}
+		// A scope alone in its group has no key to compare, so its place holds its concrete type's spelling, never read.
+		let keyOrders = firstEntries.indices.map { index in
+			scopeCountByGroup[groups[index]] > 1 ? TypeDescription.ScopeOrderKey(firstEntries[index].key) : concreteTypeOrders[index]
+		}
+		let sortedIndices = firstEntries.indices.sorted { lhs, rhs in
+			if groups[lhs] == groups[rhs] {
+				keyOrders[lhs].precedes(keyOrders[rhs])
+			} else {
+				concreteTypeOrders[lhs].precedes(concreteTypeOrders[rhs])
 			}
 		}
-		for (_, _, _, scope) in keyedScopes {
-			_ = id(of: scope)
+		for index in sortedIndices {
+			_ = id(of: firstEntries[index].scope)
 		}
 		var idByKey = [TypeDescription: ScopeID]()
 		for (key, scope) in entries {
@@ -796,8 +819,9 @@ extension TypeDescription {
 	}
 
 	/// A type with the spellings `precedesInScopeOrder` compares, spelled once, so that a sort of many types spells each
-	/// once rather than at every comparison. Held only for the sort that makes it.
-	struct ScopeOrderKey {
+	/// once rather than at every comparison. Held only for the sort that makes it, and a class, so that the sort
+	/// copies a reference where it reads one.
+	final class ScopeOrderKey {
 		init(_ type: TypeDescription) {
 			self.type = type
 			spellings = (withoutAny: type.withoutAny.asSource, asSource: type.asSource)

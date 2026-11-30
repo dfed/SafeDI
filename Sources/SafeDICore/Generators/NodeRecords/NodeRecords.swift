@@ -343,6 +343,12 @@ extension TypeFactsGraph: NodeRecordSources {
 		!frontierBuildsMockChildWithOverride.isEmpty
 	}
 
+	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
+	/// any world of the module closes on one of it, or the module made no slots.
+	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
+		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
+	}
+
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		if !frontierBuildsMockChildWithOverride.isEmpty, let answer = frontierBuildsMockChildWithOverride[Int(declaration)] {
 			answer
@@ -377,7 +383,12 @@ extension TypeFactsGraph: NodeRecordSources {
 		// A call the records make is a child of the root alone, reached on one route.
 		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? 0
 		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
-		return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
+		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
+		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
+			return .success(records)
+		} else {
+			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
+		}
 	}
 
 	/// The declaration `key` names, `nil` for no key and for the key of a twin being built, which stands for every twin of
@@ -779,6 +790,13 @@ struct NodeRecords: Sendable {
 		}
 		var stack = [PlaceFrame(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootDeclaration), nearestFollowedDeclarations: followedLabels.isEmpty ? [:] : nearestFollowedDeclarations(inBodyOf: world.rootVariant, at: 0, seenByCall: rootNearest), followedLabelsReceived: followedLabels.isEmpty ? [] : followedLabelsReceivedByOwnScope(of: world.rootVariant))]
 		isOnPath[Int(world.rootVariant)] = true
+		// How many places on the path call each variant: a body on the path declares the function of each variant it calls,
+		// which code anywhere beneath that body can call by name. Kept as the path changes, so asking costs one look-up.
+		var callsFromPath = [Int32](repeating: 0, count: world.variantCount)
+		let variantsShareConcreteType = enteredSlots != nil && Self.variantsShareConcreteType(in: world)
+		for callee in world.calls(of: world.rootVariant) {
+			callsFromPath[Int(callee)] += 1
+		}
 		while let top = stack.last {
 			if top.next < top.edgeIndices.count {
 				stack[stack.count - 1].next += 1
@@ -838,6 +856,12 @@ struct NodeRecords: Sendable {
 					// the member built two ways out from the per-type plan of its cycles.
 					if !world.isMockWorld, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
+					} else if enteredSlots != nil, !variantsShareConcreteType, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] || callsFromPath[Int($0)] > 0 }) {
+						// A mock's place that closes on a place no body on this path declares calls a function no code here can
+						// name: the cycle is entered at two places (`Root` at `T0`, its `Entry` at `T2`), and the one place of
+						// each member closes on what is above it on the first. A per-type plan of the mock's cycles would declare
+						// each member's function once in the root's body; until mocks have one, the world keeps the walk.
+						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
 					// builds it again.
@@ -870,6 +894,9 @@ struct NodeRecords: Sendable {
 					}
 					try twins.enter(world.declaration(of: callee))
 					isOnPath[Int(callee)] = true
+					for calleeOfCallee in world.calls(of: callee) {
+						callsFromPath[Int(calleeOfCallee)] += 1
+					}
 					var nearestInBody = [String: NearestDeclaration]()
 					var labelsReceived = Set<String>()
 					if !followedLabels.isEmpty {
@@ -887,6 +914,9 @@ struct NodeRecords: Sendable {
 			}
 			stack.removeLast()
 			isOnPath[Int(top.variant)] = false
+			for callee in world.calls(of: top.variant) {
+				callsFromPath[Int(callee)] -= 1
+			}
 			if holdsCycle, top.variant != world.rootVariant {
 				cycleIdentitiesOnPathByType[world.scope(of: world.declaration(of: top.variant)).concreteTypeID]?.removeLast()
 			}
@@ -1334,7 +1364,7 @@ struct NodeRecords: Sendable {
 	let mockLoopSendableStructDeclarations: [String]
 
 	/// Which functions a mock root's calls enter the places of its cycles with, which decides what `mock()` declares for
-	/// them (`MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable:entersNearest:passes:leavesOut:slotCount:)`); `nil` for a world with no
+	/// them (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`); `nil` for a world with no
 	/// cycle and for a production root's.
 	let mockEnteredPlacesUse: MockEnteredPlacesUse?
 
@@ -1692,9 +1722,9 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), in a
 					// world with one variant per node, whose escaping types it reads by declaration; a world with a cycle keeps a
 					// filled call's tree.
-					try NodeRecords.fillsAPlace(declaration, in: world)
-						? .alias(NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.records(of: declaration, in: world), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
-						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren)
+					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.records(of: declaration, in: world), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
+						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
 						of: declaration,

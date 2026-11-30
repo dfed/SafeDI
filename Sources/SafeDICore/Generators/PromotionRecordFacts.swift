@@ -49,14 +49,48 @@ struct PromotionRecordFacts: Sendable {
 	fileprivate(set) var treeHoldingsByRecord = [ObjectIdentifier: TreeHoldings]()
 
 	/// What a record's tree holds: whether a record of it calls another tree (`ScopeRecord.holdsCall`), and whether one
-	/// has a `Sendable` wrapper (`ScopeRecord.holdsSendableWrapper`).
+	/// has a `Sendable` wrapper (`ScopeRecord.holdsSendableWrapper`); and of its calls, which `MockRootTreeChecks` reads
+	/// for whether the root's world answers for its fills, whether one holds a fill or a place, whether one holds a place
+	/// or a fill beside the calls of other modules' public mocks, and whether one needs the tree otherwise.
 	struct TreeHoldings: Sendable {
 		var call = false
 		var sendableWrapper = false
+		/// A seam's call, or a scope with a hole argument: a fill the check of fills judges, or a place.
+		var fillOrPlace = false
+		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
+		/// a builder up.
+		var placeOrFillBesidePublicMockCalls = false
+		/// A call of another module's public mock whose module's mock condition is another, or whose leaf receives a value
+		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes).
+		var callThatNeedsTree = false
+
+		init(sendableWrapper: Bool = false) {
+			self.sendableWrapper = sendableWrapper
+		}
+
+		/// What `record` holds itself.
+		init(of record: ScopeRecord) {
+			call = record.holdsCall
+			sendableWrapper = record.holdsSendableWrapper
+			fillOrPlace = record.seamCall != nil || !record.holeArguments.isEmpty
+			let passesBuilderUp = record.holeArguments.contains { argument in
+				switch argument {
+				case .fill: false
+				case .passUp: true
+				}
+			}
+			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
+			if let publicMockCall = record.publicMockCall {
+				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+			}
+		}
 
 		mutating func formUnion(_ other: TreeHoldings) {
 			call = call || other.call
 			sendableWrapper = sendableWrapper || other.sendableWrapper
+			fillOrPlace = fillOrPlace || other.fillOrPlace
+			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
+			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 		}
 	}
 
@@ -189,7 +223,7 @@ extension DependencyTreeGenerator {
 		var ownFills = [[ScopeRecord]]()
 		var ownHoldings = [PromotionRecordFacts.TreeHoldings]()
 		for record in records {
-			ownHoldings.append(PromotionRecordFacts.TreeHoldings(call: record.holdsCall, sendableWrapper: record.holdsSendableWrapper))
+			ownHoldings.append(PromotionRecordFacts.TreeHoldings(of: record))
 			var children = [Int]()
 			for case let .instantiated(_, childID, _, _) in record.propertiesToGenerate {
 				if let childIndex = indexByRecord[ObjectIdentifier(table[childID])] {

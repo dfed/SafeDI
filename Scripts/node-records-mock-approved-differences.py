@@ -19,7 +19,7 @@ trailing underscore) read one fact from the walk's text, as does 36 (a constant 
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
 and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
 the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
-declares and binds again in its first line, which the records' function does not declare), and 53 (a function on a
+declares and binds again in its first line, which the records' function does not declare), and 57 (a function on a
 cycle the walk declares with an optional parameter at a place whose call hands nil keeps it, so a later call hands
 the name its caller binds again). Entry 13's channel (one function
 with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
@@ -125,6 +125,16 @@ def declares_again(body,label):
     name=re.escape(label.strip('`'))
     again=re.compile(r'\b(?:let|var) `?'+name+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+name+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+name+r'`?: ')
     return any(again.search(line) for line in body)
+def loop_member_key(name,expr,loop,entered):
+    """entry 16 with entry 20: a member of a loop of builders, called with its configuration and the level's.
+    Where no place is entered above the call, the places it hands are mock()'s own, which hold none, so two calls
+    that hand them on alike, with one configuration, are one call wherever they are: the number that keeps how
+    each call hands them apart is read through. Below an entered place a call hands that place's list, and keeps
+    its own key."""
+    if expr is not None and expr.startswith(HANDED) and not any(isinstance(k,tuple) and k[0]=='slot' for k in entered):
+        number,rest=expr[1:].split(HANDED,1)
+        return (name,HANDS[int(number)],rest,loop)
+    return (name,expr,loop)
 def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),referenced=None):
     """lines: body of one function (or root) at base_indent. returns new lines."""
     out=[]
@@ -141,7 +151,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,name)
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
-                if r and r[3] is not None: level.add((name,r[2],r[3]))
+                if r and r[3] is not None: level.add(loop_member_key(name,r[2],r[3],entered))
     members=[];seen_nothing_handed=set()
     # a function the records declare inside a function hides a function of its name that mock()'s own level
     # declares: a use of the name there, and in what is nested there, is a use of the nearer one
@@ -182,7 +192,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         name,s,e,expr,loop=hit
         newline=line[:s]+line[e:]
         # entry 20, the places enum: how the call hands its configuration on, which the rewrite kept beside it
-        key=(name,expr,loop)
+        key=loop_member_key(name,expr,loop,entered)
         how=None
         if expr is not None and expr.startswith(HANDED):
             number,expr=expr[1:].split(HANDED,1)
@@ -232,6 +242,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             referenced.add(key)
             ALSO_USED.append('16')
             newline=reference(newline,name,hoisted)
+            if how:
+                # with entry 20, the call is written in a closure on one line, as a call that closes a cycle is
+                newline=ONE_LINE_WRAPPER.sub(r'\1(\2)',newline)
             lines[i]=newline
             mm=re.match(r'^\s*(__safeDI_\w+)\(\)$',newline)
             if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}':
@@ -264,7 +277,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # (required line for line above), so an optional configuration finds no nil of another type.
             # A slot entered anywhere above is looked up first, as the declaration's loop returns it first.
             kind,slot,asks_nearest,_=how
-            configuration=re.search(r'(?:^|, )safeDIOverrides: (.*)$',m.group(4))
+            configuration=re.search(r'(?:^|, )safeDIOverrides: (.*)$',LOOP_PARAMETER.sub('',m.group(4)))
             if not configuration: raise SystemExit('a call hands places to a function that takes none')
             of_type=('type',configuration.group(1))
             # the nearest place of the type answers only where it is not left out; the place entered with its
@@ -301,11 +314,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 elif ident in alist: alist.remove(ident)
                 elif bare in alist: alist.remove(bare)
                 elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
-                    # entry 53: a function on a cycle that the walk declares at this place with the parameter, as
+                    # entry 57: a function on a cycle that the walk declares at this place with the parameter, as
                     # the records do, though this call hands it nil, keeps it: the walk's copy serves this call and
                     # a later one that hands the name the records' caller binds again, each its own argument
                     keep_p.append(pp);kept_labels.append(lab)
-                    ALSO_USED.append('53')
+                    ALSO_USED.append('57')
                 elif absent in alist and OPTIONAL_PARAMETER.search(pp) and not declares_again(body,lab):
                     # entry 13's channel in a mock: one function with an optional parameter serves a place that
                     # hands a value and a place that hands nothing; the walk's copy for the place that hands
@@ -851,7 +864,8 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
                   i * 2 + '.init(configuration: handed, top: top%s)' % carried,
                   i + '}']
     return lines + ['}', 'let __safeDI_entered = %s(configuration: ())' % entered]
-ENTERED_PARAMETER=re.compile(r'(^|, )__safeDI_entered: __safeDI_Entered<(.*)>$')
+# entry 16 with entry 20: a loop member's level argument follows its places, as it follows its overrides
+ENTERED_PARAMETER=re.compile(r'(^|, )__safeDI_entered: __safeDI_Entered<(.*)>((?:, __safeDI_\w+_loopConfiguration_*: [^,<>]*)?)$')
 HANDS_ON=re.compile(r'__safeDI_entered: __safeDI_entered\.(leavingOut\.)?(entering|enteringNearest|passing)\(')
 # a slot is a string in the enum's text and a number in the classes'
 SLOT=re.compile(r'^(?:"((?:[^"\\])*)"|(\d+))$')
@@ -874,9 +888,22 @@ def e20_places(text):
     # type takes that place's configuration. Every other line stays in the byte comparison.
     # the older text (a struct of places, read through marker lines that know no left-out place) never meets this one
     if 'struct __safeDI_EnteredPlaces {' in text: return text
+    # beside the module's plain places, mock() declares the Sendable places its Sendable group is handed under names
+    # of their own (MockEnteredPlacesDeclarationForm.sendableBesidePlain), which the walk, declaring no places, never
+    # spells: read under the plain names, each declaration is the generator's text, and each call enters a place alike
+    if '__safeDI_SendableConfigured<' in text:
+        for named_apart,plain in (('__safeDI_SendablePlace','__safeDI_Place'),('__safeDI_SendableConfigured','__safeDI_Configured'),('__safeDI_SendableEntered','__safeDI_Entered'),('__safeDI_enteredSendable','__safeDI_entered')):
+            text=re.sub(r'(?<![\w])'+named_apart+r'(?![\w])',plain,text)
     lines=text.split('\n');out=[];i=0;inside=None
     while i<len(lines):
         line=lines[i]
+        if line.strip()=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and not PLACES_SEEN[0]:
+            # the module declares the plain places' types once, in the classes' text, at file scope, and mock() binds
+            # only the value with none entered: its slots are the module's, of a count this text does not show
+            PLACES_FORM[0]='classes'
+            PLACES_SLOT_LIMIT[0]=float('inf')
+            PLACES_SEEN[0]=True
+            i+=1; continue
         if line.strip() in PLACES_FIRST_LINES:
             indent=line[:len(line)-len(line.lstrip())]
             sendable=line.strip().startswith('nonisolated')
@@ -893,7 +920,7 @@ def e20_places(text):
                             if lines[i:i+len(candidate)]==candidate: found=candidate;limit=64*words
             if found is None: return text
             PLACES_FORM[0]=form
-            PLACES_SLOT_LIMIT[0]=limit
+            PLACES_SLOT_LIMIT[0]=max(limit,PLACES_SLOT_LIMIT[0]) if PLACES_SEEN[0] else limit
             PLACES_SEEN[0]=True
             i+=len(found); continue
         f=FUNC.match(line)
@@ -901,7 +928,7 @@ def e20_places(text):
             parameter=ENTERED_PARAMETER.search(f.group(4))
             if parameter:
                 inside=(len(f.group(1)),block_end(lines,i))
-                line=f.group(1)+f.group(2)+f.group(3)+'('+f.group(4)[:parameter.start()]+parameter.group(1)+'safeDIOverrides: '+parameter.group(2)+')'+f.group(5)+' {'
+                line=f.group(1)+f.group(2)+f.group(3)+'('+f.group(4)[:parameter.start()]+parameter.group(1)+'safeDIOverrides: '+parameter.group(2)+parameter.group(3)+')'+f.group(5)+' {'
         if inside and i>inside[1]: inside=None
         while True:
             call=HANDS_ON.search(line)
@@ -1390,7 +1417,7 @@ e21=per_mock(e21)
 e3=per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
-LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration): \.init\(')
+LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration_*): \.init\(')
 def e16_init(text,walk=None):
     """entry 16, a loop built at two levels (11-28 03:45Z): a level hands a member the first level's configuration
     as `.init(<label>: P.<label>, …)` of its own configuration P. Each member reads only those labels of it
@@ -2036,7 +2063,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '53']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
