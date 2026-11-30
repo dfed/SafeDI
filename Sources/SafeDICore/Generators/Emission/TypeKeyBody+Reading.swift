@@ -121,10 +121,7 @@ extension TypeKeyLayout {
 					statement = .inline(built)
 				}
 			case let .closer(closer):
-				// A call of another module's seam whose function makes a member of a loop of builders again writes its rebindings
-				// once, in that function, wherever the root's places are laid out (`ScopeGenerator.seamCallRecord`), so it keeps no
-				// root's body the path key's.
-				if closer.rebindsLoopMember, bodies[body].record?.leadingStatement == nil {
+				if closer.rebindsLoopMember {
 					loopRebindingBodies.insert(body)
 				}
 				if let index = closer.targetVariant {
@@ -520,11 +517,21 @@ extension TypeKeyLayout {
 		case nil:
 			false
 		case let .built(built):
-			built.children.allSatisfy(\.statementsAreLaidOutByTypeKey)
+			// A call of another module's seam whose function makes a member of a loop of builders again
+			// (`ScopeGenerator.seamCallRecord`) keeps the path key's code, as it did before it recorded what it builds.
+			!isSeamCallRebindingLoopMember(built) && built.children.allSatisfy(\.statementsAreLaidOutByTypeKey)
 		case .closer:
 			true
 		case let .alias(alias):
 			alias.listsItsReads && alias.calledFunctionNames.isEmpty
+		}
+	}
+
+	/// Whether `built` is a call of another module's seam whose function makes a member of a loop of builders again.
+	static func isSeamCallRebindingLoopMember(_ built: BuiltPlaceRecord) -> Bool {
+		built.leadingStatement != nil && built.children.contains { child in
+			guard case let .closer(closer)? = child.placeRecord else { return false }
+			return closer.rebindsLoopMember
 		}
 	}
 
