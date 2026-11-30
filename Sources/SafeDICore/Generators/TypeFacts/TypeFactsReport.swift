@@ -479,8 +479,6 @@ public struct TypeFactsReport: Sendable {
 	private static func names(of owed: TypeFactsOwedFacts) -> Set<String> {
 		let named: [(TypeFactsOwedFacts, String)] = [
 			(.fillBeingBuilt, "fillBeingBuilt"),
-			(.mockRootRecord, "mockRootRecord"),
-			(.mockRootBinding, "mockRootBinding"),
 		]
 		return Set(named.filter { owed.contains($0.0) }.map(\.1))
 	}

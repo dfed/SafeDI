@@ -1347,9 +1347,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesMockWorldAsReadAnsweredTwoWays_whenTheMockRootsRecordsAndBindingsAreOwed() async throws {
-		// The facts still owe every declaration of a mock root's world its required-receive records and bindings
-		// (`mockRootRecord`, `mockRootBinding`), which are set together.
+	mutating func generate_refusesNoMockWorldAsReadAnsweredTwoWays_whenNoFillIsRefused() async throws {
+		// The facts owe a mock root's world nothing but the fill channel's bit, beneath a fill the channel refuses: what a
+		// read finds pinned or read above it, and what the mock root binds, are keyed in its variants.
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				"""
@@ -1369,7 +1369,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				""",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["readAnsweredTwoWays"]])
+		#expect(reports.filter(\.isMockRoot).map { $0.everyRefusal.contains("readAnsweredTwoWays") } == [false])
 	}
 
 	@Test

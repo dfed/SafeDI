@@ -1437,18 +1437,18 @@ struct NodeRecords: Sendable {
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
-	/// its world as `readAnsweredTwoWays`. The mock root's records and bindings are not owed where a test lays mock roots out from their
-	/// records (`NodeRecordsObservation.laysOutMockRoots`), a mode no run of `generate` turns on; every run of it refuses
-	/// every mock world. Nor, where a test also turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`),
-	/// is the fill channel's bit of a mock world's declaration, which the channel owes beneath every fill of a mock world
-	/// (`TypeFactsFillRefusal.mockWorld`): the one call whose fills the records make reads nothing of the caller's scope in
-	/// them (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world.
+	/// its world as `readAnsweredTwoWays`. Where a test lays mock roots out from their records
+	/// (`NodeRecordsObservation.laysOutMockRoots`) and turns on records of filled calls
+	/// (`NodeRecordsObservation.recordsFilledCalls`), the fill channel's bit of a mock world's declaration is not owed,
+	/// which the channel owes beneath every fill of a mock world (`TypeFactsFillRefusal.mockWorld`): the one call whose
+	/// fills the records make reads nothing of the caller's scope in them (`filledCallRefusal(of:in:filledCalls:)`), and
+	/// every other refuses its world.
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
-		if NodeRecordsObservation.laysOutMockRoots, NodeRecordsObservation.recordsFilledCalls, world.isMockWorld {
-			owedOnlyOutsideTests.insert(.fillBeingBuilt)
+		let owed = world.owedFacts(of: declaration)
+		guard NodeRecordsObservation.laysOutMockRoots, NodeRecordsObservation.recordsFilledCalls, world.isMockWorld else {
+			return !owed.isEmpty
 		}
-		return !world.owedFacts(of: declaration).subtracting(owedOnlyOutsideTests).isEmpty
+		return !owed.subtracting(.fillBeingBuilt).isEmpty
 	}
 
 	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` makes a member of a

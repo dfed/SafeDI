@@ -211,11 +211,6 @@ struct TypeFactsOwedFacts: OptionSet, Sendable {
 	/// The fill channel (track C): whether a hole's property is still being built inside its own fill. Set on a fill the
 	/// channel refuses (`TypeFactsFillRefusal`) and on every declaration beneath one.
 	static let fillBeingBuilt = TypeFactsOwedFacts(rawValue: 1 << 0)
-	/// The mock root's required-receive records: what a read finds pinned or read above it. Set on every
-	/// declaration of a mock world.
-	static let mockRootRecord = TypeFactsOwedFacts(rawValue: 1 << 2)
-	/// The mock root's bindings: whether the mock root binds a read. Set on every declaration of a mock world.
-	static let mockRootBinding = TypeFactsOwedFacts(rawValue: 1 << 3)
 }
 
 /// What every track reads of one world.

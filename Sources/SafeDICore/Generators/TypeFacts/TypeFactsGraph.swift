@@ -982,7 +982,7 @@ struct TypeFactsGraph: Sendable {
 		self.passUps = passUps
 		self.fillHandedMemos = fillHandedMemos
 		self.propertyFacts = propertyFacts
-		owedFactsByNode = Self.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
+		owedFactsByNode = Self.owedFacts(of: graph, refusedFillDeclarations: refusedFillDeclarations)
 		propertyTable = ids.properties.values
 		typeTable = ids.types.values
 		moduleNames = ids.modules.values
@@ -2114,9 +2114,8 @@ struct TypeFactsGraph: Sendable {
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where
 	/// a fill reaches it. Each node and each node a walk from a fill reaches counts as one visit of `findingOwedFacts`;
 	/// asked of each declaration with a walk up its parents, a chain of n declarations walked n² parents.
-	private static func owedFacts(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, refusedFillDeclarations: [DeclarationID]) -> [TypeFactsOwedFacts] {
-		let everyNode: TypeFactsOwedFacts = forMockGeneration ? [.mockRootRecord, .mockRootBinding] : []
-		var owed = [TypeFactsOwedFacts](repeating: everyNode, count: graph.nodes.count)
+	private static func owedFacts(of graph: OrderedGraph<TypeFactsDeclaration>, refusedFillDeclarations: [DeclarationID]) -> [TypeFactsOwedFacts] {
+		var owed = [TypeFactsOwedFacts](repeating: [], count: graph.nodes.count)
 		var visits = graph.nodes.count
 		// A declaration is beneath a fill the channel refuses where any of its routes enters one: a walk down from every
 		// such fill, past the fills it models.

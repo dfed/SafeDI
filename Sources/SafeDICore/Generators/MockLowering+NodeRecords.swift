@@ -20,9 +20,7 @@
 
 extension ScopeGenerator {
 	/// The statements that build the nodes of `instantiable`'s mock, laid out from the node records of its world, the
-	/// root `worldRoot` builds, or `nil` where the mock's walk writes them: node records refuse the world, as they refuse
-	/// every mock root's where no test turns `NodeRecordsObservation.laysOutMockRoots` on (the mock root's facts are
-	/// owed there), the mock binds a value that is no node of it (`bindsOnlyNodesBesideNames` is false, or a name the
+	/// root `worldRoot` builds, or `nil` where the mock's walk writes them: node records refuse the world, the mock binds a value that is no node of it (`bindsOnlyNodesBesideNames` is false, or a name the
 	/// mocked type is passed is none a binding gives, by `rootBindings` of the names the world's level binds), or the engine cannot lay the
 	/// records out. A node whose configuration's type is among `sendableConfigurationTypeNames` calls each field that is
 	/// no function, which that form stores as a closure. Each node reads its override from the overrides its body's function was
