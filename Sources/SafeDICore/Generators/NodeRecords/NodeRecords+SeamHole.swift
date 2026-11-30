@@ -180,7 +180,10 @@ extension NodeRecords {
 	/// reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could stand for routes
 	/// whose places hand its fill different forms; a single route, or a place for each, is what lets the hole's records
 	/// stand for its places. A test checks it of every world node records accept (`NodeRecordsObservation`).
-	static func holesReachedOnSeveralRoutes(in world: some NodeRecordSources, placedPerPath: Set<DeclarationID>) -> [String] {
+	/// - Parameter isPlaced: Whether the records place a variant. Only a placed variant's calls are routes: a variant the
+	///   records fold into another, closing a cycle on that one's function where the tree builds the type again (a call
+	///   in two ways that cycle facts fold), has no place of its own, and its calls are the function's.
+	static func holesReachedOnSeveralRoutes(in world: some NodeRecordSources, placedPerPath: Set<DeclarationID>, isPlaced: (VariantID) -> Bool) -> [String] {
 		// Each variant's count of calls into it, and one caller: a variant is reached on one route where it and every
 		// variant above it is called once. A call into a variant the walk from the root is inside closes a cycle on it: it
 		// calls the function of that variant's place, whose text every level of the cycle shares, so it is no other route.
@@ -198,6 +201,7 @@ extension NodeRecords {
 			}
 		}
 		func count(callsOf caller: VariantID) {
+			guard caller == root || isPlaced(caller) else { return }
 			for callee in world.calls(of: caller) where !isInside[Int(callee)] {
 				callCounts[Int(callee)] += 1
 				callers[Int(callee)] = caller

@@ -175,6 +175,14 @@ struct CycleVariantRecord: Sendable {
 		self.isInSendableFamily = isInSendableFamily
 		parameters = zip(labels, answers).compactMap { label, answer in answer.parameter(labeled: label) }
 	}
+
+	/// The variant whose body is `record`, whose function takes `parameters`, which each call passes its own nearest
+	/// declarations of, `nil` where none is available at the call.
+	init(record: BuiltPlaceRecord, isInSendableFamily: Bool, parameters: [Property]) {
+		self.record = record
+		self.isInSendableFamily = isInSendableFamily
+		self.parameters = parameters
+	}
 }
 
 /// A declaration of the path key's body: a statement of a body, a forwarded property or a cycle parameter of a place's

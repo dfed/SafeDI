@@ -152,8 +152,10 @@ extension TypeKeyLayout {
 		}
 		// A variant of the per-type plan takes a parameter per label its body's answers declare (`CycleVariantRecord.parameters`):
 		// two variants of one declaration answered apart take other parameters, so they are no class of one, whose outcomes
-		// one member decides (`computeOutcomes`).
-		if variantBodies.contains(body) {
+		// one member decides (`computeOutcomes`). So does a place of the plan's root that takes a variant's parameters, where
+		// it enters the cycle as today's tree's function the cycle closes on (`NodeRecords`' `entryParameters`), which is one
+		// class with the variant of its type.
+		if variantBodies.contains(body) || !variants.isEmpty {
 			for parameter in bodies[body].cycleParameters {
 				key.append(parts.id(of: .variantParameter(parameter.asSource)))
 			}
