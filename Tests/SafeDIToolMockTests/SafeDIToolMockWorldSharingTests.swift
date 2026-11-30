@@ -1319,8 +1319,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// (`generate_keysVariantPerFamily_whenMockBuildsTypeInPlainFunctionAndInSendableFunction`), so the subtree is
 		// rows of its own there and no row is reached both requiring `Sendable` and not: each row reached has one entry.
 		// `AlphaScreen`'s world is built whole: built whole, its records lay `panel`'s children out, but its top graph's
-		// records refuse a child of a node built in a `@Sendable` function that builds children of its own, whose parents
-		// rows cannot answer. So its family's rows, listed first, are reached by no clean world and have none.
+		// records would refuse a child of a node built in a `@Sendable` function that builds children of its own, whose
+		// parents rows cannot answer, so the pre-pass builds it whole (`sendableFunctionBuildsSharedSubtree`). So its
+		// family's rows, listed first, are reached by no clean world and have none.
 		#expect(report.printed == """
 		rows:
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
@@ -1330,7 +1331,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (cleanRecordsRefused), own 4, shared 0, built whole 4
+		AlphaScreen: built whole (sendableFunctionBuildsSharedSubtree), own 4, shared 0, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
 		differences:
 		""")
@@ -3879,14 +3880,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// `section` is shared, and the world of `AlphaScreen` reaches it beneath `left`, which declares `theme: Theme`, and
-	/// beneath `right`, which declares `theme: Palette`: the world built whole folds both calls into one variant of
-	/// `section` and refuses it, though `section` declares `theme` itself, so no read beneath it reads either. The pre-pass
-	/// sees the two calls apart and builds the world whole (`answersOnlyIfAvailableLabelApart`), which the report gives as
-	/// `recordsRefused`, since the world built whole has no records; without it the clean world is laid out where the world
-	/// built whole is refused, a difference.
+	/// beneath `right`, which declares `theme: Palette`. `section` declares `theme` itself, so no read beneath it reads
+	/// either declaration: the world built whole passes both calls one variant of `section`, and so does the clean world,
+	/// whose rows `theme`, `section` and `label` are shared with `BetaScreen`'s world, with no difference from the world
+	/// built whole.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldWhole_whenCallsAnswerLabelApartAtSharedDeclarationThatDoesNotReadIt() async throws {
+	mutating func generate_laysOutCleanWorld_whenCallsAnswerLabelApartAtSharedDeclarationThatDoesNotReadIt() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
@@ -3974,7 +3974,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		2: label: Label, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], answersAbove(d2 theme: Theme?): [value theme: Theme], sendableConfigurationTypeNames(): []
 		3: theme: Palette, reading sendableConfigurationTypeNames(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 6, shared 0, built whole 6
+		AlphaScreen: clean, own 2, shared 3, built whole 6
 		BetaScreen: clean, own 1, shared 2, built whole 3
 		differences:
 		""")
@@ -3985,8 +3985,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// graph, and `Panel`'s own world shares `frame`'s `theme`: `frame` builds `theme`, a top declaration the shared
 	/// `frame` builds too. `panel` renames `theme` only if available, so the world follows the label: through the top
 	/// `frame`'s call, `theme` sees the promoted `theme` above `frame` (hidden by itself), and through the shared one it sees
-	/// none. Rows answer a label read only if available as one variant passes it, so the pre-pass, which asks a top
-	/// declaration a shared one builds as it asks a shared one, builds the world whole (`answersOnlyIfAvailableLabelApart`).
+	/// none. The world built whole folds both calls into one variant and refuses it first, so the world is built whole
+	/// (`recordsRefused`) before the pre-pass's own reasons are asked.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWorldWhole_whenCallsOfTopDeclarationSharedOneBuildsAnswerRenamedLabelApart() async throws {
@@ -4039,7 +4039,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: theme: Theme, reading sendableConfigurationTypeNames(): []
 		worlds:
-		AlphaScreen: built whole (answersOnlyIfAvailableLabelApart), own 4, shared 0, built whole 4
+		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
 		Panel: clean, own 3, shared 0, built whole 3
 		differences:
 		""")
@@ -4122,12 +4122,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(approvedEntries == [])
 	}
 
-	/// Two labels: `panelLeafBuilder` and `cardLeafBuilder` are rows of one type, which the clean world declares for each
-	/// label and the world built whole builds with the first label's function: approved difference 43, listed as in the
-	/// one-label cell. `Leaf` forwards a value, as the rows of seed 1544 do.
+	/// Two labels: `panelLeafBuilder` and `cardLeafBuilder` are rows of one type, which the clean world builds with the
+	/// first label's function, as the world built whole does: no difference and no approval. Before the seam line's row
+	/// layout, the clean world declared a function for each label, a copy approved difference 43 approved here. `Leaf`
+	/// forwards a value, as the rows of seed 1544 do.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_approvesRowFunctionCopiedForSecondCall_whenRowsOfOneTypeAreDeclaredUnderTwoLabels() async throws {
+	mutating func generate_sharesOneRowFunction_whenRowsOfOneTypeAreDeclaredUnderTwoLabels() async throws {
 		let (report, approvedEntries) = try await rowCopyApprovals(fixture: """
 		@Instantiable(generateMock: true)
 		public struct Root: Instantiable {
@@ -4185,142 +4186,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		Frame: clean, own 2, shared 0, built whole 2
 		Root: clean, own 2, shared 2, built whole 5
 		differences:
-		Root: the world reading the module’s prelaid rows lays out otherwise than the world built whole
-		Root: its clean world lays out otherwise than its world built whole, configurations alike:
-		#if DEBUG
-		extension Root {
-		    /// Overrides for the mock dependency tree.
-		    struct SafeDIOverrides {
-		        init(
-		            session: (() -> Session)? = nil,
-		            panel: Panel.SafeDIMockConfiguration = .init()
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                session: session,
-		                panel: panel
-		            )
-		        }
-
-		        var session: (() -> Session)? { __safeDI_storage.session }
-		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                session: (() -> Session)?,
-		                panel: Panel.SafeDIMockConfiguration
-		            ) {
-		                self.session = session
-		                self.panel = panel
-		            }
-
-		            let session: (() -> Session)?
-		            let panel: Panel.SafeDIMockConfiguration
-		        }
-		    }
-
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Root {
-		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
-		            let panelLeafBuilder = Instantiator<Leaf> {
-		                __safeDI_panelLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
-		        }
-		        func __safeDI_panelLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
-		        }
-		        func __safeDI_cardLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
-		        }
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let frameBuilder = Instantiator<Frame> {
-		                __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
-		            }
-		            let cardLeafBuilder = Instantiator<Leaf> {
-		                __safeDI_cardLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Panel(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
-		        }
-		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        return Root(session: session, panel: panel)
-		    }
-		}
-		#endif
-		against
-		#if DEBUG
-		extension Root {
-		    /// Overrides for the mock dependency tree.
-		    struct SafeDIOverrides {
-		        init(
-		            session: (() -> Session)? = nil,
-		            panel: Panel.SafeDIMockConfiguration = .init()
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                session: session,
-		                panel: panel
-		            )
-		        }
-
-		        var session: (() -> Session)? { __safeDI_storage.session }
-		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                session: (() -> Session)?,
-		                panel: Panel.SafeDIMockConfiguration
-		            ) {
-		                self.session = session
-		                self.panel = panel
-		            }
-
-		            let session: (() -> Session)?
-		            let panel: Panel.SafeDIMockConfiguration
-		        }
-		    }
-
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Root {
-		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
-		            let panelLeafBuilder = Instantiator<Leaf> {
-		                __safeDI_panelLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
-		        }
-		        func __safeDI_panelLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
-		        }
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let frameBuilder = Instantiator<Frame> {
-		                __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
-		            }
-		            let cardLeafBuilder = Instantiator<Leaf> {
-		                __safeDI_panelLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Panel(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
-		        }
-		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        return Root(session: session, panel: panel)
-		    }
-		}
-		#endif
 		""")
-		#expect(approvedEntries == [[43]])
+		#expect(approvedEntries == [])
 	}
 
 	/// `Store`'s frontier row `shelf` calls the row `frameBuilder` beneath it, which the other mocked type calls at its own
 	/// frontier. The worlds are ordered by their mocked types' names, so `Gallery` comes before `Store` and `Window` after
 	/// it, while the files, and so the source order, stay the same. The module's pass of rows lays out `frameBuilder`
-	/// beneath `shelf` alone either way, so `Store`'s clean world declares one function for each label of `Leaf` under
-	/// both namings: the copy approved difference 43 approves, never one under one naming and a shared function under the
-	/// other (seed 1544's shape).
+	/// beneath `shelf` alone either way, so `Store`'s clean world shares one function for both labels of `Leaf` under both
+	/// namings, never a copy under one naming and a shared function under the other (seed 1544's shape).
 	@Test(arguments: ["Gallery", "Window"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRowsAlike_whenWorldsOrderedEitherWayCallRowAndRowBeneathIt(otherMockedType: String) async throws {
@@ -4445,15 +4319,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		        func __safeDI_panelLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
 		        }
-		        func __safeDI_cardLeafBuilder(name: String, safeDIOverrides: ((String, Session) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name, session) } else { Leaf(name: name, session: session) }
-		        }
 		        func __safeDI_shelf(safeDIOverrides: Shelf.SafeDIMockConfiguration) -> Shelf {
 		            let frameBuilder = Instantiator<Frame> {
 		                __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
 		            }
 		            let cardLeafBuilder = Instantiator<Leaf> {
-		                __safeDI_cardLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
+		                __safeDI_panelLeafBuilder(name: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Shelf(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
 		        }
