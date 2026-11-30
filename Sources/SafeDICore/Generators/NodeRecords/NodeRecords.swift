@@ -1341,29 +1341,12 @@ struct NodeRecords: Sendable {
 		} else {
 			try body(of: world.rootVariant)
 		}
-		if isBuiltTwoWays {
-			// Today's tree builds a member reached from a `@Sendable` function and from one that is not in two functions,
-			// one of each family, where the plan holds one function per variant: a world where a `@Sendable` function
-			// holds a call of the plan's, or is one, keeps its tree.
-			var reachesCycleVariant = [Bool](repeating: false, count: world.variantCount)
-			for variant in postOrder {
-				reachesCycleVariant[Int(variant)] = cycleVariantIndex[Int(variant)] != nil || entries[Int(variant)].contains { entry in
-					switch entry {
-					case let .place(callee), let .closer(closingOn: callee, building: _):
-						reachesCycleVariant[Int(callee)]
-					}
-				}
-				let isSendable = if case let .built(built)? = records[Int(variant)] {
-					built.isSendable || built.property.propertyType.isSendable
-				} else {
-					false
-				}
-				guard !reachesCycleVariant[Int(variant)] || !isSendable && !Self.buildsInSendableFunction(world.declaration(of: variant), in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-			}
-		}
 		self.cycleVariants = try cycleVariants.map { variant in
 			guard case let .built(built) = records[Int(variant)] else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-			return CycleVariantRecord(record: built, isInSendableFamily: false, parameters: twoWaysParameters(of: variant).map(\.property))
+			// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
+			// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
+			// and today's tree's plan marks its body (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`).
+			return CycleVariantRecord(record: built, isInSendableFamily: world.buildsInSendableFunction(variant), parameters: twoWaysParameters(of: variant).map(\.property))
 		}
 		// Last, so that a world refused for a kind reports that kind first.
 		for declaration in 0..<Int32(declarationCount) where Self.owesFacts(declaration, in: world) {
