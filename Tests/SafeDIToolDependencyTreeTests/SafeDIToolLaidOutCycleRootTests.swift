@@ -149,6 +149,130 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresOneFunctionTakingOptionalParameter_whenCallsAnswerLabelReceivedOnlyIfAvailableApart() async throws {
+		// `Home` receives `context` only if available: `Plain` builds it again beneath no `Context`, and `Scoped` beneath
+		// its own. A body per answer would double with each such label a path around the cycle can declare, so `Home`'s
+		// and `Plain`'s functions take `context` optionally, as today's do, and each call passes its own declaration or
+		// `nil`. `Home` built as `home` and as `homeBuilder` lay out alike, so they share one function.
+		try await generate(of: """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let home: Home
+		    public init(home: Home) { self.home = home }
+		}
+
+		@Instantiable public final class Context: Instantiable { public init() {} }
+
+		@Instantiable public final class Home: Instantiable {
+		    @Received(onlyIfAvailable: true) let context: Context?
+		    @Instantiated let plainBuilder: Instantiator<Plain>
+		    @Instantiated let scopedBuilder: Instantiator<Scoped>
+		    public init(context: Context?, plainBuilder: Instantiator<Plain>, scopedBuilder: Instantiator<Scoped>) { self.context = context; self.plainBuilder = plainBuilder; self.scopedBuilder = scopedBuilder }
+		}
+
+		@Instantiable public final class Plain: Instantiable {
+		    @Instantiated let homeBuilder: Instantiator<Home>
+		    public init(homeBuilder: Instantiator<Home>) { self.homeBuilder = homeBuilder }
+		}
+
+		@Instantiable public final class Scoped: Instantiable {
+		    @Instantiated let context: Context
+		    @Instantiated let homeBuilder: Instantiator<Home>
+		    public init(context: Context, homeBuilder: Instantiator<Home>) { self.context = context; self.homeBuilder = homeBuilder }
+		}
+		""")
+
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_home(context: Context?) -> Home {
+		            let plainBuilder = Instantiator<Plain> {
+		                __safeDI_plainBuilder(context: context)
+		            }
+		            let scopedBuilder = Instantiator<Scoped>(__safeDI_scopedBuilder)
+		            return Home(context: context, plainBuilder: plainBuilder, scopedBuilder: scopedBuilder)
+		        }
+		        func __safeDI_plainBuilder(context: Context?) -> Plain {
+		            let homeBuilder = Instantiator<Home> {
+		                __safeDI_home(context: context)
+		            }
+		            return Plain(homeBuilder: homeBuilder)
+		        }
+		        func __safeDI_scopedBuilder() -> Scoped {
+		            let context = Context()
+		            let homeBuilder = Instantiator<Home> {
+		                __safeDI_home(context: context)
+		            }
+		            return Scoped(context: context, homeBuilder: homeBuilder)
+		        }
+		        let home: Home = __safeDI_home(context: nil)
+		        self.init(home: home)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNil_whenNearestDeclarationOfLabelIsOfAnotherForm() async throws {
+		// `Detail` receives `mark: Stamp?` only if available. `Flow`, another scope of the cycle, forwards `mark: Mark?`:
+		// hiding is by label, so every path to `Detail` reaches it beneath `Flow`'s `mark`, which provides nothing of
+		// `Stamp?`, and `Detail`'s function takes no parameter and passes `nil`.
+		try await generate(of: """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+		}
+
+		@Instantiable public final class Screen: Instantiable {
+		    @Instantiated let flowBuilder: Instantiator<Flow>
+		    public init(flowBuilder: Instantiator<Flow>) { self.flowBuilder = flowBuilder }
+		}
+
+		@Instantiable public final class Flow: Instantiable {
+		    @Forwarded let mark: Mark?
+		    @Instantiated let detailBuilder: Instantiator<Detail>
+		    public init(mark: Mark?, detailBuilder: Instantiator<Detail>) { self.mark = mark; self.detailBuilder = detailBuilder }
+		}
+
+		@Instantiable public final class Detail: Instantiable {
+		    @Received(onlyIfAvailable: true) let mark: Stamp?
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    public init(mark: Stamp?, screenBuilder: Instantiator<Screen>) { self.mark = mark; self.screenBuilder = screenBuilder }
+		}
+
+		public final class Mark {}
+
+		public final class Stamp {}
+		""")
+
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screenBuilder() -> Screen {
+		            let flowBuilder = Instantiator<Flow> {
+		                __safeDI_flowBuilder(mark: $0)
+		            }
+		            return Screen(flowBuilder: flowBuilder)
+		        }
+		        func __safeDI_flowBuilder(mark: Mark?) -> Flow {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Flow(mark: mark, detailBuilder: detailBuilder)
+		        }
+		        func __safeDI_detailBuilder() -> Detail {
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            return Detail(mark: nil, screenBuilder: screenBuilder)
+		        }
+		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        self.init(screenBuilder: screenBuilder)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresParameterEscaping_whenBodyOnlyPassesOnTypealiasedClosureItsTreeTakesEscaping() async throws {
 		// `A` only passes `callback` on to `B`, whose initializer takes it `@escaping`: SafeDI cannot see that `Callback` is a
 		// function type, so `A`'s function learns it from the tree it builds, which a call place of `B` stands for.
