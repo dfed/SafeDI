@@ -48,14 +48,9 @@ extension NodeRecords {
 	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (function: Initializer, target: ConstructionTarget)? {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard world.isMockWorld, let mockInitializer = instantiable.mockInitializer else { return nil }
-		let isBuiltWithMock = switch world.construction(of: declaration) {
-		case .handWrittenMock:
-			true
-		case .fill:
-			world.property(of: declaration).map { instantiable.mockReturnTypeIsCompatible(withPropertyType: $0.typeDescription.asInstantiatedType) } ?? false
-		case .initializer, .seamCall, .publicMockCall, .constructionFunction:
-			false
-		}
+		let construction = world.construction(of: declaration)
+		let isBuiltWithMock = construction == .handWrittenMock
+			|| construction == .fill && world.property(of: declaration).map { instantiable.mockReturnTypeIsCompatible(withPropertyType: $0.typeDescription.asInstantiatedType) } == true
 		guard isBuiltWithMock else { return nil }
 		return (mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 	}
