@@ -2270,7 +2270,10 @@ jobs:
       # smoke seeds, 19.3 and 12.9 for the other smoke tests, 16.2 and 16.7
       # for the tests no selection names, and 23.3 and 31.4 together for the
       # four targets that share a part here, each in a job of its own (runs
-      # 46393825793 and 46409013933).
+      # 46393825793 and 46409013933). As the parts of this job they took 9.2
+      # minutes for the tests no selection names, 16.3 for the seam smoke
+      # seeds, 16.6 for the other smoke tests and 19.1 for the four targets
+      # (run 46437366910), so the limit is about twice the slowest.
       - name: Test
         id: tests
         timeout-minutes: 42
