@@ -145,8 +145,11 @@ enum GraphFuzzerBaseComparison {
 	static let argumentErrorExitCode: Int32 = 64
 
 	/// Runs `fixture` through `base` and then `head`, in the same directories, and compares what each did.
+	/// - Parameter keepDirectory: Where to keep both tools' bytes of each `.safedi` file of the plain build whose bytes
+	///   differ, so each can be read with its own tool's `dump` (`keepDifferingModuleInfoFiles(base:head:seed:in:)`);
+	///   `nil` keeps none.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compare(_ fixture: GraphFuzzerFixture, base: URL, head: URL) async throws -> Result {
+	static func compare(_ fixture: GraphFuzzerFixture, base: URL, head: URL, keepDirectory: URL? = nil) async throws -> Result {
 		for tool in [base, head] where !FileManager.default.isExecutableFile(atPath: tool.path) {
 			throw GraphFuzzerInfrastructureError(description: "No SafeDITool executable at \(tool.path).")
 		}
@@ -157,6 +160,9 @@ enum GraphFuzzerBaseComparison {
 		let headRecord = try await layout.record(running: head)
 		if let problem = argumentProblem(in: baseRecord, side: "base") ?? argumentProblem(in: headRecord, side: "head") {
 			return Result(seed: fixture.seed, flow: layout.flow, differences: [], problem: problem, filePaths: [])
+		}
+		if let keepDirectory {
+			try keepDifferingModuleInfoFiles(base: baseRecord, head: headRecord, seed: fixture.seed, in: keepDirectory)
 		}
 		return Result(
 			seed: fixture.seed,
@@ -203,6 +209,20 @@ enum GraphFuzzerBaseComparison {
 			}
 		}
 		return differences
+	}
+
+	/// Writes both records' bytes of each `.safedi` file of the plain build that both wrote and whose bytes differ, as
+	/// `<directory>/<seed>/<path, "/" as "_">.base` and `.head`. The byte difference is reported as any other; these copies
+	/// let each side be decoded with its own tool, so a change of format or schema alone can be told from one of content.
+	static func keepDifferingModuleInfoFiles(base: Record, head: Record, seed: UInt64, in directory: URL) throws {
+		for (path, baseBytes) in base.outputs.sorted(by: { $0.key < $1.key }) where path.hasSuffix(".safedi") && !path.hasPrefix(withDOTPrefix) {
+			guard let headBytes = head.outputs[path], headBytes != baseBytes else { continue }
+			let seedDirectory = directory.appendingPathComponent(String(seed))
+			try FileManager.default.createDirectory(at: seedDirectory, withIntermediateDirectories: true)
+			let name = path.replacingOccurrences(of: "/", with: "_")
+			try baseBytes.write(to: seedDirectory.appendingPathComponent(name + ".base"))
+			try headBytes.write(to: seedDirectory.appendingPathComponent(name + ".head"))
+		}
 	}
 
 	/// Why `record` cannot be compared: a step whose command line the tool rejected.
