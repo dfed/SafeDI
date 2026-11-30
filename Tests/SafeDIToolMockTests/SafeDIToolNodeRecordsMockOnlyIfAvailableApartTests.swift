@@ -76,7 +76,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// The mocked type’s required receive pins its own `Leaf`, and the `Leaf` beneath the promoted `Source` reads the
 	/// token `Reader` requires.
-	private static let promotedDependencyBesidePin: OnlyIfAvailableApartShape = OnlyIfAvailableApartShape(
+	private static let promotedDependencyBesidePin: OnlyIfAvailableApartShape = .init(
 		name: "promotedDependencyBesidePin",
 		mockRoot: "Screen",
 		files: [
@@ -137,7 +137,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// The mocked type’s required receive pins its own `Leaf`, which builds a child, so that its one function takes the
 	/// token, and the `Leaf` beneath the promoted `Source` reads the token `Reader` requires.
-	private static let pinnedPlaceWithFunctionBesidePromotedDependency: OnlyIfAvailableApartShape = OnlyIfAvailableApartShape(
+	private static let pinnedPlaceWithFunctionBesidePromotedDependency: OnlyIfAvailableApartShape = .init(
 		name: "pinnedPlaceWithFunctionBesidePromotedDependency",
 		mockRoot: "Screen",
 		files: [
@@ -206,7 +206,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// The mocked type’s required receive pins the `Leaf`, which builds a child, beneath its own `Holder`, and the `Leaf`
 	/// beneath the promoted `Source` reads the token `Reader` requires.
-	private static let pinnedPlaceBeneathChildBesidePromotedDependency: OnlyIfAvailableApartShape = OnlyIfAvailableApartShape(
+	private static let pinnedPlaceBeneathChildBesidePromotedDependency: OnlyIfAvailableApartShape = .init(
 		name: "pinnedPlaceBeneathChildBesidePromotedDependency",
 		mockRoot: "Screen",
 		files: [
@@ -285,7 +285,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// The mocked type’s required receive pins the `Leaf`, which builds a child, beneath its own `Holder`, declared after
 	/// the promoted `Source`, and the `Leaf` beneath the promoted `Source` reads the token `Reader` requires.
-	private static let pinnedPlaceBeneathChildBuiltAfterPromotedDependency: OnlyIfAvailableApartShape = OnlyIfAvailableApartShape(
+	private static let pinnedPlaceBeneathChildBuiltAfterPromotedDependency: OnlyIfAvailableApartShape = .init(
 		name: "pinnedPlaceBeneathChildBuiltAfterPromotedDependency",
 		mockRoot: "Screen",
 		files: [
@@ -364,7 +364,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	/// A required receive on a lazy cycle is above the receive only on the second lap, which calls the member’s one
 	/// function again, so that it reads the override as the first lap does.
-	private static let requiredReceiveOnSecondLap: OnlyIfAvailableApartShape = OnlyIfAvailableApartShape(
+	private static let requiredReceiveOnSecondLap: OnlyIfAvailableApartShape = .init(
 		name: "requiredReceiveOnSecondLap",
 		mockRoot: "Root",
 		laterProbes: ["Root.mock(safeDIOverrides: .init(token_Token: Token())).aBuilder.instantiate().b.aBuilder.instantiate()"],
@@ -423,7 +423,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	)
 
 	/// A required receive above pins the receive at every lap while the mocked type’s own `Other` reads the override.
-	private static let requiredReceiveAbovePins: OnlyIfAvailableApartShape = OnlyIfAvailableApartShape(
+	private static let requiredReceiveAbovePins: OnlyIfAvailableApartShape = .init(
 		name: "requiredReceiveAbovePins",
 		mockRoot: "Screen",
 		laterProbes: ["Screen.mock(safeDIOverrides: .init(value_Draft: Draft())).nextBuilder.instantiate().screenBuilder.instantiate()"],
