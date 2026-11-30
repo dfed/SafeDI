@@ -176,6 +176,10 @@ public struct GenerationWork: Sendable {
 		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
+		/// Expanding the mock worlds' rows for the module's pass of rows (`MockWorldsExpandedRows`): each row expanded, its
+		/// children its callees' records placed. A row expanded per world that reaches it, as each world's own expansion did,
+		/// would grow with the worlds times the rows each reaches.
+		case expandingPrelayRows
 	}
 
 	/// The step that did the work.

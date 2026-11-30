@@ -101,6 +101,7 @@ extension MockWorldsSharing {
 		}
 		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, prelaid: TypeKeyBody.modulePassOfRows(prelaidRowInputs()))
 		differences += prelaidRowsComparison.differences
+		differences += expandedRowDifferences()
 		var configurations = MockWorldsConfigurationRecords(rows: rows)
 		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		var entryCountByRow = [Int](repeating: 0, count: rows.rows.count)
@@ -314,6 +315,22 @@ extension MockWorldsSharing {
 		return [receives.received, receives.onlyIfAvailableUnwrapped].map { rows in
 			rows.columns(inRow: 0).map { graph.propertyTable[Int($0)].asSource }.sorted()
 		}
+	}
+
+	/// A line for each question the module's expansion of a row a world reaches asked of the expanding world's names
+	/// (`MockWorldsExpandedRows.Row.namesRead`) that the world's own names answer otherwise: where none differs, the world's
+	/// own expansion of each row it reaches, which reads its names only through those questions, is the module's.
+	private func expandedRowDifferences() -> [String] {
+		var differences = [String]()
+		let namedWorlds = worlds.indices.compactMap { index in worlds[index].names.map { (index: index, mockedType: worlds[index].mockedType, names: $0.names) } }
+		for (index, mockedType, names) in namedWorlds {
+			for rowID in rows.rowOfVariantByWorld[index].rows {
+				for (question, answer) in expandedRows.rowsByID[rowID]?.namesRead ?? [] {
+					differences += Self.difference(if: question.answer(in: names) != answer, "\(mockedType.asSource): the module’s expansion of row \(rowID) read \(MockWorldQuestion.names(question).name) as \(answer), the world’s names answer \(question.answer(in: names))")
+				}
+			}
+		}
+		return differences
 	}
 
 	private static func difference(if isDifferent: Bool, _ text: @autoclosure () -> String) -> [String] {

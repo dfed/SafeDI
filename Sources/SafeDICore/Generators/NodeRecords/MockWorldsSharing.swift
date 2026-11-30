@@ -113,6 +113,7 @@ struct MockWorldsSharing: Sendable {
 		}
 		let rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
 		self.rows = rows
+		expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worlds.map(\.frontierCalls))
 		configurations = MockWorldsConfigurationRecords(rows: rows)
 		self.namesByMockedType = namesByMockedType
 		self.indexByMockedType = indexByMockedType
@@ -239,6 +240,8 @@ struct MockWorldsSharing: Sendable {
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
 	let rows: MockWorldsRows
+	/// Each row the worlds reach with its children placed, expanded once for the module (`MockWorldsExpandedRows`).
+	let expandedRows: MockWorldsExpandedRows
 	/// The configuration records of the rows, with no entry yet: the module's one set, which the driver fills serially
 	/// once every root is lowered (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
 	let configurations: MockWorldsConfigurationRecords

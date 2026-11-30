@@ -270,6 +270,44 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(slotsByK == [4: 3 * 4 + 4 * 4, 8: 3 * 8 + 4 * 8, 16: 3 * 16 + 4 * 16])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsEachRowOnceForThePrelay_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var expandedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			expandedByK[k] = try await work(by: .expandingPrelayRows, swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		// Every world reaches the chain's `k` rows. The module expands each once, with the first world's names: k. Each world
+		// expanding every row it reaches, as each did, would expand k * k.
+		#expect(expandedByK == [4: 4, 8: 8, 16: 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsEachRowOnceForThePrelay_whenEachPairOfKRootsSharesChainOfItsOwn() async throws {
+		var expandedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			expandedByK[k] = try await work(by: .expandingPrelayRows, swiftFileContent: Self.pairsSharingChains(k: k))
+		}
+		// Each pair's two worlds reach the pair's two rows, `Link` and `Tail`, k rows in all, each expanded once: k. Each
+		// world expanding the rows it reaches would expand 2k.
+		#expect(expandedByK == [4: 4, 8: 8, 16: 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsEachRowOnceForThePrelay_whenEachOfKRootsBuildsTheNext() async throws {
+		var expandedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			expandedByK[k] = try await work(by: .expandingPrelayRows, swiftFileContent: Self.nestedMockRoots(k: k))
+		}
+		// The root of world `i` builds `Screen<i+1>` and a leaf, so the first world reaches `Screen1` to `Screen<k-1>` and
+		// their leaves but its own, 2k - 3 rows, which every later world reaches a part of, each expanded once: 2k - 3. Each
+		// world expanding the rows it reaches would expand (k - 1) * (k - 1), and each world's input row would hold a copy of
+		// the rows beneath it that the worlds before it expanded too.
+		#expect(expandedByK == [4: 5, 8: 13, 16: 29])
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -3581,6 +3619,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// generating the mocks of `swiftFileContent` with mock roots laid out from their records and sharing on.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func rowColumnSlotsWritten(swiftFileContent: [String]) async throws -> Int {
+		try await work(by: .writingMockWorldsRowColumns, swiftFileContent: swiftFileContent)
+	}
+
+	/// The work `step` counts generating the mocks of `swiftFileContent` with mock roots laid out from their records and
+	/// sharing on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func work(by step: GenerationWork.Step, swiftFileContent: [String]) async throws -> Int {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
@@ -3592,11 +3637,22 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			}
 		}
 		continuation.finish()
-		var slots = 0
-		for await counted in stream where counted.step == .writingMockWorldsRowColumns {
-			slots += counted.elementCount
+		var elementCount = 0
+		for await counted in stream where counted.step == step {
+			elementCount += counted.elementCount
 		}
-		return slots
+		return elementCount
+	}
+
+	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each but the last building the next, `screen<i+1>: Screen<i+1>`, and
+	/// each a leaf of its own, `leaf<i>: Leaf<i>`.
+	private static func nestedMockRoots(k: Int) -> [String] {
+		var fixture = (0..<k).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: root < k - 1 ? ["@Instantiated let screen\(root + 1): Screen\(root + 1)", "@Instantiated let leaf\(root): Leaf\(root)"] : ["@Instantiated let leaf\(root): Leaf\(root)"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture += (0..<k).map { seamFixtureType(named: "Leaf\($0)", declarations: []) }
+		return fixture
 	}
 
 	/// `k` mock roots, `Screen0` to `Screen<k-1>`, in pairs: the two roots of pair `j` each build `hub: Hub<j>`, whose

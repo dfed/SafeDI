@@ -32,58 +32,13 @@ struct FrontierRowRecords: Sendable {
 	let rows: MockWorldsRows
 
 	/// The rows `rowByVariant` names, each with the rows it calls placed in its record as the walk places a child, read
-	/// with `mockRootNames`, the root's names.
+	/// with `mockRootNames`, the root's names (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`).
 	init(rowByVariant: [Int32?], rows: MockWorldsRows, mockRootNames: MockRootNames) {
 		self.rowByVariant = rowByVariant
 		self.rows = rows
-		let world = MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: mockRootNames, log: MockRootNamesLog()))
-		var expanded = [Int32: PlaceRecord]()
-		// Callees first, so that each row's children are its callees' records as placed, each made once.
-		var pending = rowByVariant.compactMap(\.self).map { (row: $0, calleesPlaced: false) }
-		while let (rowID, calleesPlaced) = pending.popLast() {
-			guard expanded[rowID] == nil else { continue }
-			let row = rows.rows[Int(rowID)]
-			guard case let .success(record) = row.content else { continue }
-			guard calleesPlaced else {
-				pending.append((rowID, true))
-				pending += row.callees.map { (row: $0, calleesPlaced: false) }
-				continue
-			}
-			guard case var .built(built) = record else {
-				expanded[rowID] = record
-				continue
-			}
-			let overrides = NodeRecords.mockOverridesOfChildren(of: world.declaration(of: row.sharedVariant), in: world, slots: nil)
-			// Each callee placed as the walk places a child (`makePlace`): a built record resolved with the overrides its
-			// placing body hands it, after the place that binds its override to a local where it is built in a `@Sendable`
-			// function, and a rename or a place written as text as written, or no place where `mock()` binds it before its
-			// nodes. No callee is a member of a loop of builders, whose binding its level holds: the table shares no
-			// declaration that may take part in one (`MockWorldsTable.loopDeclarations(of:nodesByComponent:)`).
-			var children = [GeneratedCode]()
-			for callee in row.callees {
-				guard let child = expanded[callee] else { continue }
-				let calleeDeclaration = world.declaration(of: rows.rows[Int(callee)].sharedVariant)
-				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child, in: world, slots: nil, hasConfigurationByDeclaration: nil)
-				// No row holds a closer: the table shares no declaration on or reaching a cycle.
-				let place: GeneratedCode = if case let .alias(aliasRecord) = child {
-					NodeRecords.isBoundBeforeMockNodes(calleeDeclaration, in: world) ? .sequence([]) : .place(PlacePlan(code: .text(aliasRecord.text), record: child))
-				} else {
-					.place(PlacePlan(code: .empty, record: child.resolvingBuiltRecordsHandedToChildren(to: overrides)))
-				}
-				let boundPlace: GeneratedCode = binding.map { .sequence([.place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))), place]) } ?? place
-				children.append(.indented(boundPlace, by: ScopeGenerator.standardIndent))
-			}
-			built.children = children
-			// Whether `mock()` binds a rename before its nodes is a fact of the world's names, which the row's identity does
-			// not hold yet, so a row that calls one is spelled by each world that takes it.
-			let callsRename = row.callees.contains { callee in
-				guard case .alias = expanded[callee] else { return false }
-				return true
-			}
-			built.row = callsRename ? nil : rowID
-			expanded[rowID] = .built(built)
-		}
-		expandedRecords = expanded
+		var expanded = [Int32: MockWorldsExpandedRows.Row]()
+		MockWorldsExpandedRows.expand(rowByVariant.compactMap(\.self), rows: rows, mockRootNames: mockRootNames, reusing: nil, into: &expanded, countingWorkAs: nil)
+		expandedRecords = expanded.mapValues(\.record)
 	}
 
 	/// The record and the types spelled `@escaping` of the row `variant` takes, its children the rows it calls as the walk
