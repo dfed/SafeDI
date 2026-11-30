@@ -628,6 +628,8 @@ func executeSafeDIToolMultiModuleTest(
 													// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
 													// (`TypeFactsReceivedValueSuppliesChecks`).
 													try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
+														// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
+														try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
 														try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 															try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
 																try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
@@ -664,6 +666,7 @@ func executeSafeDIToolMultiModuleTest(
 																	}
 																}
 															}
+														}
 														}
 													}
 												}

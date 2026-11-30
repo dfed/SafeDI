@@ -168,6 +168,12 @@ struct TypeFactsGraph: Sendable {
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 	}
 
+	/// Whether each node is a clean declaration, whose reads the module folds once for every world
+	/// (`TypeFactsCleanDeclarations`): never in a graph without a root.
+	var isCleanNode: [Bool] {
+		storage.isCleanNode
+	}
+
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
 	/// concrete type built, by the run's IDs, so two nodes of one identity close cycles on each other. A leaf's is its own.
 	var cycleIDs: [CycleID] {
@@ -2147,6 +2153,7 @@ struct TypeFactsGraph: Sendable {
 
 	private final class Storage: Sendable {
 		let cycleIDs: [CycleID]
+		let isCleanNode: [Bool]
 		let aliasHiddenColumnCount: Int
 		let readColumn: [Int32]
 		let readOffsets: [Int32]
@@ -3043,6 +3050,13 @@ struct TypeFactsGraph: Sendable {
 			declarationLocations = ids.locations.values
 			let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
+			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
+			// whose key builds no property, binds what it declares at the root.
+			isCleanNode = seeds != nil ? [Bool](repeating: false, count: nodes.count) : TypeFactsCleanDeclarations.clean(
+				in: graph,
+				isNodeWorldBound: { (nodes[$0].key.property < 0 && nodes[$0].key.leaf == .none) || frontiers[$0] != nil },
+				isEdgeWorldBound: { edgeIsFill[$0] || !madeAgainByEdge[$0].isEmpty },
+			)
 			// The receives only if available each node's subtree reads from above it, by label: the property each receives, or
 			// an alias only if available is fulfilled by. A node's bindings hide every receive of their labels, as they hide the
 			// reads, so these are the receives a declaration answering a read of the label at an edge is read by.
