@@ -1,5 +1,5 @@
 #!/bin/bash
-# train-smoke-check.sh [--no-run] [BASE]     (run in the checkout of the head to judge)
+# train-smoke-check.sh [--no-run] [--lines-base FILE] [BASE]     (run in the checkout of the head to judge)
 # Compares a head with main where the targeted byte runs cannot: they compare with a release, so a head that shares
 # less than main does, in a way the release also differs from, passes them.
 #   1. Pins: every `GraphFuzzerLevelFunctionCaptures(...)` literal of the seam smoke seeds in
@@ -9,10 +9,21 @@
 #   2. Run: the test that holds those pins, with compile checks skipped. It reads generated text only, so it is the
 #      same with and without compiles, and it fails when the head writes other counts than its pins. It runs on the
 #      debug coverage build Scripts/changed-line-coverage.sh --debug uses, so one build serves both. --no-run skips it.
-# Exit 0: no pin rose and the test passed. Exit 1: a pin rose or the test failed. Exit 2: usage.
-# Not covered: generated line counts per seed, which the tests do not report.
+# Exit 0: no pin or line count rose and the tests passed. Exit 1: one rose, a seed was newly rejected, or a test failed. Exit 2: usage.
+#   3. Lines: where the head holds seamSmokeSeeds_reportGeneratedLineCounts, the same run prints `seam-smoke-lines
+#      seed=N files=N lines=N mock-lines=N` or `seam-smoke-lines seed=N rejected` per seed, compared with FILE, the
+#      lines the same test printed on main (--lines-base; without it the lines are printed and not judged). A seed
+#      whose lines rose, or that main accepts and the head rejects, fails; fewer lines, other files or mock lines,
+#      and a newly accepted seed are notes. A head without the test is not judged on lines, which fails nothing.
 set -uo pipefail
-run=true; [[ ${1:-} == --no-run ]] && { run=false; shift; }
+run=true; lines_base=""
+while [[ ${1:-} == --* ]]; do
+  case "$1" in
+    --no-run) run=false; shift ;;
+    --lines-base) lines_base="${2:?--lines-base needs a file}"; shift 2 ;;
+    *) echo "train-smoke-check: unknown option $1" >&2; exit 2 ;;
+  esac
+done
 cd "$(git rev-parse --show-toplevel)" || exit 2
 file=Tests/SafeDIToolFuzzerTests/SafeDIToolGraphFuzzerTests.swift
 base=${1:-$(git merge-base HEAD origin/main)} || exit 2
@@ -48,9 +59,48 @@ print(f'pins: {len(after)} seeds on the head, {rose} counts rose, {fell} fell, a
 sys.exit(1 if rose else 0)
 PYTHON
 if $run; then
+  filter='seamSmokeSeeds_judgeLevelFunctionCaptures'
+  has_lines=false
+  if grep -q 'seamSmokeSeeds_reportGeneratedLineCounts' "$file"; then has_lines=true; filter="$filter|seamSmokeSeeds_reportGeneratedLineCounts"; fi
+  mkdir -p .build; log=.build/train-smoke-check.log
   SAFEDI_SKIP_COMPILE_CHECK=1 swift test --build-system native -c debug --enable-code-coverage -Xswiftc -enable-testing \
     -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild \
-    --filter 'seamSmokeSeeds_judgeLevelFunctionCaptures' 2>&1 | tail -n 25
-  [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "train-smoke-check: the capture pins test failed: the head writes other counts than its pins"; status=1; }
+    --filter "$filter" > "$log" 2>&1
+  passed=$?
+  grep -v '^seam-smoke-lines ' "$log" | tail -n 25
+  [[ $passed -eq 0 ]] || { echo "train-smoke-check: a test failed (log: $log): the head writes other counts than its pins, or the line count test failed"; status=1; }
+  if ! $has_lines; then
+    echo "lines: NOT JUDGED, the head has no seamSmokeSeeds_reportGeneratedLineCounts (cherry-pick ee4b95f056822c41fda3276ddc403a869c39462e)"
+  elif [[ -z $lines_base || ! -f $lines_base ]]; then
+    echo "lines: NOT JUDGED, no file of main's lines (--lines-base FILE); the head's:"; grep '^seam-smoke-lines ' "$log" | sort -t= -k2 -n
+  else
+    python3 -I - "$lines_base" "$log" <<'PYTHON' || status=1
+import re, sys
+def read(path):
+    seeds = {}
+    for line in open(path, errors='replace'):
+        match = re.match(r'seam-smoke-lines seed=(\d+) (.*)$', line.strip())
+        if match:
+            rest = match.group(2)
+            seeds[int(match.group(1))] = None if rest == 'rejected' else {name: int(value) for name, value in re.findall(r'([\w-]+)=(\d+)', rest)}
+    return seeds
+base, head = read(sys.argv[1]), read(sys.argv[2])
+failures = 0
+if not head:
+    print('FAIL: the run printed no seam-smoke-lines line'); sys.exit(1)
+for seed in sorted(set(base) | set(head)):
+    if seed not in head: print(f'note: seed {seed} is in main\'s lines only'); continue
+    if seed not in base: print(f'note: seed {seed} is in the head\'s lines only: {head[seed] or "rejected"}'); continue
+    old, new = base[seed], head[seed]
+    if old is None and new is None: continue
+    if new is None: failures += 1; print(f'REJECTED: seed {seed} is accepted on main ({old["lines"]} lines) and rejected on the head'); continue
+    if old is None: print(f'note: seed {seed} is rejected on main and accepted on the head ({new["lines"]} lines)'); continue
+    if new['lines'] > old['lines']: failures += 1; print(f'ROSE: seed {seed} lines {old["lines"]} -> {new["lines"]} (mock lines {old.get("mock-lines")} -> {new.get("mock-lines")}, files {old.get("files")} -> {new.get("files")})')
+    elif new != old: print(f'note: seed {seed} lines {old["lines"]} -> {new["lines"]}, mock lines {old.get("mock-lines")} -> {new.get("mock-lines")}, files {old.get("files")} -> {new.get("files")}')
+accepted = [seed for seed in head if head[seed] and base.get(seed)]
+print(f'lines: {len(head)} seeds, {failures} rose or newly rejected, total over the {len(accepted)} seeds both accept {sum(base[s]["lines"] for s in accepted)} -> {sum(head[s]["lines"] for s in accepted)}, against {sys.argv[1]}')
+sys.exit(1 if failures else 0)
+PYTHON
+  fi
 fi
 exit $status
