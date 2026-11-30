@@ -57,11 +57,19 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"P.swift": Self.type("P", conformances: ", Sendable", properties: ["@Instantiated let g: G"]),
 			"G.swift": Self.type("G", conformances: ", Sendable", properties: ["@Received(onlyIfAvailable: true) let x: X?"]),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.screenBuilder.instantiate().p.g.x === root.f2.x }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x === root.f1.x }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x == nil }()"),
-		], filesToDelete: &filesToDelete)
+		], values: """
+			probe { let root = Root.mock(); return root.f2.screenBuilder.instantiate().p.g.x === root.f2.x }()
+			Bool true
+			probe { let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x === root.f1.x }()
+			Bool false
+			probe { let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x == nil }()
+			Bool true
+
+			""", filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -89,10 +97,16 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			}
 			""",
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let root = Root.mock(config_ConfigA: GivenConfigA(), config_ConfigB: GivenConfigB()); return root.p2.screenBuilder.instantiate().panel.model.config === root.p2.config }()"),
 			DifferentialValueProbe("{ let given = GivenConfigA(); return Root.mock(config_ConfigA: given, config_ConfigB: GivenConfigB()).p1.screenBuilder.instantiate().panel.model.config === given }()"),
-		], filesToDelete: &filesToDelete)
+		], values: """
+			probe { let root = Root.mock(config_ConfigA: GivenConfigA(), config_ConfigB: GivenConfigB()); return root.p2.screenBuilder.instantiate().panel.model.config === root.p2.config }()
+			Bool true
+			probe { let given = GivenConfigA(); return Root.mock(config_ConfigA: given, config_ConfigB: GivenConfigB()).p1.screenBuilder.instantiate().panel.model.config === given }()
+			Bool true
+
+			""", filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -105,10 +119,19 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"B.swift": Self.type("B", properties: ["@Instantiated let leafBuilder: Instantiator<Leaf>"]),
 			"Leaf.swift": Self.type("Leaf", properties: []),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let leaf = Leaf(); return Root.mock(safeDIOverrides: .init(b: .init(leafBuilder: { leaf }))).b.leafBuilder.instantiate() === leaf }()"),
 			DifferentialValueProbe("Root.mock().b"),
-		], filesToDelete: &filesToDelete)
+		], values: """
+			probe { let leaf = Leaf(); return Root.mock(safeDIOverrides: .init(b: .init(leafBuilder: { leaf }))).b.leafBuilder.instantiate() === leaf }()
+			Bool true
+			probe Root.mock().b
+			<1> B
+			  leafBuilder: <2> Instantiator<Leaf>
+			    instantiate(): <3> Leaf
+			    instantiate() again: <4> Leaf
+
+			""", filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -132,10 +155,16 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			}
 			""",
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("Root.mock().detail.next.instantiate().next.instantiate().value"),
 			DifferentialValueProbe("Root.mock(safeDIOverrides: .init(x: .init(next: .init(value: 7)))).x.next.instantiate().value"),
-		], filesToDelete: &filesToDelete)
+		], values: """
+			probe Root.mock().detail.next.instantiate().next.instantiate().value
+			Int 3
+			probe Root.mock(safeDIOverrides: .init(x: .init(next: .init(value: 7)))).x.next.instantiate().value
+			Int 7
+
+			""", filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -151,12 +180,22 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"B.swift": Self.type("B", properties: ["@Instantiated let x: X", "@Instantiated let aBuilder: Instantiator<A>"]),
 			"X.swift": Self.type("X", properties: ["@Received(onlyIfAvailable: true) let aBuilder: Instantiator<A>?"]),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x === root.f1.x }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x === root.f2.x }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()"),
-		], filesToDelete: &filesToDelete)
+		], values: """
+			probe { let root = Root.mock(); return root.f1.aBuilder.instantiate().x === root.f1.x }()
+			Bool true
+			probe { let root = Root.mock(); return root.f2.aBuilder.instantiate().x === root.f2.x }()
+			Bool false
+			probe { let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()
+			Bool false
+			probe { let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()
+			Bool true
+
+			""", filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Private

@@ -70,9 +70,9 @@ enum MockKindsAcceptance {
 		appendToCellsList(reports: mockRootReports, laidOutValues: comparison.featureDescription, agrees: comparison.differences.isEmpty)
 	}
 
-	/// Generates the mock of `fixtureFiles` with its internal mock roots laid out from node records and expects what it
-	/// builds for `probes` to be `values`: the walk's values for the cell, recorded where the two agreed, so the cell
-	/// needs no walk.
+	/// Generates the mock of `fixtureFiles` as the end state does (`MockEndState`: internal mock roots laid out from node
+	/// records, worlds shared, homes written) and expects what it builds for `probes` to be `values`: the walk's values
+	/// for the cell, recorded where the two agreed, so the cell needs no walk.
 	static func expectLaidOutValues(
 		fixtureFiles: [String: String],
 		probes: [DifferentialValueProbe],
@@ -80,7 +80,7 @@ enum MockKindsAcceptance {
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
-		let laidOut = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+		let laidOut = try await MockEndState.withSwitchesOn {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		guard let description = try await DifferentialValueOracle.describe(
