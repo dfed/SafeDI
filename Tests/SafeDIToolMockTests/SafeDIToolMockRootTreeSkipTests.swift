@@ -1003,6 +1003,173 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		)
 	}
 
+	@Test
+	mutating func mock_keepsTrees_whenModulesAnswerDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
+		// The fill of `Screen`'s place beneath `panel` builds a `panel` of its own, a label a route to the place builds, and
+		// that scope holds a call's fill: the world declines to judge it, so the module's one answer keeps every root's tree.
+		try await expectFilledCallReports(
+			["Root0": "treeCheck", "Root1": "treeCheck"],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			public protocol Helper {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable {
+			    init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			}
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(panel: Widget) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Widget
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
+			public final class DefaultHelper: Helper, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_keepsTrees_whenRootsWorldDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
+		// With no answer of the module's, each root's world declines the same fill, and the root keeps its tree.
+		try await expectFilledCallReports(
+			["Root0": "treeCheck", "Root1": "treeCheck"],
+			sharesMockWorlds: false,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			public protocol Helper {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable {
+			    init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			}
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root1: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(panel: Widget) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Widget
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
+			public final class DefaultHelper: Helper, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
+	}
+
 	/// Expects each root's outcome, by its name, where the module `App` declares `appDeclarations` and calls the public
 	/// mocks `feedDeclarations` declare in `Feed`, and that the module's mocks are the ones it generates with every tree
 	/// built.
