@@ -79,7 +79,9 @@ final class MockWorldParents {
 		sharedParents.isSentToActor(ofShared: declaration)
 	}
 
-	/// Whether the world reaches `declaration` through exactly one parent.
+	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
+	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
+	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:)`).
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		sharedParents.hasExactlyOneParent(ofShared: declaration)
 	}

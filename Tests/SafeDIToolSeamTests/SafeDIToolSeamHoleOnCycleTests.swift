@@ -343,6 +343,38 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [3, 64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenLabelIsParameterOfCyclesNestedManyTimesBetween(depth: Int) async {
+		// As `…NestedTwiceBetween`, with `depth` cycles nested on the way down: `B1` builds `B2`, and so on, each `B` past the
+		// first builds the one before it again, and `D` forwards `count` and builds the last `B` again. The re-entries of the
+		// outermost cycle read those of every cycle nested inside it, as deep as the chain, on no stack of calls.
+		var feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let xBuilder: Instantiator<X>"]),
+			seamFixtureType(named: "X", declarations: ["@Forwarded public let count: Int", "@Instantiated public let b1Builder: Instantiator<B1>"]),
+		]
+		for index in 1...depth {
+			let next = index < depth ? "@Instantiated public let b\(index + 1)Builder: Instantiator<B\(index + 1)>" : "@Instantiated public let dBuilder: Instantiator<D>"
+			let again = index == 1 ? "@Instantiated public let aBuilder: Instantiator<A>" : "@Instantiated public let b\(index - 1)Builder: Instantiator<B\(index - 1)>"
+			feature.append(seamFixtureType(named: "B\(index)", declarations: ["@Received(onlyIfAvailable: true) public let count: Int?", next, again]))
+		}
+		feature.append(seamFixtureType(named: "D", declarations: ["@Forwarded public let count: Int", "@Instantiated public let b\(depth)Builder: Instantiator<B\(depth)>"]))
+		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let aBuilder: Instantiator<A>"]))
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B1`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B1` instantiates it again, because a cycle inside `B1`’s tree passes it (`D` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["D.swift"]):8:5: note: `D` declares `count: Int` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(feature: feature, app: [Self.liveApi(["@Received(onlyIfAvailable: true) public let count: Int?"]), Self.root([])]),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenTangleOfCyclesBuildsTypeAgainThroughFunctionThatTakesNoParameter() async {

@@ -95,13 +95,11 @@ extension ValuePath {
 		switch self {
 		case .rootDeclaration,
 		     .passedArgument,
-		     .emptyInitialization,
-		     .handedToChildrenByPlacingBody:
+		     .emptyInitialization:
 			[]
 		case let .read(read):
 			[read]
-		case let .memberRead(_, base),
-		     let .optionalMemberRead(_, base):
+		case let .memberRead(_, base):
 			base.value.reads
 		case let .call(_, value, arguments, _):
 			value.reads + arguments
@@ -120,11 +118,9 @@ extension ValuePath {
 		     .read,
 		     .passedArgument,
 		     .emptyInitialization,
-		     .implicitMemberCall,
-		     .handedToChildrenByPlacingBody:
+		     .implicitMemberCall:
 			[]
-		case let .memberRead(_, base),
-		     let .optionalMemberRead(_, base):
+		case let .memberRead(_, base):
 			base.value.declaredFunctionNames
 		case let .call(_, value, _, _):
 			value.declaredFunctionNames
@@ -148,13 +144,11 @@ extension ValuePath {
 		case .rootDeclaration,
 		     .read,
 		     .emptyInitialization,
-		     .implicitMemberCall,
-		     .handedToChildrenByPlacingBody:
+		     .implicitMemberCall:
 			[]
 		case let .passedArgument(name):
 			[name]
-		case let .memberRead(_, base),
-		     let .optionalMemberRead(_, base):
+		case let .memberRead(_, base):
 			base.value.passedArgumentNames
 		case let .call(_, value, _, _):
 			value.passedArgumentNames
@@ -210,12 +204,10 @@ extension PassedArgument {
 		case .rootDeclaration,
 		     .passedArgument,
 		     .memberRead,
-		     .optionalMemberRead,
 		     .call,
 		     .implicitMemberCall,
 		     .emptyInitialization,
-		     .spliced,
-		     .handedToChildrenByPlacingBody:
+		     .spliced:
 			part(parts: &parts)
 		}
 	}
@@ -323,15 +315,8 @@ extension TypeKeyLayout {
 			return spelledValue(of: read, inClass: owner, before: index)
 		case let .emptyInitialization(type):
 			return "\(type.asSource)()"
-		case .handedToChildrenByPlacingBody:
-			// The body that places a record resolves it before any of the record is spelled
-			// (`resolvingHandedToChildrenByPlacingBody(to:)`): a path that still holds it spells nothing, and its root keeps the
-			// path key's body. Once no root keeps that body, this is a plain error instead.
-			return nil
 		case let .memberRead(name, base):
 			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0).\(name)" }
-		case let .optionalMemberRead(name, base):
-			return spelledValuePath(base.value, inClass: owner, before: index).map { "\($0)?.\(name)" }
 		case let .call(name, value, arguments, argumentsWrapper):
 			guard let receiver = spelledValuePath(value, inClass: owner, before: index) else { return nil }
 			var spelledArguments = [String]()
@@ -377,7 +362,10 @@ extension TypeKeyLayout {
 
 	/// The construction of `record`, made before `index` of `owner`'s body: its construction value or its call, `call`,
 	/// after each alternative in order.
-	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], inClass owner: Int, before index: Int) -> String? {
+	///   - argumentValuesAsRead: The values of the construction's arguments with none of those at the given positions
+	///     replaced, for a closure called with them as the place reads them
+	///     (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
+	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -394,9 +382,23 @@ extension TypeKeyLayout {
 				conditions.append("\(value) == nil")
 			}
 			let callee = alternative.bindingName ?? closure
+			guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+			var calledWith = valuesAsRead
+			for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
+				var value = ""
+				for piece in pieces {
+					switch piece {
+					case let .text(text):
+						value += text
+					case let .argument(at: other):
+						value += valuesAsRead[other]
+					}
+				}
+				calledWith[position] = value
+			}
 			let result = switch alternative.use {
 			case .calledWithConstructionArguments:
-				"\(callee)(\(argumentValues.joined(separator: ", ")))"
+				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
 			case let .wrapped(wrapperType):
@@ -434,13 +436,15 @@ struct StructuralKeyParts {
 			reads: [String],
 		)
 		case argument(argumentLabel: String, label: String, property: String)
+		/// The statement a place's function begins with (`BuiltPlaceRecord.leadingStatement`).
+		case leadingStatement(CallGuard)
 		/// A part spelled as text: what a construction does besides calling its target, or an inline or alias statement.
 		case text(String)
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
-		/// A call of a built place's function or a closer's.
-		case call(property: String, isErased: Bool, isExtension: Bool)
+		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any.
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?)
 		case passedArgumentCount(Int)
 		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool, bindsBeforeCall: Bool)
 		case passedRead(parameterName: String, type: String, label: String, bindsBeforeCall: Bool)
@@ -467,12 +471,11 @@ struct StructuralKeyParts {
 		case rootDeclaration(String)
 		case read(String)
 		case passedArgument(String)
-		case member(name: String, base: Int, throughOptional: Bool)
+		case member(name: String, base: Int)
 		case call(name: String, value: Int, arguments: [String], argumentsWrapper: String?)
 		case implicitMemberCall(name: String, arguments: [String])
 		case emptyInitialization(String)
 		case spliced([Segment])
-		case handedToChildrenByPlacingBody
 	}
 
 	/// A segment of a spliced path: its text, its value's id, or the function's name, each a case of its own so no two
@@ -489,16 +492,13 @@ struct StructuralKeyParts {
 	/// The id of `value`, reached through its member reads without recursing, since a chain of them can be as deep as the
 	/// configurations it reads through.
 	mutating func id(of value: ValuePath) -> Int {
-		var members = [(name: String, throughOptional: Bool)]()
+		var members = [String]()
 		var current = value
 		var node: Node
 		reading: while true {
 			switch current {
 			case let .memberRead(name, base):
-				members.append((name, false))
-				current = base.value
-			case let .optionalMemberRead(name, base):
-				members.append((name, true))
+				members.append(name)
 				current = base.value
 			case let .rootDeclaration(name):
 				node = .rootDeclaration(name)
@@ -523,9 +523,6 @@ struct StructuralKeyParts {
 			case let .emptyInitialization(type):
 				node = .emptyInitialization(type.asSource)
 				break reading
-			case .handedToChildrenByPlacingBody:
-				node = .handedToChildrenByPlacingBody
-				break reading
 			case let .spliced(segments):
 				var spliced = [Segment]()
 				for segment in segments {
@@ -546,10 +543,10 @@ struct StructuralKeyParts {
 	}
 
 	/// The id of `node` read through `members`, the read nearest the node last.
-	private mutating func id(of node: Node, beneath members: [(name: String, throughOptional: Bool)]) -> Int {
+	private mutating func id(of node: Node, beneath members: [String]) -> Int {
 		var id = id(of: node)
 		for member in members.reversed() {
-			id = self.id(of: .member(name: member.name, base: id, throughOptional: member.throughOptional))
+			id = self.id(of: .member(name: member, base: id))
 		}
 		return id
 	}

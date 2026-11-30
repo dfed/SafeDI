@@ -280,11 +280,26 @@ struct BinaryWriter {
 		return writer.collectedLocations ?? []
 	}
 
+	/// The locations written inside ``locationsInWriteOrder(_:)``, each where it is first written.
+	private var locationsInWriteOrder: [Dependency.DeclarationLocation]?
+
+	/// Runs `write`, which writes nothing anyone reads, and returns the distinct locations it wrote, in the order it first
+	/// wrote each: the order a value's coder writes its locations in, which tells each location of a declaration by the
+	/// part of the declaration that holds it (`DiagnosticLocator`).
+	static func locationsInWriteOrder(_ write: (inout BinaryWriter) -> Void) -> [Dependency.DeclarationLocation] {
+		var writer = BinaryWriter()
+		writer.locationsInWriteOrder = []
+		write(&writer)
+		var seen = Set<Dependency.DeclarationLocation>()
+		return (writer.locationsInWriteOrder ?? []).filter { seen.insert($0).inserted }
+	}
+
 	/// Writes `location` as its file, then its line and column where it holds them and ``locationRanks`` is unset, and
 	/// otherwise its rank negated, alone: a line is never below 0, and a rank, as an order a location was read with,
 	/// begins at 1.
 	mutating func writeLocation(_ location: Dependency.DeclarationLocation) {
 		collectedLocations?.insert(location)
+		locationsInWriteOrder?.append(location)
 		write(location.filePath)
 		if let position = location.position, locationRanks == nil {
 			write(position.line)

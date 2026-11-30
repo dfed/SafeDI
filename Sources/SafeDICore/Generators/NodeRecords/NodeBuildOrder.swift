@@ -26,11 +26,11 @@
 /// A node's tree receives what its type receives, and what its children's trees receive that the node neither declares
 /// nor forwards (`ScopeGenerator.receives`), made once per node, children first.
 struct NodeBuildOrder: Sendable {
-	init(world: some NodeRecordSources) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts) throws(NodeRecordRefusal) {
 		let declarationCount = world.declarationCount
 		var receivedByDeclaration = [Set<Property>?](repeating: nil, count: declarationCount)
-		// A child met again on the path closes a cycle of edges, which this order cannot hold: the world is refused as a
-		// cycle here, whatever kinds claim its nodes.
+		// Each caller builds this order only for a world where no node is on a cycle (`OrderedGraph.isOnCycle`, a strongly
+		// connected component over these edges, or an edge to itself), so no child is met again on the path.
 		var state = [VisitState](repeating: .unvisited, count: declarationCount)
 		var stack: [(declaration: DeclarationID, childrenPushed: Bool)] = [(world.rootDeclaration, false)]
 		while let (declaration, childrenPushed) = stack.popLast() {
@@ -43,27 +43,35 @@ struct NodeBuildOrder: Sendable {
 					switch state[Int(child)] {
 					case .unvisited:
 						stack.append((child, false))
-					case .onPath:
-						throw .cycle
-					case .ordered:
+					case .onPath,
+					     .ordered:
 						break
 					}
 				}
 				continue
 			}
 			state[Int(declaration)] = .ordered
-			let scope = world.scope(of: declaration)
-			let forwardedProperties = Set(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
+			// A rename is a leaf whose scope is the scope that declares it, but its tree receives only its fulfilling
+			// property, as the tree's alias receives it (`ScopeGenerator.receivedProperties`), and nothing required where it
+			// is only if available.
 			var received = Set<Property>()
-			for child in edges {
-				for property in receivedByDeclaration[Int(child)] ?? []
-					where !ScopeGenerator.provides(property, declaredProperties: scope.propertiesToDeclare, forwardedProperties: forwardedProperties)
-				{
-					received.insert(property)
+			if world.kind(of: declaration) == .alias, let rename = NodeRecords.rename(of: declaration, in: world) {
+				if !rename.onlyIfAvailable {
+					received.insert(ValueSpellings.fulfillingProperty(rename.fulfillingProperty, spelledAsAlias: rename.property))
 				}
-			}
-			for dependency in scope.instantiable.dependencies where dependency.source == .received(onlyIfAvailable: false) {
-				received.insert(dependency.property)
+			} else {
+				let scope = world.scope(of: declaration)
+				let forwardedProperties = Set(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
+				for child in edges {
+					for property in receivedByDeclaration[Int(child)] ?? []
+						where !ScopeGenerator.provides(property, declaredProperties: scope.propertiesToDeclare, forwardedProperties: forwardedProperties)
+					{
+						received.insert(property)
+					}
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .received(onlyIfAvailable: false) {
+					received.insert(dependency.property)
+				}
 			}
 			receivedByDeclaration[Int(declaration)] = received
 		}

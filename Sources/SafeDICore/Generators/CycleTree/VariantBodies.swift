@@ -169,6 +169,10 @@ extension DependencyTreeGenerator {
 			/// (`VariantAnswers.isInSendableFamily(calledInSendableFunction:property:)`): inside a `@Sendable` function on the
 			/// path to its call place, or of a property held in a `Sendable` wrapper.
 			let isInSendableFamily: Bool
+			/// The labels today's function of the called scope can take as parameters a lazy cycle passes it
+			/// (`CallPlaceShadow.parameterLabels(ofFunctionOf:)`): a call hands each such label as an argument it evaluates
+			/// at the call place, outside the called function.
+			let parameterLabels: Set<String>
 		}
 
 		/// - Parameter forMockGeneration: Whether each body is built as a place of a mock's tree is.
@@ -372,6 +376,7 @@ extension DependencyTreeGenerator {
 							// A label no receive of the walk names keeps its sorted place after the others.
 							argumentOrder: argumentOrder + bodies[calledBody].labels.indices.filter { !orderedPositions.contains($0) },
 							isInSendableFamily: context.isInSendableFamily,
+							parameterLabels: shadow.parameterLabels(ofFunctionOf: calledScope),
 						))
 						if bodiesInPlan.insert(calledBody).inserted {
 							bodiesOfPlan.append(calledBody)
@@ -605,16 +610,16 @@ extension DependencyTreeGenerator {
 		}
 
 		/// The labels the function of the variant `variant` takes as parameters after its own, in the order it takes them: the
-		/// facts' order of its declaration (`TypeFactsWorld.parameterOrder(of:)`), which is the tree's
+		/// facts' order of its declaration (`TypeFactsWorld.parameterOrder(of:among:in:)`), which is the tree's
 		/// (`ScopeGenerator.inOrderTheBodyFirstReceives`) and which the cycle function parameters check compares in every
 		/// test. Every plan reads it, whether or not the facts key its bodies, so no order a plan writes is its own.
 		/// The labels among `labels` that the function at `variant` takes, in the order its body first receives each: only
 		/// those are ordered, so the walk stops once it has met them.
 		private func parameterLabels(ofFunctionAt variant: Int?, among labels: [String]) -> [String] {
-			guard let orderFacts, let variant, !labels.isEmpty else { return [] }
+			guard let orderFacts, let cycleFacts = orderFacts.cycleFacts, let variant, !labels.isEmpty else { return [] }
 			let labelIDs = GenerationWork.taking(orderFacts.labelIDsByText, by: .orderingCycleParameters)
 			let wanted = Set(labels.compactMap { labelIDs.existingID(of: $0) })
-			return orderFacts.parameterOrder(of: orderFacts.variants.node(of: variant), among: wanted).map { orderFacts.labelTexts[Int($0)] }
+			return orderFacts.parameterOrder(of: orderFacts.variants.node(of: variant), among: wanted, in: cycleFacts).map { orderFacts.labelTexts[Int($0)] }
 		}
 
 		/// The labels `scope`'s tree reads from above it, sorted: hiding is by label, so a read is answered by the nearest

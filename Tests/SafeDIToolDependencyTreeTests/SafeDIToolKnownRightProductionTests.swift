@@ -230,8 +230,9 @@ struct KnownRightProductionShape: Sendable, CustomTestStringConvertible {
 			handBuiltTree: """
 			func expectedA3Root() -> A3Root {
 			    let leftX = A3X()
+			    let left = A3Left(x: leftX, leaf: A3Leaf(x: leftX))
 			    let rightX = A3X()
-			    return A3Root(left: A3Left(x: leftX, leaf: A3Leaf(x: leftX)), right: A3Right(x: rightX, leaf: A3Leaf(x: rightX)))
+			    return A3Root(left: left, right: A3Right(x: rightX, leaf: A3Leaf(x: rightX)))
 			}
 			""",
 		),
@@ -249,11 +250,9 @@ struct KnownRightProductionShape: Sendable, CustomTestStringConvertible {
 			handBuiltTree: """
 			func expectedA4Root() -> A4Root {
 			    let firstX = A4X()
+			    let first = A4First(x: firstX, item: A4Item(x: firstX))
 			    let secondX = A4X()
-			    return A4Root(
-			        first: A4First(x: firstX, item: A4Item(x: firstX)),
-			        second: A4Second(x: secondX, middle: A4Middle(item: A4Item(x: secondX))),
-			    )
+			    return A4Root(first: first, second: A4Second(x: secondX, middle: A4Middle(item: A4Item(x: secondX))))
 			}
 			""",
 		),

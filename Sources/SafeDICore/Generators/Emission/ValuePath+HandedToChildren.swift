@@ -22,54 +22,53 @@ extension ValuePath {
 	/// The path with `.handedToChildrenByPlacingBody` resolved to `handed`, the overrides the body that places the
 	/// path's record hands its children. A record reads its configuration as a member of the term, a chain of member reads
 	/// above it, which is walked without recursing, since it can be as deep as the configurations it reads through. A path
-	/// that holds the term anywhere else keeps it, and spells nothing (`TypeKeyLayout.spelledValuePath`), so that its root
-	/// keeps the path key's body. A body that hands a node no configuration is known before the node's record is made
+	/// that holds the term anywhere else keeps it. A body that hands a node no configuration is known before the node's record is made
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`), and the record then reads none.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ValuePath {
-		var members = [(name: String, throughOptional: Bool)]()
+		var members = [String]()
 		var current = self
-		while true {
-			switch current {
-			case let .memberRead(name, base):
-				members.append((name, false))
-				current = base.value
-			case let .optionalMemberRead(name, base):
-				members.append((name, true))
-				current = base.value
-			// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
-			// place, calls the field of its configuration that makes the called mock's overrides
-			// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
-			case let .spliced(segments) where members.isEmpty:
-				return .spliced(segments.map { segment in
-					switch segment {
-					case let .value(value):
-						.value(value.resolvingHandedToChildrenByPlacingBody(to: handed))
-					case .text,
-					     .declaredFunction:
-						segment
-					}
-				})
-			// No record holds the term beneath a call or any other splice: a record reads its configuration's field
-			// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
-			// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
-			// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
-			// argument instead.
-			case .rootDeclaration,
-			     .read,
-			     .passedArgument,
-			     .call,
-			     .implicitMemberCall,
-			     .emptyInitialization,
-			     .spliced:
-				return self
-			case .handedToChildrenByPlacingBody:
-				var resolved = handed
-				for member in members.reversed() {
-					resolved = member.throughOptional ? .optionalMember(member.name, of: resolved) : .member(member.name, of: resolved)
-				}
-				return resolved
-			}
+		while case let .memberRead(name, base) = current {
+			members.append(name)
+			current = base.value
 		}
+		let resolved: ValuePath
+		switch current {
+		case .rootDeclaration(ReservedName.handedToChildrenByPlacingBody):
+			resolved = handed
+		// A field of the configuration stored as a closure is called where the node is built
+		// (`NodeRecords.mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`), so the term is beneath the call,
+		// itself beneath no more than the member reads above it.
+		case let .call(name, base, arguments, argumentsWrapper):
+			resolved = .call(name, of: base.resolvingHandedToChildrenByPlacingBody(to: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
+		// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
+		// place, calls the field of its configuration that makes the called mock's overrides
+		// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
+		case let .spliced(segments) where members.isEmpty:
+			return .spliced(segments.map { segment in
+				switch segment {
+				case let .value(value):
+					.value(value.resolvingHandedToChildrenByPlacingBody(to: handed))
+				case .text,
+				     .declaredFunction:
+					segment
+				}
+			})
+		// No record holds the term beneath any other splice or path.
+		// The loop above leaves no member read.
+		case .memberRead,
+		     .rootDeclaration,
+		     .read,
+		     .passedArgument,
+		     .implicitMemberCall,
+		     .emptyInitialization,
+		     .spliced:
+			return self
+		}
+		var wrapped = resolved
+		for member in members.reversed() {
+			wrapped = .member(member, of: wrapped)
+		}
+		return wrapped
 	}
 }
 
@@ -87,13 +86,16 @@ extension ConstructionAlternative {
 	/// The alternative with `.handedToChildrenByPlacingBody` resolved to `handed`
 	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`) in its closure and in each value that must be absent.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ConstructionAlternative {
-		ConstructionAlternative(
+		var alternative = ConstructionAlternative(
 			closure: closure.resolvingHandedToChildrenByPlacingBody(to: handed),
 			bindingName: bindingName,
 			requiresAbsent: requiresAbsent.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			use: use,
 			resultWrapper: resultWrapper,
 		)
+		alternative.positionsCalledWithArgumentAsRead = positionsCalledWithArgumentAsRead
+		alternative.argumentsMadeOfOtherArguments = argumentsMadeOfOtherArguments
+		return alternative
 	}
 }
 
@@ -110,6 +112,22 @@ extension BuiltPlaceRecord {
 			alternatives: sharingFields.alternatives.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			argumentValues: sharingFields.argumentValues.mapValues { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			functionReturnType: sharingFields.functionReturnType,
+		)
+		return record
+	}
+}
+
+extension AliasPlaceRecord {
+	/// The record with `.handedToChildrenByPlacingBody` resolved to `handed` in the call it writes where its place is
+	/// (`InPlaceCall`), whose function captures the configuration of the body that holds it. A record with no such call
+	/// is itself.
+	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> AliasPlaceRecord {
+		guard let call else { return self }
+		var record = self
+		record.call = InPlaceCall(
+			record: call.record.resolvingHandedToChildrenByPlacingBody(to: handed),
+			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
+			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
 		)
 		return record
 	}

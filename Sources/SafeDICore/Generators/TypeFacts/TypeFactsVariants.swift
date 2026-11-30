@@ -72,9 +72,16 @@ struct VariantBinding: Equatable, Sendable {
 /// sources of what that call hands. A variant's ID is its position, in the order the worklist first makes it, so it
 /// orders deterministically with no sort. It holds those columns for as long as its owner keeps it.
 ///
-/// In a world with loops of builders, each variant's made-again calls follow its edges' calls (`madeAgainCalls(of:)`):
-/// a call of each member its node's body makes again at its top, handed the caller's answers at that top, which are the
-/// caller's own but for the labels it rebinds, projected onto the member's reads as an edge's call projects them.
+/// In a world with loops of builders, a variant also holds the set of members it makes again, its first call's edge's
+/// (`MadeAgainEdges.set(ofEdge:)`), whose identity tells variants apart beside the keys, and its loop context: what the
+/// loop's parent hands each member it builds at its edges (family, the identity of the set each makes again, keys and
+/// offered classes), interned once per parent variant. A made-again call is part of what the body emits, the call of the function its parent's body declares for the
+/// member (check 32), so two parents that hand a member of the loop different answers call different variants of it, and
+/// the members they build are told apart by the context; two parents that hand every member the same answers share them.
+/// A member has at most one variant per variant of its parents, so their count stays linear. Its
+/// made-again calls follow its edges' calls (`madeAgainCalls(of:)`): a call of each member of its set, the call of that
+/// member's one function, so handed what the loop's parent binds at its edge to the member and the caller's own answers
+/// for the rest.
 struct TypeFactsVariants: Sendable {
 	/// The bucket of a variant's key: its node, family and keys hashed.
 	static func hash(_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int {
@@ -91,7 +98,8 @@ struct TypeFactsVariants: Sendable {
 	///   - rootAnswer: What answers each read of the root's reads from above: a seam's parameter, or `nil` for none.
 	///   - binding: What a node binds for a read of the edge's target at the edge (the edge's position among every node's
 	///     edges, `OrderedGraph.edgeOffset(of:)` plus its index), or `nil` where it binds nothing for it there and the
-	///     caller's own answer passes through.
+	///     caller's own answer passes through. A binding whose answer is -1 answers the read none there: the node hides it
+	///     from above and hands no answer.
 	///   - family: The family a call at the edge builds its callee in, given the caller's. A world whose bodies are one per
 	///     node whatever encloses them (production: `@Sendable` is a mark folded over call edges)
 	///     returns the caller's, so the root's `.plain` reaches every node; only seam contracts and mocks whose parameter
@@ -100,9 +108,7 @@ struct TypeFactsVariants: Sendable {
 	///     reads: 0). The two parameter rules live here: a difference a parameter can carry projects to one key. It is applied once, to an answer a call binds or to -1 for
 	///     none, never to a key a call passes through, so it need not be idempotent: a key collapsed at one call reaches
 	///     every callee below unchanged.
-	///   - madeAgain: The world's made-again calls, and what a node binds at its top for a read of a member it makes again
-	///     (an answer for each read of a label it rebinds, `nil` for the others, which pass through from the caller's own
-	///     answers); `nil` for a world with no loop of builders.
+	///   - madeAgain: The world's made-again calls, `nil` for a world with no loop of builders.
 	init(
 		graph: OrderedGraph<some Hashable & Sendable>,
 		reads: ReadsFromAbove,
@@ -110,7 +116,7 @@ struct TypeFactsVariants: Sendable {
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
-		madeAgain: (edges: MadeAgainEdges, binding: (_ node: Int, _ read: Int32) -> VariantBinding?)? = nil,
+		madeAgain: MadeAgainEdges? = nil,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int = TypeFactsVariants.hash,
 	) {
 		var rootKeys = [Int32]()
@@ -156,7 +162,7 @@ struct TypeFactsVariants: Sendable {
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
-		madeAgain: (edges: MadeAgainEdges, binding: (_ node: Int, _ read: Int32) -> VariantBinding?)?,
+		madeAgain: MadeAgainEdges?,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 	) {
@@ -200,8 +206,8 @@ struct TypeFactsVariants: Sendable {
 	/// its key's alone, so a later round adds variants and never changes one found before; only the facts joined over the
 	/// calls into a variant (`isCalledOnce`) wait for the last round (`init(finishing:graph:)`).
 	///
-	/// It holds the variants' columns and the buckets that intern them, for as long as its owner keeps adding rounds: the
-	/// mock worlds' shared graph's build (`TypeFactsGraph.SeededRounds`), or one initializer's.
+	/// It holds the variants' columns, the buckets that intern them and the loop contexts, for as long as its owner keeps
+	/// adding rounds: the mock worlds' shared graph's build (`TypeFactsGraph.SeededRounds`), or one initializer's.
 	struct Worklist: Sendable {
 		init(tracksOffered: Bool, rootSources: [AnswerSource]) {
 			columns = Columns(tracksOffered: tracksOffered)
@@ -216,7 +222,7 @@ struct TypeFactsVariants: Sendable {
 			binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 			family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
-			madeAgain: (edges: MadeAgainEdges, binding: (_ node: Int, _ read: Int32) -> VariantBinding?)?,
+			madeAgain: MadeAgainEdges?,
 			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		) {
@@ -228,7 +234,7 @@ struct TypeFactsVariants: Sendable {
 			for seed in seeds {
 				scratchKeys = seed.keys
 				scratchOffered = seed.offered
-				seedVariants.append(variant(of: seed.node, family: seed.family, bucket: bucket))
+				seedVariants.append(variant(of: seed.node, family: seed.family, set: 0, loopContext: -1, madeAgain: madeAgain, bucket: bucket))
 			}
 			while next < columns.nodes.count {
 				let caller = next
@@ -236,18 +242,49 @@ struct TypeFactsVariants: Sendable {
 				let node = Int(columns.nodes[caller])
 				let callerFamily = columns.families[caller]
 				columns.callOffsets.append(Int32(columns.callees.count))
+				// The caller's loop context: what it hands each member it builds at an edge that makes a set again (family, the
+				// identity of the set the member makes again, keys and offered classes), by member node in node order, interned,
+				// so that parents of other types that hand the members alike share it.
+				var loopContext: Int32 = -1
+				if let madeAgain {
+					scratchMembers.removeAll(keepingCapacity: true)
+					for (edgeIndex, target) in graph.edges(from: node).enumerated() where madeAgain.set(ofEdge: graph.edgeOffset(of: node) + edgeIndex) != 0 {
+						let edge = graph.edgeOffset(of: node) + edgeIndex
+						answerCall(of: target, from: caller, of: node, binding: { binding(edge, $0) }, reads: reads, key: key, offeredClass: offeredClass)
+						var answers = [target, Int32(family(edge, callerFamily).rawValue), madeAgain.identity(ofSet: madeAgain.set(ofEdge: edge))]
+						answers.append(contentsOf: scratchKeys)
+						answers.append(contentsOf: scratchOffered.lazy.map { Int32($0) })
+						scratchMembers.append(answers)
+					}
+					if !scratchMembers.isEmpty {
+						// A member's answers are one run per read of it, so two runs of one member compare by their contents.
+						scratchMembers.sort { $0.lexicographicallyPrecedes($1) }
+						scratchContext.removeAll(keepingCapacity: true)
+						for answers in scratchMembers {
+							scratchContext.append(contentsOf: answers)
+						}
+						if let interned = loopContextByAnswers[scratchContext] {
+							loopContext = interned
+						} else {
+							loopContext = Int32(loopContextByAnswers.count)
+							loopContextByAnswers[scratchContext] = loopContext
+						}
+					}
+				}
 				for (edgeIndex, target) in graph.edges(from: node).enumerated() {
 					let edge = graph.edgeOffset(of: node) + edgeIndex
-					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, binding: { binding(edge, $0) }, reads: reads, key: key, bucket: bucket, offeredClass: offeredClass)
+					appendCall(of: target, from: caller, of: node, family: { family(edge, callerFamily) }, set: madeAgain?.set(ofEdge: edge) ?? 0, loopContext: loopContext, binding: { binding(edge, $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 				}
 				if let madeAgain {
 					columns.madeAgainOffsets.append(Int32(columns.callees.count))
-					// A member made again is the parent's member, built in the family its parent's edge builds it in. The caller
-					// stands for the parent there: a caller in another family than the parent's is a `@Sendable` member, which
-					// rebinds only `@Sendable` members (a plain one is `nonSendableWrapperCaptures`' error), each of whose edges
-					// fixes its family whatever it is given.
-					for (target, parentEdge) in zip(madeAgain.edges.targets(of: node), madeAgain.edges.parentEdges(of: node)) {
-						appendCall(of: target, from: caller, of: node, family: { family(Int(parentEdge), callerFamily) }, binding: { madeAgain.binding(node, $0) }, reads: reads, key: key, bucket: bucket, offeredClass: offeredClass)
+					// A member made again is the parent's member: the call of its one function, built in the family the parent's
+					// edge builds it in, making its set there again, and handed what the parent binds at that edge, its own
+					// rebindings first. The caller stands for the parent for the rest: a caller in another family than the
+					// parent's is a `@Sendable` member, which rebinds only `@Sendable` members (a plain one is
+					// `nonSendableWrapperCaptures`' error), each of whose edges fixes its family whatever it is given.
+					let set = columns.sets[caller]
+					for (target, parentEdge) in zip(madeAgain.targets(ofSet: set), madeAgain.parentEdges(ofSet: set)) {
+						appendCall(of: target, from: caller, of: node, family: { family(Int(parentEdge), callerFamily) }, set: madeAgain.set(ofEdge: Int(parentEdge)), loopContext: columns.loopContexts[caller], binding: { binding(Int(parentEdge), $0) }, reads: reads, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
 					}
 				}
 			}
@@ -256,33 +293,32 @@ struct TypeFactsVariants: Sendable {
 			isClosed = true
 		}
 
-		/// The variant of `node` in `family` with the scratch answers, made if no variant has its key.
-		private mutating func variant(of node: Int32, family: VariantFamily, bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int) -> Int32 {
+		/// The variant of `node` in `family` making `set` again in the loop context `loopContext`, with the scratch answers,
+		/// made if no variant has its key.
+		private mutating func variant(of node: Int32, family: VariantFamily, set: Int32, loopContext: Int32, madeAgain: MadeAgainEdges?, bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int) -> Int32 {
 			let hash = bucket(node, family, scratchKeys)
 			var candidate = bucketByHash[hash] ?? -1
 			while candidate >= 0 {
-				if columns.matches(Int(candidate), node: node, family: family, keys: scratchKeys, offered: scratchOffered) {
+				if columns.matches(Int(candidate), node: node, family: family, keys: scratchKeys, offered: scratchOffered), madeAgain.map({ $0.identity(ofSet: columns.sets[Int(candidate)]) == $0.identity(ofSet: set) && columns.loopContexts[Int(candidate)] == loopContext }) ?? true {
 					return candidate
 				}
 				candidate = nextInBucket[Int(candidate)]
 			}
-			let made = columns.append(node: node, family: family, keys: scratchKeys, offered: scratchOffered)
+			let made = columns.append(node: node, family: family, set: set, loopContext: loopContext, keys: scratchKeys, offered: scratchOffered)
 			nextInBucket.append(bucketByHash[hash] ?? -1)
 			bucketByHash[hash] = made
 			return made
 		}
 
-		/// Appends the call of `target` from `caller`, a variant of `node`, with the answers `binding` gives and the caller's
-		/// own passed through for the rest.
-		private mutating func appendCall(
+		/// Fills the scratch answers of a call of `target` from `caller`, a variant of `node`, with the answers `binding` gives
+		/// and the caller's own passed through for the rest.
+		private mutating func answerCall(
 			of target: Int32,
 			from caller: Int,
 			of node: Int,
-			family calleeFamily: () -> VariantFamily,
 			binding: (_ read: Int32) -> VariantBinding?,
 			reads: ReadsFromAbove,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
-			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		) {
 			scratchKeys.removeAll(keepingCapacity: true)
@@ -291,8 +327,9 @@ struct TypeFactsVariants: Sendable {
 			reads.rows.forEachColumn(inRow: Int(target)) { read, _ in
 				work += 1
 				if let bound = binding(read) {
+					// A node that binds a read's label and answers it none hides it from above and hands no answer.
 					scratchKeys.append(key(read, bound.answer, target))
-					scratchSources.append(.bound(bound.declaration, answer: bound.answer))
+					scratchSources.append(bound.answer < 0 ? .none : .bound(bound.declaration, answer: bound.answer))
 					scratchOffered.append((offeredClass?(read, true) ?? .unclassed).rawValue)
 				} else if let position = reads.rows.rank(of: read, inRow: node) {
 					// The caller's key, as it is: an answer its callers share, which is all a body shared by them can hand
@@ -306,9 +343,27 @@ struct TypeFactsVariants: Sendable {
 					scratchOffered.append((offeredClass?(read, false) ?? .unclassed).rawValue)
 				}
 			}
+		}
+
+		/// Appends the call of `target` from `caller`, a variant of `node`, answered as `answerCall` answers it.
+		private mutating func appendCall(
+			of target: Int32,
+			from caller: Int,
+			of node: Int,
+			family calleeFamily: () -> VariantFamily,
+			set: Int32,
+			loopContext: Int32,
+			binding: (_ read: Int32) -> VariantBinding?,
+			reads: ReadsFromAbove,
+			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
+			madeAgain: MadeAgainEdges?,
+			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
+			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
+		) {
+			answerCall(of: target, from: caller, of: node, binding: binding, reads: reads, key: key, offeredClass: offeredClass)
 			columns.sourceOffsets.append(Int32(columns.sources.count))
 			columns.sources.append(contentsOf: scratchSources)
-			let callee = variant(of: target, family: calleeFamily(), bucket: bucket)
+			let callee = variant(of: target, family: calleeFamily(), set: set, loopContext: set == 0 ? -1 : loopContext, madeAgain: madeAgain, bucket: bucket)
 			columns.callees.append(callee)
 		}
 
@@ -318,6 +373,10 @@ struct TypeFactsVariants: Sendable {
 		private var scratchKeys = [Int32]()
 		private var scratchOffered = [UInt8]()
 		private var scratchSources = [AnswerSource]()
+		/// Each loop context's interned answers, while the variants are made; dropped with the worklist.
+		private var loopContextByAnswers = [[Int32]: Int32]()
+		private var scratchContext = [Int32]()
+		private var scratchMembers = [[Int32]]()
 		/// The next variant to walk: every variant before it is walked.
 		private var next = 0
 		/// Whether the last run appended the offsets that close its runs, which the next run removes.
@@ -338,6 +397,11 @@ struct TypeFactsVariants: Sendable {
 
 	func family(of variant: Int) -> VariantFamily {
 		columns.families[variant]
+	}
+
+	/// The set of members the variant makes again (`MadeAgainEdges.targets(ofSet:)`), 0 for none.
+	func madeAgainSet(of variant: Int) -> Int32 {
+		columns.sets[variant]
 	}
 
 	/// The keys every call into the variant shares, one per read of its node's reads from above, in read order. Not any
@@ -393,7 +457,7 @@ struct TypeFactsVariants: Sendable {
 
 	/// The 32-bit elements the variants hold, for a test to count per variant and per call.
 	var columnElementCount: Int {
-		columns.nodes.count * 2 + columns.keys.count + columns.keyOffsets.count + columns.callees.count + columns.callOffsets.count + columns.madeAgainOffsets.count + columns.sources.count * 3 + columns.sourceOffsets.count
+		columns.nodes.count * 4 + columns.keys.count + columns.keyOffsets.count + columns.callees.count + columns.callOffsets.count + columns.madeAgainOffsets.count + columns.sources.count * 3 + columns.sourceOffsets.count
 	}
 
 	fileprivate struct Columns {
@@ -402,6 +466,11 @@ struct TypeFactsVariants: Sendable {
 		let tracksOffered: Bool
 		var nodes = [Int32]()
 		var families = [VariantFamily]()
+		/// Per variant, the set of members it makes again, 0 for none.
+		var sets = [Int32]()
+		/// Per variant that makes a set again, its loop context: what the loop's parent, whose body declares its function,
+		/// hands the members it builds (check 32); -1 for one that makes none.
+		var loopContexts = [Int32]()
 		var keyOffsets: [Int32] = [0]
 		var keys = [Int32]()
 		/// One class per key where `tracksOffered`, otherwise empty.
@@ -438,9 +507,11 @@ struct TypeFactsVariants: Sendable {
 			return true
 		}
 
-		mutating func append(node: Int32, family: VariantFamily, keys newKeys: [Int32], offered newOffered: [UInt8]) -> Int32 {
+		mutating func append(node: Int32, family: VariantFamily, set: Int32, loopContext: Int32, keys newKeys: [Int32], offered newOffered: [UInt8]) -> Int32 {
 			nodes.append(node)
 			families.append(family)
+			sets.append(set)
+			loopContexts.append(loopContext)
 			keys.append(contentsOf: newKeys)
 			if tracksOffered {
 				offered.append(contentsOf: newOffered)

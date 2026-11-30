@@ -176,6 +176,8 @@ extension ScopeGenerator {
 		}
 		let walkBindings = rootBindings(of: MockLowering.RootLevelNames(namesApart: walk.rootRenames, propertyNodeBindingNames: walk.rootPropertyNodeBindingNames, aliasBindingNamesApart: walk.rootAliasBindingNamesApart))
 		var rootRenames = walkBindings.renames
+		// The walk's own surface and statements, kept where a test observes node records and the records lay the nodes out.
+		var walked: (surface: MockLowering.RootSurface, bindingLines: [String], rootRenames: [String: [TypeDescription: String]])?
 		let linesBoundBesideNodes = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + walkBindings.receiverBindingLines
 		bindingLines.insert(contentsOf: linesBoundBesideNodes, at: rootReceiverBindingIndex)
 		// A public mock's root passes its instances alike (`publicMockWithTree`).
@@ -189,7 +191,7 @@ extension ScopeGenerator {
 			configurations: walk.configurationRecords,
 		)
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -247,30 +249,52 @@ extension ScopeGenerator {
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
-			if let layout = Self.nodeRecordsMockStatements(
+			let rootNames = MockRootNames(
+				unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
+				passedUpBuilderNames: signature.passedUpBuilderNames,
+				uncoveredParameterNames: Dictionary(
+					signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
+					uniquingKeysWith: { first, _ in first },
+				),
+				edgesConfigurationsLeaveOut: context.cycleEdges,
+				placeBuilderBindings: placeBuilderBindings,
+				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
+				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
+				filledCallBuilders: Dictionary(
+					signature.seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+					uniquingKeysWith: { first, _ in first },
+				),
+				receivesPassedNil: worldRoot.receivesPassedNil,
+			)
+			// A public mock whose tree holds places is built with builders, whose holes its calls' fills read the levels of, as a
+			// seam's tree's calls do.
+			let mockRootHoles = mockBuilders.flatMap { builders in
+				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+			}
+			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
+			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
+			if publicMockRoot != nil {
+				LevelFunctionRecordsObservation.observe(
+					root: instantiable.concreteInstantiable.asSource,
+					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
+					mockRootHoles: mockRootHoles,
+				)
+			} else if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
+				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-				rootNames: MockRootNames(
-					unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
-					passedUpBuilderNames: signature.passedUpBuilderNames,
-					uncoveredParameterNames: Dictionary(
-						signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
-						uniquingKeysWith: { first, _ in first },
-					),
-					edgesConfigurationsLeaveOut: context.cycleEdges,
-					placeBuilderBindings: placeBuilderBindings,
-					wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
-					loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-					receivesPassedNil: worldRoot.receivesPassedNil,
-				),
+				rootNames: rootNames,
 				outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: declarationsAfterReceivesBoundAgain),
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
 			) {
+				if NodeRecordsObservation.observer != nil {
+					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
+				}
 				surface = layout.surface
 				rootRenames = layout.bindings.renames
 				let statements = layout.statements
@@ -289,14 +313,23 @@ extension ScopeGenerator {
 			// A public mock's parameters named apart and its values passed `nil`, as the internal mock's.
 			return publicMockWithTree(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, nodes: nodes, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, configurations: walk.configurationRecords, context: context)
 		} else {
-			return MockLowering.Result(code: Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context), configurations: surface.configurations)
+			let code = Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
+			// Where a test observes node records, the whole mock laid out from them is compared with the walk's.
+			if let walked {
+				DependencyTreeGenerator.reportMockTextDifferences(
+					of: instantiable.concreteInstantiable.asSource,
+					walked: Self.mockWithTree(of: instantiable, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, builders: builders, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context),
+					laidOut: code,
+				)
+			}
+			return MockLowering.Result(code: code, configurations: surface.configurations)
 		}
 	}
 
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
 	/// `builders` (each label and declaration, in label order, listed among the flat received parameters) and the overrides, binds each node and returns the type built from them.
-	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext) -> String {
+	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext, returnsFromBindingLines: Bool = false) -> String {
 		let indent = standardIndent
 		let bodyIndent = "\(indent)\(indent)"
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -327,6 +360,12 @@ extension ScopeGenerator {
 		// The type the mocked type's hand-written mock returns.
 		lines.append("\(indent)) -> \(MockLowering.rootReturnType(of: instantiable)) {")
 		lines.append(contentsOf: bindingLines)
+		// A `mock()` that is one call of its type's home returns what that call builds (`MockHomes.ownHomeCall(of:fields:indent:)`).
+		guard !returnsFromBindingLines else {
+			lines.append("\(indent)}")
+			lines.append("}")
+			return MockLowering.joinedLines(Self.wrappingInMockCondition(lines, context: context))
+		}
 		// The mocked type built with its hand-written mock where it has one.
 		let argumentList = MockLowering.rootConstructionInitializer(of: instantiable).map { initializer in
 			MockLowering.rootArgumentList(of: initializer, given: instantiable.dependencies, renames: rootRenames, passingNilTo: unavailableProperties, readingInstancesOf: instancesReadByValue)
@@ -335,11 +374,13 @@ extension ScopeGenerator {
 		lines.append("\(bodyIndent)return \(construction)")
 		lines.append("\(indent)}")
 		lines.append("}")
-		if let mockConditionalCompilation = context.mockConditionalCompilation {
-			lines.insert("#if \(mockConditionalCompilation)", at: 0)
-			lines.append("#endif")
-		}
-		return MockLowering.joinedLines(lines)
+		return MockLowering.joinedLines(Self.wrappingInMockCondition(lines, context: context))
+	}
+
+	/// `lines` inside the mock's conditional compilation where it has one.
+	private static func wrappingInMockCondition(_ lines: [String], context: MockContext) -> [String] {
+		guard let mockConditionalCompilation = context.mockConditionalCompilation else { return lines }
+		return ["#if \(mockConditionalCompilation)"] + lines + ["#endif"]
 	}
 
 	/// The mock's `SafeDIOverrides`: the member that configures each node, in generation order.

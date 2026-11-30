@@ -117,14 +117,34 @@ struct FillSignature: Sendable {
 	/// Whether the fill returns the value its body binds (a constant), rather than the wrapper's builder.
 	let returnsBoundValue: Bool
 
-	/// The fill's function's first line, named `functionName`, then each line binding a value of its case, indented by
-	/// `indent`: what precedes the fill's tree.
-	func spelledSignature(functionName: String, indent: String, typesDeclaredEscaping: Set<TypeDescription>) -> [String] {
-		// The parameter is named apart from what the tree reads by name, which it would hide.
-		var scopeParameterName = "scope"
-		while labelsReadOrDeclared.contains(scopeParameterName) {
-			scopeParameterName += "_"
+	/// The fields the fill takes by themselves, binding none (forms `wrapperBuilder` and `payloadFields`), but an inner
+	/// seam's function, which the fill's tree does not read as the field.
+	var fieldsTakenUnbound: [SeamSignature.Hole.Field] {
+		switch form {
+		case let .wrapperBuilder(parameters, innerScopeLabels):
+			parameters.filter { !innerScopeLabels.contains($0.property.label) }
+		case let .payloadFields(parameters):
+			parameters
+		case .caseValues, .caseArguments, .carrierUse:
+			[]
 		}
+	}
+
+	/// Whether the fill returns an instantiator's builder that calls the inner seams it takes with the value the
+	/// instantiator forwards, which its body binds before its tree.
+	var callsInnerScopesWithForwardedValue: Bool {
+		switch form {
+		case let .wrapperBuilder(_, innerScopeLabels):
+			!innerScopeLabels.isEmpty
+		case .payloadFields, .caseValues, .caseArguments, .carrierUse:
+			false
+		}
+	}
+
+	/// The fill's function's first line, named `functionName`, then each line binding a value of its case, indented by
+	/// `indent`: what precedes the fill's tree. The function takes its case's values under `scopeParameterName`
+	/// (`FillNames.scopeParameterName(ofFill:)`).
+	func spelledSignature(functionName: String, scopeParameterName: String, indent: String, typesDeclaredEscaping: Set<TypeDescription>) -> [String] {
 		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: isSendable)
 		let caseValues = hole.enumPlace?.values ?? hole.fields
 		var parameterList: [String]
@@ -170,6 +190,9 @@ struct FillSignature: Sendable {
 public struct FillSignatureObservation: Sendable {
 	public let written: [String]
 	public let spelledFromRecord: [String]
+	/// The parameter the tree names the fill's case's values, beside the one `FillNames` names from the fill's record.
+	public let writtenScopeParameterName: String
+	public let scopeParameterNameFromRecord: String
 
 	/// Called with each fill as its function is written, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillSignatureObservation) -> Void>?
@@ -225,4 +248,33 @@ public struct DispatcherRecordObservation: Sendable {
 
 	/// Called with each dispatcher as its declaration is written, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (DispatcherRecordObservation) -> Void>?
+}
+
+/// What the tree a fill builds reads from above it, which decides the values the fill binds and takes
+/// (`ScopeGenerator.FillFieldSelection`, `ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`):
+/// the tree's from its generator, node records' from the world's facts.
+struct FillTreeReadFacts: Sendable {
+	/// The properties the tree receives from above it.
+	let received: Set<Property>
+	/// Those of `received` some receive requires.
+	let required: Set<Property>
+	/// Whether the tree reads the scope values the fill is handed (`ScopeGenerator.readsFillInnerScopes`).
+	let readsInnerScopes: Bool
+	/// The fields a site inside the fill carries (`ScopeGenerator.fieldsCarriedBySites`).
+	let fieldsCarriedBySites: Set<Property>
+
+	/// Whether the tree reads `field`: its form, its optional, or the instance of the wrapper it declares.
+	func reads(_ field: Property) -> Bool {
+		Self.reads(field, among: received)
+	}
+
+	/// Whether `received` holds a read of `field` (`reads(_:)`).
+	static func reads(_ field: Property, among received: Set<Property>) -> Bool {
+		received.contains(field)
+			|| received.contains(field.asOptionalProperty)
+			// An alias only if available that names its fulfilling type unwrapped (`ofType: X.self`) receives the field
+			// unwrapped.
+			|| received.contains(field.asUnwrappedProperty)
+			|| field.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { received.contains($0) || received.contains($0.asOptionalProperty) } == true
+	}
 }

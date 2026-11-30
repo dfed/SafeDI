@@ -2405,6 +2405,57 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func differences_areNone_whenRenamingMovesHomeOfTypeWithNoMockBetweenCallersFiles() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let moved = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(moved.isEmpty)
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingChangesHostedHomesText() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let changed = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5(other: ())"), renaming: renaming)
+
+		#expect(changed.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingDropsHostedHome() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let dropped = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: nil, homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(dropped.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	/// Two mock files, of `S47_T0` and `S47_T1`, the one `homeIn` names also holding the home of `S47_T5`, which has no mock
+	/// of its own, whose body is `homeBody`; neither file holds it where `homeIn` is `nil`.
+	private static func hostedHomeOutcome(homeIn host: String?, homeBody: String) -> GraphFuzzerToolOutcome {
+		let home = """
+
+		#if DEBUG
+		extension S47_T5 {
+		    static func __safeDI_mockBuilder(safeDIOverrides: S47_T5.SafeDIMockConfiguration) -> S47_T5 {
+		        \(homeBody)
+		    }
+		}
+		#endif
+		"""
+		func file(of type: String) -> String {
+			"""
+			#if DEBUG
+			extension \(type) {
+			    static func mock() -> \(type) {
+			        S47_T5.__safeDI_mockBuilder(safeDIOverrides: .init())
+			    }
+			}
+			#endif
+			""" + (type == host ? home : "")
+		}
+		return .accepted(generatedFiles: ["S47_T0+SafeDIMock.swift": file(of: "S47_T0"), "S47_T1+SafeDIMock.swift": file(of: "S47_T1")], warnings: [])
+	}
+
+	@Test
 	func finding_isFailure_whenKnownValueOracleRejectionIsFollowedByRenameFailureTheKnownIssueDoesNotDocument() {
 		// A known rejection of the value-oracle fixture masks nothing: the comparison does not run, and the wrapper and
 		// rename oracles judge the drawn graph, so a renamed graph that gives other results is reported as it would be alone.
@@ -7426,7 +7477,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x087CB6452AB059E5
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x84444E7F27A5A025
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7436,7 +7487,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xF676339ACEB81AFC
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x20C233625BE10531
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -10047,14 +10098,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_049, 3_180, 3_577, 4_117, 4_428, 4_549, 4_603, 4_640,
-		4_781, 4_786, 4_795,
+		24, 168, 508, 991, 1_366, 1_447, 1_677, 1_857, 1_970, 2_013, 2_518, 2_553, 2_669, 3_049, 3_180, 3_577, 3_579, 3_584,
+		3_894, 4_117, 4_206, 4_428, 4_549, 4_567, 4_603, 4_640, 4_781, 4_783, 4_786, 4_795,
 	]
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid
 	/// out: 311's `T6` enters one back-edge of its cycle with its configuration's field and the other with a configuration
-	/// built afresh, and the renaming swaps them.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311]
+	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 991]
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under
@@ -10248,7 +10299,7 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,
 			signatures: [.integrationsDiffer(containing: "<compile-time assertions>")],
-			seeds: [2_787, 4_622, 4_839],
+			seeds: [2_787, 3_019, 4_622, 4_839],
 		),
 	]
 
