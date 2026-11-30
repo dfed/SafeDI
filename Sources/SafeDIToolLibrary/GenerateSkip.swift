@@ -32,6 +32,7 @@ import SafeDICore
 /// whichever run wrote each file: a cancelled run that writes after the next one recorded makes the checksums disagree,
 /// and a record written last for other inputs holds another digest. Every read or write of the record is best-effort:
 /// one that fails makes the run generate, and never fails it.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GenerateSkip {
 	/// What a process that may skip generation tells `generate`, or `nil`, which turns the skip off. The `SafeDITool`
 	/// executable sets it (`SafeDITool.runningExecutable`); a test sets it where it tests the skip, so every other test
