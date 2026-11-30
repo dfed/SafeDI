@@ -367,6 +367,10 @@ enum NodeRecordsChecks {
 		// are equal fails (`ApprovedDifferencesTests`).
 		if texts.nodeRecords == texts.tree, report.differences.allSatisfy({ $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }) {
 			return (report.differencesNoTextShows, [])
+		} else if texts.nodeRecords == texts.tree, report.writesSharedPlaceOnce {
+			// A shared place written once beneath a twin's place above, where one function lays out both twins: the records'
+			// places differ from the tree's, which builds the place again, and the texts are equal (approved difference 62).
+			return (report.differencesNoTextShows, [62])
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree, by: approvedDifferences) {
 			return (report.differencesNoTextShows, normalized.entries)
 		} else {

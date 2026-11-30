@@ -407,6 +407,10 @@ public struct NodeRecordsReport: Sendable {
 	/// The differences among `differences` that no text shows, a capture or a label only the tree's checks see: no
 	/// approved difference of the texts accounts for one.
 	public var differencesNoTextShows = [String]()
+	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
+	/// (approved difference 62, `NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's,
+	/// while one function lays out both twins, so a test approves those differences where the two texts are equal.
+	public var writesSharedPlaceOnce = false
 }
 
 /// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).
