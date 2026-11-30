@@ -397,35 +397,35 @@ extension DependencyTreeGenerator {
 		var instantiablesInMockTree = [Instantiable]()
 		var visitedScopesInMockTree = Set<ObjectIdentifier>()
 		do {
-		var scopesInMockTreeToVisit = [mockRootScope]
-		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
-		while let scopeToVisit = scopesInMockTreeToVisit.popLast() {
-			// A tree an earlier mock root's walk validated is not walked again.
-			guard !scopesWithValidatedDeclarations.contains(ObjectIdentifier(scopeToVisit)),
-			      visitedScopesInMockTree.insert(ObjectIdentifier(scopeToVisit)).inserted
-			else { continue }
-			instantiablesInMockTree.append(scopeToVisit.instantiable)
-			for case let .instantiated(property, childScope, _) in scopeToVisit.propertiesToGenerate {
-				scopesInMockTreeToVisit.append(childScope)
-				// A promoted dependency is one the mocked type receives, which production builds above it.
-				if let dependency = scopeToVisit.instantiable.dependencies.first(where: { $0.property == property && $0.source.isInstantiated }),
-				   let error = Self.forwardedPropertyError(for: dependency, instantiable: childScope.instantiable, parent: scopeToVisit.instantiable)
-				{
-					forwardedPropertyErrors.append(error)
+			var scopesInMockTreeToVisit = [mockRootScope]
+			var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
+			while let scopeToVisit = scopesInMockTreeToVisit.popLast() {
+				// A tree an earlier mock root's walk validated is not walked again.
+				guard !scopesWithValidatedDeclarations.contains(ObjectIdentifier(scopeToVisit)),
+				      visitedScopesInMockTree.insert(ObjectIdentifier(scopeToVisit)).inserted
+				else { continue }
+				instantiablesInMockTree.append(scopeToVisit.instantiable)
+				for case let .instantiated(property, childScope, _) in scopeToVisit.propertiesToGenerate {
+					scopesInMockTreeToVisit.append(childScope)
+					// A promoted dependency is one the mocked type receives, which production builds above it.
+					if let dependency = scopeToVisit.instantiable.dependencies.first(where: { $0.property == property && $0.source.isInstantiated }),
+					   let error = Self.forwardedPropertyError(for: dependency, instantiable: childScope.instantiable, parent: scopeToVisit.instantiable)
+					{
+						forwardedPropertyErrors.append(error)
+					}
 				}
 			}
-		}
-		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
-			throw error
-		}
-		try Self.validateDependencyLabelsAreDistinct(in: instantiablesInMockTree)
-		try Self.validateRenamesAreSpelledAsTheMacroAccepts(in: instantiablesInMockTree)
-		// The generated mocks are under the module's mock condition, so a build that leaves it inactive never compiles the
-		// call of a hand-written mock that the check rejects, and the shape builds there, inside a fill too
-		// (`Initializer.createHandWrittenMockArgumentList`).
-		if compilesGeneratedMocks {
-			try Self.validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRootScope)
-		}
+			if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
+				throw error
+			}
+			try Self.validateDependencyLabelsAreDistinct(in: instantiablesInMockTree)
+			try Self.validateRenamesAreSpelledAsTheMacroAccepts(in: instantiablesInMockTree)
+			// The generated mocks are under the module's mock condition, so a build that leaves it inactive never compiles the
+			// call of a hand-written mock that the check rejects, and the shape builds there, inside a fill too
+			// (`Initializer.createHandWrittenMockArgumentList`).
+			if compilesGeneratedMocks {
+				try Self.validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRootScope)
+			}
 		} catch {
 			compareCheck(\.declarations, named: "declarations", scopes: "\(error)")
 			throw error

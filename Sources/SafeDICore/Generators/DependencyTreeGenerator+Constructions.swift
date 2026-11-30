@@ -237,13 +237,13 @@ extension DependencyTreeGenerator {
 	/// public mock as it is declared: an extension's, which the macro rejects `generateMock: .public` on, or one an
 	/// enclosing type, or the type an enclosing extension extends, keeps narrower than `public`.
 	static func publicMockCandidate(of instantiable: Instantiable, emittingModule: EmittingModule, extendedTypes: ExtendedTypeDeclarations) -> PublicMockCandidate? {
-	guard !instantiable.declarationType.isExtension,
+		guard !instantiable.declarationType.isExtension,
 		      instantiable.mockInitializer == nil,
 		      !(instantiable.sourceFilePath.map(emittingModule.isOwnFile) ?? false),
 		      instantiable.enclosingTypeAccess.enumerated().allSatisfy({ enclosingType in
 		      	AccessLevel.ownLevel(of: enclosingType.element, directlyInside: enclosingType.offset == 0 ? instantiable.enclosingExtensionAccess : nil).satisfies(.public)
 		      }),
-		      Self.extendedTypeAccessNeeds(of: instantiable, in: extendedTypes).allSatisfy({ $0.level.satisfies(.public) })
+		      extendedTypeAccessNeeds(of: instantiable, in: extendedTypes).allSatisfy({ $0.level.satisfies(.public) })
 		else { return nil }
 		let isPublic = AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(.public)
 		if let moduleName = instantiable.moduleName {
