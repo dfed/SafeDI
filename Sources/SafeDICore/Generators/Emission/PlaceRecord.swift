@@ -120,7 +120,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// configuration into (`NodeRecords.mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`), so that the parent's
 	/// configuration, resolved where the parent is placed, resolves in its value too
 	/// (`resolvingHandedToChildrenByPlacingBody(to:)`).
-	var readsParentsConfigurationField = false
+	var bindsLocalItsParentsFunctionReads = false
 	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).

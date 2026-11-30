@@ -4701,7 +4701,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				""",
 			)
 		}
-		#expect(reports.map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 

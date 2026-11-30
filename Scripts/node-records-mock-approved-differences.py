@@ -34,7 +34,7 @@ holds no override; a function reading the nearest place of its type takes the co
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
 30 (a function handed nothing, declared in mock()'s body and nested where the walk declares it): one that calls a
 public mock is moved only together with that mock's guard line, which stands just before it.
-AL (proposed, held: a @Sendable autoclosure field read into a local first in the node's function, which the walk
+60 (the default-valued @Sendable @autoclosure hoist: a @Sendable autoclosure field read into a local first in the node's function, which the walk
 reads into a local before the function or in place through a @Sendable function's overrides local) reads one too.
 41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
 configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
@@ -1051,8 +1051,8 @@ def e3(text,walk):
     return '\n'.join(lines)
 FIELD_LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__(\w+)) = ((?:\w+)(?:\.\w+)*)\.(\w+)$')
 WALK_LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__\w+) = (safeDIOverrides(?:\.\w+)+)$')
-def e_al(text,walk):
-    # entry AL (proposed): a @Sendable autoclosure field of a node's configuration. The records read it into a local
+def e60(text,walk):
+    # entry 60 (approved by the lead 11-30, the default-valued @Sendable @autoclosure hoist): a @Sendable autoclosure field of a node's configuration. The records read it into a local
     # first in the node's function, __safeDI_<label>__<field>, which every use calls; the walk reads it where it reads
     # the node's other overrides: into a local before the function (named <function>__<path>_<field>, beside its
     # builder's local), or in place through the overrides local of a @Sendable function. Where the walk does either
@@ -1119,7 +1119,7 @@ def e_al(text,walk):
         if body.startswith('return ') and body not in walk_set and body[7:] in walk_set:
             lines[r+1]=lines[r+1].replace('return ','',1)
     return '\n'.join(lines)
-e_al=per_mock(e_al)
+e60=per_mock(e60)
 def e11(text,walk):
     # entry 11: a function the records name apart with a trailing underscore, where the walk's nested
     # function of the same name hides the outer one. Whether the walk names it apart too is a fact read
@@ -2019,7 +2019,7 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('AL',e_al),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('60',e60),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
@@ -2064,12 +2064,14 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
-    # entry AL, proposed 11-30 (design shared tails), not approved yet, so every pair it is used on is held: a
-    # @Sendable autoclosure field the records read into a local first in the node's function, which the walk reads
-    # before the function or in place. Cells once approved:
-    # SafeDIToolNodeRecordsMockRootTests/mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault and
-    # SafeDIToolNodeRecordsMockRootTests/mock_readsAutoclosureFieldOfConfigurationItsFunctionReads_whenNodeTakingSendableAutoclosureDefaultIsBuiltInsideSendableBuilderFunction
-    'AL': [],
+    # entry 60 (lead, 11-30): the default-valued @Sendable @autoclosure hoist, a @Sendable autoclosure field the records
+    # read into a local first in the node's function, which the walk reads before the function or in place. Approved on
+    # equal values and creation order in these cells, and on argument mutations of its reader (154 tried on its fixtures,
+    # none approved).
+    '60': [
+        'SafeDIToolNodeRecordsMockRootTests/mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault',
+        'SafeDIToolNodeRecordsMockRootTests/mock_readsAutoclosureFieldOfConfigurationItsFunctionReads_whenNodeTakingSendableAutoclosureDefaultIsBuiltInsideSendableBuilderFunction',
+    ],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',

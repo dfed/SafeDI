@@ -198,7 +198,7 @@ extension NodeRecords {
 				// local. The walk reads it into a local before the function instead: the same value in other text.
 				let local = mockSendableAutoclosureFieldLocal(of: argument, inFunctionNamed: record.functionName)
 				var binding = mockOverridesBinding(of: local, to: .member(argument.label, of: configuration))
-				binding.readsParentsConfigurationField = true
+				binding.bindsLocalItsParentsFunctionReads = true
 				fieldLocals.append(.place(PlacePlan(code: .empty, record: .built(binding))))
 				record.argumentValues[position] = .spliced([.value(.read(local)), .text("()")])
 			} else {

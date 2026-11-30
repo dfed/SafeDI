@@ -118,7 +118,7 @@ extension BuiltPlaceRecord {
 		// resolved, by this record's own body.
 		var leadingFieldLocals = 0
 		for child in children {
-			guard case let .place(plan) = child.node, case let .built(binding)? = plan.record, binding.readsParentsConfigurationField else { break }
+			guard case let .place(plan) = child.node, case let .built(binding)? = plan.record, binding.bindsLocalItsParentsFunctionReads else { break }
 			leadingFieldLocals += 1
 		}
 		if leadingFieldLocals > 0 {
