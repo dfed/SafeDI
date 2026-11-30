@@ -121,7 +121,7 @@ extension ScopeGenerator {
 		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
 		// function that builds its node (`MockLowering.Walk.isInsideActorArgument`), where the records read the overrides
 		// the function was handed. The values are the same, but the text is not, so such a root keeps the walk's statements.
-		guard !(cleanWorld?.readsSendableFieldBeneathActor ?? MockWorldsActorScan.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
+		guard !(cleanWorld?.readsSendableFieldBeneathActor ?? TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
 			report(refusal: .mockDefaultValuedParameter, everyRefusal: { [.mockDefaultValuedParameter] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}

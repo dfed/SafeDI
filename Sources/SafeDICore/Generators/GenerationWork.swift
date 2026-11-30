@@ -225,6 +225,11 @@ public struct GenerationWork: Sendable {
 		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
+		/// Folding the module's `Sendable` configuration names over its mock worlds
+		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
+		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
+		/// module.
+		case foldingMockWorldsSendableNames
 		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
