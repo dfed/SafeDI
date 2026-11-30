@@ -353,6 +353,11 @@ enum NodeRecordsChecks {
 			Issue.record(Comment(rawValue: "Root \(root)’s code was taken from node records with no exemption, and no comparison with the walk or the tree met it"))
 		}
 		oracleTallyObserver?(tally)
+		// A read of many tests' layouts, such as a lift's, takes each test's totals from this file: one line per test, its
+		// name, then the totals, then the roots taken and never compared.
+		if let tallyReportPath = ProcessInfo.processInfo.environment["SAFEDI_ORACLE_TALLY_REPORT"] {
+			append("\(Test.current?.name ?? "unknown test")\t\(tally.pinLine)\t\(tally.rootsTakenAndNeverCompared.joined(separator: ","))\n", toFileAt: tallyReportPath)
+		}
 		return result
 	}
 
