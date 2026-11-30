@@ -439,6 +439,11 @@ struct FrozenScopeMap {
 	/// A signature pass's scopes, held for as long as their identifiers name positions (`overlaying`).
 	private var overlaidScopes = [Scope]()
 
+	/// Every scope this map gave a position, in `ScopeID` order.
+	var scopesInIDOrder: [Scope] {
+		scopeStorage.scopes + addedScopes
+	}
+
 	/// The record of `scope`, a scope this map gave a position, or `nil` for one it gave none.
 	func record(of scope: Scope) -> ScopeRecord? {
 		let identifier = ObjectIdentifier(scope)

@@ -46,6 +46,7 @@ extension DependencyTreeGenerator {
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		frozenScopeMap: FrozenScopeMap,
+		promotionFacts: PromotionRecordFacts?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
 		publicMockContext: PublicMockContext?,
@@ -62,6 +63,7 @@ extension DependencyTreeGenerator {
 			scope: scope,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			frozenScopeMap: frozenScopeMap,
+			promotionFacts: promotionFacts,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
 			publicMockContext: publicMockContext,
@@ -83,6 +85,7 @@ extension DependencyTreeGenerator {
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		frozenScopeMap: FrozenScopeMap,
+		promotionFacts: PromotionRecordFacts?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
 		publicMockContext: PublicMockContext?,
@@ -96,17 +99,10 @@ extension DependencyTreeGenerator {
 		// Recursively collect all transitive received properties from the scope tree
 		// and any promoted scopes' subtrees. Results are cached per Scope identity
 		// (via ObjectIdentifier) so each scope outside a cycle is visited at most once.
-		// Where a test compares this path with the records path, what it reads of the cache and of the constructions of a
-		// tree is recorded, which the records path's rows hand back to it, so that it walks nothing again.
-		let comparesRecords = MockRootPromotionObservation.comparesRecords
-		var promotionAnswers = PromotionAnswers()
 		let initialReceivedProperties = Self.collectReceivedProperties(
 			from: scope,
 			cache: &cache,
 		)
-		if comparesRecords != nil {
-			promotionAnswers.record(initialReceivedProperties, of: scope, in: frozenScopeMap)
-		}
 		let initialReceived = initialReceivedProperties.received
 		let initialOnlyIfAvailable = initialReceivedProperties.onlyIfAvailable
 		// What the calls of other modules' public mocks in the tree and in the promoted scopes' trees pass, and, of that,
@@ -130,10 +126,6 @@ extension DependencyTreeGenerator {
 		var allRequired = initialReceived.subtracting(initialOnlyIfAvailable)
 		var visitedScopes = Set<ObjectIdentifier>()
 		var worklist = Array(allRequired)
-
-		func concreteTypeErased(to property: Property) -> TypeDescription? {
-			Self.concreteTypeErased(to: property, in: erasedToConcreteTypeMap)
-		}
 
 		// A forwarded property is a bare mock parameter: the mock is passed it, so it neither promotes it nor walks the
 		// tree of its type. `collectReceivedProperties` subtracts the mock root's forwarded properties only from the trees
@@ -159,23 +151,8 @@ extension DependencyTreeGenerator {
 				&& ScopeGenerator.provides(property, declaredProperties: mockedTypeAliasProperties, forwardedProperties: [])
 		}
 
-		/// The scope that builds a received property promoted to the mock root, when the mock can build one.
-		/// A received dependency the mock cannot build stays received: the root's `mock()` takes it as a parameter.
 		func scopeToPromote(for receivedProperty: Property) -> (scope: Scope, erasedToConcreteExistential: Bool)? {
-			let dependencyType = receivedProperty.typeDescription.asInstantiatedType
-			let scopeOfReceivedProperty: (scope: Scope, erasedToConcreteExistential: Bool)? = if let receivedScope = typeDescriptionToScopeMap[dependencyType] {
-				(receivedScope, false)
-			} else if let concreteType = concreteTypeErased(to: receivedProperty),
-			          let receivedScope = typeDescriptionToScopeMap[concreteType]
-			{
-				(receivedScope, true)
-			} else {
-				nil
-			}
-			guard let scopeOfReceivedProperty, Self.mockCanBuild(receivedProperty, from: scopeOfReceivedProperty.scope) else {
-				return nil
-			}
-			return scopeOfReceivedProperty
+			Self.scopeToPromote(for: receivedProperty, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap)
 		}
 
 		// The scope the mock builds for each required property, which `inOrderTheMockTreeFirstReceives` walks too.
@@ -193,9 +170,6 @@ extension DependencyTreeGenerator {
 					from: promotedScope,
 					cache: &cache,
 				)
-				if comparesRecords != nil {
-					promotionAnswers.record(scopeReceivedProperties, of: promotedScope, in: frozenScopeMap)
-				}
 				let scopeReceived = scopeReceivedProperties.received
 				let scopeOnlyIfAvailable = scopeReceivedProperties.onlyIfAvailable
 				allReceived.formUnionKeepingMostExplicitSpelling(scopeReceived)
@@ -224,11 +198,7 @@ extension DependencyTreeGenerator {
 						extendedTypes: extendedTypeDeclarations,
 						walksFillsOfPublicMockCalls: compilesGeneratedMocks,
 					)
-					let constructsAccessibly = Self.inaccessibleConstructions(constructions, from: emittingModule, extendedTypes: extendedTypeDeclarations).isEmpty
-					if comparesRecords != nil {
-						promotionAnswers.record(constructsAccessibly: constructsAccessibly, promotedScope, builtAs: property, in: frozenScopeMap)
-					}
-					guard constructsAccessibly else { continue }
+					guard Self.inaccessibleConstructions(constructions, from: emittingModule, extendedTypes: extendedTypeDeclarations).isEmpty else { continue }
 				}
 				allReceived.insertKeepingMostExplicitSpelling(property)
 				allRequired.insert(property)
@@ -333,12 +303,12 @@ extension DependencyTreeGenerator {
 		)
 		// The promoted set is final, and no check has run: the records path decides it again, uncounted, for a test to
 		// compare with this path's, for every mock root, whether or not a check later rejects it.
-		if let comparesRecords {
+		if let comparesRecords = MockRootPromotionObservation.comparesRecords, let promotionFacts {
 			var promoted = [(property: Property, concreteType: TypeDescription, erasedToConcreteExistential: Bool)]()
 			for case let .instantiated(property, promotedScope, erasedToConcreteExistential) in mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...] {
 				promoted.append((property: property, concreteType: promotedScope.instantiable.concreteInstantiable, erasedToConcreteExistential: erasedToConcreteExistential))
 			}
-			let plan = Self.promoteMockRoot(instantiable, rows: ScopeRecordPromotionRows(table: frozenScopeMap.table, erasedToConcreteTypeMap: erasedToConcreteTypeMap, answers: promotionAnswers))
+			let plan = Self.promoteMockRoot(instantiable, rows: ScopeRecordPromotionRows(table: frozenScopeMap.table, erasedToConcreteTypeMap: erasedToConcreteTypeMap, facts: promotionFacts, checksConstructions: emittingModule != nil))
 			if let plan {
 				// No step finds anything yet, so none throws.
 				try PromotionCheckSteps.stubbed.run(on: plan)
@@ -1039,6 +1009,30 @@ extension DependencyTreeGenerator {
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when
 	/// `erasedToConcreteTypeMap` names none. A lazily instantiated property is built from the type its instance
 	/// is erased from, whichever form declares the erasure and whether or not the property is optional.
+	/// The scope of `typeDescriptionToScopeMap` that builds `receivedProperty` promoted to a mock root, when the mock can
+	/// build one, and whether the property's type is erased from the scope's concrete type. A received dependency the mock
+	/// cannot build stays received: the root's `mock()` takes it as a parameter.
+	static func scopeToPromote(
+		for receivedProperty: Property,
+		in typeDescriptionToScopeMap: [TypeDescription: Scope],
+		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
+	) -> (scope: Scope, erasedToConcreteExistential: Bool)? {
+		let dependencyType = receivedProperty.typeDescription.asInstantiatedType
+		let scopeOfReceivedProperty: (scope: Scope, erasedToConcreteExistential: Bool)? = if let receivedScope = typeDescriptionToScopeMap[dependencyType] {
+			(receivedScope, false)
+		} else if let concreteType = concreteTypeErased(to: receivedProperty, in: erasedToConcreteTypeMap),
+		          let receivedScope = typeDescriptionToScopeMap[concreteType]
+		{
+			(receivedScope, true)
+		} else {
+			nil
+		}
+		guard let scopeOfReceivedProperty, mockCanBuild(receivedProperty, from: scopeOfReceivedProperty.scope) else {
+			return nil
+		}
+		return scopeOfReceivedProperty
+	}
+
 	static func concreteTypeErased(to property: Property, in erasedToConcreteTypeMap: [TypeDescription: TypeDescription]) -> TypeDescription? {
 		erasedToConcreteTypeMap[property.typeDescription]
 			?? property.asLazilyInstantiatedInstanceProperty.flatMap { erasedToConcreteTypeMap[$0.typeDescription] }
