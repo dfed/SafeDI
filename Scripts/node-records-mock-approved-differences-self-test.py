@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
 loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
-a cycle closes on the copy that was handed nil, and 63 with its nil argument), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+a cycle closes on the copy that was handed nil, and 63 with its nil argument and a parameter its binding hides), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -439,6 +439,12 @@ CASES = [
      once('__safeDI_t9Builder(t3: t3_S2316_Unbuildable0)', '__safeDI_t9Builder(t3: nil)'), 'walk'),
     ('63', 'the records’ call drops the argument its function takes',
      once('__safeDI_t8Builder(t3: t3, ', '__safeDI_t8Builder(')),
+    ('63', 'the walk’s parameter is of another type than the parameter of mock() every call hands it',
+     once('func __safeDI_t9Builder(t3: S2316_Unbuildable0) -> S2316_T9 {', 'func __safeDI_t9Builder(t3: S2316_Unbuildable1) -> S2316_T9 {'), 'walk'),
+    ('63', 'the records bind the parameter of mock() under its name as another type',
+     once('let t3: S2316_Unbuildable0 = t3_S2316_Unbuildable0', 'let t3: S2316_Unbuildable1 = t3_S2316_Unbuildable0')),
+    ('63-rebound', 'the walk’s parameter is of another type than the binding of its name that hides it',
+     once('func __safeDI_t8Builder(t2: S1147_Unbuildable1?) -> S1147_T8 {', 'func __safeDI_t8Builder(t2: S1147_Unbuildable1) -> S1147_T8 {'), 'walk'),
     ('63-nil', 'the call that closes on the function hands nil where a copy of it is handed a value',
      once('__safeDI_t2Builder(t3: $0, anyT0Builder: anyT0Builder, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))',
           '__safeDI_t2Builder(t3: $0, anyT0Builder: nil, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))')),

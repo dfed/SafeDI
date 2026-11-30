@@ -37,7 +37,9 @@ configuration) changes no text: 1+2, 24 and 11 write the copies out. It names th
 63 (a cycle's function the records write in the mock root's body, where the walk nests it and threads a parameter
 every call hands the same parameter of mock()) is read last, on both texts, only where they still differ: a
 binding of a parameter of mock() under another name is read as that parameter, a function's parameter every
-call hands one parameter of mock() is dropped with its arguments and read as it, a `label: nil` is dropped from a
+call hands one parameter of mock() is dropped with its arguments and read as it (each only where it is declared of
+that parameter's type or its optional, and a binding that hides a parameter of its function only where both are of
+one type), a `label: nil` is dropped from a
 call inside a copy of its function that takes no such parameter and has no name of that label in scope, and a wrapper of a closure that only calls a function is made of the function.
 """
 import collections
@@ -1876,8 +1878,12 @@ def e50(text,walk):
 e50=per_mock(e50)
 REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
-MOCK_PARAMETER=re.compile(r'^        (\w+): ')
-ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: [^=]+)? = (\w+)$')
+MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
+ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
+def e63_fits(declared,constant_type):
+    """a parameter or binding declared of the type of mock()'s parameter, or of its optional form"""
+    declared=declared.strip()
+    return declared in (constant_type,constant_type+'?')
 FUNCTION_DECLARATION=re.compile(r'^( *)(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)\((.*)\)( -> .+ \{)$')
 WRAPPED_CALL_OPEN=re.compile(r'^( *)(.*= (?:\w+\.)*\w+<[^{]*>) \{$')
 def e63_reads(name):
@@ -1949,30 +1955,39 @@ def e63_closes_on_copy_handed_nil(lines,index,name,label):
             takes=any(parameter.split(':')[0].strip()==label for parameter in e63_arguments(match.group(3)))
             return not takes and not e63_bound_in_scope(lines,index,label)
     return False
+def e63_rebinds_parameter_of_its_type(lines,index,name,bound_type):
+    """a binding that hides a parameter of its name of the function it is in hides one of the type it is bound as"""
+    enclosing=e63_enclosing(lines,index)
+    match=FUNCTION_DECLARATION.match(lines[enclosing[0]]) if enclosing else None
+    if not match: return True
+    return all(parameter.split(':',1)[1].strip()==bound_type.strip() for parameter in e63_arguments(match.group(3))
+               if parameter.split(':')[0].strip()==name)
 def e63_one_mock(text):
     """entry 63 (lead, 11-30 16:19Z), in a mock only: a cycle's function the walk nests takes a parameter every call
     hands the same parameter of mock(), which the records' function, written in the mock root's body, reads directly.
-    In both texts, a binding `let p = c` of a parameter c of mock() is dropped and its reads below it read c; then a
-    function parameter every call of the function hands the same parameter c of mock() is dropped, with its
+    In both texts, a binding `let p = c` of a parameter c of mock(), untyped or typed as c or its optional, is dropped and its reads below it read c; then a
+    function parameter of c's type or its optional that every call of the function hands c is dropped, with its
     arguments, and its reads read c; and a call's `label: nil` is dropped where the call is inside a copy of its function
     that takes no parameter of that label and has no name of it in scope, which that copy was handed nil for. A call that hands any other value keeps its argument, so the texts then still differ."""
     lines=text.split('\n')
-    constants=set();start=None
+    constants={};start=None
     for index,line in enumerate(lines):
         if MOCK.match(line): start=index;continue
         if start is not None:
             if line.startswith('    )'): break
             match=MOCK_PARAMETER.match(line)
-            if match and match.group(1)!='safeDIOverrides': constants.add(match.group(1))
+            if match and match.group(1)!='safeDIOverrides': constants[match.group(1)]=match.group(2).split(' = ')[0].strip()
     if not constants and start is None: return text
     # bindings of a parameter of mock()
     index=0
     while index<len(lines):
         match=ROOT_CONSTANT_BINDING.match(lines[index])
-        if match and match.group(3) in constants and match.group(2)!=match.group(3):
+        if (match and match.group(4) in constants and match.group(2)!=match.group(4)
+                and (match.group(3) is None or e63_fits(match.group(3),constants[match.group(4)]))
+                and e63_rebinds_parameter_of_its_type(lines,index,match.group(2),match.group(3) or constants[match.group(4)])):
             indent=len(match.group(1));end=index+1
             while end<len(lines) and (not lines[end].strip() or len(lines[end])-len(lines[end].lstrip())>=indent): end+=1
-            substituted=e63_substitute(lines,index+1,end,match.group(2),match.group(3))
+            substituted=e63_substitute(lines,index+1,end,match.group(2),match.group(4))
             if substituted is not None:
                 lines[index+1:end]=substituted;del lines[index];continue
         index+=1
@@ -2001,6 +2016,9 @@ def e63_one_mock(text):
                 parameters=e63_arguments(match.group(3))
                 kept=[parameter for parameter in parameters if parameter.split(':')[0].strip()!=label]
                 if len(kept)==len(parameters): continue
+                # the parameter keeps its type: one of another type than mock()'s parameter is no copy of it
+                if not all(e63_fits(parameter.split(':',1)[1],constants[constant]) for parameter in parameters if parameter.split(':')[0].strip()==label):
+                    ok=False;break
                 end=block_end(changed,index)
                 substituted=e63_substitute(changed,index+1,end,label,constant)
                 if substituted is None: ok=False;break
