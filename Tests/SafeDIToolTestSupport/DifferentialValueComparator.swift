@@ -252,10 +252,11 @@ struct DifferentialValueCreationOrderScope: Equatable {
 	/// The labels of each class's received and renamed properties, by the class's type name as the describer prints it,
 	/// whose instances the order leaves out with everything beneath them; `nil` to judge every instance.
 	let labelsNotBuiltByTypeName: [String: Set<String>]?
-	/// The type names, as the describer prints them, whose instances the order leaves out wherever they are: in the
-	/// comparison of mocks laid out from node records with the tree's, the instance of a `LazilyInstantiated` that a cycle
-	/// of builders reads, which the tree's mock creates when the cycle's builder is called and the records' mock, as
-	/// production does, where it is first read (numbered difference 49).
+	/// The type names, as the describer prints them, whose instances, with what they build, the order leaves out wherever
+	/// they are: in the comparison of mocks laid out from node records with the tree's, the instance of a
+	/// `LazilyInstantiated` that a cycle of builders reads, which with what it builds may be created at its first read, as
+	/// production does, instead of at the builder call, as the tree's mock does; every other pair keeps its order
+	/// (numbered difference 49).
 	let typeNamesLeftOut: Set<String>
 }
 
@@ -2296,6 +2297,21 @@ private struct DescribedProbe {
 		return reached
 	}
 
+	/// The instances of the types named `typeNames`, with what they build: every instance first described beneath one.
+	func tokens(ofTypesNamed typeNames: Set<String>) -> Set<String> {
+		var tokens = Set<String>()
+		var pending = lines.indices.filter { typeNames.contains(lines[$0].typeName) && !lines[$0].isSeen }
+		var visited = Set<Int>()
+		while let index = pending.popLast() {
+			guard !lines[index].isSeen, visited.insert(index).inserted else { continue }
+			if let identity = lines[index].identity {
+				tokens.insert(identity)
+			}
+			pending.append(contentsOf: children[index])
+		}
+		return tokens
+	}
+
 	func differenceText(of index: Int) -> String {
 		let line = lines[index]
 		guard line.isSeen, let identity = line.identity else { return String(line.text) }
@@ -2452,7 +2468,7 @@ private struct ProbeComparison {
 	private mutating func compareCreationOrder() {
 		let judged = creationOrderScope?.labelsNotBuiltByTypeName.map(knownRight.tokensBuilt(leavingOut:))
 		let typeNamesLeftOut = creationOrderScope?.typeNamesLeftOut ?? []
-		let tokensLeftOut = typeNamesLeftOut.isEmpty ? [] : Set(knownRight.lines.compactMap { typeNamesLeftOut.contains($0.typeName) ? $0.identity : nil })
+		let tokensLeftOut = typeNamesLeftOut.isEmpty ? [] : knownRight.tokens(ofTypesNamed: typeNamesLeftOut)
 		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) && judged?.contains($0) != false && !tokensLeftOut.contains($0) }
 		let paired = Set(featureOrder)
 		let knownRightOrder = knownRight.creationOrder.filter(paired.contains)
