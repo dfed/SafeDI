@@ -549,7 +549,8 @@ enum RenameByTypeRewrite {
 		var labelsByName = [String: [String]]()
 		for line in lines {
 			guard let name = FlattenedFunctionText.declaredName(in: line), let arguments = argumentList(following: name, in: line) else { continue }
-			labelsByName[name] = arguments.map { String($0.prefix { $0 != ":" }) }
+			// A label spelled as a keyword is escaped where it is declared and where it is read, never where it is handed.
+			labelsByName[name] = arguments.map { String($0.prefix { $0 != ":" }).replacingOccurrences(of: "`", with: "") }
 		}
 		for line in lines {
 			let declared = FlattenedFunctionText.declaredName(in: line)
@@ -557,18 +558,32 @@ enum RenameByTypeRewrite {
 				var searchStart = line.startIndex
 				while let range = line.range(of: name + "(", range: searchStart..<line.endIndex) {
 					searchStart = range.upperBound
-					guard range.lowerBound == line.startIndex || !line[line.index(before: range.lowerBound)].isLetter && !line[line.index(before: range.lowerBound)].isNumber && line[line.index(before: range.lowerBound)] != "_" else { continue }
-					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])),
-					      arguments.count == labels.count,
-					      zip(arguments, labels).allSatisfy({ argument, label in
-					      	argument == "\(label): \(label)" || (orNil && argument == "\(label): nil")
-					      		|| argument == "\(label): $0.\(label)" || (argument == "\(label): $0" && otherText.contains(argument))
-					      })
-					else { return false }
+					let before: Character? = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
+					guard before.map(isIdentifierCharacter) != true else { continue }
+					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])), arguments.count == labels.count else { return false }
+					for (argument, label) in zip(arguments, labels) where !isHanded(argument.replacingOccurrences(of: "`", with: ""), itsOwnName: label, orNil: orNil, besideText: otherText) {
+						return false
+					}
 				}
 			}
 		}
 		return true
+	}
+
+	/// Whether `argument` hands the parameter `label` what a copy nested at the call would read under it
+	/// (`handsEachParameterItsOwnName(_:orNil:besideText:)`).
+	private static func isHanded(_ argument: String, itsOwnName label: String, orNil: Bool, besideText otherText: String) -> Bool {
+		if argument == "\(label): \(label)" || argument == "\(label): $0.\(label)" {
+			return true
+		} else if orNil, argument == "\(label): nil" {
+			return true
+		} else {
+			return argument == "\(label): $0" && otherText.contains(argument)
+		}
+	}
+
+	private static func isIdentifierCharacter(_ character: Character) -> Bool {
+		character.isLetter || character.isNumber || character == "_"
 	}
 
 	/// The arguments, or parameters, of the first `name(` in `line`, split at its top-level commas.
