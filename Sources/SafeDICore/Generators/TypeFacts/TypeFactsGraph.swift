@@ -360,12 +360,12 @@ struct TypeFactsGraph: Sendable {
 		// Along a fill edge, what the fill binds from the site's scope struct hides the fill's reads of it from the caller:
 		// the place's fields, but where some route hands the fill a memo, the memo's (`FillsOfCall.structBindings`).
 		let requiredIncludingFillsRows: BitRows
-		let fillStructRows: (bound: BitRows, hiddenFromCaller: BitRows)?
+		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
 		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
-			fillStructRows = nil
+			fillRows = nil
 		} else {
 			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
 			let propertyValues = ids.properties.values
@@ -392,7 +392,16 @@ struct TypeFactsGraph: Sendable {
 				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) },
 				hiddenAtEdge: hiddenFromCaller,
 			).rows
-			fillStructRows = (rows(\.bound), hiddenFromCaller)
+			let onlyIfAvailableIncludingFillsRows = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+					provided(by: node, insert)
+					providesAFormRead(by: node, insert)
+				},
+				hiddenAtEdge: hiddenFromCaller,
+			).rows
+			fillRows = (rows(\.bound), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
 			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
@@ -475,7 +484,7 @@ struct TypeFactsGraph: Sendable {
 				requiredAliasFulfilling = requiredAliasFulfillingRows()
 			}
 		}
-		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillStructRows: fillStructRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
+		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
 		// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
 		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
 		// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
@@ -2367,7 +2376,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
-		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillStructRows: receives.fillStructRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
 	}
 
 	/// The node an edge leaves.

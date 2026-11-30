@@ -82,6 +82,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Walking the bodies of the functions lazy cycles close on runs only in a world that holds a cycle, as ordering their
 		// parameters does: `SafeDIToolSeamHoleCycleParameterFormsTests` counts it on layers of builders inside a cycle.
 		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
+		// Joining what called functions capture grows with a type key layout's classes, not with a seam's places:
+		// `SafeDIToolNodeRecordsCycleTests` counts it on a chain above a loop member's `_received` function.
 		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
 		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
 		// Collecting a cycle's declarations from the facts runs only in a world that holds a lazy cycle, which no shape does:
@@ -89,7 +91,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Placing the nodes on routes to a hole reached along several paths runs where a seam's own root is laid out from
 		// node records, which no run of `generate` here does: only a test that compares the records with the tree makes them,
 		// and it counts none of their work.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall])
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .joiningCapturesOfCalledFunctions])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
