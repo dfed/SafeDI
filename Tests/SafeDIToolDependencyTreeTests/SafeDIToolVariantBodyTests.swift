@@ -457,7 +457,8 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	mutating func generate_keepsRootPerPath_whenBodiesOfOneDeclarationPassTheirBound() async throws {
 		// The hub's members declare their labels lazily, which a receive only if available reads through the wrapper's
 		// instance, so no optional parameter takes them and the hub's bodies double with each member: 8 at three members,
-		// which the plan builds, and 16 at four, past the bound, where the root keeps today's tree and builds no plan.
+		// which the plan builds, and 16 at four, past the bound, where the root keeps today's tree and builds no plan. Node
+		// records lay these roots out, so the runs draw their trees to compare the plan with today's tree.
 		var hubBodyCounts = [Int?]()
 		for memberCount in [3, 4] {
 			let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
@@ -467,6 +468,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.hubOpeningMembers(count: memberCount, declaringLabelsLazily: true),
 					buildSwiftOutputDirectory: true,
+					buildDOTFileOutput: true,
 					filesToDelete: &filesToDelete,
 					// This test counts the bodies of the plan; the code is today's.
 					skipCompileVerification: true,

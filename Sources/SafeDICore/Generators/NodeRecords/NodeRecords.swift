@@ -952,10 +952,6 @@ struct NodeRecords: Sendable {
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
-		// Whether a function takes a label a receive only if available reads as a lazily instantiated wrapper, or reads a
-		// wrapper's instance through it: each call of today's tree passes the wrapper or the value it sees, which the
-		// records' one set of instance properties per call does not follow yet, so such a world keeps its tree.
-		var takesWrapperReadOnlyIfAvailable = false
 		// `parameters` with each label today's function takes that the facts fold no parameter for: one its tree receives only
 		// if available from above it that a place between declares, which no call answers in a form it reads, so every call
 		// passes it `nil` (`cycleArguments(of:holding:at:inBodyOf:)`). Each is typed as today's tree
@@ -1034,11 +1030,6 @@ struct NodeRecords: Sendable {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
 			let factsParameters = closesOnPlacesBuiltAgain ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
-			for parameter in factsParameters where followedLabels.contains(parameter.property.label) {
-				takesWrapperReadOnlyIfAvailable = takesWrapperReadOnlyIfAvailable
-					|| parameter.readsInstanceOfWrapper
-					|| parameter.property.asUnwrappedProperty.propertyType.isLazilyInstantiated
-			}
 			var parameters = factsParameters.map(generatorForm(of:))
 			// A call that closes the cycle on its twin's place, in a mock's world, calls this variant's function, which the
 			// facts fold no parameter for where only the twin's own place is closed on: the function takes the twin's too.
@@ -1065,7 +1056,6 @@ struct NodeRecords: Sendable {
 				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
-			guard !takesWrapperReadOnlyIfAvailable else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		}
 		// A production call of another variant of a declaration whose place is on the path closes on that place, as today's
 		// tree closes it, where the facts build that variant again (`closesOnPlacesBuiltAgain`). A world laid out from the

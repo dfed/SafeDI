@@ -2271,6 +2271,109 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenCycleFunctionTakesLazyWrapperThatReceiveOnlyIfAvailableReadsInstanceOf() async throws {
+		// Each member declares its label lazily and builds the hub again, whose leaf receives every label only if available:
+		// the hub's function takes each label as an optional wrapper, the leaf reads its instance through the optional, and
+		// each member's call passes its own wrapper and the parameter it took. The tree records those reads in the value's
+		// form, which the records' comparison names as an optional parameter's arguments, and the texts are equal.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    public init(hubBuilder: Instantiator<Hub>) { self.hubBuilder = hubBuilder }
+					}
+
+					@Instantiable public final class Hub: Instantiable {
+					    @Instantiated let member0Builder: Instantiator<Member0>
+					    @Instantiated let member1Builder: Instantiator<Member1>
+					    @Instantiated let leaf: Leaf
+					    public init(member0Builder: Instantiator<Member0>, member1Builder: Instantiator<Member1>, leaf: Leaf) {
+					        self.member0Builder = member0Builder
+					        self.member1Builder = member1Builder
+					        self.leaf = leaf
+					    }
+					}
+
+					@Instantiable public final class Leaf: Instantiable {
+					    @Received(onlyIfAvailable: true) let label0: Label0?
+					    @Received(onlyIfAvailable: true) let label1: Label1?
+					    public init(label0: Label0?, label1: Label1?) { self.label0 = label0; self.label1 = label1 }
+					}
+
+					@Instantiable public final class Member0: Instantiable {
+					    @Instantiated let label0: LazilyInstantiated<Label0>
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    public init(label0: LazilyInstantiated<Label0>, hubBuilder: Instantiator<Hub>) { self.label0 = label0; self.hubBuilder = hubBuilder }
+					}
+
+					@Instantiable public final class Member1: Instantiable {
+					    @Instantiated let label1: LazilyInstantiated<Label1>
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    public init(label1: LazilyInstantiated<Label1>, hubBuilder: Instantiator<Hub>) { self.label1 = label1; self.hubBuilder = hubBuilder }
+					}
+
+					@Instantiable public final class Label0: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable public final class Label1: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_hubBuilder(label1: LazilyInstantiated<Label1>?, label0: LazilyInstantiated<Label0>?) -> Hub {
+			            let member0Builder = Instantiator<Member0> {
+			                __safeDI_member0Builder(label1: label1)
+			            }
+			            let member1Builder = Instantiator<Member1> {
+			                __safeDI_member1Builder(label0: label0)
+			            }
+			            let leaf = Leaf(label0: label0?.instance, label1: label1?.instance)
+			            return Hub(member0Builder: member0Builder, member1Builder: member1Builder, leaf: leaf)
+			        }
+			        func __safeDI_member0Builder(label1: LazilyInstantiated<Label1>?) -> Member0 {
+			            let label0 = LazilyInstantiated<Label0>(__safeDI_label0)
+			            let hubBuilder = Instantiator<Hub> {
+			                __safeDI_hubBuilder(label1: label1, label0: label0)
+			            }
+			            return Member0(label0: label0, hubBuilder: hubBuilder)
+			        }
+			        func __safeDI_member1Builder(label0: LazilyInstantiated<Label0>?) -> Member1 {
+			            let label1 = LazilyInstantiated<Label1>(__safeDI_label1)
+			            let hubBuilder = Instantiator<Hub> {
+			                __safeDI_hubBuilder(label1: label1, label0: label0)
+			            }
+			            return Member1(label1: label1, hubBuilder: hubBuilder)
+			        }
+			        func __safeDI_label0() -> Label0 {
+			            Label0()
+			        }
+			        func __safeDI_label1() -> Label1 {
+			            Label1()
+			        }
+			        let hubBuilder = Instantiator<Hub> {
+			            __safeDI_hubBuilder(label1: nil, label0: nil)
+			        }
+			        self.init(hubBuilder: hubBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
