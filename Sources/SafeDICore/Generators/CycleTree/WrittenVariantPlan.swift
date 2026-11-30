@@ -80,13 +80,6 @@ public enum PlanCaptureObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ todaysCaptures: [String], _ foldedCaptures: [String]) -> Void>?
 }
 
-/// Lets a test compare, for each production root that reaches a cycle, which of its plan's bodies the plan marks
-/// `@Sendable` (`VariantBodies.isSendable(_:)`) with which the type key lays out as `@Sendable` (`WrittenVariantPlan`'s
-/// family), each body at its position in the plan, the root's own first. Test only, until one of the two is removed.
-public enum PlanSendableObservation {
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ marksOfPlan: [Bool], _ familyOfLayout: [Bool]) -> Void>?
-}
-
 /// The per-type plan of one root's cycles as the type key reads it, written from the plan's bodies once their code is
 /// planned: `generator(of:)` plans its code asynchronously, so each body's places are planned before the type key lays
 /// the root out. The root's own body is at position 0, and each body the plan calls follows in the order the plan first

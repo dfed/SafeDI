@@ -21,8 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Whether a test compares a root's per-type plan with today's tree, which is then built for every root.
 	static var observesPerTypePlan: Bool {
-		PlanSendableObservation.observer != nil
-			|| PlanCaptureObservation.observer != nil
+		PlanCaptureObservation.observer != nil
 			|| UnpassableCycleLabelObservation.observer != nil
 	}
 
@@ -54,40 +53,5 @@ extension DependencyTreeGenerator {
 	enum PerTypePlanChoice {
 		case perType(WrittenVariantPlan.Unplanned)
 		case perPath(RootTreeChoiceObservation.PerPathReason)
-	}
-
-	/// Hands a test which of the bodies a root's plan builds with no tree of today's the plan and the layout mark
-	/// `@Sendable` (`PlanSendableObservation`). Does nothing where no test observes it.
-	///
-	/// A tree with a label no one parameter can pass is rejected (`validateCycleLabelsArePassable`), and is not observed.
-	///
-	/// - Parameters:
-	///   - scope: The root's scope, in the map `frozenScopeMap` froze.
-	///   - todaysTree: The generator today's build made of `scope`.
-	///   - frozenScopeMap: The frozen map of the world `scope` is of: each body is built against a table of it.
-	///   - cache: The received properties of the scopes of that world.
-	static func compareBodies(
-		ofRoot scope: Scope,
-		todaysTree: ScopeGenerator,
-		frozenScopeMap: FrozenScopeMap,
-		declaredTypeNames: DeclaredTypeNames,
-		cache: inout ReceivedPropertiesCache,
-	) throws {
-		guard let planSendableObserver = PlanSendableObservation.observer,
-		      todaysTree.unpassableCycleLabelsInTree.isEmpty,
-		      let shadow = CallPlaceShadow(root: scope, cache: &cache)
-		else { return }
-		var bodies = VariantBodies(frozenScopeMap: frozenScopeMap, declaredTypeNames: declaredTypeNames)
-		// The bodies the plan builds with no tree of today's: the root's, then the body of each call place a
-		// body holds, beneath the answers that body's path gives it.
-		if let plan = try bodies.plan(ofRoot: scope, shadow: shadow, cache: &cache) {
-			let unplannedPlan = WrittenVariantPlan.Unplanned(of: bodies, plan: plan)
-			// The plan's mark against the family the type key lays out, which reads no code of the bodies.
-			planSendableObserver(
-				scope.instantiable.concreteInstantiable.asSource,
-				unplannedPlan.sendableMarks,
-				WrittenVariantPlan.sendableFamily(of: unplannedPlan.generators, callsByBody: unplannedPlan.calls),
-			)
-		}
 	}
 }

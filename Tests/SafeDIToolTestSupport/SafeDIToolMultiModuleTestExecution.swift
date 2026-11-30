@@ -632,7 +632,6 @@ func executeSafeDIToolMultiModuleTest(
 															try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
 																try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
 																	try await MockVariantBodyChecks.comparing {
-																		try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
 																			try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
 																				try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
 																					// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
@@ -654,7 +653,6 @@ func executeSafeDIToolMultiModuleTest(
 																					}
 																				}
 																			}
-																		}
 																	}
 																}
 															}

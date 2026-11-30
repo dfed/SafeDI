@@ -1228,26 +1228,6 @@ public actor DependencyTreeGenerator {
 				drawnTree: drawnTree,
 				planCaptures: planCaptures,
 			))
-			// Under the checks every test runs, today's tree is not compared with the plan for a root whose shape the plan
-			// does not admit (`RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits`).
-			let comparedTree: ScopeGenerator? = if let todaysTree,
-			                                       !RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits
-			                                       || Self.shapeOutsidePerTypePlan(inTreeOf: scope, cache: &receivedPropertiesCache)?.reason == nil
-			{
-				todaysTree
-			} else {
-				nil
-			}
-			// Each place of the root's tree against the bodies of its plan, built only where a test compares the two.
-			if let todaysTree = comparedTree {
-				try Self.compareBodies(
-					ofRoot: scope,
-					todaysTree: todaysTree,
-					frozenScopeMap: frozenScopeMap,
-					declaredTypeNames: declaredTypeNames,
-					cache: &receivedPropertiesCache,
-				)
-			}
 			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
 			// against what today's tree reports only where a test observes it.
 			if let observer = UnpassableCycleLabelObservation.observer, let todaysTree {
