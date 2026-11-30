@@ -310,6 +310,9 @@ func findSwiftFiles(inDirectories directories: [String]) async throws -> Set<Nor
 ///   - isReadingModuleFile: Whether the file at a path among `filePaths` is one of the module's own files, rather than one
 ///     of a module it depends on: a mention in the module names an `internal` declaration of its own files only, so a
 ///     decision about another module's is that module's to assert.
+///   - fileNamesByParsedPath: The name of each file parsed under another path (`FileScan.relocated(to:)`), as `generate`
+///     names a file it parses under the path `scan` parses it under: its declarations keep the locations of the path it
+///     was parsed under, as in scan's cache.
 /// - Returns: The module, and what each file contributed to it.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 public func parseModule(
@@ -318,6 +321,7 @@ public func parseModule(
 	activeCompilationConditions: Set<String>,
 	keepsTypeDeclarationsOtherModulesCanName: Bool = false,
 	isReadingModuleFile: (String) -> Bool = { _ in true },
+	fileNamesByParsedPath: [String: String] = [:],
 ) async throws -> (module: ParsedModule, fileScans: [FileScan]) {
 	let parsed = try await parseModuleKeepingPlainTypeNames(
 		filePaths: filePaths,
@@ -325,6 +329,7 @@ public func parseModule(
 		activeCompilationConditions: activeCompilationConditions,
 		keepsTypeDeclarationsOtherModulesCanName: keepsTypeDeclarationsOtherModulesCanName,
 		isReadingModuleFile: isReadingModuleFile,
+		fileNamesByParsedPath: fileNamesByParsedPath,
 	)
 	return (parsed.module, parsed.fileScans)
 }
@@ -342,6 +347,7 @@ func parseModuleKeepingPlainTypeNames(
 	activeCompilationConditions: Set<String>,
 	keepsTypeDeclarationsOtherModulesCanName: Bool,
 	isReadingModuleFile: (String) -> Bool,
+	fileNamesByParsedPath: [String: String] = [:],
 ) async throws -> (module: ParsedModule, fileScans: [FileScan], keptPlainTypeNames: KeptPlainTypeNames) {
 	let defaultEvaluator = ConditionalCompilationEvaluator(activeCompilationConditions: activeCompilationConditions)
 
@@ -435,10 +441,19 @@ func parseModuleKeepingPlainTypeNames(
 				isInReadingModule: file.isInReadingModule,
 			)
 		}
+	// Named after the declarations are kept, which ask `isReadingModuleFile` by the path each file was parsed under.
+	let namedFileScans = fileNamesByParsedPath.isEmpty ? moduleFileScans : moduleFileScans.map { fileScan in
+		fileNamesByParsedPath[fileScan.path].map(fileScan.relocated(to:)) ?? fileScan
+	}
+	let namedConfiguration = configuration.map { configuration in
+		var namedConfiguration = configuration
+		namedConfiguration.sourceFilePath = configuration.sourceFilePath.map { fileNamesByParsedPath[$0] ?? $0 }
+		return namedConfiguration
+	}
 	return (
 		ParsedModule(
-			moduleInfo: ModuleInfo(moduleFileScans),
-			configuration: configuration,
+			moduleInfo: ModuleInfo(namedFileScans),
+			configuration: namedConfiguration,
 			conditionalCompilationEvaluator: evaluator,
 			additionalDirectories: configuration?.additionalDirectoriesToInclude.map(AdditionalDirectory.init(entry:)) ?? [],
 			reservedTypeNameDeclarations: (finalFileScans + skippedFileScans)
@@ -446,7 +461,7 @@ func parseModuleKeepingPlainTypeNames(
 				.flatMap(\.reservedTypeNameDeclarations)
 				.sortedInSourceOrder(),
 		),
-		moduleFileScans,
+		namedFileScans,
 		keptTypeNames,
 	)
 }
