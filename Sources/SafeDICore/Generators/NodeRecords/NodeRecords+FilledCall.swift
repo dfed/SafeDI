@@ -120,8 +120,8 @@ struct FilledCallRecords: Sendable {
 		// dispatcher. A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
 		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
 			? FillEmissionDecisions.keysReached(from: levels.dispatchers, among: levels.dispatchers)
-				.subtracting(decisions.inlinedFillKeys)
-				.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
+			.subtracting(decisions.inlinedFillKeys)
+			.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
 			: []
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
