@@ -109,6 +109,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
+	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`):
+	/// the root keeps the walk's body.
+	case publicMockForm
 	/// A seam's own root, whose initializers are written around its tree's body: the root keeps its tree's code where a
 	/// run lays roots out, which is no refusal of the engine's, so the census counts it apart from `notLaidOut`.
 	case ownSeamRoot

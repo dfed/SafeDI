@@ -291,8 +291,11 @@ extension MockLowering.PublicConstructionRecord {
 
 	/// The name of the construction function: `__safeDI_mock` for the hand-written mock, else `__safeDI_init`.
 	var functionName: String {
-		usesMockInitializer ? ReservedName.publicMockFunctionName : "\(ReservedName.builderFunctionNamePrefix)init"
+		usesMockInitializer ? ReservedName.publicMockFunctionName : Self.initializerFunctionName
 	}
+
+	/// The name of the construction function that builds the type with its initializer.
+	static let initializerFunctionName = "\(ReservedName.builderFunctionNamePrefix)init"
 
 	/// The type of the builder that overrides the construction: optional, handed each argument, returning the concrete type,
 	/// `@Sendable` where the configuration is `@Sendable`-typed.

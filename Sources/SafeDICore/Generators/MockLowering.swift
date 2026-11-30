@@ -255,7 +255,7 @@ extension ScopeGenerator {
 		}
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {
 			// A public mock's root (`MockLowering+PublicMocks.swift`).
-			return try await lowerPublicMockRoot(of: instantiable, publicMockContext: publicMockContext, context: context)
+			return try await lowerPublicMockRoot(of: instantiable, publicMockContext: publicMockContext, context: context, worldRoot: worldRoot)
 		} else if propertiesToGenerate.isEmpty,
 		          instantiable.dependencies.isEmpty,
 		          (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false

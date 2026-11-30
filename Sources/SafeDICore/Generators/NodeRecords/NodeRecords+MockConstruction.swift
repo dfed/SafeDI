@@ -149,7 +149,10 @@ extension NodeRecords {
 		record.functionAlwaysWritesReturn = !fieldArguments.isEmpty && record.property.propertyType.isConstant
 		let isConfiguredForChildren = isConfiguredMockNode(declaration, in: world)
 		let isConfigured = isOverriddenByConfiguration(declaration, in: world)
-		let slotType = mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
+		// A public mock's configured node takes its type's module-level configuration (`NodeRecords+PublicMockRoot.swift`).
+		let publicMock = world.mockRootNames.publicMock
+		let slotType = publicMock.flatMap { isConfigured ? $0.configurationType(of: instantiable.concreteInstantiable) : nil }
+			?? mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
 		// A function that takes the places its world's cycles enter is handed its configuration with them, in one argument,
 		// by every call, a call that closes a cycle on it included (`NodeRecords+MockCycle.swift`).
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
@@ -193,6 +196,13 @@ extension NodeRecords {
 			use: .calledWithConstructionArguments,
 			resultWrapper: nil,
 		)]
+		guard let publicMock else { return record }
+		if isConfigured {
+			record = publicMockConstruction(of: record, instantiable: instantiable, builderRead: slot.value)
+		}
+		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
+			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)
+		}
 		return record
 	}
 

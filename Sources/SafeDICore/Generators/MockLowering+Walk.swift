@@ -239,6 +239,13 @@ extension ScopeGenerator {
 			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's root takes each child it promotes as an optional parameter, which the child reads first
+			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
+			if publicMockRoot != nil {
+				outerDeclarations += walk.promotedProperties.sorted().map { property in
+					Property(label: walk.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+				}
+			}
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
@@ -260,6 +267,13 @@ extension ScopeGenerator {
 					wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 					loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
 					receivesPassedNil: worldRoot.receivesPassedNil,
+					publicMock: publicMockRoot.map { publicMockRoot in
+						PublicMockRootNames(
+							configurationTypeNameByType: publicMockRoot.context.configurationTypeNameByType,
+							promotedProperties: walk.promotedProperties,
+							promotedParameterNames: walk.promotedParameterNames,
+						)
+					},
 				),
 				outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: declarationsAfterReceivesBoundAgain),
 				levelNamesTaken: walk.rootLevelNamesTaken,

@@ -40,6 +40,7 @@ protocol MockRootNamesReading {
 	var edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> { get }
 	var loopMembersBoundNowhere: Set<Property> { get }
 	var sendableConfigurationTypeNames: Set<String> { get }
+	var publicMock: PublicMockRootNames? { get }
 }
 
 extension MockRootNames: MockRootNamesReading {}
@@ -63,6 +64,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	case edgesConfigurationsLeaveOut
 	case loopMembersBoundNowhere
 	case sendableConfigurationTypeNames
+	case publicMock
 
 	/// The question's name, as a report spells it.
 	var name: String {
@@ -84,6 +86,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		case .edgesConfigurationsLeaveOut: "edgesConfigurationsLeaveOut"
 		case .loopMembersBoundNowhere: "loopMembersBoundNowhere"
 		case .sendableConfigurationTypeNames: "sendableConfigurationTypeNames"
+		case .publicMock: "publicMock"
 		}
 	}
 
@@ -96,7 +99,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			"\(property.asSource) on \(type.asSource)"
 		case let .pinsFromAbove(label), let .namesApartOfLabel(label):
 			label
-		case .namesBoundAgain, .namesApart, .namesUncoveredParameterApart, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .loopMembersBoundNowhere, .sendableConfigurationTypeNames:
+		case .namesBoundAgain, .namesApart, .namesUncoveredParameterApart, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .loopMembersBoundNowhere, .sendableConfigurationTypeNames, .publicMock:
 			""
 		}
 	}
@@ -139,6 +142,9 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			"[\(names.loopMembersBoundNowhere.map(\.asSource).sorted().joined(separator: ", "))]"
 		case .sendableConfigurationTypeNames:
 			"[\(names.sendableConfigurationTypeNames.sorted().joined(separator: ", "))]"
+		case .publicMock:
+			// No row a public mock's world lays out is shared yet, so whether a world is one is the whole answer.
+			"\(names.publicMock != nil)"
 		}
 	}
 
@@ -242,5 +248,9 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	var sendableConfigurationTypeNames: Set<String> {
 		logged(.sendableConfigurationTypeNames, names.sendableConfigurationTypeNames)
+	}
+
+	var publicMock: PublicMockRootNames? {
+		logged(.publicMock, names.publicMock)
 	}
 }
