@@ -34,7 +34,6 @@ extension TypeKeyLayout {
 
 	/// Reads the root's body, after `declareOuter(_:)` declared it.
 	mutating func read(_ rootBody: [GeneratedCode]) -> Bool {
-		defer { childStatementsByNode = [:] }
 		var viewsByKey = [ViewKey: Int]()
 		let rootChildren = Self.statementCodes(of: rootBody)
 		let rootRecords = rootChildren.map(Self.record(of:))
@@ -66,7 +65,7 @@ extension TypeKeyLayout {
 					continue
 				}
 				if built.hasFunction {
-					guard let domain = domain(of: built) else { return false }
+					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily
 					// A closer passes the function it calls what that function reads, which the closer's body looks up outside
 					// itself: the labels of the target's domain are this view's too.
@@ -96,7 +95,6 @@ extension TypeKeyLayout {
 					)
 					passedArgumentsByCall[[body, position]] = built.passedArguments
 					if let view = viewsByKey[key] {
-						childStatementsByNode[built.node] = nil
 						bodies[view].otherEdges.append((parent: body, position: position))
 						statement = .built(body: view)
 					} else {
@@ -113,8 +111,8 @@ extension TypeKeyLayout {
 						))
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
-						// `domain(of:)` read them above.
-						guard let children = takeChildStatements(of: built) else { return false }
+						// `domainAndStatements(of:)` read them above, unless an earlier place of the node computed its domain.
+						guard let children = statementsOfBuilt ?? Self.readChildStatements(of: built) else { return false }
 						declareChildren(children.records, ofBody: newBody)
 						frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
 					}
@@ -149,7 +147,7 @@ extension TypeKeyLayout {
 						))
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
-						guard let children = takeChildStatements(of: variant.record) else { return false }
+						guard let children = Self.readChildStatements(of: variant.record) else { return false }
 						declareChildren(children.records, ofBody: target)
 						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
@@ -383,25 +381,45 @@ extension TypeKeyLayout {
 	/// What `built`'s body looks up outside itself, or `nil` where a place beneath it records nothing. The plan nodes
 	/// beneath it are computed first, each once, with a stack, since a plan can be as deep as the module has types.
 	mutating func domain(of built: BuiltPlaceRecord) -> Domain? {
+		domainAndStatements(of: built)?.domain
+	}
+
+	/// `domain(of:)`, with the statements of `built`'s body where the walk read them, for the statement that asked to read
+	/// next. Each record's statements are read from its own children and held only while the walk's stack holds the record:
+	/// records of one plan node can hold different children (a seam call's loop rebindings, a call's statements in place),
+	/// so nothing read of one record answers for another, and nothing outlives the walk.
+	mutating func domainAndStatements(of built: BuiltPlaceRecord) -> (domain: Domain, statements: ChildStatements?)? {
 		if let domain = domainsByNode[built.node] {
-			return domain
+			return (domain, nil)
 		}
-		var stack = [built]
-		while let current = stack.last {
+		var stack: [(record: BuiltPlaceRecord, statements: ChildStatements?)] = [(built, nil)]
+		var statementsOfBuilt: ChildStatements?
+		while case let (current, read)? = stack.last {
 			guard domainsByNode[current.node] == nil else {
 				stack.removeLast()
 				continue
 			}
-			guard let children = childStatements(of: current)?.records else { return nil }
+			let statements: ChildStatements
+			if let read {
+				statements = read
+			} else {
+				guard let fresh = Self.readChildStatements(of: current) else { return nil }
+				statements = fresh
+				stack[stack.count - 1].statements = fresh
+			}
+			let children = statements.records
 			let pending = children.compactMap { child -> BuiltPlaceRecord? in
 				guard case let .built(childBuilt)? = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
 				return childBuilt
 			}
 			guard pending.isEmpty else {
-				stack.append(contentsOf: pending)
+				stack.append(contentsOf: pending.lazy.map { ($0, nil) })
 				continue
 			}
 			stack.removeLast()
+			if stack.isEmpty {
+				statementsOfBuilt = statements
+			}
 			let bound = Set(current.parameterProperties.map(\.label)).union(current.cycleParameters.map(\.label))
 			var boundBefore = Set<String>()
 			var domain = Domain()
@@ -458,33 +476,12 @@ extension TypeKeyLayout {
 			}
 			current.constructionReads.forEach(lookUp)
 			domainsByNode[current.node] = domain
-			// Only the walk's own statement reads `built`'s statements again, at once (`takeChildStatements(of:)`): those of
-			// the nodes beneath it are dropped once their domains are known, so the cache holds the stack's, not the plan's.
-			if current.node != built.node {
-				childStatementsByNode[current.node] = nil
-			}
 		}
-		return domainsByNode[built.node]
+		return domainsByNode[built.node].map { ($0, statementsOfBuilt) }
 	}
 
 	/// The statements of the body of `built`'s function (`statementCodes(of:)`) and the record of each, or `nil` where one
-	/// records nothing, kept for the domain walk and the walk's statement that reads them next: a record is large, so the
-	/// cache never holds every node's at once.
-	mutating func childStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
-		if let known = childStatementsByNode[built.node] {
-			return known
-		} else {
-			guard let statements = Self.readChildStatements(of: built) else { return nil }
-			childStatementsByNode[built.node] = statements
-			return statements
-		}
-	}
-
-	/// `childStatements(of:)`, removed from the cache: a walk's frame holds them from here on.
-	mutating func takeChildStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
-		childStatementsByNode.removeValue(forKey: built.node) ?? Self.readChildStatements(of: built)
-	}
-
+	/// records nothing.
 	static func readChildStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
 		let codes = statementCodes(of: built.children)
 		var records = [PlaceRecord?]()
