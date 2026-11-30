@@ -3020,7 +3020,10 @@ jobs:
       # Scripts/async-frame-ceilings.txt (Scripts/async-frame-check.py): a
       # frame that grew from 5.2 to 13.7 KB held 8 MB more at the peak of
       # 1,200 seams, and a byte-identical change passes every other check.
-      # It reads symbols only, so it needs no limit of more than a minute.
+      # Its `stack ` lines hold the stack frames of mock lowering, which runs
+      # on a task group's smaller stacks: one of 192 KB crashed a 150-root
+      # mock module. It reads symbols and a few prologues, about 2 seconds
+      # here, so it needs no limit of more than a minute.
       - name: Check Async Frame Sizes
         timeout-minutes: 1
         run: |

@@ -523,6 +523,20 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.ownNameBesideANestedFunctionOfIt, treeText: crossed) == nil)
 	}
 
+	// MARK: Tests – entry 59, one function per type takes an optional parameter
+
+	@Test
+	func rewrite_writesTheTreesText_whenOneFunctionIsHandedNilWhereTheTreeNestsACopyThatReadsNil() {
+		#expect(OptionalParameterByTypeRewrite.rewritten(Self.nilHandedToFunctionOfARename, treeText: Self.nilReadNestedBesideARename) == Self.nilReadNestedBesideARename)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenNoCallHandsAFunctionNil() {
+		// Entry 59 is of a function some call hands `nil`: a text that hands every function its read is another entry's.
+		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead) == Self.renameNestedBesideItsRead)
+		#expect(OptionalParameterByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead) == nil)
+	}
+
 	// MARK: Tests – entry 28, one function for properties of one type
 
 	@Test(arguments: [Self.shuffledLabels, Self.shuffledLabels.reversed()], [true, false])
