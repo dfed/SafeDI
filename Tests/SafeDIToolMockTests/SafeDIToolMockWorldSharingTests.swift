@@ -285,7 +285,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
 			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
 			// (`MockWorldsTreeNameListReader`), so they grow with the roots times the shared subtree. Each root's imports
-			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`),
+			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`),
 			// which with no homes are every row beneath its frontier, as its text is; with homes they are its level alone
 			// (`generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks`).
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))

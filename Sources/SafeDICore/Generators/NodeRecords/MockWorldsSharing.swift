@@ -293,8 +293,28 @@ struct MockWorldsSharing: Sendable {
 	/// It visits the world's own declarations and the rows its file spells, each once, counted in `visited`
 	/// (`GenerationWork.Step.collectingImportsOfLaidOutRoots`), and the rows among them in `rowsVisited`: never a row
 	/// beneath a home it calls.
-	func imports(ofCleanMockedType mockedType: TypeDescription, calledHomeRows: [Int32], homes: MockHomes?, rowsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
-		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
+	///
+	/// A world left out of the rows whose root is one call of its own type's home reads no top graph: its file's own
+	/// imports are those of `rowsDeclaration`, the declaration of the root's type in the rows graph the root was made from
+	/// (`UnbuiltMockRoot.rowsDeclaration`), and what the home's call names, one visit.
+	func imports(ofCleanMockedType mockedType: TypeDescription, calledHomeRows: [Int32], homes: MockHomes?, rowsDeclaration: DeclarationID?, rowsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
+		guard let index = indexByMockedType[mockedType] else { return nil }
+		if !isLaidOut[index], let rowsDeclaration, let home = homes?.homeByType[mockedType], calledHomeRows.contains(home.row) {
+			let graph = shared.graph
+			var fulfillers = MockWorldsOwnImports.fulfillers(of: graph.graph.nodes[Int(rowsDeclaration)])
+			for row in calledHomeRows {
+				fulfillers.formUnion(MockWorldsOwnImports.callFulfillers(of: graph.graph.nodes[Int(graph.variants.node(of: Int(rows.rows[Int(row)].sharedVariant)))]))
+			}
+			GenerationWork.record(1, by: .collectingImportsOfLaidOutRoots)
+			return fulfillers
+		}
+		return importsFromTopGraph(index: index, mockedType: mockedType, calledHomeRows: calledHomeRows, homes: homes, rowsVisited: &rowsVisited)
+	}
+
+	/// The same, for a world read from its top graph: a world laid out, or one left out whose root is no one call of its
+	/// own type's home.
+	private func importsFromTopGraph(index: Int, mockedType: TypeDescription, calledHomeRows: [Int32], homes: MockHomes?, rowsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
+		guard reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
 		let sharedWorld = shared.standInWorld(ofWorld: index)
 		let isFrontier = sharedWorld.isFrontier
 		var fulfillers = Set<FulfillerImports.Fulfiller>()

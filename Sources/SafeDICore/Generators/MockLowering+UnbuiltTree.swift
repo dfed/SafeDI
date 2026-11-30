@@ -51,6 +51,12 @@ struct UnbuiltMockRoot: Sendable {
 	/// whose tree holds a call keeps it (`MockRootTreeChecks.holdsCall`). The module's check of hand-written mocks named like
 	/// such a mock reads them, as it reads the types the trees of the other roots reach (`generateMockCode`).
 	let foreignPublicMockTypesBuiltInline: Set<TypeDescription>
+	/// The declaration of the root's type in the rows graph the root was made from before its names
+	/// (`beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`), whose
+	/// own imports are those of the root's file where its world takes no rows and it is one call of its own type's home
+	/// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`); `nil` for a
+	/// root named from a graph.
+	let rowsDeclaration: DeclarationID?
 	/// Whether the root's tree's names were read (`named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`).
 	/// `false` for a root that may be one call of its own type's home, made before any name is read
 	/// (`beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`): its
@@ -220,6 +226,7 @@ struct UnbuiltMockRoot: Sendable {
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere(of: instantiable, inWorld: world),
 			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,
+			rowsDeclaration: nil,
 		)
 	}
 
@@ -249,6 +256,7 @@ struct UnbuiltMockRoot: Sendable {
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: rows, at: declaration),
 			loopMembersBoundNowhere: [],
 			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,
+			rowsDeclaration: declaration,
 		)
 	}
 
