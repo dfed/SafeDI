@@ -92,8 +92,8 @@ extension MockWorldsSharing {
 		)
 	}
 
-	/// The rows of `rows` as the oracle compares them: each row's variant, callees and record's presence, and the row each
-	/// world takes of each variant.
+	/// The rows of `rows` as the oracle compares them: each row's variant, callees and record's presence, and the rows each
+	/// world takes, in the order its walk gave them (each row names its variant), never a dictionary's printed order.
 	private static func rowsDescription(of rows: MockWorldsRows) -> [String] {
 		var description = rows.rows.enumerated().map { id, row in
 			let content = switch row.content {
@@ -102,7 +102,7 @@ extension MockWorldsSharing {
 			}
 			return "\(id) \(row.sharedVariant) \(row.callees) \(content) \(row.namesLog.map(\.answer))"
 		}
-		description += rows.rowOfVariantByWorld.map { "\($0)" }
+		description += rows.rowOfVariantByWorld.map { "\($0.rows)" }
 		return description
 	}
 }
@@ -130,7 +130,7 @@ extension MockWorldsSharing {
 	/// Where `sharing` leaves some world out of the rows, the pre-pass made with every world laid out and its pass of rows,
 	/// from which the clean lowering's oracle lays out a root left out without homes, as the module did before any world
 	/// was left out: no work of generation's.
-	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: Graphs?, actorScan: MockWorldsActorScan?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
+	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: MockWorldsActorScan?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
 		guard let sharing, sharing.isLaidOut.contains(false), let graphs, let actorScan else { return nil }
 		return GenerationWork.$observer.withValue(nil) {
 			let everyWorld = MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan)

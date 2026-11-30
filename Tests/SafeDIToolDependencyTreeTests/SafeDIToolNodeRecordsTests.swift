@@ -841,11 +841,13 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// the places the body holds. A mock world with a cycle asks which edges its module's configurations leave out
 		// (`CycleEdge`), a fact of the module's types together that the world is made with until an edge fact holds it. A mock
 		// world's configuration records (`NodeRecords+MockConfigurations.swift`) read how a mock builds one type
-		// (`MockConstruction`), a fact of that type alone, as the walk's records read it.
+		// (`MockConstruction`), a fact of that type alone, as the walk's records read it. The mock worlds' sharing
+		// (`MockWorldsSharing.swift`) hands the signature's lowering the module's defaults for flat `mock()` parameters
+		// (`FlatParameterMockDefault`), a fact of the module's types together, which it reads and does not make.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "identifierSafeNames", "CycleEdge", "MockConstruction"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "identifierSafeNames", "CycleEdge", "MockConstruction", "FlatParameterMockDefault"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {

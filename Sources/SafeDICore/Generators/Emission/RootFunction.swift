@@ -293,13 +293,14 @@ public enum RootFunctionHoisting {
 		return names
 	}
 
-	/// The names of the root functions `codes` hold, once each, in the order `records(in:)` reaches them. A place whose
-	/// record lists the root functions of its plan (`AliasPlaceRecord.listsEveryRootFunctionOfPlan`) is not read again:
-	/// a seam call's place lists those of the calls nested in it, so reading every nested call's plan at each call read
-	/// the calls nested k deep k times.
-	static func rootFunctionNames(in codes: [GeneratedCode]) -> [String] {
+	/// The names of the root functions `codes` hold, once each, in the order they are reached, as `recordsAndConflicts(in:)`
+	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no
+	/// record or key per root function. A place whose record lists the root functions of its plan
+	/// (`AliasPlaceRecord.listsEveryRootFunctionOfPlan`) is not read again: a seam call's place lists those of the calls
+	/// nested in it, so reading every nested call's plan at each call read the calls nested k deep k times.
+	static func names(in codes: [GeneratedCode]) -> [String] {
 		var names = [String]()
-		var namesMet = Set<String>()
+		var seenNames = Set<String>()
 		var work = Array(codes.reversed())
 		var levelsRead = 0
 		while let code = work.popLast() {
@@ -308,14 +309,14 @@ public enum RootFunctionHoisting {
 			case .text:
 				break
 			case let .sequence(pieces), let .lines(pieces):
-				work += pieces.reversed()
+				work.append(contentsOf: pieces.reversed())
 			case let .indented(inner, _),
 			     let .omittingRootFunctions(inner, _),
 			     let .sendableFunction(inner):
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
 				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
-					for name in record.calledRootFunctionNames where namesMet.insert(name).inserted {
+					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
 						names.append(name)
 					}
 				} else {
@@ -324,7 +325,7 @@ public enum RootFunctionHoisting {
 			case .place:
 				break
 			case let .rootFunction(record, inPlace):
-				if namesMet.insert(record.name).inserted {
+				if seenNames.insert(record.name).inserted {
 					names.append(record.name)
 				}
 				if record.declaresCode, inPlace.holdsRootFunction {
@@ -336,13 +337,7 @@ public enum RootFunctionHoisting {
 		return names
 	}
 
-	/// The root functions `codes` hold, once per name, in the order they are reached, each keyed with the family a
-	/// `@Sendable` function around it gives it.
-	static func records(in codes: [GeneratedCode]) -> [RootFunctionRecord] {
-		recordsAndConflicts(in: codes).records
-	}
-
-	/// The root functions `codes` hold that can be declared once wherever they are reached, as `records(in:)` lists them:
+	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:
 	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
 	/// declaration was written for code that is not `@Sendable`.
 	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> (records: [RootFunctionRecord], occurrenceCountByName: [String: Int]) {

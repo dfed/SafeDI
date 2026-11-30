@@ -142,7 +142,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 struct MockWorldsCandidacies {
 	/// `nil` where the module shares no mock worlds, or every world is laid out (`MockWorldsLayoutObservation.laysOutEveryWorld`),
 	/// or no mock calls its type's home (`MockBuilderHomesObservation.writesHomes`).
-	init?(graphs: MockWorldsSharing.Graphs?, scansForErasedInstantiators: Bool) {
+	init?(graphs: MockWorldsGraph?, scansForErasedInstantiators: Bool) {
 		guard let graphs, MockBuilderHomesObservation.writesHomes, !MockWorldsLayoutObservation.laysOutEveryWorld else { return nil }
 		self.graphs = graphs
 		self.scansForErasedInstantiators = scansForErasedInstantiators
@@ -163,7 +163,7 @@ struct MockWorldsCandidacies {
 		}
 	}
 
-	private let graphs: MockWorldsSharing.Graphs
+	private let graphs: MockWorldsGraph
 	private let scansForErasedInstantiators: Bool
 	private let typesBuiltByShared: Set<TypeDescription>
 	private let indexByMockedType: [TypeDescription: Int]

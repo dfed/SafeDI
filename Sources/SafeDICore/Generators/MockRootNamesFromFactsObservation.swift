@@ -19,11 +19,11 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
-/// The mock worlds' pre-pass (`DependencyTreeGenerator.mockWorldsSharing(unbuiltMockRoots:treeWorldRootsByType:treeMockRootsNamedFromWorld:treeRootRefusals:cycleEdges:sendableConfigurationTypeNames:)`)
+/// The mock worlds' pre-pass (`DependencyTreeGenerator.mockWorldsSharing(graphs:unbuiltMockRoots:treeMockRootsNamedFromWorld:treeRootRefusals:promotedReceivedByType:flatParameterMockDefaults:cycleEdges:sendableConfigurationTypeNames:actorScan:sendableConfigurations:)`)
 /// hands it one report per module, once every root left unbuilt is named and before any root is lowered. Only a test sets
 /// it; unset, the pre-pass makes no projection.
 public enum MockRootNamesFromFactsObservation {
@@ -517,7 +517,7 @@ extension MockRootNamesFromFactsReport {
 		let rowOfVariant = sharing.rows.rowOfVariantByWorld[index]
 		var rowsRead = Set<Int32>()
 		for call in sharedWorld.frontierCalls {
-			guard let row = rowOfVariant[Int(call.sharedVariant)], rowsRead.insert(row).inserted else { continue }
+			guard let row = rowOfVariant.row(of: call.sharedVariant), rowsRead.insert(row).inserted else { continue }
 			let hiddenLabels = rootLabels.union(topGraph.edges(from: topGraph.declaration(of: call.caller)).compactMap { topGraph.property(of: $0)?.label })
 			properties.formUnion(sharing.rows.rows[Int(row)].reads.filter { !hiddenLabels.contains($0.label) }.map(spelling(of:)))
 		}

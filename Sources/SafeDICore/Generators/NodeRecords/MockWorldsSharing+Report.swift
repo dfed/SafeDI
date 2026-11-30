@@ -23,7 +23,7 @@ extension MockWorldsSharing {
 	/// or built whole with its reason, every way a clean world's records differ from those of the same world built
 	/// whole, and every label whose receives pinned wherever their type is built differ between a world's pins
 	/// (`pinsByWorld()`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
-	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// as its root's lowering made them, to compare them record by record with the world built whole its oracle made
 	/// (`CleanLoweringOracle`); each root's clean lowering beside its oracle's is a difference too, and the report counts
 	/// the roots laid out clean, those that fell back to the world built whole, and the worlds a clean root's lowering built
@@ -84,7 +84,7 @@ extension MockWorldsSharing {
 		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
 		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
 		for (index, (world, pins)) in zip(worlds, pinsByWorld()).enumerated() {
-			let whole = TypeFactsGraph(root: world.root, forMockGeneration: true)
+			let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root)
 			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
 			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()
 			differences += Self.difference(if: !differingLabels.isEmpty, "\(world.mockedType.asSource): the receives pinned wherever their type is built of \(differingLabels) differ from the world built whole’s")
@@ -99,8 +99,14 @@ extension MockWorldsSharing {
 			guard let records = cleanWorlds[index]?.records, let wholeRecords = cleanWorldsBuiltWhole[index]?.records, let outerDeclarations = outerDeclarationsByWorld[index] else { return nil }
 			return PrelaidRowsWorld(mockedType: worlds[index].mockedType.asSource, rootBody: records.rootBody, wholeRootBody: wholeRecords.rootBody, outerDeclarations: outerDeclarations)
 		}
-		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, prelaid: TypeKeyBody.modulePassOfRows(prelaidRowInputs()))
+		let prelaidInputs = prelaidRowInputs()
+		let prelaidRowsComparison = TypeKeyBody.prelaidRowsComparison(of: prelaidWorlds, prelaid: TypeKeyBody.modulePassOfRows(prelaidInputs))
 		differences += prelaidRowsComparison.differences
+		differences += expandedRowDifferences()
+		// Each input of the module's pass of rows is the row its record names.
+		differences += prelaidInputs.flatMap { input in
+			Self.difference(if: input.record.row != input.row, "the module’s prelaid input of row \(input.row) holds the record of row \(input.record.row.map(String.init) ?? "none")")
+		}
 		var configurations = MockWorldsConfigurationRecords(rows: rows)
 		let configurationDifferences = configurationDifferences(ofCleanWorlds: cleanWorlds, worldsBuiltWhole: worldsBuiltWhole, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		var entryCountByRow = [Int](repeating: 0, count: rows.rows.count)
@@ -116,7 +122,7 @@ extension MockWorldsSharing {
 			let property = graph.property(of: declaration)
 			// Every world that takes the row reaches its declaration only through the world's root.
 			let isEveryParentTheRoot = rows.rowOfVariantByWorld.indices.allSatisfy { world in
-				rows.rowOfVariantByWorld[world][Int(row.sharedVariant)] != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
+				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
 			}
 			return MockWorldSharingReport.Row(
 				declaration: declarationNumbers[declaration] ?? Int(declaration),
@@ -179,7 +185,7 @@ extension MockWorldsSharing {
 			let name = builtWhole.mockedType
 			var rowByVariant = [Int32?](repeating: nil, count: cleanWorld.topGraph.variantCount)
 			for call in shared.worlds[index].frontierCalls {
-				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index][Int(call.sharedVariant)]
+				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index].row(of: call.sharedVariant)
 			}
 			guard let surface = cleanWorld.records.mockConfigurationSurface(in: cleanWorld.topGraph, rowByVariant: rowByVariant, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { differences.append("\(name): the clean world’s configuration records are refused"); itemsByWorld.append([]); continue }
 			itemsByWorld.append(surface.items)
@@ -239,7 +245,7 @@ extension MockWorldsSharing {
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		topGraph.mockRootNames = builtWhole.world.mockRootNames
 		let cleanWorld = topGraph
-		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, outerDeclarations: outerDeclarations) }
+		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, expandedRows: expandedRows, outerDeclarations: outerDeclarations) }
 		guard case let .success(records) = made else { return .builtWhole(.cleanRecordsRefused) }
 		return .clean(records, topGraph: cleanWorld, builtWhole: builtWhole, wholeRecords: wholeRecords, outerDeclarations: outerDeclarations)
 	}
@@ -314,6 +320,22 @@ extension MockWorldsSharing {
 		return [receives.received, receives.onlyIfAvailableUnwrapped].map { rows in
 			rows.columns(inRow: 0).map { graph.propertyTable[Int($0)].asSource }.sorted()
 		}
+	}
+
+	/// A line for each question the module's expansion of a row a world reaches asked of the expanding world's names
+	/// (`MockWorldsExpandedRows.Row.namesRead`) that the world's own names answer otherwise: where none differs, the world's
+	/// own expansion of each row it reaches, which reads its names only through those questions, is the module's.
+	private func expandedRowDifferences() -> [String] {
+		var differences = [String]()
+		let namedWorlds = worlds.indices.compactMap { index in worlds[index].names.map { (index: index, mockedType: worlds[index].mockedType, names: $0.names) } }
+		for (index, mockedType, names) in namedWorlds {
+			for rowID in rows.rowOfVariantByWorld[index].rows {
+				for (question, answer) in expandedRows.rowsByID[rowID]?.namesRead ?? [] {
+					differences += Self.difference(if: question.answer(in: names) != answer, "\(mockedType.asSource): the module’s expansion of row \(rowID) read \(MockWorldQuestion.names(question).name) as \(answer), the world’s names answer \(question.answer(in: names))")
+				}
+			}
+		}
+		return differences
 	}
 
 	private static func difference(if isDifferent: Bool, _ text: @autoclosure () -> String) -> [String] {

@@ -20,10 +20,10 @@
 
 extension MockWorldsSharing {
 	/// The rows the clean worlds call at their frontiers, in the order of `worlds` and each world's frontier calls, each
-	/// the first time a world calls it: its record with the rows it calls placed (`FrontierRowRecords`), resolved with the
-	/// overrides its first parent hands its children as that world's walk resolves it, and what the row reads from above
-	/// (`MockWorldsRows.Row`). The module's pass of rows lays them out (`TypeKeyBody.modulePassOfRows(_:)`) before any root
-	/// is lowered.
+	/// the first time a world calls it: its record with the rows it calls placed, as the module expanded it once
+	/// (`MockWorldsExpandedRows`), resolved with the overrides its first parent hands its children as that world's walk
+	/// resolves it, and what the row reads from above (`MockWorldsRows.Row`). The module's pass of rows lays them out
+	/// (`TypeKeyBody.modulePassOfRows(_:)`) before any root is lowered.
 	func prelaidRowInputs() -> [RowPrelayInput] {
 		var inputs = [RowPrelayInput]()
 		var isTaken = [Bool](repeating: false, count: rows.rows.count)
@@ -33,18 +33,13 @@ extension MockWorldsSharing {
 			var topGraph = sharedWorld.topGraph
 			topGraph.mockRootNames = names
 			let rowOfVariant = rows.rowOfVariantByWorld[index]
-			var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
 			for call in sharedWorld.frontierCalls {
-				rowByVariant[Int(call.frontierVariant)] = rowOfVariant[Int(call.sharedVariant)]
-			}
-			let frontier = FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, mockRootNames: names)
-			for call in sharedWorld.frontierCalls {
-				guard case let .built(built)? = frontier.record(of: call.frontierVariant)?.record, let row = built.row, !isTaken[Int(row)] else { continue }
+				guard let rowID = rowOfVariant.row(of: call.sharedVariant), case let .built(built)? = expandedRows.rowsByID[rowID]?.record, let row = built.row, !isTaken[Int(row)] else { continue }
 				isTaken[Int(row)] = true
 				let declaration = topGraph.declaration(of: call.frontierVariant)
 				let overrides = NodeRecords.mockOverridesOfChildren(of: topGraph.parents(of: declaration).first?.parent ?? topGraph.rootDeclaration, in: topGraph, slots: nil)
 				let facts = rows.rows[Int(row)]
-				inputs.append(RowPrelayInput(record: built.resolvingHandedToChildrenByPlacingBody(to: overrides), isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
+				inputs.append(RowPrelayInput(row: row, record: built.resolvingHandedToChildrenByPlacingBody(to: overrides), isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
 			}
 		}
 		return inputs
