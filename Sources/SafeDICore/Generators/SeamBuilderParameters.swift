@@ -2486,6 +2486,12 @@ extension DependencyTreeGenerator {
 			let judgesCallsOfFills = isOwnFile.map { isOwnFile in root.instantiable.sourceFilePath.map(isOwnFile) == true } ?? true
 			var reportedDeclarations = Set<HoleDeclaration>()
 			var visitedScopes = Set<ObjectIdentifier>()
+			// The root's first dependency of each property, which names the dependency through which the tree reaches each of
+			// the root's children: one pass over the root's dependencies, where a search per child grew with their square.
+			var rootDependencyByProperty = [Property: Dependency]()
+			for dependency in root.instantiable.dependencies where rootDependencyByProperty[dependency.property] == nil {
+				rootDependencyByProperty[dependency.property] = dependency
+			}
 			// Each scope to visit with the chain of types to it and the root's dependency through which the tree reaches it.
 			var scopesToVisit: [(scope: Scope, chain: [TypeDescription], rootDependency: Dependency?)] = [(root, [root.instantiable.concreteInstantiable], nil)]
 			while let (scope, chain, rootDependency) = scopesToVisit.popLast() {
@@ -2533,7 +2539,7 @@ extension DependencyTreeGenerator {
 					judgeHoles(of: scope, callChain: chain, callRootDependency: rootDependency)
 				}
 				for case let .instantiated(property, childScope, _) in scope.propertiesToGenerate {
-					let childRootDependency = rootDependency ?? root.instantiable.dependencies.first { $0.property == property }
+					let childRootDependency = rootDependency ?? rootDependencyByProperty[property]
 					let childChain = chain + [childScope.instantiable.concreteInstantiable]
 					judgeHoles(of: childScope, callChain: childChain, callRootDependency: childRootDependency)
 					if childScope.seamCall == nil {
