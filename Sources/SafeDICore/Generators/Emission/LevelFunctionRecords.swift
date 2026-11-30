@@ -153,3 +153,20 @@ struct LevelArgument: Hashable, Sendable {
 		return "\(label.spelledAsArgumentLabel): \(readsInstance ? "\(source).\(Dependency.lazilyInstantiatedInstancePropertyName)" : source)"
 	}
 }
+
+/// The level functions of a call of another module's public mock, as records: the tree's (`root` `nil`) beside those node
+/// records make of a mock world's call (`root` the mock root's), which a test holds to be among the tree's.
+public struct LevelFunctionRecordsObservation: Sendable {
+	public let root: String?
+	/// The records, spelled as their values print, compared for equality alone.
+	public let projection: String
+
+	init(root: String?, records: LevelFunctionRecords) {
+		self.root = root
+		// A dictionary prints in an order that changes between runs, so the fills' names print by key.
+		projection = "\(records.functions) \(records.functionNames) \(records.fillNames.sorted { $0.key < $1.key })"
+	}
+
+	/// Called with each call's records, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (LevelFunctionRecordsObservation) -> Void>?
+}

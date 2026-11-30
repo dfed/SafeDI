@@ -265,6 +265,93 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenChildReceivesWhatMockedTypeForwards() async throws {
+		try await expectReport(of: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(id: String, row: Row) {
+			        self.id = id
+			        self.row = row
+			    }
+
+			    @Forwarded let id: String
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(id: String) {
+			        self.id = id
+			    }
+
+			    @Received let id: String
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenChildReceivesOnlyIfAvailableWhatMockedTypeForwards() async throws {
+		try await expectReport(of: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(id: String, row: Row) {
+			        self.id = id
+			        self.row = row
+			    }
+
+			    @Forwarded let id: String
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(id: String?) {
+			        self.id = id
+			    }
+
+			    @Received(onlyIfAvailable: true) let id: String?
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenChildReceivesInstanceOfLazyValueMockedTypeForwards() async throws {
+		try await expectReport(of: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(session: LazilyInstantiated<Session>, row: Row) {
+			        self.session = session
+			        self.row = row
+			    }
+
+			    @Forwarded let session: LazilyInstantiated<Session>
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+			"""
+			public final class Session {}
+			""",
+		])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_importsModuleOfFlatParameterDefault_whenRootIsLeftUnbuilt() async throws {
 		let modules = [

@@ -26,6 +26,9 @@ import Testing
 
 /// The code the type key lays out of a production root's per-type plan (`PlanCodeObservation`): one function per body,
 /// declared in the root's body, called at each call place.
+/// A root whose node records accept its world is laid out from them before any plan is made: such a test pins that no
+/// plan code is observed, that the root is laid out from its records, and the file they write, which keeps the shape
+/// the plan wrote.
 struct SafeDIToolPlanCodeTests: ~Copyable {
 	// MARK: Initialization
 
@@ -72,7 +75,9 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		}
 		""")
 
-		#expect(codes == ["Root": """
+		#expect(codes == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        let clock = Clock()
@@ -92,7 +97,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		        self.init(clock: clock, shell: shell)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	@Test
@@ -122,7 +127,9 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		}
 		""")
 
-		#expect(codes == ["Root": """
+		#expect(codes == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
@@ -141,7 +148,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		        self.init(shell: shell)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	@Test
@@ -332,7 +339,9 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		}
 		""")
 
-		#expect(codes == ["Root": """
+		#expect(codes == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_aBuilder(callback: @escaping Callback) -> A {
@@ -359,7 +368,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		        self.init(sessionBuilder: sessionBuilder)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	@Test
@@ -367,7 +376,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 	mutating func generate_buildsRenameSourceFirst_whenCalledTreeRequiresRenameOnlyIfAvailable() async throws {
 		// `Detail` requires `y`, which `Screen` renames from `x` only if available, so `x` is built before `screenBuilder`,
 		// as today: `X` is passed `nil` for the builder it receives only if available, and `Screen` and `Detail` read `x`.
-		let (codes, fixtures) = try await planCodesAndFixtures(of: """
+		let codes = try await planCodes(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
 		    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -397,7 +406,9 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		}
 		""")
 
-		#expect(codes == ["Root": """
+		#expect(codes == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        let x = X(screenBuilder: nil)
@@ -420,12 +431,16 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		        self.init(x: x, screenBuilder: screenBuilder)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+	/// The files the last run of `planCodesAndFixtures(of:)` generated, by name, and the roots it laid out from their node
+	/// records, in report order.
+	private var generatedFiles = [String: String]()
+	private var rootsLaidOutFromNodeRecords = [String]()
 
 	/// The code each root of `swiftFileContent` that reaches a cycle lays out of its plan, by root, `nil` where the type
 	/// key keeps the path key's body.
@@ -438,16 +453,27 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func planCodesAndFixtures(of swiftFileContent: String) async throws -> (codes: [String: String?], fixtures: FixturePaths) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, String?).self)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let output = try await PlanCodeObservation.$observer.withValue(TaskLocalFunction { root, code in
 			continuation.yield((root, code))
 		}) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [swiftFileContent],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+				reportContinuation.yield(report)
+			}) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
 		continuation.finish()
+		reportContinuation.finish()
+		generatedFiles = output.generatedFiles ?? [:]
+		rootsLaidOutFromNodeRecords = []
+		for await report in reportStream where report.isLaidOutFromNodeRecords {
+			rootsLaidOutFromNodeRecords.append(report.root)
+		}
 		var codes = [String: String?]()
 		for await (root, code) in stream {
 			codes[root] = code
