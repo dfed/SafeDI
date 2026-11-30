@@ -31,11 +31,6 @@ struct SeamPlacesDeclarationDrafter {
 		// The labels the seam's caller holds: its parameters but the ones the seam forwards.
 		receivedLabels = Set(parameters.map(\.property.label)).subtracting(rootForwardedLabels)
 		seam = world.graph.nodes[Int(world.declaration(of: rootVariant))].scope.instantiable
-		var seamDependencyByProperty = [Property: Dependency]()
-		for dependency in seam.dependencies where seamDependencyByProperty[dependency.property] == nil {
-			seamDependencyByProperty[dependency.property] = dependency
-		}
-		self.seamDependencyByProperty = seamDependencyByProperty
 	}
 
 	let drafts: SeamPlacesDrafts
@@ -45,7 +40,6 @@ struct SeamPlacesDeclarationDrafter {
 	let rootVariant: VariantID
 	let receivedLabels: Set<String>
 	let seam: Instantiable
-	let seamDependencyByProperty: [Property: Dependency]
 
 	var world: TypeFactsGraph {
 		drafts.world
@@ -62,8 +56,12 @@ struct SeamPlacesDeclarationDrafter {
 		guard node.alias == nil, !node.key.isFill else { return nil }
 		let receivedByTree = world.receives.received.columns(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
 		guard receivedByTree.allSatisfy({ receivedLabels.contains($0) || $0 == property.label }) else { return nil }
+		var labelsHeldAboveSeam = Array(receivedLabels)
+		if !receivedLabels.contains(property.label) {
+			labelsHeldAboveSeam.append(property.label)
+		}
 		return SeamPlacesDraftedBuildability(
-			labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted(),
+			labelsHeldAboveSeam: labelsHeldAboveSeam.sorted(),
 			placesInTree: placesInTree(of: SeamPlacesLevelID(variant: variant, edge: Int32(edge - targets.startIndex))),
 		)
 	}
@@ -105,14 +103,17 @@ struct SeamPlacesDeclarationDrafter {
 		let node = world.graph.nodes[Int(child)]
 		let facts = edgeFacts[edgeFacts.startIndex + (edge - targets.startIndex)]
 		guard !facts.isFill else { return nil }
-		let receivedOnlyIfAvailable = Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] })
-		let siblings = zip(targets, edgeFacts).compactMap { target, siblingFacts -> (position: Int32, property: Property)? in
+		let onlyIfAvailableColumns = world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(child))
+		let receivedOnlyIfAvailable = Set(onlyIfAvailableColumns.map { world.propertyTable[Int($0)] })
+		// A tree that receives nothing only if available, or requires nothing, has no such sibling to look for.
+		let siblings = onlyIfAvailableColumns.isEmpty ? [] : zip(targets, edgeFacts).compactMap { target, siblingFacts -> (position: Int32, property: Property)? in
 			guard !siblingFacts.isFill, let siblingProperty = world.graph.nodes[Int(target)].property, receivedOnlyIfAvailable.contains(siblingProperty.asUnwrappedProperty) else { return nil }
 			return (siblingFacts.buildPosition, siblingProperty)
 		}
 		// The siblings that start as carriers and that the child's tree requires, the first two in build order.
-		let required = Set(world.receives.required.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] })
-		let carriers = zip(targets, edgeFacts).compactMap { target, siblingFacts -> (position: Int32, property: Property)? in
+		let requiredColumns = world.receives.required.columns(inRow: Int(child))
+		let required = Set(requiredColumns.map { world.propertyTable[Int($0)] })
+		let carriers = requiredColumns.isEmpty ? [] : zip(targets, edgeFacts).compactMap { target, siblingFacts -> (position: Int32, property: Property)? in
 			guard siblingFacts.isCarrier, !siblingFacts.isFill, let siblingProperty = world.graph.nodes[Int(target)].property, required.contains(siblingProperty) else { return nil }
 			return (siblingFacts.buildPosition, siblingProperty)
 		}
@@ -134,7 +135,11 @@ struct SeamPlacesDeclarationDrafter {
 		let buildability = buildability(ofBinding: property, atVariant: variant)
 		let child = childFacts(ofBinding: property, atVariant: variant)
 		let targets = world.edges(from: world.declaration(of: variant))
-		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == property && $0.alias != nil }
+		var aliasFulfillingProperty: Property?
+		for target in targets where world.graph.nodes[Int(target)].alias != nil && world.graph.nodes[Int(target)].property == property {
+			aliasFulfillingProperty = world.graph.nodes[Int(target)].aliasFulfillingProperty
+			break
+		}
 		let declaringType = world.typeTable[Int(binding.declaringType)]
 		let fieldAccess = access?.access(of: property, declaredBy: declaringType)
 		let declaration = SeamSignature.Places.Declaration(
@@ -153,7 +158,7 @@ struct SeamPlacesDeclarationDrafter {
 			reason: .other,
 			isForwarded: binding.isForwarded,
 			cycleParameterOrigin: nil,
-			alias: aliasNode?.aliasFulfillingProperty.map { .init(fulfillingProperty: $0, isSeams: variant == rootVariant) },
+			alias: aliasFulfillingProperty.map { .init(fulfillingProperty: $0, isSeams: variant == rootVariant) },
 			isBoundFromCallersArgument: false,
 			isCycleParameter: binding.isCycleParameter,
 			isReboundByBuilderFunction: binding.isReboundByBuilderFunction && variant != rootVariant,
@@ -161,7 +166,11 @@ struct SeamPlacesDeclarationDrafter {
 			fillFieldHiding: nil,
 			buildability: buildability.map { .init(labelsHeldAboveSeam: $0.labelsHeldAboveSeam, placesInTree: []) },
 		)
-		return (child.map(declaration.asChild) ?? declaration, buildability?.placesInTree ?? [])
+		if let child {
+			return (declaration.asChild(child), buildability?.placesInTree ?? [])
+		} else {
+			return (declaration, buildability?.placesInTree ?? [])
+		}
 	}
 
 	/// A signature parameter as the root's list holds it: bound before any child, declared where its first receiver
@@ -169,7 +178,7 @@ struct SeamPlacesDeclarationDrafter {
 	func parameterDeclaration(of parameter: SeamSignature.Parameter) -> SeamSignature.Places.Declaration {
 		let firstReceiver = parameter.receivers.first
 		let declaringType = firstReceiver?.declaringType ?? seam.concreteInstantiable
-		let location = firstReceiver?.declarationLocation ?? seamDependencyByProperty[parameter.property]?.declarationLocation ?? seam.declarationLocation
+		let location = firstReceiver?.declarationLocation ?? seam.dependencies.first { $0.property == parameter.property }?.declarationLocation ?? seam.declarationLocation
 		return SeamSignature.Places.Declaration(
 			field: SeamSignature.Hole.Field(
 				property: parameter.property,

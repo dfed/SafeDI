@@ -86,7 +86,7 @@ extension SeamPlacesDrafts {
 		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
 		// after the properties its type forwards.
 		func declarations(of variant: VariantID) -> [SeamSignature.Places.Declaration] {
-			let parameterDeclarations = variant == rootVariant ? parameters.map(drafter.parameterDeclaration(of:)) : []
+			let parameterDeclarations = variant == rootVariant ? parameters.map { drafter.parameterDeclaration(of: $0) } : []
 			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || !$0.isForwarded }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
 			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant).declaration }
@@ -108,6 +108,19 @@ extension SeamPlacesDrafts {
 			let declarations: [SeamSignature.Places.Declaration]
 			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
 			let pathSegment: [Property]
+
+			/// Hashes labels alone, which tell most lists of one seam apart; hashing every type and every field of each
+			/// declaration cost more than the rest of a small seam's list. Equality still compares everything.
+			func hash(into hasher: inout Hasher) {
+				hasher.combine(declarations.count)
+				for declaration in declarations {
+					hasher.combine(declaration.field.property.label)
+				}
+				hasher.combine(opensSendableFunction == nil)
+				for property in pathSegment {
+					hasher.combine(property.label)
+				}
+			}
 		}
 		struct LevelKey: Hashable {
 			let declarationList: Int

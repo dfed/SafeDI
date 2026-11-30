@@ -443,25 +443,8 @@ struct UnionOfDistinct<Element: Hashable> {
 extension SeamSignature.Places.Declaration {
 	/// The declaration with `buildability` in place of its own.
 	func withBuildability(_ buildability: SeamSignature.Places.Buildability) -> Self {
-		Self(
-			field: field,
-			isBoundBeforeNextProperty: isBoundBeforeNextProperty,
-			builtAfter: builtAfter,
-			reason: reason,
-			isForwarded: isForwarded,
-			cycleParameterOrigin: cycleParameterOrigin,
-			alias: alias,
-			isBoundFromCallersArgument: isBoundFromCallersArgument,
-			isCycleParameter: isCycleParameter,
-			isReboundByBuilderFunction: isReboundByBuilderFunction,
-			isFieldOfSeamParameter: isFieldOfSeamParameter,
-			fillFieldHiding: fillFieldHiding,
-			buildability: buildability,
-		).keepingChild(of: self)
-	}
-
-	/// The declaration with `other`'s child facts, if it has any.
-	private func keepingChild(of other: Self) -> Self {
-		other.child.map(asChild) ?? self
+		var declaration = self
+		declaration.buildability = buildability
+		return declaration
 	}
 }
