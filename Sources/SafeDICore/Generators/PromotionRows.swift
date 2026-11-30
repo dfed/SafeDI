@@ -41,6 +41,11 @@ protocol PromotionRows: Sendable {
 	/// The fills the calls of other modules' public mocks in the tree of `record` pass, in the order the same walk meets
 	/// them, each once.
 	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord]
+	/// Each property `record` instantiates, as it builds it, with the record that builds it, in order.
+	func instantiatedChildren(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)]
+	/// Each place of `record`'s call, a seam's or another module's public mock's, that a fill fulfills, with the fill's
+	/// record, in order.
+	func holeFills(of record: ScopeRecord) -> [(hole: SeamSignature.Hole, record: ScopeRecord)]
 	/// Whether this module can construct everything the tree of `record`, built as `property`, constructs, which a mock
 	/// promotes a dependency the calls of other modules' public mocks build when passed `nil` only where it can.
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool
@@ -89,6 +94,22 @@ struct ScopeRecordPromotionRows: PromotionRows {
 
 	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord] {
 		facts.fillsInTreeOrder(of: record)
+	}
+
+	func instantiatedChildren(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)] {
+		var children = [(property: Property, record: ScopeRecord)]()
+		for case let .instantiated(property, childID, _, _) in record.propertiesToGenerate {
+			children.append((property, table[childID]))
+		}
+		return children
+	}
+
+	func holeFills(of record: ScopeRecord) -> [(hole: SeamSignature.Hole, record: ScopeRecord)] {
+		var fills = [(hole: SeamSignature.Hole, record: ScopeRecord)]()
+		for case let .fill(hole, fillID, _) in record.holeArguments {
+			fills.append((hole, table[fillID]))
+		}
+		return fills
 	}
 
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool {

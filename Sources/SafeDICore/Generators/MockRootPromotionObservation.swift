@@ -24,6 +24,23 @@ public enum MockRootPromotionObservation {
 	/// and as the records path (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`) decides it, as text, before any check
 	/// of the root runs.
 	@TaskLocal public static var comparesRecords: TaskLocalFunction<@Sendable (MockRootPromotionComparison) -> Void>?
+
+	/// When set, with `comparesRecords`, called for every check of a mock root's declarations, promoted trees and
+	/// constructions the Scope path runs, with what the Scope path and the records path, run on the root's promotion
+	/// plan, find.
+	@TaskLocal public static var comparesChecks: TaskLocalFunction<@Sendable (MockRootPromotionCheckComparison) -> Void>?
+}
+
+/// What one check of a mock root finds, as the Scope path and the records path run it.
+public struct MockRootPromotionCheckComparison: Sendable {
+	/// The mocked type.
+	public let mockedType: String
+	/// The checks compared: `declarations` (section D), `promoted trees` (section F) or `constructions` (section H).
+	public let checks: String
+	/// What the Scope path's checks find: `passes`, with what it passes on where it passes anything, or the error.
+	public let scopes: String
+	/// What the records path's checks find, spelled alike.
+	public let records: String
 }
 
 /// One mock root's promotion, as the Scope path and the records path decide it.
