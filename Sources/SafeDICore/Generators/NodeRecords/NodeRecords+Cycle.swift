@@ -71,7 +71,7 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
-	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
