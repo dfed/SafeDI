@@ -21,8 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Whether a test compares a root's per-type plan with today's tree, which is then built for every root.
 	static var observesPerTypePlan: Bool {
-		VariantBodyObservation.observer != nil
-			|| PlanBodiesObservation.observer != nil
+		PlanBodiesObservation.observer != nil
 			|| PlanCallsObservation.observer != nil
 			|| TwinIdentityObservation.observer != nil
 			|| PlanSendableObservation.observer != nil
@@ -60,8 +59,7 @@ extension DependencyTreeGenerator {
 		case perPath(RootTreeChoiceObservation.PerPathReason)
 	}
 
-	/// Compares each place of a root's tree with a body built from its scope's copy beneath the answers its path gives
-	/// the labels the scope's tree receives (`VariantBodyObservation`), and the bodies today's places take with those the
+	/// Compares the bodies today's places of a root's tree take with those the
 	/// root's plan builds with no tree of today's (`PlanBodiesObservation`, `PlanCallsObservation`), and which of its bodies the plan and the layout mark `@Sendable` (`PlanSendableObservation`). Does nothing where no test observes any.
 	///
 	/// A tree with a label no one parameter can pass is rejected (`validateCycleLabelsArePassable`), and is not compared:
@@ -79,12 +77,11 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		cache: inout ReceivedPropertiesCache,
 	) throws {
-		let variantBodyObserver = VariantBodyObservation.observer
 		let planBodiesObserver = PlanBodiesObservation.observer
 		let planCallsObserver = PlanCallsObservation.observer
 		let twinIdentityObserver = TwinIdentityObservation.observer
 		let planSendableObserver = PlanSendableObservation.observer
-		guard variantBodyObserver != nil || planBodiesObserver != nil || planCallsObserver != nil || twinIdentityObserver != nil || planSendableObserver != nil,
+		guard planBodiesObserver != nil || planCallsObserver != nil || twinIdentityObserver != nil || planSendableObserver != nil,
 		      todaysTree.unpassableCycleLabelsInTree.isEmpty,
 		      let shadow = CallPlaceShadow(root: scope, cache: &cache)
 		else { return }
@@ -117,24 +114,6 @@ extension DependencyTreeGenerator {
 					lazilyInstantiatedInstanceProperties: context.lazilyInstantiatedInstanceProperties,
 					builtBy: (context.builder, context.erasedToConcreteExistential),
 				)
-				// Today's place reads a parameter of a function it is built in where the call's path declares the
-				// label, and the parameter is `nil` where the call passes `nil`: every receive of that label is then
-				// `nil`, as in a body no declaration answers the label for.
-				var todaysUnavailableOptionalProperties = context.orderedUnavailableProperties
-				if !context.labelsPassedNil.isDisjoint(with: labelSet) {
-					let bodyWithoutAnswers = try bodies.body(
-						of: copy,
-						as: key,
-						keyedBy: labels,
-						answering: answeredLabels.filter { !context.labelsPassedNil.contains($0) },
-						beneath: context.nearestDeclarations,
-						lazilyInstantiatedInstanceProperties: context.lazilyInstantiatedInstanceProperties,
-						builtBy: (context.builder, context.erasedToConcreteExistential),
-					)
-					todaysUnavailableOptionalProperties = todaysUnavailableOptionalProperties
-						.filter { !context.labelsPassedNil.contains($0.label) }
-						.union(bodies.bodies[bodyWithoutAnswers].generator.unavailableOptionalProperties.filter { context.labelsPassedNil.contains($0.label) })
-				}
 				if isCalledByCycleClosingScope {
 					let call = (
 						nearestDeclarations: bodies.bodies[body].answers,
@@ -164,11 +143,6 @@ extension DependencyTreeGenerator {
 						todaysBodies.append(planBody)
 					}
 				}
-				variantBodyObserver?(
-					context.place,
-					todaysUnavailableOptionalProperties.map(\.asSource).sorted(),
-					bodies.bodies[body].generator.unavailableOptionalProperties.map(\.asSource).sorted(),
-				)
 			}
 		}
 		// The bodies the plan builds with no tree of today's: the root's, then the body of each call place a

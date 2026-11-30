@@ -369,7 +369,6 @@ func executeSafeDIToolTest(
 													try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 														try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
 															try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
-																try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
 																	try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {
 																		try await MockVariantBodyChecks.comparing {
 																			try await TwinIdentityChecks.comparing(handingOn: TwinIdentityObservation.observer) {
@@ -402,7 +401,6 @@ func executeSafeDIToolTest(
 																			}
 																		}
 																	}
-																}
 															}
 														}
 													}

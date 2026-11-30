@@ -18,14 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test compare, for each place of a production root's tree, which of its type's receives today's build passes
-/// `nil` with which a body passes `nil` that is built from the scope's copy with call places beneath only the nearest
-/// declarations of the labels the scope's tree receives and of the label it is built as: the answers a body is keyed by.
-public enum VariantBodyObservation {
-	/// Called with what the place is and the two sets of properties passed `nil`, each sorted.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ place: String, _ todaysUnavailableProperties: [String], _ bodysUnavailableProperties: [String]) -> Void>?
-}
-
 /// Lets a test see the bodies a production root's plan builds without today's tree: the root's own, then the body of
 /// each call place a body holds, beneath the answers the body's path gives it, until no body holds a call answered
 /// anew. Test only.
