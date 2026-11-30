@@ -33,7 +33,10 @@
 /// What a record reads of the place it is reached from stays unresolved in an entry: its one-way construction's
 /// `parentConcreteType` where the entry is reached from a world's top (a callee's parent is the entry's own row), its
 /// `walkOrder` (an entry holds each callee's offset from its own), and `isBeneathCycleEdge`, false on every reach since the
-/// table shares nothing a cycle reaches. An expansion resolves them
+/// table shares nothing a cycle reaches, no row calls a callee across an edge the module's configurations leave out
+/// (`MockWorldsRows.NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`), and a world whose top graph reaches a
+/// frontier beneath such an edge is built whole (`MockWorldSharingReport.BuiltWholeReason.reachesFrontierBeneathEdgeConfigurationsLeaveOut`).
+/// An expansion resolves them
 /// (`records(expanding:expanded:skipsExpanded:)`).
 ///
 /// Made empty with the module's rows in the mock worlds' pre-pass (`MockWorldsSharing.configurations`), read but not
@@ -289,15 +292,11 @@ struct MockWorldsConfigurationRecords: Sendable {
 		}
 	}
 
-	/// The children of `row`'s node as its configuration reads them: every callee, or those whose edge from the node the
-	/// module's configurations do not leave out (`MockWorldsRows.Row.calleesLeftOut`).
-	private func children(ofRow row: Int32, leavingOutEdgesLeftOut: Bool, in world: MockWorldsRowWorld) -> [NodeRecords.MockConfigurationChild] {
-		let callees = rows.rows[Int(row)].callees
-		let calleesLeftOut = rows.rows[Int(row)].calleesLeftOut ?? []
-		return callees.indices.compactMap { index in
-			guard !(leavingOutEdgesLeftOut && calleesLeftOut[index]) else { return nil }
-			let callee = callees[index]
-			return .place(world.declaration(of: rows.rows[Int(callee)].sharedVariant), record: Self.builtRecord(of: rows.rows[Int(callee)]), isOverriddenByConfiguration: isOverriddenByConfigurationByRow[Int(callee)])
+	/// The children of `row`'s node as its configuration reads them: every callee, since no row calls one across an edge
+	/// the module's configurations leave out (`MockWorldsRows.NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`).
+	private func children(ofRow row: Int32, in world: MockWorldsRowWorld) -> [NodeRecords.MockConfigurationChild] {
+		rows.rows[Int(row)].callees.map { callee in
+			.place(world.declaration(of: rows.rows[Int(callee)].sharedVariant), record: Self.builtRecord(of: rows.rows[Int(callee)]), isOverriddenByConfiguration: isOverriddenByConfigurationByRow[Int(callee)])
 		}
 	}
 
@@ -305,7 +304,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 	/// configuration, and the canonical pair of each callee it enters.
 	private func reading(ofRow row: Int32, with pair: Pair, in world: MockWorldsRowWorld) -> (fields: [MockLowering.ConfigurationRecord.ChildFieldSource]?, calleePairs: [Pair]) {
 		let fields = isOverriddenByConfigurationByRow[Int(row)]
-			? NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: pair.requiresSendable, childrenAreBuiltForActorArgument: pair.childrenAreBuiltForActorArgument, in: world)
+			? NodeRecords.mockChildFieldSources(of: children(ofRow: row, in: world), requiresSendable: pair.requiresSendable, childrenAreBuiltForActorArgument: pair.childrenAreBuiltForActorArgument, in: world)
 			: nil
 		return (fields, calleeKeys(of: Key(row: row, pair: pair), in: world).map(\.pair))
 	}
@@ -346,9 +345,9 @@ struct MockWorldsConfigurationRecords: Sendable {
 		let declaration = world.declaration(of: rows.rows[Int(key.row)].sharedVariant)
 		var record: MockLowering.ConfigurationRecord?
 		if isOverriddenByConfigurationByRow[Int(key.row)] {
-			guard var made = NodeRecords.mockConfigurationRecord(of: declaration, children: children(ofRow: key.row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: key.pair.requiresSendable, childrenAreBuiltForActorArgument: key.pair.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+			guard var made = NodeRecords.mockConfigurationRecord(of: declaration, children: children(ofRow: key.row, in: world), requiresSendable: key.pair.requiresSendable, childrenAreBuiltForActorArgument: key.pair.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
 			// Placed where an expansion reaches it.
-			made.oneWayConstruction = NodeRecords.mockOneWayConstruction(of: declaration, children: children(ofRow: key.row, leavingOutEdgesLeftOut: false, in: world), parentConcreteType: nil, isBeneathCycleEdge: false, walkOrder: 0, in: world)
+			made.oneWayConstruction = NodeRecords.mockOneWayConstruction(of: declaration, children: children(ofRow: key.row, in: world), parentConcreteType: nil, isBeneathCycleEdge: false, walkOrder: 0, in: world)
 			record = made
 		}
 		let id = Int32(entries.count)
@@ -367,7 +366,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 		let world = Self.world(of: rows)
 		let rowRecord = rows.rows[Int(row)]
 		let rootPair = Pair(requiresSendable: false, childrenAreBuiltForActorArgument: NodeRecords.childrenAreBuiltForActorArgument(of: world.declaration(of: rowRecord.sharedVariant), isBuiltForActorArgument: false, in: world))
-		guard let fieldSources = NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: rootPair.requiresSendable, childrenAreBuiltForActorArgument: rootPair.childrenAreBuiltForActorArgument, in: world) else { return nil }
+		guard let fieldSources = NodeRecords.mockChildFieldSources(of: children(ofRow: row, in: world), requiresSendable: rootPair.requiresSendable, childrenAreBuiltForActorArgument: rootPair.childrenAreBuiltForActorArgument, in: world) else { return nil }
 		var items = [NodeRecords.MockConfigurationItem]()
 		var walkOrder = 0
 		for callee in enteredCalleesByRow[Int(row)] {
@@ -386,7 +385,8 @@ struct MockWorldsConfigurationRecords: Sendable {
 	}
 
 	/// The shared graph, read with names that answer nothing: a configuration record reads no name of a mock root's but
-	/// the edges the module's configurations leave out, which each row asked as it was made (`MockWorldsRows.Row.calleesLeftOut`).
+	/// the edges the module's configurations leave out, which no row calls a callee across
+	/// (`MockWorldsRows.NoRowReason.callsCalleeAcrossEdgeConfigurationsLeaveOut`).
 	private static func world(of rows: MockWorldsRows) -> MockWorldsRowWorld {
 		MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: MockRootNames(), log: MockRootNamesLog()))
 	}
