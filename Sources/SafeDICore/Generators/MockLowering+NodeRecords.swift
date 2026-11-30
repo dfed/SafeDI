@@ -70,6 +70,7 @@ extension ScopeGenerator {
 		let bindsOnlyNodes = MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings)
 		// A clean world's records are declared inside what its top graph's level gives, never what its world built whole does.
 		let outerDeclarations = cleanWorld?.outerDeclarations ?? MockLowering.outerDeclarations(around: bindings.receivesBoundAgain, declarationsAroundReceivesBoundAgain)
+		world.mockRootNames.outerDeclarations = outerDeclarations
 		// Every refusal is listed only where the report is made: a clean world, whose refusal is not reported, is no world to
 		// list a whole world's refusals in.
 		func report(refusal: NodeRecordRefusal?, everyRefusal: () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {

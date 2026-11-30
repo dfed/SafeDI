@@ -388,7 +388,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 	/// The shared graph, read with names that answer nothing: a configuration record reads no name of a mock root's but
 	/// the edges the module's configurations leave out, which each row asked as it was made (`MockWorldsRows.Row.calleesLeftOut`).
 	private static func world(of rows: MockWorldsRows) -> MockWorldsRowWorld {
-		MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: MockRootNames(), log: MockRootNamesLog()))
+		MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: MockRootNames(), log: MockRootNamesLog()), publicMockCallParts: rows.shared.graph.publicMockCallParts)
 	}
 
 	/// The record of `row`'s place where it builds a property, the call of another module's public mock included.

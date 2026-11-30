@@ -215,6 +215,17 @@ extension TypeKeyLayout {
 		for site in attachedFunction.keys {
 			declaresFunctionInside.insert(site.owner)
 		}
+		// A function a place written as text declares is a local of its place's statement, spelled in the text of the class
+		// that holds the statement, and is no row of its own.
+		for owner in membersByClass.indices.dropFirst() where statements(ofClass: owner).contains(where: {
+			if case .function = $0 {
+				true
+			} else {
+				false
+			}
+		}) {
+			declaresFunctionInside.insert(owner)
+		}
 		for owner in classesByDepth {
 			if let function = callingFunction(ofClass: owner) {
 				guard let code = spelledCallingFunction(function, ofClass: owner, functionCode: functionCode) else { return nil }

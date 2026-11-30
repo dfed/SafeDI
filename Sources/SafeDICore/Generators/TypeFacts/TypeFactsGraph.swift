@@ -136,7 +136,15 @@ struct TypeFactsGraph: Sendable {
 	///     it: a seam's parameters, each deferred one as the memo its generated initializer binds under its label
 	///     (`DependencyTreeGenerator.RootScopeInfo.SeamTree.rootDeclarations`); empty for every other root.
 	init(root: ConstructionScope, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), rootDeclarations: [Property] = []) {
-		self.init(walk: TypeFactsWalk(root: root), forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: nil, rootDeclarations: rootDeclarations)
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		self.init(root: root, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
+	}
+
+	/// A world's graph from its root, whose records' facts are read from, and made into, `recordFacts`: a store of its own,
+	/// or the mock driver's, which every mock graph of the module shares (`TypeFactsRecordFacts.ByRecord`).
+	init(root: ConstructionScope, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		let walk = TypeFactsWalk(root: root, recordFacts: &recordFacts)
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
 	}
 
 	/// A world's graph from its root where `seeds` is `nil`; otherwise the mock worlds' shared graph over `roots`, the
@@ -147,8 +155,11 @@ struct TypeFactsGraph: Sendable {
 	/// A declaration `frontierRows` gives rows of is a frontier of a mock world's top graph: a leaf of it, whose rows are
 	/// those of its subtree in the shared graph, by value, which no declaration of its own hides again, since they already
 	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
-	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
-		self.init(walk: TypeFactsWalk(roots: roots, frontierRows: frontierRows), forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations)
+	///
+	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store (`TypeFactsRecordFacts.ByRecord`).
+	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		let walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, recordFacts: &recordFacts)
 	}
 
 	/// - Parameters:
@@ -810,7 +821,13 @@ struct TypeFactsGraph: Sendable {
 		var fillFields = [TypeFactsFillField]()
 		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
+		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
+		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
+		// fill key in the place's path.
+		var fillCaseKeys = TypeFactsInterner<String>()
+		var fillCaseKeyIDs = [Int32]()
 		for (edge, hole) in fillHoles {
+			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
 			let source = Self.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
 			let stackStart = Int32(fillPathEntries.count)
@@ -971,6 +988,33 @@ struct TypeFactsGraph: Sendable {
 		self.parentOffsets = parentOffsets
 		self.parents = parents
 		self.fills = fills
+		// A place is a hole a tree builds: in a mock's tree every hole, elsewhere a hole that is not `nil`, an optional one
+		// that nothing fulfills (`ScopeGeneratorUnderConstruction.addHoleGenerator`). A call that passes a place up leads to
+		// it too.
+		drawnFills = TypeFactsDrawnFills(
+			graph: graph,
+			fills: fills,
+			caseKeys: fillCaseKeyIDs,
+			caseKeyCount: fillCaseKeys.values.count,
+			keyCount: fillKeys.values.count,
+			nodeLeadsToPlace: zip(nodes, frontiers).map { node, frontier in
+				switch node.key.leaf {
+				case .hole:
+					forMockGeneration || node.property?.typeDescription.isOptional == false
+				case .alias:
+					false
+				case .none:
+					frontier == nil && node.scope.holeArguments.contains { argument in
+						switch argument {
+						case .passUp:
+							true
+						case .fill:
+							false
+						}
+					}
+				}
+			},
+		)
 		self.fillPathEntries = fillPathEntries
 		self.fillFields = fillFields
 		refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
@@ -1345,32 +1389,20 @@ struct TypeFactsGraph: Sendable {
 
 	/// The key rule 1 gives an answer declared with `kind`.
 	/// The fills and dispatchers of a call that decide which of its fills are `@Sendable` (`TypeFactsFillSendability.Call`):
-	/// each fill edge's place, and the dispatchers the tree declares for the call where no enclosing call declares one of
-	/// their enums (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
-	/// as `FillsOfCall` declares them: their names, which decide nothing here, from an allocator of their own.
-	fileprivate static func sendabilityCall(of scope: ConstructionScope, at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
+	/// each fill edge's place, and the dispatchers its record declares (`TypeFactsFillSendability.recordDispatchers(of:)`),
+	/// their keys interned into the world's.
+	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [TypeFactsFillSendability.RecordDispatcher], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
 		let fills = fillEdges.map { edge, hole in
 			TypeFactsFillSendability.Fill(edge: edge, key: keys.id(of: ScopeGenerator.fillKey(of: hole)), holeIsSendable: hole.isSendable)
 		}
-		var dispatchers = [TypeFactsFillSendability.Dispatcher]()
-		if let calledBuilders = scope.calledBuilders {
-			var names = GeneratedNameAllocator(reserving: [])
-			for dispatcher in ScopeGenerator.FillDispatcher.dispatchers(
-				of: calledBuilders,
-				filledSites: Set(fillEdges.map(\.hole.site)),
-				enclosingDispatchers: [:],
-				fillNames: [:],
-				names: &names,
-				decidesPerRoute: scope.publicMockCall != nil,
-			) {
-				dispatchers.append(TypeFactsFillSendability.Dispatcher(
-					key: keys.id(of: dispatcher.key),
-					isSendableFamily: dispatcher.isSendableFamily,
-					targets: dispatcher.cases.compactMap { $0.target.map { keys.id(of: $0.key) } },
-				))
-			}
+		let interned = dispatchers.map { dispatcher in
+			TypeFactsFillSendability.Dispatcher(
+				key: keys.id(of: dispatcher.key),
+				isSendableFamily: dispatcher.isSendableFamily,
+				targets: dispatcher.targets.map { keys.id(of: $0) },
+			)
 		}
-		return TypeFactsFillSendability.Call(node: node, fills: fills, dispatchers: dispatchers)
+		return TypeFactsFillSendability.Call(node: node, fills: fills, dispatchers: interned)
 	}
 
 	static func optionalParameterKey(of kind: Property.PropertyType?) -> Int32 {
@@ -2391,7 +2423,7 @@ struct TypeFactsGraph: Sendable {
 	/// The union facts no generation reads, which only a report compares with the tree, folded when it asks: on a cycle
 	/// each node's subtree holds every type of the cycle, so the rows are as large as the cycle's nodes squared, and a
 	/// world built to generate never holds them.
-	struct UnionFacts {
+	struct UnionFacts: Sendable {
 		/// The types each node's subtree builds, the node's own included, by the world's type ID.
 		let typesBeneath: BitRows
 		/// The names each node's subtree declares `@escaping`, by the world's type ID.
@@ -2533,6 +2565,9 @@ struct TypeFactsGraph: Sendable {
 	let parents: [TypeFactsParent]
 	/// The fills of every call, in edge order.
 	let fills: [TypeFactsFill]
+	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
+	/// re-enter (`TypeFactsDrawnFills`).
+	let drawnFills: TypeFactsDrawnFills
 	/// Every fill's path, each fill's in a run.
 	let fillPathEntries: [TypeFactsFillPathEntry]
 	/// The fields every fill binds, each fill's in a run, in their declared order.
@@ -3816,11 +3851,18 @@ struct TypeFactsCycleFacts: Sendable {
 /// declarations again. It holds the graph and the edges' entries until its last taker drops it.
 struct TypeFactsWalk {
 	init(root: ConstructionScope) {
-		self.init(roots: [TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)], frontierRows: { _ in nil })
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		self.init(root: root, recordFacts: &recordFacts)
 	}
 
-	/// The walk from each of `roots` in order; a declaration `frontierRows` gives rows of is a leaf of it.
-	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?) {
+	/// The walk from `root`, whose calls' dispatchers are read from, and made into, `recordFacts`.
+	init(root: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		self.init(roots: [TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)], frontierRows: { _ in nil }, recordFacts: &recordFacts)
+	}
+
+	/// The walk from each of `roots` in order; a declaration `frontierRows` gives rows of is a leaf of it. The dispatchers
+	/// of each call it reaches are read from, and made into, `recordFacts`.
+	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -3854,7 +3896,7 @@ struct TypeFactsWalk {
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(of: declaration.scope, at: nodeIndex, fillEdges: fillEdges, keys: &fillKeys))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
 			}
 			return edges.map(\.target)
 		}

@@ -607,15 +607,13 @@ extension DependencyTreeGenerator {
 				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)
 			}
 			guard let statements = laidOutStatements else { return nil }
-			// Node records make no box of a loop's levels: a seam's own world that makes a loop member again is refused before
-			// (`NodeRecordRefusal.builderLoopBoxed`).
 			return try .text(ScopeGenerator.seamRootCode(
 				of: instantiable,
 				seamRoot: seamRoot,
 				narrowestTierStatements: statements,
 				unavailableProperties: [],
 				typesDeclaredEscaping: nodeRecords.rootTypesDeclaredEscaping,
-				loopLevelsTypesInTree: [:],
+				loopLevelsTypesInTree: nodeRecords.loopLevelsTypesInTree,
 			))
 		}
 	}
@@ -625,10 +623,11 @@ extension DependencyTreeGenerator {
 	/// Builds into `typeFacts` the world of each of `roots` that a step after its tree reads, and counts each such step
 	/// among the world's readers, so the frozen set gives the world up once the last of them has read it: the plan of a
 	/// root's code where a test observes node records, or roots are laid out from them
-	/// (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), which a seam's own root reads no world of the set for; and
-	/// the report of what node records refuse of a seam world's root
-	/// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`). A world the root's step before its tree built
-	/// already (`nodeRecordsLayout`) is not built again. Run in the serial phase, before the set is frozen.
+	/// (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), which a seam's own root reads no world of the set for; the
+	/// report of what node records refuse of a seam world's root (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`);
+	/// and the fill findings a test compares, which read a world only where a step built one. A world the root's step
+	/// before its tree built already (`nodeRecordsLayout`) is not built again. Run in the serial phase, before the set is
+	/// frozen.
 	static func buildWorldsReadAfterTrees(of roots: [RootScopeInfo], into typeFacts: inout TypeFactsModuleSet.Builder) {
 		for root in roots {
 			guard let rootScope = root.rootScope else { continue }
@@ -637,6 +636,9 @@ extension DependencyTreeGenerator {
 			}
 			if RootScopeInfo.keepsRootScopes, root.treeForcers.contains(.seamWorld) {
 				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .refusalReport)
+			}
+			if FillFindingsObservation.observer != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
+				typeFacts.readIfHeld(rootedAt: rootScope, forMockGeneration: false, by: .fillFindings)
 			}
 		}
 	}

@@ -146,6 +146,21 @@ struct FillInnerScopes: Sendable {
 		reentersEnclosingCall(call, ancestors: ancestors(of: call, in: world), in: world)
 	}
 
+	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
+	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
+	static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		var visited = Set<DeclarationID>()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			if world.construction(of: ancestor) == .fill {
+				return true
+			}
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return false
+	}
+
 	/// The nodes above `declaration` along every path from the root, read from the world's parents
 	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
 	private static func ancestors(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [DeclarationID] {

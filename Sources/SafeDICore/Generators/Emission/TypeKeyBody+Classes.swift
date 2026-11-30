@@ -108,9 +108,17 @@ extension TypeKeyLayout {
 			membersByClass[id].append(body)
 		}
 		// Every lookup in a class's body asks whether its function is handed a label, so each class's labels are kept once.
-		parameterLabelsByClass = membersByClass.map { members in
-			members.first.map { Set(parameterProperties(ofBody: $0).map(\.label)) } ?? []
+		// A loop rather than nested closures, which in this mutating method copied the whole layout for every class.
+		var parameterLabelsByClass = [Set<String>]()
+		parameterLabelsByClass.reserveCapacity(membersByClass.count)
+		for members in membersByClass {
+			if let first = members.first {
+				parameterLabelsByClass.append(Set(parameterProperties(ofBody: first).map(\.label)))
+			} else {
+				parameterLabelsByClass.append([])
+			}
 		}
+		self.parameterLabelsByClass = parameterLabelsByClass
 	}
 
 	/// The properties `body`'s function is handed: a place's (`BuiltPlaceRecord.parameterProperties`), or the parameters of
@@ -144,7 +152,7 @@ extension TypeKeyLayout {
 		}
 		guard let record = bodies[body].record, let header = structuralHeader(of: body, isInSendableFamily: isInSendableFamily, parts: &parts) else {
 			// A function a place written as text declares is told apart by what its declaration spells and by its statements,
-			// its call the last.
+			// its call the last. It is a local of its place's statement, never a row.
 			guard let function = bodies[body].callingFunction else { return [] }
 			var key = [parts.id(of: .callingFunction(
 				name: function.name,

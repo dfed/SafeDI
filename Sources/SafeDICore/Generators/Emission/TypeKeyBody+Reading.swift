@@ -234,7 +234,7 @@ extension TypeKeyLayout {
 						cycleParameters: [],
 					))
 					bodies[functionBody].callingFunction = function
-					frames.append((body: functionBody, children: [.place(PlacePlan(code: .empty, record: .closer(function.returnedCall)))], records: [.closer(function.returnedCall)], next: 0))
+					frames.append((body: functionBody, children: [.place(PlacePlan(code: .empty, record: .closer(function.returnedCall)))], records: nil, next: 0))
 					statement = .function(alias, body: functionBody)
 				} else {
 					statement = .alias(alias)
@@ -501,17 +501,12 @@ extension TypeKeyLayout {
 			}
 			// A function a place of the body declares is resolved inside it (`resolvedFunction(named:from:)`), as its own is.
 			var declaredNames = Set<String>()
-			for child in children {
-				switch child {
-				case let .built(childBuilt) where childBuilt.hasFunction:
-					declaredNames.insert(childBuilt.functionName)
-				case let .alias(alias) where alias.function != nil:
-					declaredNames.formUnion(alias.declaredFunctionNames)
-				case .built,
-				     .closer,
-				     .alias:
-					break
-				}
+			// Two pattern loops rather than one `switch`, whose binding copied each child's record.
+			for case let .built(childBuilt) in children where childBuilt.hasFunction {
+				declaredNames.insert(childBuilt.functionName)
+			}
+			for case let .alias(alias) in children where alias.function != nil {
+				declaredNames.formUnion(alias.declaredFunctionNames)
 			}
 			func close(_ name: String, beneathTheBody: Bool, rebindsLoopMember: Bool) {
 				if name != current.functionName, !declaredNames.contains(name) {
