@@ -22,7 +22,7 @@ extension MockWorldsSharing {
 	/// What a test observes of the sharing (`MockWorldSharingObservation`): the rows that hold a record, each world clean
 	/// or built whole with its reason, every way a clean world's records differ from those of the same world built
 	/// whole, and every label whose receives pinned wherever their type is built differ between a world's pins
-	/// (`pinsByWorld`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
+	/// (`pinsByWorld()`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
 	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
 	/// as its root's lowering made them, to compare them record by record with the world built whole its oracle made
 	/// (`CleanLoweringOracle`); each root's clean lowering beside its oracle's is a difference too, and the report counts
@@ -83,7 +83,7 @@ extension MockWorldsSharing {
 		}
 		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
 		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
-		for (index, (world, pins)) in zip(worlds, pinsByWorld).enumerated() {
+		for (index, (world, pins)) in zip(worlds, pinsByWorld()).enumerated() {
 			let whole = TypeFactsGraph(root: world.root, forMockGeneration: true)
 			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
 			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()

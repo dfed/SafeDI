@@ -183,6 +183,28 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
 
+	/// The rows the rows observer makes again once the roots are lowered are made from the worlds the pre-pass laid out, as
+	/// the pre-pass's are: `Alpha`'s world, left out and first in world order, would otherwise meet `Xylo`'s row first and
+	/// number the rows otherwise.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesRowsAfterLoweringFromWorldsLaidOut_whenWorldIsLeftOutOfRows() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsRowsReport.self)
+		let (_, layoutReport) = try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await layout(of: Self.leftOutWorldFirstFixture, skipsCompileVerification: true)
+		}
+		continuation.finish()
+		var differences = [String]()
+		var reportCount = 0
+		for await report in stream {
+			differences += report.differences
+			reportCount += 1
+		}
+		#expect(layoutReport.worldsLeftOut == ["Alpha"])
+		#expect(reportCount > 0)
+		#expect(differences == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -218,17 +240,81 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// generation of `fixture`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func worldsWalked(in fixture: [String]) async throws -> Int {
+		try await work(of: .walkingMockWorldsForRows, in: fixture)
+	}
+
+	/// The work the module's mock generation counts in `step` in one generation of `fixture`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func work(of step: GenerationWork.Step, in fixture: [String]) async throws -> Int {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			_ = try await layout(of: fixture, skipsCompileVerification: true)
 		}
 		continuation.finish()
 		var count = 0
-		for await counted in stream where counted.step == .walkingMockWorldsForRows {
+		for await counted in stream where counted.step == step {
 			count += counted.elementCount
 		}
 		return count
 	}
+
+	/// `Root` builds a `Page` that builds `Yarn` and then a homed `Alpha`, which builds a `Cog` that builds `Xylo`.
+	private static let leftOutWorldFirstFixture = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(page: Page) {
+		        self.page = page
+		    }
+
+		    @Instantiated let page: Page
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Page: Instantiable {
+		    public init(yarn: Yarn, alpha: Alpha) {
+		        self.yarn = yarn
+		        self.alpha = alpha
+		    }
+
+		    @Instantiated let yarn: Yarn
+		    @Instantiated let alpha: Alpha
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct Alpha: Instantiable {
+		    public init(cog: Cog) {
+		        self.cog = cog
+		    }
+
+		    @Instantiated let cog: Cog
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Cog: Instantiable {
+		    public init(xylo: Xylo) {
+		        self.xylo = xylo
+		    }
+
+		    @Instantiated let xylo: Xylo
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Xylo: Instantiable {
+		    public init() {}
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Yarn: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	private static let homedFeatureFixture = [
 		"""

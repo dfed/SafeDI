@@ -215,6 +215,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(workOfThreeRoots.findingPins - workOfTwoRoots.findingPins == 6)
 	}
 
+	/// No world's pins are found where no test observes the sharing: only the sharing's report reads them
+	/// (`MockWorldsSharing.pinsByWorld()`), at 2, 4 and 8 roots and on shared chains of 4, 8 and 16 links.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsNoPins_whenNoTestObservesTheSharing() async throws {
+		var counts = [Int]()
+		for rootCount in [2, 4, 8] {
+			try await counts.append(pinWork(rootCount: rootCount, chainLength: 4, observesSharing: false).findingPins)
+		}
+		for chainLength in [4, 8, 16] {
+			try await counts.append(pinWork(rootCount: 2, chainLength: chainLength, observesSharing: false).findingPins)
+		}
+		#expect(counts == [0, 0, 0, 0, 0, 0])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsFactsGraphsGrowingWithTheRoots_whenEachOfKRootsSharesChainOfKLinks() async throws {
@@ -3463,15 +3478,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// The work the mock worlds' pre-pass counts folding the pin columns and finding each world's pins, generating the
-	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on.
-	private mutating func pinWork(rootCount: Int, chainLength: Int) async throws -> (foldingColumns: Int, findingPins: Int) {
+	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on, where a test
+	/// observes the sharing: only its report finds the pins (`MockWorldsSharing.pinsByWorld()`).
+	private mutating func pinWork(rootCount: Int, chainLength: Int, observesSharing: Bool = true) async throws -> (foldingColumns: Int, findingPins: Int) {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				try await MockWorldSharingObservation.$observer.withValue(observesSharing ? TaskLocalFunction { _ in } : nil) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: Self.pinFixture(rootCount: rootCount, chainLength: chainLength), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+					}
 				}
 			}
 		}

@@ -637,15 +637,17 @@ extension DependencyTreeGenerator {
 				mockedTypes = sharing.worlds.map(\.mockedType)
 				// The rows the pre-pass made from each root's names, before any root was lowered, are the rows made after the
 				// roots are lowered from the names and bindings each world built whole read, row by row; a world whose records
-				// built whole are refused hands over none, and keeps the pre-pass's.
-				let rowsAfterLowering = MockWorldsRows(
+				// built whole are refused hands over none, and keeps the pre-pass's. Only the worlds the pre-pass laid out take rows
+				// (`MockWorldsSharing.isLaidOut`), as there.
+				var rowsAfterLowering = MockWorldsRows.Builder(
 					shared: sharing.shared,
 					namesByWorld: sharing.worlds.map { world in world.names.map { builtWholeByType[world.mockedType]?.world.mockRootNames ?? $0.names } },
 					rootBindingsByWorld: sharing.worlds.map { world in
 						builtWholeByType[world.mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? world.names?.rootBindings ?? []
 					},
 				)
-				differences += rows.differences(fromRowsAfterLowering: rowsAfterLowering, mockedTypes: mockedTypes.map(\.asSource))
+				rowsAfterLowering.addWorlds(sharing.isLaidOut.indices.filter { sharing.isLaidOut[$0] })
+				differences += rows.differences(fromRowsAfterLowering: rowsAfterLowering.finished(), mockedTypes: mockedTypes.map(\.asSource))
 			} else {
 				let worlds = mockedTypesInLoweringOrder.compactMap { mockedType in
 					recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
