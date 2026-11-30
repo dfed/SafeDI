@@ -218,7 +218,8 @@ extension TypeKeyLayout {
 						cycleParameters: [],
 					))
 					bodies[functionBody].callingFunction = function
-					frames.append((body: functionBody, children: [.place(PlacePlan(code: .empty, record: .closer(function.returnedCall)))], next: 0))
+					let functionChildren: [GeneratedCode] = [.place(PlacePlan(code: .empty, record: .closer(function.returnedCall)))]
+					frames.append((body: functionBody, children: functionChildren, records: functionChildren.map(Self.record(of:)), next: 0))
 					statement = .function(alias, body: functionBody)
 				} else {
 					statement = .alias(alias)
