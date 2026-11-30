@@ -549,12 +549,35 @@ extension DependencyTreeGenerator {
 		} else {
 			CleanLoweringOracle(recordsWorldBuiltWhole: recordsWorldBuiltWhole == nil ? nil : TaskLocalFunction { builtWholeContinuation.yield(($0, $1, true)) })
 		}
-		var unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
-			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
-				let (instantiable, unbuilt) = instantiableAndUnbuilt
-				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
-				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, enteredSlots: mockWorldsGraphs?.enteredSlots, context: mockContext, oracle: cleanLoweringOracle)
+		// The roots of the first worlds of the module's shared call parts are lowered first, and the functions their calls'
+		// fills spell are stored with the parts (`SpelledFillRecording`), so every other root that makes a call reads them
+		// and a call many roots make spells each fill once for the module. Both batches keep the roots' order.
+		let spellingMockedTypes = mockWorldsGraphs?.mockedTypesSpellingCallParts ?? []
+		let lowerings = { (roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], context: ScopeGenerator.MockContext) in
+			try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
+				try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
+					let (instantiable, unbuilt) = instantiableAndUnbuilt
+					let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames)
+					return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, enteredSlots: mockWorldsGraphs?.enteredSlots, context: context, oracle: cleanLoweringOracle)
+				}
 			}
+		}
+		let rootsToLower = unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
+		let (spelledFills, spelledFillsContinuation) = AsyncStream.makeStream(of: (key: SpelledFillKey, code: GeneratedCode).self)
+		let spellingLowerings = try await SpelledFillRecording.$continuation.withValue(spelledFillsContinuation) {
+			try await lowerings(rootsToLower.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, mockContext)
+		}
+		spelledFillsContinuation.finish()
+		// The context every root lowered from here on reads, holding the functions the first roots spelled.
+		var lowerContext = mockContext
+		for await (key, code) in spelledFills {
+			lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: key)
+		}
+		let otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
+		var spellingLoweringsLeft = spellingLowerings[...]
+		var otherLoweringsLeft = otherLowerings[...]
+		var unbuiltLowerings = rootsToLower.compactMap { root in
+			spellingMockedTypes.contains(root.instantiable.concreteInstantiable) ? spellingLoweringsLeft.popFirst() : otherLoweringsLeft.popFirst()
 		}
 		// The module's one set of configuration records, which the pre-pass made with the rows and no entry: once every root
 		// is lowered, each root laid out from its clean world takes the entries its walk names, serially and in mocked type
@@ -631,12 +654,12 @@ extension DependencyTreeGenerator {
 		let promotions = recordedPromotions
 		let treeFacts = treeFactsByMockedType
 		let foldedFactsOfUnbuilt = foldedFactsOfUnbuiltRoots
-		let loweredTreeRoots = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
-			try await BoundedConcurrency.map(mockRoots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
+		let lowerTreeRoots = { (roots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)], context: ScopeGenerator.MockContext) in
+			try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
 				let (instantiable, mockRoot) = instantiableAndMockRoot
 				let treeFulfillers = await treeFacts[instantiable.concreteInstantiable]?.fulfillersOfTree(of: instantiable, tree: mockRoot) ?? []
 				async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
-				let lowered = try await mockRoot.lowerMockRoot(context: mockContext, worldRoot: worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
+				let lowered = try await mockRoot.lowerMockRoot(context: context, worldRoot: worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
 				return await (
 					root: GeneratedRoot(
 						typeDescription: instantiable.concreteInstantiable,
@@ -651,6 +674,23 @@ extension DependencyTreeGenerator {
 						mockedTypeFulfiller: fulfillingInstantiables[instantiable.concreteInstantiable].flatMap(FulfillerImports.Fulfiller.init(instantiable:)),
 					),
 				)
+			}
+		}
+		// A tree root of a shared call's first world spells its fills' functions for the others, as a root left unbuilt does.
+		let loweredTreeRoots = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
+			let (treeSpelledFills, treeSpelledFillsContinuation) = AsyncStream.makeStream(of: (key: SpelledFillKey, code: GeneratedCode).self)
+			let spellingTreeLowerings = try await SpelledFillRecording.$continuation.withValue(treeSpelledFillsContinuation) {
+				try await lowerTreeRoots(mockRoots.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
+			}
+			treeSpelledFillsContinuation.finish()
+			for await (key, code) in treeSpelledFills {
+				lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: key)
+			}
+			let otherTreeLowerings = try await lowerTreeRoots(mockRoots.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
+			var spellingTreeLoweringsLeft = spellingTreeLowerings[...]
+			var otherTreeLoweringsLeft = otherTreeLowerings[...]
+			return mockRoots.compactMap { root in
+				spellingMockedTypes.contains(root.instantiable.concreteInstantiable) ? spellingTreeLoweringsLeft.popFirst() : otherTreeLoweringsLeft.popFirst()
 			}
 		}
 		// Where a test observes the rows, they are made once the roots are lowered, with each world's names, in the order

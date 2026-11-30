@@ -47,7 +47,45 @@ struct MockWorldsCallParts: Sendable {
 		partsByKey[key] = part
 	}
 
+	/// The function a fill of a call spells (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`)
+	/// where the call's root spelled it with `key`'s inputs, or `nil` where no root did yet.
+	func fillFunctionCode(for key: SpelledFillKey) -> GeneratedCode? {
+		fillFunctionCodeByKey[key]
+	}
+
+	/// Stores the function a fill spelled with `key`'s inputs, which every other root that spells the fill with those
+	/// inputs reads: the driver lowers the first root of each key shared by two or more roots in its serial phase, before
+	/// the others, and stores what that root's fills spelled (`SpelledFillRecording`). Called only in that phase.
+	mutating func store(fillFunctionCode code: GeneratedCode, for key: SpelledFillKey) {
+		fillFunctionCodeByKey[key] = code
+	}
+
+	/// Whether the store holds a part for `key` that two or more roots' calls share, whose root spelled first records the
+	/// functions its fills spell for the others.
+	func isShared(_ key: PublicMockCallKey) -> Bool {
+		partsByKey[key] != nil
+	}
+
 	private var partsByKey = [PublicMockCallKey: Part]()
+	private var fillFunctionCodeByKey = [SpelledFillKey: GeneratedCode]()
+}
+
+/// Everything a fill's function reads when a root spells it (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`):
+/// the call's key, which decides the fill's records, the fill's own key, its place as the place's text spells it, the
+/// types its tree declares `@escaping`, and the names in scope where the call declares it. Two roots whose inputs are
+/// equal spell equal functions, so one spelling serves every root of the module that makes the call with them.
+struct SpelledFillKey: Hashable, Sendable {
+	let call: PublicMockCallKey
+	let fill: String
+	let place: String
+	let typesDeclaredEscaping: Set<TypeDescription>
+	let namesInScope: Set<String>
+}
+
+/// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
+/// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:)`): set only while those roots are lowered.
+enum SpelledFillRecording {
+	@TaskLocal static var continuation: AsyncStream<(key: SpelledFillKey, code: GeneratedCode)>.Continuation?
 }
 
 /// What a call part reads of a call of another module's public mock, spelled so that two calls with equal keys make equal
