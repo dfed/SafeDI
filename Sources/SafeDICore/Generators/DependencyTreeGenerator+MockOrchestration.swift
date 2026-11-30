@@ -242,7 +242,10 @@ extension DependencyTreeGenerator {
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
-						worldAnswers: Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
+						// A root whose calls that fill builders are left to its world reads no other answer of it here
+						// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), so no world is built to answer: the one it is named from
+						// answers for its fills.
+						worldAnswers: promoted.scopeTreeChecks.asksWorldForFills ? nil : Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
 						filledCalls: (answeredByCall: mockWorldsGraphs?.filledCallsFindingNothing ?? [:], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
