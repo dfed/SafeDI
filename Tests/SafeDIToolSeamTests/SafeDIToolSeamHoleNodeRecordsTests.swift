@@ -53,9 +53,44 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenItReachesAHoleAlongTwoPaths() async throws {
-		// `Panel`'s node is built beneath `first` and `second`, and its hole's site reads the level each route binds.
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenItIsReachedAlongTwoPaths() async throws {
+		// `Panel`'s node is built beneath `first` and `second`, and its hole's site reads the level each route binds: a place
+		// of `Panel` and of its hole for each path, as the seam's tree builds them.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+		// `first`, `second`, `panel` and its hole on each path, and the payload the tree binds before each of the four.
+		#expect(reports.map(\.treePlaceCount) == [10])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenPathsJoinTwiceAboveItAndItsTypeBuildsAValueOffTheRoutes() async throws {
+		// `first` and `second` each build `Middle`, whose `left` and `right` each build `Window`: four paths to `Window`'s
+		// hole, and `Window`'s `service`, off every route, is the one place every path shares.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: Outer", "@Instantiated let second: OtherOuter"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+		// `first` and `second`, `middle` on each of their paths, `left` and `right` on each of those, and `window`, its
+		// `service` and its hole on each of the four paths: 20 places, and the payload the tree binds before each of the 12
+		// on a route.
+		#expect(reports.map(\.treePlaceCount) == [32])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsWorld_whenItReachesAHoleAlongTwoPathsAndHoldsACycle() async throws {
+		// The walk of a world with a cycle shares each variant's place, so it makes no place per path.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: Second", "@Instantiated let cycling: Cycling"])
+		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsWorld_whenOnlyTheSecondPathToAHoleIsThroughALazyWrapper() async throws {
+		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`: the places per path bind
+		// no wrapper's payloads apart.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: LazySecond"])
 		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
 	}
 
@@ -135,6 +170,15 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "Other", declarations: ["@Instantiated let api: any Api"]),
 				seamFixtureType(named: "First", declarations: ["@Instantiated let panel: Panel"]),
 				seamFixtureType(named: "Second", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "LazySecond", declarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"]),
+				seamFixtureType(named: "Service", declarations: []),
+				seamFixtureType(named: "Window", declarations: ["@Instantiated let service: Service", "@Instantiated let api: any Api"]),
+				seamFixtureType(named: "Middle", declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+				seamFixtureType(named: "Left", declarations: ["@Instantiated let window: Window"]),
+				seamFixtureType(named: "Right", declarations: ["@Instantiated let window: Window"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated let middle: Middle"]),
+				seamFixtureType(named: "OtherOuter", declarations: ["@Instantiated let middle: Middle"]),
+				seamFixtureType(named: "Cycling", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "Looping", declarations: ["@Instantiated let api: any Api", "@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "Child", declarations: ["@Instantiated let grandBuilder: Instantiator<Grand>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
