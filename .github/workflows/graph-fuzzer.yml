@@ -1240,6 +1240,12 @@ jobs:
         with:
           pattern: targeted-tool-*
           path: ${{ runner.temp }}/tools
+      # The readers that judged the run are the commit under test's, so a commit
+      # behind the seam line's readers is said to be, and its read not counted.
+      - name: Check the Commit Under Test's Readers Against the Seam Line's
+        timeout-minutes: 5
+        continue-on-error: true
+        run: .github/scripts/switch-attack/reader-check.sh "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$(head -n 1 "$RUNNER_TEMP/tools/targeted-tool-on/commit.txt")" "$RUNNER_TEMP/reader-check" | tee -a "$GITHUB_STEP_SUMMARY"
       # A value shard that never ran its corpus uploads no counts; its result fails the step below.
       - name: Download the Slice's Counts
         if: ${{ inputs.targeted_slice }}
