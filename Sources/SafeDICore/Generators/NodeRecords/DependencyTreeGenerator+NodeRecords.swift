@@ -574,12 +574,14 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The root functions `body`, a root's body laid out from node records, reaches, or `nil` where the root keeps one of them
-	/// in place: two root functions of one name that the root cannot declare once (`RootFunctionHoisting`) leave the
-	/// statements that hold them to the path key's code, whose text a node records place does not hold, so the root keeps
-	/// its tree.
+	/// in place outside every call the engine spells where its place is: a root function the root cannot declare once
+	/// (`RootFunctionHoisting`) is written in the function of the call that holds it, and anywhere else it would leave the
+	/// statement that holds it to the path key's code, whose text a node records place does not hold, so the root keeps its
+	/// tree.
 	private static func hoistingEveryRootFunction(of body: [GeneratedCode]) -> RootFunctionHoisting.Hoisting? {
 		let hoisting = RootFunctionHoisting.hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
-		guard hoisting.rootFunctionNames.isSubset(of: hoisting.declaredNames) else { return nil }
+		let keptNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
+		guard keptNames.isEmpty || !RootFunctionHoisting.names(in: body, outsideCallsWrittenInPlace: true).contains(where: keptNames.contains) else { return nil }
 		return hoisting
 	}
 

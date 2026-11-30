@@ -86,10 +86,10 @@ extension NodeRecords {
 					{
 						inlinedFills[fill.facts.key] = inlinedFill
 					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-						// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
-						// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
-						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
-						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
+						// A fill that is a function of what it is handed alone, which the root declares once for every call where it can and
+						// the call leaves out where it is spelled, and the call writes in its function otherwise, as the tree's
+						// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+						try statements.append(.rootFunction(fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)))
 					} else {
 						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 					}
@@ -99,10 +99,8 @@ extension NodeRecords {
 			}
 		}
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
-		// (`RootFunctionHoisting`), which keeps the path key's body where it cannot declare one once.
-		let dispatcherDeclarations = records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
-		let rootFunctionNames = Set(RootFunctionHoisting.names(in: dispatcherDeclarations))
-		statements.append(rootFunctionNames.isEmpty ? .lines(dispatcherDeclarations) : .omittingRootFunctions(.lines(dispatcherDeclarations), named: rootFunctionNames))
+		// (`RootFunctionHoisting`); one it cannot declare once is written in the call's function, where the tree writes it.
+		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		// The construction hands each builder it fills the call of its root dispatcher, which reads nothing but what the
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments
@@ -231,6 +229,11 @@ extension FilledCallRecords {
 			)
 			guard asRootFunction else { return .text(text) }
 			let targetKeys = dispatcher.dispatcher.cases.compactMap(\.target?.key)
+			// The fills the dispatcher calls by name: two calls whose dispatchers of one level call fills of two names declare
+			// two functions, as the tree's key tells them apart (`RootFunctionKey.calledFunctionNames`).
+			let calledFunctionNames = dispatcher.dispatcher.cases.compactMap { dispatcherCase in
+				dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
+			}
 			return .rootFunction(RootFunctionRecord(
 				key: RootFunctionKey(
 					calledSeam: dispatcher.dispatcher.seamType,
@@ -240,15 +243,14 @@ extension FilledCallRecords {
 					fillsTakingPayloadFields: fillsTakingPayloadFields.intersection(targetKeys),
 					typesDeclaredEscaping: typesDeclaredEscaping,
 					labelsHiddenByReenteringCalls: [],
+					calledFunctionNames: calledFunctionNames,
 					indentation: indent,
 				),
 				name: dispatcherNames[dispatcher.key] ?? "",
 				// The declaration after its indentation and the attributes it is spelled with (`RootFunctionRecord.spelled`).
 				declaration: .text(String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count))),
 				isSendable: dispatcher.isSendable,
-				calls: dispatcher.dispatcher.cases.compactMap { dispatcherCase in
-					dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
-				},
+				calls: calledFunctionNames,
 			))
 		}
 	}

@@ -344,8 +344,10 @@ public enum RootFunctionHoisting {
 	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no
 	/// record or key per root function. A place whose record lists the root functions of its plan
 	/// (`AliasPlaceRecord.listsEveryRootFunctionOfPlan`) is not read again: a seam call's place lists those of the calls
-	/// nested in it, so reading every nested call's plan at each call read the calls nested k deep k times.
-	static func names(in codes: [GeneratedCode]) -> [String] {
+	/// nested in it, so reading every nested call's plan at each call read the calls nested k deep k times. Where
+	/// `outsideCallsWrittenInPlace` holds, a call the engine spells where its place is (`AliasPlaceRecord.call`) is not read:
+	/// the engine writes the root functions it holds in its function where the root does not declare them.
+	static func names(in codes: [GeneratedCode], outsideCallsWrittenInPlace: Bool = false) -> [String] {
 		var names = [String]()
 		var seenNames = Set<String>()
 		var work = Array(codes.reversed())
@@ -362,7 +364,9 @@ public enum RootFunctionHoisting {
 			     let .sendableFunction(inner):
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
-				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
+				if case let .alias(record)? = plan.record, outsideCallsWrittenInPlace, record.call != nil {
+					break
+				} else if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
 					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
 						names.append(name)
 					}

@@ -262,8 +262,10 @@ extension TypeKeyLayout {
 		for (position, argument) in record.arguments.enumerated() {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")
 		}
-		shape.append("before|\(call.statementsBeforeLeadingStatement.map { $0.spelled() }.joined())")
-		shape.append("after|\(call.statementsAfterLeadingStatement.map { $0.spelled() }.joined())")
+		// The statements as the call spells them: a root function the root keeps in place is written in the call's function,
+		// so two calls whose kept functions differ are no class of one.
+		shape.append("before|\(call.statementsBeforeLeadingStatement.map { GeneratedCode.omittingRootFunctions($0, named: rootFunctionNames).spelled() }.joined())")
+		shape.append("after|\(call.statementsAfterLeadingStatement.map { GeneratedCode.omittingRootFunctions($0, named: rootFunctionNames).spelled() }.joined())")
 		return shape.joined(separator: ";")
 	}
 
