@@ -406,11 +406,11 @@ struct FillCallerSources {
 		}
 		return scopes.lazy.compactMap { binder, _, builtDeclaration -> Bool? in
 			if let (declaration, declared) = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ declaration in world.property(of: declaration).map { (declaration, $0) } }).first(where: { $0.1.label == property.label }) {
-				return declaration != builtDeclaration && CycleParameter.forms(providedBy: declared).contains(property)
+				declaration != builtDeclaration && CycleParameter.forms(providedBy: declared).contains(property)
 			} else if binder != call, let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == property.label }) {
-				return CycleParameter.forms(providedBy: declared).contains(property)
+				CycleParameter.forms(providedBy: declared).contains(property)
 			} else {
-				return nil
+				nil
 			}
 		}.first ?? false
 	}
