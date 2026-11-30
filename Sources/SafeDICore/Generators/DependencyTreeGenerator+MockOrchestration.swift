@@ -211,8 +211,9 @@ extension DependencyTreeGenerator {
 		// first error is the same.
 		// Its call parts (`MockWorldsGraph.callParts`) are made here, in this serial phase, before any root is named, and the
 		// graph is read only from then on.
-		var mockWorldsGraphs = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
-		mockWorldsGraphs?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		var graphsMakingCallParts = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
+		graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		let mockWorldsGraphs = graphsMakingCallParts
 		let scansWorldsForErasedInstantiators = mockWorldsGraphs?.holdsErasedInstantiatorForwardingOtherProperties ?? true
 		// Where a test compares the worlds' joined answers with the worlds built whole, before any root is named, so that an
 		// error a root's tree reports does not end the run before the comparison.
@@ -433,6 +434,7 @@ extension DependencyTreeGenerator {
 		for (instantiable, mockRoot) in mockRoots {
 			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
 		}
+		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: typeDescriptionToScopeMap, cycleEdges: cycleEdges)
 		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
 		// union of the folds of each root left unbuilt's world whole, as the module read them before; and, for each root left
 		// unbuilt, the lowering's actor scan answered from its top graph and the shared graph's bits against its world whole.
@@ -551,7 +553,7 @@ extension DependencyTreeGenerator {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
 				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
-				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, context: mockContext, oracle: cleanLoweringOracle)
+				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, enteredSlots: mockWorldsGraphs?.enteredSlots, context: mockContext, oracle: cleanLoweringOracle)
 			}
 		}
 		// The module's one set of configuration records, which the pre-pass made with the rows and no entry: once every root
@@ -562,18 +564,13 @@ extension DependencyTreeGenerator {
 		var moduleConfigurations = sharing?.configurations
 		var cleanConfigurationSurfaces = [TypeDescription: MockWorldConfigurationSurface]()
 		if var configurations = moduleConfigurations {
-			let unbuiltRoots = unbuiltMockRoots
 			let settled = MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 				Self.settlingCleanConfigurations(
 					of: unbuiltLowerings,
-					mockedTypes: unbuiltRoots.map(\.instantiable.concreteInstantiable),
+					mockedTypes: unbuiltMockRoots.map(\.instantiable.concreteInstantiable),
 					configurations: &configurations,
 					handWrittenMockDefaultParameters: mockContext.handWrittenMockDefaultParameters,
-				) { index in
-					let (instantiable, unbuilt, _) = unbuiltRoots[index]
-					let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
-					return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)?.result
-				}
+				)
 			}
 			unbuiltLowerings = settled.lowerings
 			cleanConfigurationSurfaces = settled.surfaces
@@ -749,7 +746,7 @@ extension DependencyTreeGenerator {
 					root: root.root,
 					lowered: MockLowering.LoweredRoot(
 						mockedType: root.lowered.mockedType,
-						lowered: MockLowering.Result(code: root.lowered.lowered.code, configurations: records),
+						lowered: MockLowering.Result(code: root.lowered.lowered.code, configurations: records, moduleEnteredPlacesUse: root.lowered.lowered.moduleEnteredPlacesUse),
 						emittedMergedCode: root.lowered.emittedMergedCode,
 						mockedTypeFulfiller: root.lowered.mockedTypeFulfiller,
 					),
@@ -785,8 +782,21 @@ extension DependencyTreeGenerator {
 			throw DependencyTreeGeneratorError.configurationBuiltTwoWays(conflicts)
 		}
 
+		// The plain form of the types the roots laid out from node records enter the places of their cycles with is declared
+		// once for the module, at file scope in the module's mock configuration file, which no rename of a type or a file
+		// moves, whether or not a root kept its tree: each member a root's calls use, with a bit word for every 64 slots the
+		// most of any root enters.
+		let enteredPlacesUses = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlacesUse)
+		let enteredPlacesDeclaration = enteredPlacesUses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
+			form: .plain,
+			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
+			passes: enteredPlacesUses.contains(where: \.passes),
+			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
+			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
+		).dropLast().joined(separator: "\n")
 		let (mergedCodes, mockConfigurationCode, mockConfigurationFulfillers) = MockLowering.configurationCode(
 			of: loweredRoots.map(\.lowered),
+			moduleDeclarations: enteredPlacesDeclaration.map { [$0] } ?? [],
 			mockConditionalCompilation: mockConditionalCompilation,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
@@ -855,7 +865,7 @@ extension DependencyTreeGenerator {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
 					}
 				}
-				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: laidOut.code)
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse))
 			}
 		}
 
@@ -1415,6 +1425,56 @@ extension DependencyTreeGenerator {
 	/// stack is recorded as a back-edge. Determinism comes from sorted iteration over
 	/// both roots and successors. The DFS keeps its own stack, since a chain of types
 	/// can be as long as the module has types.
+	/// `typeNames`, with every type whose configuration the configuration of one of them nests, and so on down: a type
+	/// whose configuration takes the `Sendable` form holds the configuration of each child it builds along an edge the
+	/// configurations keep (`cycleEdges` leaves the others out), and a configuration of that form is `Sendable` only where
+	/// each it holds is. The folds find a type built inside a `@Sendable` function or an actor's argument at each place
+	/// they reach, but a place that closes a cycle there builds no children of its own, so the types its configuration
+	/// nests can be built only outside: an actor in a ring of instantiators has its ring's first type closed on inside its
+	/// argument, whose configuration holds the actor's, built outside it.
+	///
+	/// Cost: one pass over the module's mock scopes and their instantiated children, and one walk down from the names,
+	/// following each edge once. Memory: the edges, until it returns.
+	private static func sendableConfigurationTypeNames(
+		_ typeNames: Set<String>,
+		closedOverConfigurationsNestedIn scopeMap: [TypeDescription: Scope],
+		cycleEdges: Set<ScopeGenerator.CycleEdge>,
+	) -> Set<String> {
+		guard !typeNames.isEmpty else { return typeNames }
+		var nestedTypeNamesByTypeName = [String: [String]]()
+		var constructions = ScopeGenerator.MockConstructions()
+		for scope in Set(scopeMap.values) {
+			let parent = scope.instantiable.concreteInstantiable.asSource
+			for case let .instantiated(childProperty, childScope, _) in scope.propertiesToGenerate {
+				let child = childScope.instantiable.concreteInstantiable.asSource
+				// Only a type with a configuration struct is a field of the struct above it: one with a child of its own,
+				// a cycle-closing one included, or default-valued construction parameters (`sendableConfigurationTypeNames(ofMockRootOf:)`).
+				let hasConfigurationStruct = childScope.propertiesToGenerate.contains(where: {
+					if case .instantiated = $0 {
+						true
+					} else {
+						false
+					}
+				}) || !constructions.construction(
+					of: childScope.instantiable,
+					useMockInitializer: childScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: childProperty.typeDescription.asInstantiatedType),
+					builderTypesDeclaredEscaping: [],
+				).defaultParameters.isEmpty
+				if hasConfigurationStruct, !cycleEdges.contains(ScopeGenerator.CycleEdge(parent: parent, child: child)) {
+					nestedTypeNamesByTypeName[parent, default: []].append(child)
+				}
+			}
+		}
+		var closed = typeNames
+		var pending = Array(typeNames)
+		while let typeName = pending.popLast() {
+			for nested in nestedTypeNamesByTypeName[typeName] ?? [] where closed.insert(nested).inserted {
+				pending.append(nested)
+			}
+		}
+		return closed
+	}
+
 	private static func computeCycleEdges(
 		in scopeMap: [TypeDescription: Scope],
 	) -> Set<ScopeGenerator.CycleEdge> {

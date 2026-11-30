@@ -380,6 +380,23 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(files[true] == files[false])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsPassOnePlaceUpAndFillAnother() async throws {
+		// Each root passes `F`'s place of `Api0` up, which no type of `App` fulfills, and fills its place of `Api1`: the
+		// call's key holds a place passed up before a fill, and the part one root's world makes writes what each world makes.
+		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 2, holeTypesPassedUp: 1)
+		var files = [Bool: [String: String]]()
+		for sharesMockWorlds in [true, false] {
+			let output = try await Self.withMockSwitches(sharesMockWorlds: sharesMockWorlds) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+			}
+			files[sharesMockWorlds] = output.modules["App"]?.generatedFiles
+		}
+		#expect(files[true] != nil)
+		#expect(files[true] == files[false])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -420,17 +437,18 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 
 	/// `F`, in module `Feat`, with a public mock, instantiating one value of each of `holeTypeCount` protocols of module
 	/// `Base`; and `rootCount` mock roots of module `App` that each instantiate `F`, beside a fulfilling type of each
-	/// protocol. Each root also instantiates `Live` values labeled as `F`'s fills and their builders are, each root in an
-	/// order of its own.
-	private static func modulesOfRootsCallingMockFillingEveryHoleType(rootCount: Int, holeTypeCount: Int) -> [ModuleFixture] {
+	/// protocol but the first `holeTypesPassedUp`, whose places each call passes up. Each root also instantiates `Live`
+	/// values labeled as `F`'s fills and their builders are, each root in an order of its own.
+	private static func modulesOfRootsCallingMockFillingEveryHoleType(rootCount: Int, holeTypeCount: Int, holeTypesPassedUp: Int = 0) -> [ModuleFixture] {
 		let holeTypes = 0..<holeTypeCount
+		let filledHoleTypes = holeTypesPassedUp..<holeTypeCount
 		let protocols = holeTypes.map { "public protocol Api\($0): Sendable {}" }.joined(separator: "\n")
 		let parameters = holeTypes.map { "api\($0): any Api\($0)" }.joined(separator: ", ")
 		let assignments = holeTypes.map { "\n        self.api\($0) = api\($0)" }.joined()
 		let properties = holeTypes.map { "\n    @Instantiated let api\($0): any Api\($0)" }.joined()
-		let fulfillers = holeTypes.map { "\n\n@Instantiable(fulfillingAdditionalTypes: [(any Api\($0)).self])\npublic struct Live\($0): Api\($0), Instantiable {\n    public init() {}\n}" }.joined()
+		let fulfillers = filledHoleTypes.map { "\n\n@Instantiable(fulfillingAdditionalTypes: [(any Api\($0)).self])\npublic struct Live\($0): Api\($0), Instantiable {\n    public init() {}\n}" }.joined()
 		// The labels a root declares beside `f`: those of `F`'s fills and of their builders.
-		let labels = holeTypes.flatMap { holeType in ["api\(holeType)", "api\(holeType)Builder"].map { label in (label: label, type: "Live\(holeType)") } }
+		let labels = filledHoleTypes.flatMap { holeType in ["api\(holeType)", "api\(holeType)Builder"].map { label in (label: label, type: "Live\(holeType)") } }
 		let roots = (0..<rootCount).map { index in
 			// Each root's own order: the labels rotated by its index, reversed for every other root.
 			let rotated = Array(labels[index % labels.count..<labels.count] + labels[0..<index % labels.count])

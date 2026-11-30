@@ -56,19 +56,21 @@ extension MockEnteredSlot {
 	/// configuration type is a cast's: the box of one type is cast only to the box of that type.
 	///
 	/// The text follows the five arguments and nothing else, so it is one text on every run.
-	/// - Parameter isSendable: Whether a function that is handed the places is `@Sendable`. The three types are then
-	///   `Sendable`, a place holds `any Sendable`, and all are `nonisolated`, so that a `nonisolated` function can enter a
-	///   place in a module whose declarations default to the main actor.
+	/// - Parameter form: Whether the places take their `Sendable` form, where a function that is handed them is `@Sendable`
+	///   or builds a value an actor is sent: the three types are then `Sendable`, a place holds `any Sendable`, and all are
+	///   `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations default to the
+	///   main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
 	/// - Parameter entersNearest: Whether some function on no cycle enters the nearest place of its type alone.
 	/// - Parameter passes: Whether some function only hands the places on.
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
 	/// - Parameter slotCount: How many slots the root's calls enter, numbered from zero. A place holds one `UInt64` of
 	///   bits per 64 of them.
-	static func mockEnteredPlacesDeclaration(isSendable: Bool, entersNearest: Bool, passes: Bool, leavesOut: Bool, slotCount: Int) -> [String] {
+	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, slotCount: Int) -> [String] {
 		let indent = ScopeGenerator.standardIndent
-		let place = ReservedName.mockEnteredPlaceTypeName
-		let configured = ReservedName.mockEnteredConfiguredTypeName
-		let entered = ReservedName.mockEnteredTypeName
+		let isSendable = form != .plain
+		let place = form.placeTypeName
+		let configured = form.configuredTypeName
+		let entered = form.enteredTypeName
 		let configuration = ReservedName.mockEnteredConfigurationMemberName
 		let nearestOfType = ReservedName.mockEnteringNearestOfTypeArgumentLabel
 		let handed = isSendable ? "<Handed: Sendable>" : "<Handed>"
@@ -187,7 +189,49 @@ extension MockEnteredSlot {
 			lines.append("\(indent)}")
 		}
 		lines.append("}")
-		lines.append("let \(ReservedName.mockEnteredPlacesParameterName) = \(entered)(\(configuration): ())")
+		lines.append("let \(form.noneEnteredName) = \(entered)(\(configuration): ())")
 		return lines
+	}
+}
+
+/// The form a `mock()` declares the places its cycles enter in (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`).
+enum MockEnteredPlacesDeclarationForm: Hashable, Sendable {
+	/// The places of every cycle, plain.
+	case plain
+	/// The places of every cycle, `Sendable`.
+	case sendable
+	/// The `Sendable` places of the cycles whose functions build a value an actor is sent, declared after the plain places
+	/// of the mock's other cycles and named apart from them, so that a function handed plain places holds no
+	/// configuration of the `Sendable` form, and one handed `Sendable` places none of the plain form
+	/// (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`).
+	case sendableBesidePlain
+
+	var placeTypeName: String {
+		switch self {
+		case .plain, .sendable: ReservedName.mockEnteredPlaceTypeName
+		case .sendableBesidePlain: ReservedName.mockEnteredSendablePlaceTypeName
+		}
+	}
+
+	var configuredTypeName: String {
+		switch self {
+		case .plain, .sendable: ReservedName.mockEnteredConfiguredTypeName
+		case .sendableBesidePlain: ReservedName.mockEnteredSendableConfiguredTypeName
+		}
+	}
+
+	var enteredTypeName: String {
+		switch self {
+		case .plain, .sendable: ReservedName.mockEnteredTypeName
+		case .sendableBesidePlain: ReservedName.mockEnteredSendableTypeName
+		}
+	}
+
+	/// The name of the value `mock()` binds with none entered.
+	var noneEnteredName: String {
+		switch self {
+		case .plain, .sendable: ReservedName.mockEnteredPlacesParameterName
+		case .sendableBesidePlain: ReservedName.mockEnteredSendablePlacesName
+		}
 	}
 }

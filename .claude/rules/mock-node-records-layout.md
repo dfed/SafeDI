@@ -25,7 +25,7 @@ While a root's generator tree exists, a test is handed the root's fill findings 
 
 ## Default-valued parameters
 
-Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
+Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
 
 ## Functions on a cycle
 
@@ -41,7 +41,7 @@ The loop over a module's mock roots runs in three phases: every candidate is pro
 
 ## Rows and `@Sendable` shapes
 
-A deliberate gap: a mock world that takes rows of the shared graph (`NodeRecordSources.takesRows`: a row's world, or a clean world's top graph with a frontier) keeps refusing as `sendable` a child of a `@Sendable` node with another parent, which a world built whole lays out (`NodeRecords.mockSendableRefusals(of:in:)`), since rows answer parents from the shared graph, which no world logs; lifting them there takes the parents a row reads logged first.
+A deliberate gap: a mock world that takes rows of the shared graph (`NodeRecordSources.takesRows`: a row's world, or a clean world's top graph with a frontier) keeps refusing as `sendable` a child of a `@Sendable` node with another parent, and one that builds children of its own, which a world built whole lays out (`NodeRecords.mockSendableRefusals(of:in:)`), since rows answer parents from the shared graph, which no world logs; lifting them there takes the parents a row reads logged first.
 
 ## A call of another module's public mock
 

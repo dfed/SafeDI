@@ -68,7 +68,7 @@ extension MockWorldsGraph {
 				}
 			}
 			if case .success = part, !readsCallersScope {
-				callParts.part(for: key) { part }
+				callParts.store(part, for: key)
 				let whole: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])
 				if let made = callsByWorldBuiltWhole[firstWorld] {
 					whole = made

@@ -314,6 +314,8 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		return escaping.filter { !bodies[body].forwardedLabels.contains($0.key) && !bodies[body].cycleParameterLabels.contains($0.key) }
+		let forwardedLabels = bodies[body].forwardedLabels
+		let cycleParameterLabels = bodies[body].cycleParameterLabels
+		return escaping.filter { !forwardedLabels.contains($0.key) && !cycleParameterLabels.contains($0.key) }
 	}
 }

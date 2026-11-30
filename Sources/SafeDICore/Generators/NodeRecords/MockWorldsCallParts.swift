@@ -24,7 +24,7 @@
 /// once per root's world.
 ///
 /// The driver fills it in its serial phase, after the mock worlds' graph is built and before any root is named or
-/// lowered (`DependencyTreeGenerator+MockOrchestration`), through `part(for:make:)`; from then on it is read only
+/// lowered (`DependencyTreeGenerator+MockOrchestration`), through `store(_:for:)`; from then on it is read only
 /// (`part(for:)`), by every root's lowering, through the graph each task is handed. A value type, so the copy a task holds
 /// takes no part made after it was handed. It holds every part for as long as the graph does: one module's mock
 /// generation. A module that builds no mock worlds' graph (sharing off, or fewer than two mock roots) has no store, and
@@ -41,17 +41,10 @@ struct MockWorldsCallParts: Sendable {
 		partsByKey[key]
 	}
 
-	/// The part for `key`, made now by `make` unless the store holds it already: calls of one key, however many roots
-	/// make them, make it once for the module. Called only in the driver's serial phase.
-	@discardableResult
-	mutating func part(for key: PublicMockCallKey, make: () -> Part) -> Part {
-		if let part = partsByKey[key] {
-			return part
-		} else {
-			let part = make()
-			partsByKey[key] = part
-			return part
-		}
+	/// Stores `part` for `key`: calls of one key, however many roots make them, share one part, made once for the module.
+	/// Called only in the driver's serial phase, once for each key.
+	mutating func store(_ part: Part, for key: PublicMockCallKey) {
+		partsByKey[key] = part
 	}
 
 	private var partsByKey = [PublicMockCallKey: Part]()
