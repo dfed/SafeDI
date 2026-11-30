@@ -100,6 +100,11 @@ extension ScopeGenerator {
 		}
 		// A root lowered with no names (`requiresOwnHomeCall`) has no records to lay out.
 		guard !requiresOwnHomeCall else { return nil }
+		// A public mock's root keeps the walk's body wherever its world holds a form the records do not lay out yet.
+		if let refusal = NodeRecords.publicMockRootRefusal(in: world) {
+			report(refusal: refusal, everyRefusal: { [refusal] }, isLaidOut: false, recordCount: 0)
+			return nil
+		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
 		let laidOutWorld = world
