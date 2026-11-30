@@ -128,11 +128,20 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_returnsNil_whenRecordsNameNoBuilderApart() {
+		// The texts declare the same functions, but nothing the entry describes tells them apart.
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter))
+		#expect(ShadowedBuilderRewrite.rewritten(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
+	// MARK: Tests – entry 56, a function reused where the tree nests a fresh copy
+
+	@Test
 	func rewrite_writesTheTreesText_whenRecordsCallTheEnclosingFunctionWhereTheTreeNestsAFreshCopy() {
 		// The enclosing function and the tree's fresh copy each reach themselves through `__safeDI_anyT8Builder`, so only a
 		// name that starts the same for every function can name the two for their bodies.
-		#expect(ShadowedBuilderRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy) == Self.reEnteredPropertyNestingAFreshCopy)
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy)?.entries == [55])
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy) == Self.reEnteredPropertyNestingAFreshCopy)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy)?.entries == [56])
 	}
 
 	@Test
@@ -141,15 +150,15 @@ struct ApprovedDifferencesTests: ~Copyable {
 			of: "                    return T2(anyT8Builder: anyT8Builder, service: service)",
 			with: "                    return T2(anyT8Builder: anyT8Builder, service: Service())",
 		)
-		#expect(ShadowedBuilderRewrite.leavesOutFunctionsTheTreeDeclares(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue))
-		#expect(ShadowedBuilderRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue) == nil)
+		#expect(ReusedFunctionRewrite.leavesOutFunctionsTheTreeDeclares(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue))
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue) == nil)
 	}
 
 	@Test
-	func rewrite_returnsNil_whenRecordsNeitherNameABuilderApartNorDeclareFewerFunctions() {
+	func rewrite_returnsNil_whenRecordsLeaveOutNoFunctionTheTreeDeclares() {
 		// The texts declare the same functions, but nothing the entry describes tells them apart.
-		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter))
-		#expect(ShadowedBuilderRewrite.rewritten(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.reEnteredPropertyNestingAFreshCopy, treeText: Self.reEnteredPropertyNestingAFreshCopy))
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyNestingAFreshCopy, treeText: Self.reEnteredPropertyNestingAFreshCopy) == nil)
 	}
 
 	// MARK: Tests – entry 52, a rename laid out by type
