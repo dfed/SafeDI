@@ -399,21 +399,20 @@ struct FillCallerSources {
 	/// receives or forwards), where the declaration on the route to the call is being built. What the call's type receives
 	/// is what its caller hands it, not a declaration where it declares its fills.
 	func binds(_ property: Property, whereCallDeclaresFills call: DeclarationID, variant: VariantID) -> Bool {
-		var binder = call
-		var variant = variant
-		var builtDeclaration: DeclarationID?
-		while true {
+		// Each scope from the call up to the root, the variant it is reached as, and the declaration of it on the route to the
+		// call, which is being built.
+		let scopes = sequence(first: (binder: call, variant: variant, builtDeclaration: DeclarationID?.none)) { binder, variant, _ in
+			callerByVariant[Int(variant)].map { caller, _ in (binder: world.declaration(of: caller), variant: caller, builtDeclaration: binder) }
+		}
+		return scopes.lazy.compactMap { binder, _, builtDeclaration -> Bool? in
 			if let (declaration, declared) = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ declaration in world.property(of: declaration).map { (declaration, $0) } }).first(where: { $0.1.label == property.label }) {
 				return declaration != builtDeclaration && CycleParameter.forms(providedBy: declared).contains(property)
 			} else if binder != call, let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == property.label }) {
 				return CycleParameter.forms(providedBy: declared).contains(property)
 			} else {
-				guard let (caller, _) = callerByVariant[Int(variant)] else { return false }
-				builtDeclaration = binder
-				variant = caller
-				binder = world.declaration(of: caller)
+				return nil
 			}
-		}
+		}.first ?? false
 	}
 
 	// MARK: Private
