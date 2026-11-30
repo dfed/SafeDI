@@ -1774,6 +1774,32 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesDependencyOfItsLabelAsTheWalkDoes_whenMockOnlyMocksDefaultValuedParameterTakesAnotherType() async throws {
+		// `Leaf`'s `mockOnly` mock takes `shared: Shared? = nil`, which the received `shared: Shared` does not fulfill: the
+		// walk passes the dependency of its label, and so do the records.
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockParameterOfDependencysLabelFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockParameterOfDependencysLabelFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.mockParameterOfDependencysLabelFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.mockParameterOfDependencysLabelFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(shared: { marked(Shared(), \"shared\") }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"shared\""), "No value is marked shared:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault() async throws {
 		// A `@Sendable` `@autoclosure` default is passed a local the node's function reads the field into, which the
 		// autoclosure captures in place of the configuration. The walk reads it into a local before the function: the same
