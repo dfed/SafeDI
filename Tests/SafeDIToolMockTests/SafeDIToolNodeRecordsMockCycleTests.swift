@@ -1725,6 +1725,43 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_numbersEachSlotOnceForTheModule_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
+		// Each root enters the ring of builders at its own member, so a numbering of each world's own, from where its walk
+		// first reaches the ring, would give every member another number in every mock.
+		let memberCount = 21
+		let members = (0..<memberCount).map { "Member\(String(format: "%02d", $0))" }
+		func builderLabel(of typeName: String) -> String {
+			"\(typeName.prefix(1).lowercased())\(typeName.dropFirst())Builder"
+		}
+		var types = [String]()
+		for (index, member) in members.enumerated() {
+			let root = seamFixtureType(named: "Root\(String(format: "%02d", index))", isFinalClass: true, declarations: ["@Instantiated let \(builderLabel(of: member)): Instantiator<\(member)>"])
+			types.append(root.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"))
+			let next = members[(index + 1) % memberCount]
+			types.append(seamFixtureType(named: member, isFinalClass: true, declarations: ["@Instantiated let \(builderLabel(of: next)): Instantiator<\(next)>"]))
+		}
+		let (output, _) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		// The module numbers the slots in the order its walk of the worlds first reaches each, the worlds in the order the
+		// module lowers its mock roots: `Root00`'s world first, which enters the ring at `member00Builder`.
+		let expected = Dictionary(members.enumerated().map { (builderLabel(of: $0.element), $0.offset) }) { first, _ in first }
+		let entering = /let (\w+) = Instantiator<\w+> \{ __safeDI_\w+\(__safeDI_entered: __safeDI_entered\.entering\((\d+),/
+		for index in 0..<memberCount {
+			let name = "Root\(String(format: "%02d", index))+SafeDIMock.swift"
+			let mock = try #require(output.mockFiles[name])
+			var slotByLabel = [String: Int]()
+			for match in mock.matches(of: entering) {
+				slotByLabel[String(match.output.1)] = Int(match.output.2)
+			}
+			#expect(slotByLabel == expected, "\(name) numbers the ring’s slots otherwise")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
