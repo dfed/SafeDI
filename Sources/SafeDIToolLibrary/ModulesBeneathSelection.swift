@@ -63,6 +63,16 @@ struct ModulesBeneathSelection {
 
 	// MARK: Internal
 
+	/// The modules beneath a module, without those the build lists, as the selection reads them: the index of each module's
+	/// declared types, which it reads for every module, and the module's info file, which it opens only for a module it reads.
+	struct ModulesBeneath {
+		/// The index of each module beneath.
+		let declaredTypes: [ModuleDeclaredTypes]
+		/// The module info file of the module beneath whose index is at the position given, read without its view, so it
+		/// carries no declarations of other modules.
+		let file: (Int) throws -> ModuleInfoFile
+	}
+
 	/// Whether the module's trees reach a type that nothing read so far declares: whether the files of the modules beneath
 	/// are opened at all.
 	func reachesTypeNothingReadDeclares() -> Bool {
@@ -79,15 +89,18 @@ struct ModulesBeneathSelection {
 	/// walk would make, and only the dependencies that found no declaration are looked up again. The one exception is a
 	/// read that declares a type more qualified than the one a dependency was found as, which a walk from the trees would
 	/// find instead; the round then walks again from the trees.
-	/// - Parameter files: The module info files of the modules beneath, without those the build lists.
-	mutating func indicesOfFilesToRead(among files: [ModuleInfoFile]) -> Set<Int> {
-		for (index, file) in files.enumerated() {
-			// Read without its view, so it carries no declarations of other modules.
-			otherModules.add(file, viewing: [])
-			for instantiable in file.instantiables where !instantiable.mockOnly {
-				for instantiableType in instantiable.instantiableTypes {
-					fileIndicesDeclaringType[instantiableType, default: []].insert(index)
-				}
+	///
+	/// It reads the declarations only of the modules it reads, and otherwise their indices alone (`ModuleDeclaredTypes`), so
+	/// the bytes of a file it does not read cannot change what the run writes. Inside another module's seam the walk looks
+	/// declarations up among the modules that seam's run read (`OtherModules`), whose entries the views of the files the
+	/// build lists carry: every module beneath is in the closure of a listed module, whose view holds each seam module of
+	/// that closure and the modules that module's run read.
+	/// - Parameter modulesBeneath: The modules beneath, without those the build lists.
+	/// - Throws: When the file of a module the selection reads cannot be read.
+	mutating func indicesOfFilesToRead(among modulesBeneath: ModulesBeneath) throws -> Set<Int> {
+		for (index, declaredTypes) in modulesBeneath.declaredTypes.enumerated() {
+			for declaredType in declaredTypes.declaredTypes {
+				fileIndicesDeclaringType[declaredType, default: []].insert(index)
 			}
 		}
 		var indicesRead = Set<Int>()
@@ -95,7 +108,9 @@ struct ModulesBeneathSelection {
 		var indicesToRead = walk(resuming: &walkState).fileIndicesToRead
 		while !indicesToRead.isEmpty {
 			for index in indicesToRead.sorted() {
-				read(files[index])
+				let file = try modulesBeneath.file(index)
+				otherModules.add(file, viewing: [])
+				read(file)
 			}
 			indicesRead.formUnion(indicesToRead)
 			indicesToRead = walk(resuming: &walkState).fileIndicesToRead
@@ -152,7 +167,8 @@ struct ModulesBeneathSelection {
 	}
 
 	/// What a run knows of other modules from the module info files it opens and the views they carry, which it need not
-	/// read: the declarations of the modules whose seams a walk can reach and of the modules those read.
+	/// read: the declarations of the modules whose seams a walk can reach and of the modules those read. A module joins at
+	/// most once, its first source winning, so which of its sources a lookup reads decides nothing.
 	private struct OtherModules {
 		mutating func add(_ file: ModuleInfoFile, viewing viewedEntries: [ViewedModuleEntry]) {
 			moduleNamesReadByModuleName[file.moduleName] = Set(file.dependencyModuleNames + [file.moduleName])

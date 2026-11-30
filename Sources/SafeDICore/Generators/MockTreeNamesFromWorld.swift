@@ -149,6 +149,18 @@ enum MockTreeNamesFromWorld {
 		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
 		nameListReader?.startRoot()
 		let declarationCount = world.declarationCount
+		// The visits of each walk, which `declarationVisits` sums and `GenerationWork` counts step by step.
+		var reachVisits = 0
+		var generationOrderVisits = 0
+		var declarationOrderVisits = 0
+		var hiddenVisits = 0
+		defer {
+			declarationVisits += reachVisits + generationOrderVisits + declarationOrderVisits + hiddenVisits
+			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
+			GenerationWork.record(generationOrderVisits, by: .readingMockTreeNamesInGenerationOrder)
+			GenerationWork.record(declarationOrderVisits, by: .readingMockTreeNamesInDeclarationOrder)
+			GenerationWork.record(hiddenVisits, by: .readingMockTreeNamesHidden)
+		}
 
 		// Each reached declaration's children, read once; the reach refuses what the world cannot answer.
 		var childrenByDeclaration = [Children?](repeating: nil, count: declarationCount)
@@ -171,7 +183,7 @@ enum MockTreeNamesFromWorld {
 		var pending: [DeclarationID] = [0]
 		isReached[0] = true
 		while let declaration = pending.popLast() {
-			declarationVisits += 1
+			reachVisits += 1
 			reached.append(declaration)
 			for edge in world.edgeFacts(from: declaration) {
 				guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) else { return .refused(.callOrPlace) }
@@ -245,7 +257,7 @@ enum MockTreeNamesFromWorld {
 					unavailableProperties.append(property)
 				}
 			}
-			declarationVisits += 1
+			generationOrderVisits += 1
 			if let property = world.property(of: visit.declaration) {
 				builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
 			}
@@ -309,7 +321,7 @@ enum MockTreeNamesFromWorld {
 				dependenciesOf: dependencies(of:),
 				uncoveredDependenciesOf: uncoveredDependencies(of:),
 				uncoveredBeneathFrontier: { world.frontierTreeNames(of: $0)?.uncoveredDependencies ?? [] },
-				declarationVisits: &declarationVisits,
+				declarationVisits: &hiddenVisits,
 			) {
 			case let .some(hidden):
 				hiddenProperties = hidden
@@ -332,7 +344,7 @@ enum MockTreeNamesFromWorld {
 		while let declaration = creators.popLast() {
 			guard !visitedInDeclarationOrder[Int(declaration)] else { continue }
 			visitedInDeclarationOrder[Int(declaration)] = true
-			declarationVisits += 1
+			declarationOrderVisits += 1
 			let type = world.scope(of: declaration).instantiable.concreteInstantiable
 			for dependency in uncoveredDependencies(of: declaration) where !(creatingTypesByProperty[dependency.property]?.contains(type) ?? false) {
 				creatingTypesByProperty[dependency.property, default: []].append(type)
@@ -625,9 +637,13 @@ extension MockTreeNamesFromWorld {
 	/// The same, read from `world`, the mock root's world, which a caller that reads the world again builds once.
 	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])? {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
+		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
+		var rowElementsRead = 0
 		func properties(_ rows: BitRows) -> Set<Property> {
 			var properties = Set<Property>()
-			properties.formUnionKeepingMostExplicitSpelling(rows.columns(inRow: 0).map { world.propertyTable[Int($0)] })
+			let columns = rows.columns(inRow: 0)
+			rowElementsRead += columns.count
+			properties.formUnionKeepingMostExplicitSpelling(columns.map { world.propertyTable[Int($0)] })
 			return properties
 		}
 		// `==` reads two spellings of one property as one, so the bound set holds at most one spelling of each.
@@ -651,6 +667,7 @@ extension MockTreeNamesFromWorld {
 			.sorted { $0.buildPosition < $1.buildPosition }
 			.compactMap { world.property(of: $0.child) }
 			.filter { listed.insert($0).inserted }
+		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
 			requiredReceivedProperties: properties(world.rootReceives.required),
