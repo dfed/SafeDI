@@ -435,6 +435,8 @@ struct TypeKeyLayout {
 	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRows`), which checks and spells no call
 	/// its root makes.
 	var isModulePass = false
+	/// Whether the layout spells each name it claims as a slot (`NameSlots`): only a layout that reads or writes rows.
+	var spellsNamesAsSlots = false
 	/// What the module's pass read of each row it laid out (`PrelaidRows`), which a world reads in place of the row's
 	/// records, or `nil` where the layout reads every record itself.
 	var prelaidRows: PrelaidRows?
