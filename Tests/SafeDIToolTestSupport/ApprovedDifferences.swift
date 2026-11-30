@@ -637,7 +637,9 @@ enum RenameByTypeRewrite {
 	/// function's parameters, in order, each as `label: label`: the value a copy nested at the call would read under that
 	/// label, the declaration nearest the call. With `orNil`, a parameter may be handed `nil` instead, as the tree hands an
 	/// optional channel's function (entry 13). A builder's closure may hand a forwarded value as its parameter's member
-	/// of the label (`x: $0.x`), or as the parameter itself (`x: $0`) where `otherText` hands it so too. A dropped, extra, swapped or other value is a call whose value the flattened comparison,
+	/// of the label (`x: $0.x`), or as the parameter itself (`x: $0`) where `otherText` hands it so too. A call `otherText`
+	/// makes with the same name and the same arguments, such as a carrier's call of a seam's builder, is the same on both
+	/// sides. A dropped, extra, swapped or other value is a call whose value the flattened comparison,
 	/// which empties every argument list, would not see.
 	static func handsEachParameterItsOwnName(_ text: String, orNil: Bool = false, besideText otherText: String) -> Bool {
 		let lines = text.components(separatedBy: "\n")
@@ -655,7 +657,11 @@ enum RenameByTypeRewrite {
 					searchStart = range.upperBound
 					let before: Character? = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
 					guard before.map(isIdentifierCharacter) != true else { continue }
-					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])), arguments.count == labels.count else { return false }
+					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])) else { return false }
+					// A call `otherText` makes too, with the same arguments, hands the same values on both sides.
+					let spelledName = name.replacingOccurrences(of: "__declaration[0-9]+(__nil[0-9]+)?$", with: "", options: .regularExpression)
+					guard !otherText.contains(spelledName + "(" + arguments.joined(separator: ", ") + ")") else { continue }
+					guard arguments.count == labels.count else { return false }
 					for (argument, label) in zip(arguments, labels) where !isHanded(argument.replacingOccurrences(of: "`", with: ""), itsOwnName: label, orNil: orNil, besideText: otherText) {
 						return false
 					}
