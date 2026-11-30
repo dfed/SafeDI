@@ -26,7 +26,10 @@
 /// making asks of its declaration's parents (whether an actor is sent it, whether one body builds it, whether its first
 /// parent is a `@Sendable` function's node whose overrides local it captures) differs by world, since a shared
 /// declaration's parents do and the shared graph gives the declaration a world calls first none: the world answers each
-/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
+/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log.
+/// A world's walk stops at its frontier calls: each takes the first row of its variant whose own log the world answers
+/// alike and whose callee rows it takes in turn, each row checked at most once per world, and the walk goes beneath a
+/// frontier call only where no row matches, to make the rows that are missing. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
 /// the log, and the rows it calls.
 ///
 /// A row holds its record with the overrides its placing body hands its children unresolved
@@ -150,28 +153,86 @@ struct MockWorldsRows: Sendable {
 				walkStepCountByWorld[worldIndex] = parents.walkStepCount
 				GenerationWork.record(parents.parentVisits, by: .answeringWorldParents)
 			}
-			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
-			// module has types.
+			// Each frontier call the world makes takes the first row of its variant whose whole subtree the world answers
+			// alike (`rowMatches`), and only where none does is the variant's row made, after its callees' rows, each found
+			// the same way, with a stack, since a subtree can be as deep as the module has types. Two rows of one variant
+			// never both match a world: a row's making reads only the answers its log holds and its callees' rows, so a world
+			// that answers one row's log alike and takes its callees would make that very row, and the row a world takes is the
+			// one the walk from beneath took before.
+			var rowsFailed = Set<Int32>()
+			var rowsMatchChecked = 0
+			var questionsAsked = 0
+			var walkVisits = 0
+			defer {
+				GenerationWork.record(walkVisits, by: .walkingMockWorldsRows)
+				GenerationWork.record(rowsMatchChecked, by: .matchingMockWorldsRows)
+				GenerationWork.record(questionsAsked, by: .askingMockWorldsRowQuestions)
+			}
+			// Whether the world answers `candidate`'s log alike and takes each of its callees, each callee row checked once per
+			// world: a row that matches is the world's row of its variant, and one that does not is remembered as such.
+			func rowMatches(_ candidate: Int32) -> Bool {
+				func settled(_ row: Int32) -> Bool? {
+					if let taken = rowOfVariant.row(of: rows[Int(row)].sharedVariant) {
+						return taken == row
+					} else if rowsFailed.contains(row) {
+						return false
+					} else {
+						return nil
+					}
+				}
+				if let settled = settled(candidate) {
+					return settled
+				}
+				// The rows being checked, each a callee of the one before: one that fails fails every row above it.
+				var stack = [(row: candidate, next: 0)]
+				while let top = stack.last {
+					let row = rows[Int(top.row)]
+					if top.next == 0 {
+						rowsMatchChecked += 1
+						let answersAlike = row.namesLog.allSatisfy { entry in
+							questionsAsked += 1
+							return entry.question.answer(in: names, parents: parents) == entry.answer
+						}
+						guard answersAlike else {
+							rowsFailed.formUnion(stack.map(\.row))
+							return false
+						}
+					}
+					if top.next < row.callees.count {
+						stack[stack.count - 1].next += 1
+						let callee = row.callees[top.next]
+						if let settled = settled(callee) {
+							guard settled else {
+								rowsFailed.formUnion(stack.map(\.row))
+								return false
+							}
+						} else {
+							stack.append((callee, 0))
+						}
+					} else {
+						rowOfVariant.setRow(top.row, of: row.sharedVariant)
+						stack.removeLast()
+					}
+				}
+				return true
+			}
 			for call in world.frontierCalls where rowOfVariant.row(of: call.sharedVariant) == nil {
+				walkVisits += 1
+				guard !rowsByVariant[Int(call.sharedVariant)].contains(where: rowMatches) else { continue }
 				var stack = [(variant: call.sharedVariant, callees: calleesInBuildOrder(of: call.sharedVariant), next: 0)]
 				while let top = stack.last {
 					if top.next < top.callees.count {
 						stack[stack.count - 1].next += 1
 						let callee = top.callees[top.next]
-						if rowOfVariant.row(of: callee) == nil {
+						if rowOfVariant.row(of: callee) == nil, !rowsByVariant[Int(callee)].contains(where: rowMatches) {
 							stack.append((callee, calleesInBuildOrder(of: callee), 0))
 						}
 						continue
 					}
 					stack.removeLast()
+					walkVisits += 1
 					let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
-					let existing = rowsByVariant[Int(top.variant)].first { row in
-						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names, parents: parents) == $0.answer }
-					}
-					if let existing {
-						rowOfVariant.setRow(existing, of: top.variant)
-					} else {
-						let log = MockRootNamesLog()
+					let log = MockRootNamesLog()
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
@@ -185,7 +246,6 @@ struct MockWorldsRows: Sendable {
 						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant.setRow(id, of: top.variant)
-					}
 				}
 			}
 		}

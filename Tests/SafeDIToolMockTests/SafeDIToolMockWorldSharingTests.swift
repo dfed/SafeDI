@@ -312,6 +312,42 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRowsOnlyToFrontierCallsAndRowsMade_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var workByK = [Int: [GenerationWork.Step: Int]]()
+		for k in [4, 8, 16] {
+			workByK[k] = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(workByK[k])
+			// The first world calls its frontier `link1` and makes a row of each of the k links; every later world calls
+			// `link1`, whose one row matches it, and walks nothing beneath: k + 1 for the first, 1 for each other, 2k in all,
+			// level-sized.
+			#expect(work[.walkingMockWorldsRows] == 2 * k)
+			// Each later world checks the row it takes and every row that row calls once, the k links beneath its frontier:
+			// k * (k - 1), reach-sized. A row carrying a digest of its whole subtree’s answers, which a world could look up,
+			// would make it level-sized.
+			#expect(work[.matchingMockWorldsRows] == k * (k - 1))
+			// Each link’s row logs two questions of the world’s names, each asked once per world that checks the row.
+			#expect(work[.askingMockWorldsRowQuestions] == 2 * k * (k - 1))
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_checksEachRowOncePerWorld_whenTwoRootsTakeTwoRowsOfEachVariantAboveUnavailableDependency() async throws {
+		let work = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.twoRootsNamingUnavailableDependencyOtherwise)
+		// Each world walks its one frontier call and makes the three rows beneath it its own: the worlds name the override
+		// otherwise, so no row of the first matches the second.
+		#expect(work[.walkingMockWorldsRows] == 8)
+		// The second world checks each of the first world’s three rows once, down to the row that logs the override’s name,
+		// whose failure fails the rows above it: making its own rows beneath, it asks no candidate again, so the checks never
+		// grow with the candidates of a variant times the depth beneath it.
+		#expect(work[.matchingMockWorldsRows] == 3)
+		#expect(work[.askingMockWorldsRowQuestions] == 5)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks() async throws {
 		var slotsByK = [Int: Int]()
 		for k in [4, 8, 16] {
@@ -3535,6 +3571,67 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each building `shared: Shared`, whose chain of `k` links, `Link1` to
 	/// `Link<k>`, every world shares.
+	/// `AlphaScreen` and `BetaScreen` each build `shell`, which builds `panel`, which builds `card`, which instantiates
+	/// `ticket: Ticket?` only if available, which nothing fulfills; `BetaScreen` forwards a `ticket` of its own, so its
+	/// mock names the override apart and the two worlds take two rows of `ticket`, `card` and `panel` each.
+	private static let twoRootsNamingUnavailableDependencyOtherwise = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(shell: Shell) {
+		        self.shell = shell
+		    }
+
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ticket: String, shell: Shell) {
+		        self.ticket = ticket
+		        self.shell = shell
+		    }
+
+		    @Forwarded let ticket: String
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Shell: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(card: Card) {
+		        self.card = card
+		    }
+
+		    @Instantiated let card: Card
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Card: Instantiable {
+		    public init(ticket: Ticket?) {
+		        self.ticket = ticket
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let ticket: Ticket?
+		}
+		""",
+		"""
+		public struct Ticket {}
+		""",
+	]
+
 	private static func chainOfSharedLinks(k: Int) -> [String] {
 		var fixture = (0..<k).map { root in
 			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])

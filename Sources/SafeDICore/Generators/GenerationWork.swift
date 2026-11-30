@@ -194,6 +194,17 @@ public struct GenerationWork: Sendable {
 		/// and each shared declaration the world's reach is walked above where a parent's answer is not a constant of the
 		/// fold. A world whose every shared declaration answers by the fold walks nothing beneath its own level.
 		case answeringWorldParents
+		/// Walking one world to the mock worlds' rows it takes (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`):
+		/// each frontier call the world makes, and each row it makes, after the rows it calls. A frontier call whose subtree
+		/// an existing row matches is not walked beneath.
+		case walkingMockWorldsRows
+		/// Checking, for one world, whether an existing row of the mock worlds matches it: each row whose own log the world
+		/// replays, at most once per world, the rows a matching row calls included. It grows with the rows a world's
+		/// frontier calls reach, not with its own level: a row carrying a digest of its whole subtree's answers would make it
+		/// level-sized.
+		case matchingMockWorldsRows
+		/// Each question of a row's own log that a world answers while its rows are matched (`matchingMockWorldsRows`).
+		case askingMockWorldsRowQuestions
 	}
 
 	/// The step that did the work.
