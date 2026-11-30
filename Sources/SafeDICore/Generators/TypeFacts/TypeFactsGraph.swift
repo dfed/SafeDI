@@ -206,6 +206,7 @@ struct TypeFactsGraph: Sendable {
 		var declared = [[Int32]]()
 		var ownEscapingTypeColumn = [Int32]()
 		var ownEscapingTypeOffsets = [Int32]()
+		var frontierTypesBeneath = [[Int32]?](repeating: nil, count: nodes.count)
 		ownRequired.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
 			if let frontier = frontiers[index] {
@@ -215,6 +216,7 @@ struct TypeFactsGraph: Sendable {
 				declared.append([])
 				ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
 				ownEscapingTypeColumn += frontier.typesDeclaredEscaping.map { ids.id(ofType: $0) }
+				frontierTypesBeneath[index] = frontier.typesBeneath.map { ids.id(ofType: $0) }
 				continue
 			}
 			var required = [Int32]()
@@ -927,6 +929,7 @@ struct TypeFactsGraph: Sendable {
 		self.receives = receives
 		self.ownEscapingTypeColumn = ownEscapingTypeColumn
 		self.ownEscapingTypeOffsets = ownEscapingTypeOffsets
+		self.frontierTypesBeneath = FrontierTypesBeneath(frontierTypesBeneath)
 		self.rootLevelReceives = rootLevelReceives
 		self.casesBeneath = casesBeneath
 		self.parentOffsets = parentOffsets
@@ -1103,6 +1106,7 @@ struct TypeFactsGraph: Sendable {
 				builtTypes: builtTypes,
 				typeCount: ids.types.values.count,
 				ownEscapingTypes: (column: ownEscapingTypeColumn, offsets: ownEscapingTypeOffsets),
+				frontierTypesBeneath: FrontierTypesBeneath(frontierTypesBeneath),
 			)
 			frontierRowsByNode = Self.frontierRows(
 				of: graph,
@@ -1977,8 +1981,7 @@ struct TypeFactsGraph: Sendable {
 		let holesBeneath: BitRows
 	}
 
-	/// The union facts, folded now over the edges that build children, never through a fill. Nothing asks them of a top
-	/// graph, whose frontiers' subtrees are the shared graph's: a frontier's row would hold only its own type.
+	/// The union facts, folded now over the edges that build children, never through a fill.
 	func unionFacts() -> UnionFacts {
 		Self.unionFacts(
 			of: graph,
@@ -1986,6 +1989,7 @@ struct TypeFactsGraph: Sendable {
 			builtTypes: builtTypes,
 			typeCount: typeTable.count,
 			ownEscapingTypes: (column: ownEscapingTypeColumn, offsets: ownEscapingTypeOffsets),
+			frontierTypesBeneath: frontierTypesBeneath,
 		)
 	}
 
@@ -2012,14 +2016,16 @@ struct TypeFactsGraph: Sendable {
 		return types
 	}
 
-	/// What `unionFacts()` folds, from the graph's parts, for the build of a graph with seeds, whose rows a top graph's
-	/// frontiers take (`frontierRowsByNode`) before the graph is whole.
+	/// What `unionFacts()` folds, from the graph's parts, for a top graph's build, which reads them before the graph is
+	/// whole. A frontier of a top graph (one `frontierTypesBeneath` gives rows of) builds the types its shared subtree
+	/// builds, which the shared graph's rows hold.
 	static func unionFacts(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeFacts: [TypeFactsEdge],
 		builtTypes: [Int32],
 		typeCount: Int,
 		ownEscapingTypes: (column: [Int32], offsets: [Int32]),
+		frontierTypesBeneath: FrontierTypesBeneath,
 	) -> UnionFacts {
 		let nodes = graph.nodes
 		func followsEdge(_ edge: Int) -> Bool {
@@ -2029,7 +2035,9 @@ struct TypeFactsGraph: Sendable {
 		let typesBeneath = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
-				if nodes[node].key.leaf == .none {
+				if frontierTypesBeneath.isFrontier[node] {
+					frontierTypesBeneath.column[Int(frontierTypesBeneath.offsets[node])..<Int(frontierTypesBeneath.offsets[node + 1])].forEach(insert)
+				} else if nodes[node].key.leaf == .none {
 					insert(builtTypes[node])
 				}
 			},
@@ -2056,6 +2064,39 @@ struct TypeFactsGraph: Sendable {
 		).rows
 		return UnionFacts(typesBeneath: typesBeneath, typesDeclaredEscaping: typesDeclaredEscaping, holesBeneath: holesBeneath)
 	}
+
+	/// The types each frontier of a top graph builds, from the shared graph's rows, by the world's type ID: whether each
+	/// node is a frontier, and each node's types in a run starting at its offset (the last offset is the count).
+	struct FrontierTypesBeneath: Sendable {
+		let isFrontier: [Bool]
+		let column: [Int32]
+		let offsets: [Int32]
+
+		init(_ typesByNode: [[Int32]?]) {
+			var isFrontier = [Bool]()
+			var column = [Int32]()
+			var offsets = [Int32]()
+			isFrontier.reserveCapacity(typesByNode.count)
+			offsets.reserveCapacity(typesByNode.count + 1)
+			for types in typesByNode {
+				isFrontier.append(types != nil)
+				offsets.append(Int32(column.count))
+				column += types ?? []
+			}
+			offsets.append(Int32(column.count))
+			self.isFrontier = isFrontier
+			self.column = column
+			self.offsets = offsets
+		}
+
+		/// The words and IDs it holds.
+		var count: Int {
+			isFrontier.count + column.count + offsets.count
+		}
+	}
+
+	/// The types of each top graph frontier's shared subtree, which only the union facts fold.
+	private let frontierTypesBeneath: FrontierTypesBeneath
 
 	/// In a mock root's world whose pins pin a receive, what the root and each of its children receive from above it with
 	/// the pins applied (`rootLevelReceives(of:…)`); `nil` elsewhere.
@@ -2284,7 +2325,7 @@ struct TypeFactsGraph: Sendable {
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
 		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
-		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
+		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count + frontierTypesBeneath.count
 		count += madeAgain?.columnElementCount ?? 0
 		return count
 	}

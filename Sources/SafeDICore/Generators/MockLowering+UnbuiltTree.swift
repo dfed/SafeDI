@@ -272,7 +272,7 @@ struct MockWorldsTopGraphNaming {
 			spelledAs: promoted.allReceived,
 			from: .topGraph(topGraph),
 			flatParameterMockDefaults: flatParameterMockDefaults,
-			foreignPublicMockTypesBuiltInline: foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.typesBeneath.columns(inRow: 0).compactMap { type in
+			foreignPublicMockTypesBuiltInline: foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.unionFacts().typesBeneath.columns(inRow: 0).compactMap { type in
 				foreignPublicMockTypes.contains(topGraph.typeTable[Int(type)]) ? topGraph.typeTable[Int(type)] : nil
 			}),
 			declarationVisits: &treeNamesDeclarationVisits,
