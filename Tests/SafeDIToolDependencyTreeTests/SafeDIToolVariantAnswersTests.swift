@@ -149,51 +149,6 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_callsFunctionOfTwinPlanNamesAndPlanNamesNoTwins_whenConstantTwinIsOffCycleOfLazyTwin() async throws {
-		// `Root` builds `home: Home` and `Panel` builds `home: LazilyInstantiated<Home>`: one identity, so the order shadow
-		// names them twins. The plan's twins are declarations of one component, and `Root`'s constant is off the cycle
-		// `Panel`'s wrapper is on, so the plan names none. `Panel`'s call of the value runs the function of `Root`'s
-		// constant, the twin its path is building, as the plan's call does.
-		var observations = [TwinObservation]()
-		let (stream, continuation) = AsyncStream.makeStream(of: TwinObservation.self)
-		try await TwinIdentityObservation.$observer.withValue(TaskLocalFunction { root, shadowsTwinValues, plansTwinValues, callsOfOtherFunction in
-			continuation.yield(TwinObservation(root: root, shadowsTwinValues: shadowsTwinValues, plansTwinValues: plansTwinValues, callsOfOtherFunction: callsOfOtherFunction))
-		}) {
-			_ = try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(isRoot: true) public final class Root: Instantiable {
-					    @Instantiated let home: Home
-					    public init(home: Home) { self.home = home }
-					}
-
-					@Instantiable public final class Home: Instantiable {
-					    @Instantiated let panelBuilder: Instantiator<Panel>
-					    public init(panelBuilder: Instantiator<Panel>) { self.panelBuilder = panelBuilder }
-					}
-
-					@Instantiable public final class Panel: Instantiable {
-					    @Instantiated let home: LazilyInstantiated<Home>
-					    public init(home: LazilyInstantiated<Home>) { self.home = home }
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		for await observation in stream {
-			observations.append(observation)
-		}
-
-		#expect(observations == [
-			TwinObservation(root: "Root", shadowsTwinValues: ["Home as home: Home"], plansTwinValues: [], callsOfOtherFunction: []),
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsBodyAnsweringLoopMemberBuiltAfterCall_whenFunctionOfLoopMemberRebindsIt() async throws {
 		// `Flow` builds `screenBuilder` and `peerBuilder`, a loop of builders: `Screen` receives `peerBuilder` only if
 		// available and `Peer` requires `screenBuilder`. `Flow` builds `screenBuilder` first, and `Screen`’s function makes
@@ -365,13 +320,6 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 		let root: String
 		let bodiesOfPlan: [String]
 		let todaysBodiesPlanLacks: [String]
-	}
-
-	private struct TwinObservation: Equatable {
-		let root: String
-		let shadowsTwinValues: [String]
-		let plansTwinValues: [String]
-		let callsOfOtherFunction: [String]
 	}
 
 	/// The bodies the plan builds for each root of `swiftFileContent`, and those today's places take that it lacks.

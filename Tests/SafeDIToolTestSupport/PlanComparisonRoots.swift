@@ -27,7 +27,6 @@ enum PlanComparisonRoots {
 	static func comparingOnlyThoseThePlanAdmits<Result>(_ operation: () async throws -> Result) async throws -> Result {
 		let observesNoComparison = PlanBodiesObservation.observer == nil
 			&& PlanCallsObservation.observer == nil
-			&& TwinIdentityObservation.observer == nil
 			&& PlanSendableObservation.observer == nil
 			&& MockVariantBodyObservation.observer == nil
 			&& MockVariantBodyObservation.planObserver == nil

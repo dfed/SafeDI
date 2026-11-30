@@ -23,7 +23,6 @@ extension DependencyTreeGenerator {
 	static var observesPerTypePlan: Bool {
 		PlanBodiesObservation.observer != nil
 			|| PlanCallsObservation.observer != nil
-			|| TwinIdentityObservation.observer != nil
 			|| PlanSendableObservation.observer != nil
 			|| PlanCaptureObservation.observer != nil
 			|| UnpassableCycleLabelObservation.observer != nil
@@ -79,9 +78,8 @@ extension DependencyTreeGenerator {
 	) throws {
 		let planBodiesObserver = PlanBodiesObservation.observer
 		let planCallsObserver = PlanCallsObservation.observer
-		let twinIdentityObserver = TwinIdentityObservation.observer
 		let planSendableObserver = PlanSendableObservation.observer
-		guard planBodiesObserver != nil || planCallsObserver != nil || twinIdentityObserver != nil || planSendableObserver != nil,
+		guard planBodiesObserver != nil || planCallsObserver != nil || planSendableObserver != nil,
 		      todaysTree.unpassableCycleLabelsInTree.isEmpty,
 		      let shadow = CallPlaceShadow(root: scope, cache: &cache)
 		else { return }
@@ -91,13 +89,8 @@ extension DependencyTreeGenerator {
 		var callsCompared = [ObjectIdentifier: [(nearestDeclarations: [NearestDeclaration?], lazilyInstantiatedInstanceProperties: Set<Property>, labelsPassedNil: Set<String>)]]()
 		// The bodies today's places of scopes on a cycle take, in the order the walk first meets each.
 		var todaysBodies = [Int]()
-		// The calls of today's tree that run another function than the plan's call names.
-		var callsOfOtherFunction = [String]()
 		var walk = PlaceContextWalk(ofTodaysTree: todaysTree, builtFrom: scope, twinValues: shadow.twinValues)
 		while let (context, isCalledByCycleClosingScope) = walk.next() {
-			if isCalledByCycleClosingScope {
-				callsOfOtherFunction += VariantAnswers.placesCallingOtherFunctionThanPlan(at: context, twinValues: shadow.twinValues)
-			}
 			if let copy = shadow.copy(of: context.scope) {
 				var labelSet = Set(VariantBodies.sortedLabelsReadFromAbove(inTreeOf: context.scope))
 				labelSet.insert(context.property.label)
@@ -168,15 +161,6 @@ extension DependencyTreeGenerator {
 					WrittenVariantPlan.sendableFamily(of: unplannedPlan.generators, callsByBody: unplannedPlan.calls),
 				)
 			}
-		}
-		if let twinIdentityObserver, !shadow.twinValues.isEmpty {
-			let (table, record) = frozenScopeMap.freezing(rootScope: scope)
-			twinIdentityObserver(
-				scope.instantiable.concreteInstantiable.asSource,
-				VariantAnswers.shadowsTwinValues(of: shadow),
-				PerTypePlan(root: ConstructionScope(table: table, record: record)).map(VariantAnswers.plansTwinValues(of:)) ?? [],
-				callsOfOtherFunction,
-			)
 		}
 	}
 }

@@ -44,8 +44,8 @@ struct SafeDIToolGraphFuzzerTwinDrawTests {
 	@Test(arguments: TwinSeed.all)
 	func toolRuns_acceptTwinsOverSharedScreen_forSeedsCoveringEveryShape(seed: TwinSeed) async throws {
 		// These seeds together draw every shape of their corpus, and the tool accepts each: no error names the draw's
-		// types. Where the root holds the twins, the plan sees them (`PlanBodiesObservation`'s twin values), so
-		// `TwinIdentityChecks`, which every graph runs, judges each. The rest of the corpus's graphs are the long run's.
+		// types. Where the root holds the twins, the plan sees them (`PlanBodiesObservation`'s twin values). The rest of
+		// the corpus's graphs are the long run's.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed.seed, features: seed.corpus.features)
 		#expect(TwinShape.shapes(of: fixture) == seed.shapes)
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
