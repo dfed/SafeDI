@@ -448,6 +448,119 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneCallSeesDeclarationBeingBuiltAndAnotherSeesItBuiltLater() async throws {
+		// `Root` builds `Screen` in `screenBuilder`, where `stepBuilder` is built later, and in `stepBuilder` itself, which
+		// `Step` receives only if available. No read of `Screen`'s tree takes `stepBuilder`, but the tree writes one call
+		// inside the builder function it is building and the other beside it, which one function cannot be, so the world
+		// keeps the tree (base corpus seed 1056).
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    @Instantiated let flow: Flow
+		    @Instantiated let lazyScreen: LazilyInstantiated<Screen>
+		    @Instantiated let stepBuilder: Instantiator<Screen>
+		    @Instantiated let service: Service
+		    public init(screenBuilder: Instantiator<Screen>, flow: Flow, lazyScreen: LazilyInstantiated<Screen>, stepBuilder: Instantiator<Screen>, service: Service) {
+		        self.screenBuilder = screenBuilder; self.flow = flow; self.lazyScreen = lazyScreen; self.stepBuilder = stepBuilder; self.service = service
+		    }
+		}
+		@Instantiable public final class Screen: Instantiable {
+		    @Received(onlyIfAvailable: true) let flow: Flow?
+		    @Instantiated let detail: Detail
+		    public init(flow: Flow?, detail: Detail) { self.flow = flow; self.detail = detail }
+		}
+		@Instantiable public final class Flow: Instantiable {
+		    @Instantiated let stepBuilder: Instantiator<Step>
+		    @Received(fulfilledByDependencyNamed: "screenBuilder", ofType: Instantiator<Screen>.self) let screenBuilderAlias: Instantiator<Screen>
+		    @Received let lazyScreen: LazilyInstantiated<Screen>
+		    public init(stepBuilder: Instantiator<Step>, screenBuilderAlias: Instantiator<Screen>, lazyScreen: LazilyInstantiated<Screen>) {
+		        self.stepBuilder = stepBuilder; self.screenBuilderAlias = screenBuilderAlias; self.lazyScreen = lazyScreen
+		    }
+		}
+		@Instantiable public final class Step: Instantiable {
+		    @Received(onlyIfAvailable: true) let stepBuilder: Instantiator<Step>?
+		    @Received(onlyIfAvailable: true) let screenBuilderAlias: Instantiator<Screen>?
+		    @Received let service: Service
+		    public init(stepBuilder: Instantiator<Step>?, screenBuilderAlias: Instantiator<Screen>?, service: Service) {
+		        self.stepBuilder = stepBuilder; self.screenBuilderAlias = screenBuilderAlias; self.service = service
+		    }
+		}
+		@Instantiable public final class Detail: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Service: Instantiable {
+		    public init() {}
+		}
+		"""
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneCallSeesLabelOfProductionRenameAboveVariantThatNoReadOfItsTreeTakes() async throws {
+		// `Shell` renames `token` only if available as `tokenAlias`, which `Badge` renames again, and builds `Panel` again.
+		// `Panel`'s calls from `Root` and from `Shell` see `tokenAlias` apart, which no read of `Panel`'s tree takes, but a
+		// production rename is bound by one statement where its scope is built, so the world keeps the tree. Records that
+		// merged the calls handed the seam `Gauge`, built inside the builder function of `anyMeter`, which it receives only
+		// if available, the caller being built where the tree passes `nil` (seam corpus seed 1388).
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let panel: Panel
+		    @Instantiated let token: Token
+		    @Instantiated let shellBuilder: Instantiator<Shell>
+		    public init(panel: Panel, token: Token, shellBuilder: Instantiator<Shell>) { self.panel = panel; self.token = token; self.shellBuilder = shellBuilder }
+		}
+		@Instantiable public final class Token: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Panel: Instantiable {
+		    @Instantiated(fulfilledByType: "Meter", erasedToConcreteExistential: true) let anyMeter: AnyMeter
+		    @Instantiated let meter: Meter
+		    public init(anyMeter: AnyMeter, meter: Meter) { self.anyMeter = anyMeter; self.meter = meter }
+		}
+		@Instantiable public final class Meter: Instantiable {
+		    @Instantiated let gauge: Gauge
+		    public init(gauge: Gauge) { self.gauge = gauge }
+		}
+		public final class AnyMeter {
+		    public init(_ value: Meter) { self.value = value }
+		    public let value: Meter
+		}
+		@Instantiable(generateDependencyTree: true) public final class Gauge: Instantiable {
+		    @Received(onlyIfAvailable: true) let anyMeter: AnyMeter?
+		    @Instantiated let needle: Needle
+		    public init(anyMeter: AnyMeter?, needle: Needle) { self.anyMeter = anyMeter; self.needle = needle }
+		}
+		@Instantiable public final class Needle: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Shell: Instantiable {
+		    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
+		    @Instantiated let panelBuilder: Instantiator<Panel>
+		    @Instantiated let badge: Badge
+		    public init(tokenAlias: Token?, panelBuilder: Instantiator<Panel>, badge: Badge) { self.tokenAlias = tokenAlias; self.panelBuilder = panelBuilder; self.badge = badge }
+		}
+		@Instantiable public final class Badge: Instantiable {
+		    @Received(fulfilledByDependencyNamed: "tokenAlias", ofType: Token?.self, onlyIfAvailable: true) let tokenAliasAlias: Token?
+		    public init(tokenAliasAlias: Token?) { self.tokenAliasAlias = tokenAliasAlias }
+		}
+		"""
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `Root` and `Gauge`'s own root lay out; `Shell`'s root is refused.
+		#expect(reports.map(\.refusal) == [nil, nil, "onlyIfAvailableAnsweredApart"])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
+	}
+
 	@Test(arguments: RenameKeepingLabel.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsRenameKeepingItsLabelToTheValueAtTheCallThatDeclaresIt_whenRenameOnlyIfAvailableOfOptionalTypeIsFulfilledByPlainValueAtOneCallOnly(shape: RenameKeepingLabel) async throws {
