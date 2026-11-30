@@ -41,7 +41,7 @@ extension NodeRecords {
 	/// configuration: each default-valued one no dependency fulfills that the call does not leave to its default, with its
 	/// position among the arguments the call passes, in the function's order. A node with such a field is configured,
 	/// though it builds no child, and is always built in a function of its own, as the mock's walk builds it.
-	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordSources) -> [(position: Int, argument: Initializer.Argument)] {
+	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
 		mockConfigurationFieldArguments(of: world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
 	}
 
@@ -68,7 +68,7 @@ extension NodeRecords {
 	/// dependency of their label is passed to, whatever its type, as the mock's walk passes it
 	/// (`MockLowering.dependency(passedTo:among:)`): a parameter of a `mockOnly` declaration's mock that names a dependency
 	/// of another type. Each comes with its position among the arguments the call passes, in the function's order.
-	static func mockArgumentsPassedDependencyOfTheirLabel(of declaration: DeclarationID, in world: some NodeRecordSources) -> [(position: Int, argument: Initializer.Argument, dependency: Dependency)] {
+	static func mockArgumentsPassedDependencyOfTheirLabel(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> [(position: Int, argument: Initializer.Argument, dependency: Dependency)] {
 		let instantiable = world.scope(of: declaration).instantiable
 		let dependencies = instantiable.dependencies
 		var passedArguments = [(position: Int, argument: Initializer.Argument, dependency: Dependency)]()

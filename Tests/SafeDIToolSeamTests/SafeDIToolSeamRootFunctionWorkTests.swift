@@ -45,8 +45,8 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_walksRootBodyOnceForItsRootFunctions_whenRootReachesFilledSeamCallAlongManyInlinePaths() async throws {
 		// At three and five layers the last layer's screens are reached along 36 and 324 paths, each of which writes its own
-		// call of `Home` (a call with fills is never shared between places). The seam's module walks its seam's body twice,
-		// two levels each; each call's fill is walked once as it is built, ten levels; and the root's body is walked once,
+		// call of `Home` (a call with fills is never shared between places). The seam's module walks its seam's body once,
+		// two levels, for its signature: node records lay its code out, without a tree to walk; each call's fill is walked once as it is built, ten levels; and the root's body is walked once,
 		// its levels growing with the paths as its code does: 25 a path at three layers, 25.4 at five. The type key's
 		// layout reads the root's walk, where it walked the body a second time before, which recorded the last count twice.
 		var counts = [[Int]]()
@@ -55,12 +55,15 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 		}
 		var expected = [[Int]]()
 		for (pathCount, rootLevels) in [(36, 900), (324, 8_244)] {
-			var walks = [2, 2]
+			var walks = [2]
 			walks.append(contentsOf: Array(repeating: 10, count: pathCount))
 			walks.append(rootLevels)
 			expected.append(walks)
 		}
-		#expect(counts == expected)
+		// Where records of filled calls are on, the root is laid out from them, and no call's fill is walked as a tree builds
+		// it; the root's body is still walked once, its levels growing with the paths as its code does.
+		let expectedFromRecords = [[2, 2, 1, 372], [2, 2, 1, 3_396]]
+		#expect(counts == (NodeRecordsChecks.recordsFilledCalls ? expectedFromRecords : expected))
 	}
 
 	// MARK: Private

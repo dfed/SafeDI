@@ -224,7 +224,8 @@ extension TypeKeyLayout {
 		case let .closer(record, _):
 			record.passedArguments
 		case .inline,
-		     .alias:
+		     .alias,
+		     .function:
 			[]
 		}
 	}
@@ -278,10 +279,12 @@ extension TypeKeyLayout {
 	func checkSendableMarks() -> Bool {
 		for owner in membersByClass.indices.dropFirst() where isDecorated[owner] {
 			for member in membersByClass[owner] {
-				guard let record = bodies[member].record,
-				      !record.constructionReads.contains(where: \.staysOutsideSendableFunctions),
-				      // A value bound before the call is read where the call is made, outside this function.
-				      !record.passedArguments.contains(where: { $0.staysOutsideSendableFunctions && !$0.bindsBeforeCall })
+				// A function written as text reads only what its statements read, which the loop below checks.
+				guard bodies[member].record.map({ record in
+					!record.constructionReads.contains(where: \.staysOutsideSendableFunctions)
+						// A value bound before the call is read where the call is made, outside this function.
+						&& !record.passedArguments.contains(where: { $0.staysOutsideSendableFunctions && !$0.bindsBeforeCall })
+				}) ?? (bodies[member].callingFunction != nil)
 				else { return false }
 				for (index, statement) in bodies[member].statements.enumerated() {
 					let reads: [PlaceRead] = switch statement {
@@ -294,6 +297,8 @@ extension TypeKeyLayout {
 					case .alias:
 						// A place written as text reads what the layout's text reads list (another lane's).
 						[]
+					case let .function(record, _):
+						record.listedReads
 					}
 					let passed = passedArguments(ofStatementAt: index, inBody: member)
 					guard !reads.contains(where: \.staysOutsideSendableFunctions),
@@ -362,7 +367,10 @@ extension TypeKeyLayout {
 
 	/// The construction of `record`, made before `index` of `owner`'s body: its construction value or its call, `call`,
 	/// after each alternative in order.
-	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], inClass owner: Int, before index: Int) -> String? {
+	///   - argumentValuesAsRead: The values of the construction's arguments with none of those at the given positions
+	///     replaced, for a closure called with them as the place reads them
+	///     (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
+	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -379,9 +387,23 @@ extension TypeKeyLayout {
 				conditions.append("\(value) == nil")
 			}
 			let callee = alternative.bindingName ?? closure
+			guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+			var calledWith = valuesAsRead
+			for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
+				var value = ""
+				for piece in pieces {
+					switch piece {
+					case let .text(text):
+						value += text
+					case let .argument(at: other):
+						value += valuesAsRead[other]
+					}
+				}
+				calledWith[position] = value
+			}
 			let result = switch alternative.use {
 			case .calledWithConstructionArguments:
-				"\(callee)(\(argumentValues.joined(separator: ", ")))"
+				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
 			case .boundValue:
@@ -421,13 +443,22 @@ struct StructuralKeyParts {
 			reads: [String],
 		)
 		case argument(argumentLabel: String, label: String, property: String)
+		/// The statement a place's function begins with (`BuiltPlaceRecord.leadingStatement`).
+		case leadingStatement(CallGuard)
 		/// A part spelled as text: what a construction does besides calling its target, or an inline or alias statement.
 		case text(String)
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
-		/// A call of a built place's function or a closer's.
-		case call(property: String, isErased: Bool, isExtension: Bool)
+		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any; for a
+		/// built place that declares only its function (`BuiltPlaceRecord.declaresOnlyItsFunction`), its declaration, which
+		/// binds nothing.
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool)
+		/// A function a place written as text declares before its binding (`AliasPlaceRecord.function`): what its
+		/// declaration spells besides its statements and its call, which the body's own parts hold.
+		case callingFunction(name: String, isSendable: Bool, parameters: [String], typesDeclaredEscaping: [String], returnType: String)
+		/// The statement of a place written as text that declares such a function: its binding and the function's name.
+		case functionStatement(property: String, functionName: String, reads: [String], binding: String)
 		case passedArgumentCount(Int)
 		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool, bindsBeforeCall: Bool)
 		case passedRead(parameterName: String, type: String, label: String, bindsBeforeCall: Bool)

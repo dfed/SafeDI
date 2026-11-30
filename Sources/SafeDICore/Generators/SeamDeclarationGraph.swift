@@ -50,8 +50,8 @@
 /// (`boundByPassingUpSeam`).
 struct SeamDeclarationGraph {
 	/// Reads the graph of the tree `root` roots, every place of every hole a place.
-	init(treeRootedAt root: ScopeGenerator) {
-		placeHoldingPropertiesByType = Self.read(treeRootedAt: root) { _, child in
+	init<Node: SeamShapingNode>(treeRootedAt root: Node) {
+		placeHoldingPropertiesByType = Self.read(treeRootedAt: root) { _, child -> ChildKind<Node> in
 			if child.holeSite != nil {
 				.place
 			} else if child.fillHole != nil {
@@ -69,11 +69,11 @@ struct SeamDeclarationGraph {
 	}
 
 	/// What a child of a scope is to a graph: a place, a declaration whose children the graph reads, or neither.
-	enum ChildKind {
+	enum ChildKind<Node: SeamShapingNode> {
 		case place
 		case declaration
 		/// A fill whose tree the graph reads, as the declaration of `fulfiller`, the scope the fill builds.
-		case fulfiller(ScopeGenerator)
+		case fulfiller(Node)
 		/// A child the graph leaves out, with its subtree.
 		case skipped
 	}
@@ -81,7 +81,7 @@ struct SeamDeclarationGraph {
 	/// What the graph of one hole type's places says of the types of the tree it was read from, for both of its enums: the
 	/// plain enum, whose places are built in plain code, and the `@Sendable` enum, whose places are built inside a `@Sendable`
 	/// function, each nested by type.
-	struct PlaceHolding {
+	struct PlaceHolding<Node: SeamShapingNode> {
 		/// The properties of each type that have a case in its plain enum: a place built in plain code, a call there of an inner
 		/// seam that hands up its plain enum, or a property built in plain code whose type has a plain enum. A type none of whose
 		/// properties has one is absent.
@@ -110,11 +110,11 @@ struct SeamDeclarationGraph {
 		let fulfillerTypeByTypeAndFillCase: [TypeAndFillCase: TypeDescription]
 		/// The builds the walk expanded of each type that has a declaration in the graph, up to the first that every hole type's
 		/// graph reads (`PlacesOfEveryHoleType`).
-		let firstBuildsByType: [TypeDescription: [FirstBuild]]
+		let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
 
 		/// The first build the walk expanded of `type` that the hole type's graph reads: every build of a type that closes no
 		/// cycle has the same children in the same order, since the order is the type's (`startsAsCarrier(_:)`).
-		func firstBuild(of type: TypeDescription) -> ScopeGenerator? {
+		func firstBuild(of type: TypeDescription) -> Node? {
 			firstBuildsByType[type]?.first { !$0.placeHoleTypes.contains(holeType) }?.generator
 		}
 	}
@@ -234,31 +234,33 @@ struct SeamDeclarationGraph {
 	/// edges for every hole type, since a place's node has no edge out and dominates no other node. So a hole type's
 	/// `PlaceHolding` costs the part of the graph that reaches its places, not the tree: read once per hole type, the tree's
 	/// walk grew with the hole types times the tree.
-	struct PlacesOfEveryHoleType {
+	struct PlacesOfEveryHoleType<Node: SeamShapingNode> {
+		private struct KindedEdge: Hashable {
+			let property: Property
+			let target: Int
+			let kind: PlaceEdge
+		}
+
+		private struct HoleTypePlace: Hashable {
+			let holeType: SeamSignature.HoleType
+			let place: HeldPlace
+		}
+
 		/// Reads the graph of the tree `root` roots, in which `childPlaces` says what each child of a scope is, and
 		/// `fillEdges` says, for a child that is a call, which of its fills the graph enters: each an edge from the call's
 		/// declaration to the declaration of the type the fill builds, read as any.
 		init(
-			treeRootedAt root: ScopeGenerator,
-			childPlaces: (_ parent: ScopeGenerator, _ child: ScopeGenerator) -> ChildPlaces,
-			fillEdges: (_ parent: ScopeGenerator, _ child: ScopeGenerator) -> [(edge: FillEdge, fulfiller: ScopeGenerator)],
+			treeRootedAt root: Node,
+			childPlaces: (_ parent: Node, _ child: Node) -> ChildPlaces,
+			fillEdges: (_ parent: Node, _ child: Node) -> [(edge: FillEdge, fulfiller: Node)],
 		) {
-			struct KindedEdge: Hashable {
-				let property: Property
-				let target: Int
-				let kind: PlaceEdge
-			}
-			struct HoleTypePlace: Hashable {
-				let holeType: SeamSignature.HoleType
-				let place: HeldPlace
-			}
 			var nodeIndexByDeclaration = [Declaration: Int]()
 			var types: [TypeDescription?] = [root.builtInstantiable?.concreteInstantiable, nil, nil, nil]
 			var successors: [[KindedEdge]] = [[], [], [], []]
 			var seenEdges: [Set<KindedEdge>] = [[], [], [], []]
 			var seenPlaces = Set<HoleTypePlace>()
 			var placesByHoleType = [SeamSignature.HoleType: [HeldPlace]]()
-			var firstBuildsByType = [TypeDescription: [FirstBuild]]()
+			var firstBuildsByType = [TypeDescription: [FirstBuild<Node>]]()
 			var builtTypeByTypeAndProperty = [TypeAndProperty: TypeDescription]()
 			var fulfillerTypeByTypeAndFillCase = [TypeAndFillCase: TypeDescription]()
 			// Each build with the hole types whose graph does not read it: a call's own, in the graphs where it is a place.
@@ -355,7 +357,7 @@ struct SeamDeclarationGraph {
 		}
 
 		/// What the graph of `holeType`'s places says of the types of the tree.
-		func placeHolding(of holeType: SeamSignature.HoleType) -> PlaceHolding {
+		func placeHolding(of holeType: SeamSignature.HoleType) -> PlaceHolding<Node> {
 			let places = placesByHoleType[holeType] ?? []
 			// The declarations that reach a place of the hole type, each once, in the order they are found.
 			var reachedNodes = [Int]()
@@ -466,7 +468,7 @@ struct SeamDeclarationGraph {
 		private let predecessorsByLeftEdges: [[PredecessorEdge]]
 		/// The edges into the places of each hole type, each once.
 		private let placesByHoleType: [SeamSignature.HoleType: [HeldPlace]]
-		private let firstBuildsByType: [TypeDescription: [FirstBuild]]
+		private let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
 		private let builtTypeByTypeAndProperty: [TypeAndProperty: TypeDescription]
 		private let fulfillerTypeByTypeAndFillCase: [TypeAndFillCase: TypeDescription]
 	}
@@ -488,8 +490,8 @@ struct SeamDeclarationGraph {
 	/// A build of a type the walk expanded, with the hole types whose graphs do not read it: a call's own build, in the graphs
 	/// of the hole types it hands up an inner enum of, where it is a place. A type's builds are kept up to the first that
 	/// every graph reads.
-	struct FirstBuild {
-		let generator: ScopeGenerator
+	struct FirstBuild<Node: SeamShapingNode> {
+		let generator: Node
 		let placeHoleTypes: Set<SeamSignature.HoleType>
 	}
 
@@ -503,7 +505,7 @@ struct SeamDeclarationGraph {
 		}
 	}
 
-	private static func read(treeRootedAt root: ScopeGenerator, kind: (_ parent: ScopeGenerator, _ child: ScopeGenerator) -> ChildKind) -> [TypeDescription: Set<Property>] {
+	private static func read<Node: SeamShapingNode>(treeRootedAt root: Node, kind: (_ parent: Node, _ child: Node) -> ChildKind<Node>) -> [TypeDescription: Set<Property>] {
 		var nodeIndexByDeclaration = [Declaration: Int]()
 		// The type each node's declaration builds, by node, `nil` for the node of every place, and the edges out of each, in
 		// the order the walk meets them.
@@ -592,7 +594,7 @@ struct SeamDeclarationGraph {
 	/// Only a tangle of cycles, or a type that one declaration builds outside a cycle and another builds inside one, makes it
 	/// so (see the type's documentation). Every build is visited, since the builds of one declaration differ in which of
 	/// their children close a cycle.
-	func ordersChildrenOtherwiseThanTheirPaths(inTreeRootedAt root: ScopeGenerator) -> Bool {
+	func ordersChildrenOtherwiseThanTheirPaths(inTreeRootedAt root: some SeamShapingNode) -> Bool {
 		var generatorsToVisit = [root]
 		while let generator = generatorsToVisit.popLast() {
 			guard let type = generator.builtInstantiable?.concreteInstantiable else { continue }

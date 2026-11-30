@@ -18,14 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test see the code a production root's per-type plan lays out (`TypeKeyBody.statements(ofPlan:)`): one
-/// function per body, declared in the root's body. Test only, until an emitter writes it.
-public enum PlanCodeObservation {
-	/// Called for each root that reaches a cycle with the root's type and the code its plan lays out, `nil` where the type
-	/// key keeps the path key's body.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ code: String?) -> Void>?
-}
-
 /// Lets a test see, for each production root that reaches a cycle in a module that generates no seam, whether its code
 /// is laid out from its per-type plan or its tree is built per path, and why; and lets it have every root's tree built
 /// per path. Test only.
@@ -43,6 +35,9 @@ public enum RootTreeChoiceObservation {
 		case declaresLoopOfBuilders
 		/// The root's tree calls a seam's generated initializer or a public mock with a builder.
 		case buildsSeam
+		/// The root's tree calls a seam's generated initializer held in a wrapper that forwards the seam values, a call the
+		/// tree writes no record of yet (`ScopeGenerator`'s seam call place).
+		case callsSeamForwardedValues
 		/// A type on a cycle of the root's tree receives a label that no type of its cycle declares, and that a type other
 		/// than the root declares, or the root does not: today's function captures that declaration, and a function of
 		/// the plan captures only the root's own statements.
@@ -83,13 +78,6 @@ public enum PlanCaptureObservation {
 	/// Called once per such root with the root's type and each side's captures, one sorted line per receive, wrapper and
 	/// capturing function (`PlanCaptureFold.projectionLines(of:)`): today's walk reports one capture per chain.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ todaysCaptures: [String], _ foldedCaptures: [String]) -> Void>?
-}
-
-/// Lets a test compare, for each production root that reaches a cycle, which of its plan's bodies the plan marks
-/// `@Sendable` (`VariantBodies.isSendable(_:)`) with which the type key lays out as `@Sendable` (`WrittenVariantPlan`'s
-/// family), each body at its position in the plan, the root's own first. Test only, until one of the two is removed.
-public enum PlanSendableObservation {
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ marksOfPlan: [Bool], _ familyOfLayout: [Bool]) -> Void>?
 }
 
 /// The per-type plan of one root's cycles as the type key reads it, written from the plan's bodies once their code is

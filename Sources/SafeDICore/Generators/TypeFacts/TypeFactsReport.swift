@@ -110,6 +110,9 @@ struct TypeFactsGeneratorFacts: Sendable {
 		requiredAliasFulfilling = generator.requiredAliasFulfillingProperties
 		typesDeclaredEscaping = generator.typesDeclaredEscaping
 		buildsInSendableFunction = generator.buildsInSendableFunction
+		// A builder function is `@Sendable` for its own `Sendable` wrapper or for a cycle closed on it from inside a
+		// `@Sendable` function (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
+		isMadeSendableByClosingCall = generator.buildsInSendableFunction && generator.property?.propertyType.isSendable != true
 		constructsWithHandWrittenMock = generator.constructsWithHandWrittenMock
 		callsSeam = if case let .property(_, _, _, _, _, seamCall) = generator.scopeData {
 			seamCall != nil
@@ -132,6 +135,9 @@ struct TypeFactsGeneratorFacts: Sendable {
 	let requiredAliasFulfilling: Set<Property>
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let buildsInSendableFunction: Bool
+	/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it from inside a `@Sendable`
+	/// function or into a `Sendable` wrapper.
+	let isMadeSendableByClosingCall: Bool
 	let constructsWithHandWrittenMock: Bool
 	let callsSeam: Bool
 	let callsPublicMock: Bool
@@ -144,14 +150,20 @@ struct TypeFactsGeneratorFacts: Sendable {
 /// and the reads its subtree made of the context above it, as `Read`s and with their answers. Made only where a test
 /// observes trees, never by the tool.
 public struct TypeFactsReport: Sendable {
-	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator) {
+	/// `tree` is `nil` for a root laid out from its node records, which builds none: its DOT and places are then empty.
+	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator?) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
-		let unfolding = TypeFactsDOT(graph: graph, tree: tree)
-		dot = DOT(
-			drawnByTree: ScopeGenerator.drawnTree(of: tree),
-			unfolded: unfolding.unfolded,
-			declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
-		)
+		let unionFacts = graph.unionFacts()
+		if let tree {
+			let unfolding = TypeFactsDOT(graph: graph, tree: tree)
+			dot = DOT(
+				drawnByTree: ScopeGenerator.drawnTree(of: tree),
+				unfolded: unfolding.unfolded,
+				declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
+			)
+		} else {
+			dot = DOT(drawnByTree: "", unfolded: "", declarationsDrawnPerPath: [])
+		}
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
 		self.forMockGeneration = forMockGeneration
@@ -163,9 +175,12 @@ public struct TypeFactsReport: Sendable {
 			variantCounts[Int(graph.declaration(of: VariantID(variant)))] += 1
 		}
 		variantCountsByNode = variantCounts
+		fillRefusals = graph.fills.map { $0.refusal?.rawValue }
 		variantNodes = (0..<graph.variantCount).map { Int(graph.declaration(of: VariantID($0))) }
 		variantFamilies = (0..<graph.variantCount).map { "\(graph.family(of: VariantID($0)))" }
 		variantBuildsInSendableFunction = (0..<graph.variantCount).map { graph.buildsInSendableFunction(VariantID($0)) }
+		variantIsMadeSendableByClosingCall = (0..<graph.variantCount).map { graph.isMadeSendableByClosingCall(VariantID($0)) }
+		dropsClosingOfVariantMetAgain = graph.dropsClosingOfVariantMetAgain
 		var variantOneFunctionGroups = [Int?](repeating: nil, count: graph.variantCount)
 		for (group, members) in graph.oneFunctionGroups.enumerated() {
 			for member in members {
@@ -175,6 +190,8 @@ public struct TypeFactsReport: Sendable {
 		self.variantOneFunctionGroups = variantOneFunctionGroups
 		variantCalls = (0..<graph.variantCount).map { graph.calls(of: VariantID($0)).map(Int.init) }
 		variantMadeAgainCalls = (0..<graph.variantCount).map { graph.madeAgainCalls(of: VariantID($0)).map(Int.init) }
+		variantMadeAgain = (0..<graph.variantCount).map { graph.madeAgain(of: VariantID($0)).map(Int.init) }
+		variantMadeAgainLabels = (0..<graph.variantCount).map { graph.madeAgainLabels(of: VariantID($0)).map { graph.labelTexts[Int($0)] } }
 		variantIsCalledOnce = (0..<graph.variantCount).map { graph.isCalledOnce(VariantID($0)) }
 		formDebts = graph.formDebts.map(\.rawValue).sorted()
 		func sourceDescriptions(_ sources: ArraySlice<AnswerSource>) -> [String] {
@@ -192,6 +209,7 @@ public struct TypeFactsReport: Sendable {
 				sourceDescriptions(graph.sources(ofCall: call - graph.calls(of: VariantID(variant)).startIndex, of: VariantID(variant)))
 			}
 		}
+		rootSources = sourceDescriptions(graph.variants.rootSources[...])
 		variantMadeAgainCallSources = (0..<graph.variantCount).map { variant in
 			graph.madeAgainCalls(of: VariantID(variant)).indices.map { call in
 				sourceDescriptions(graph.sources(ofMadeAgainCall: call - graph.madeAgainCalls(of: VariantID(variant)).startIndex, of: VariantID(variant)))
@@ -199,7 +217,10 @@ public struct TypeFactsReport: Sendable {
 		}
 		loopMembersSharedApart = graph.loopMembersSharedApart.map(Int.init)
 		let arrivals = TypeFactsReadArrivals(world: graph)
-		variantParameters = (0..<graph.variantCount).map { graph.parameters(of: VariantID($0), arrivals: arrivals).map(\.property.spelledWithoutAny) }
+		// A world without a cycle has no cycle facts, and its variants take no parameter.
+		variantParameters = (0..<graph.variantCount).map { variant in
+			graph.cycleFacts.map { graph.parameters(of: VariantID(variant), arrivals: arrivals, in: $0).map(\.property.spelledWithoutAny) } ?? []
+		}
 		columnElementCount = graph.columnElementCount
 		edgeCount = graph.graph.edgeCount
 		func spelled(_ row: BitRows, of index: Int, _ spelling: (Int32) -> String) -> [String] {
@@ -220,10 +241,32 @@ public struct TypeFactsReport: Sendable {
 		for fill in graph.fills {
 			fillByEdge[fill.edge] = fill
 		}
+		// Each edge's report, apart from the node's, which the type checker reads in reasonable time only so.
+		func edgeReport(_ edgeIndex: Int, _ edge: TypeFactsEdge) -> Edge {
+			Edge(
+				buildPosition: Int(edge.buildPosition),
+				loop: Int(edge.loop),
+				opens: "\(edge.opens)",
+				isFill: edge.isFill,
+				isCallEdge: edge.isCallEdge,
+				bindingsBefore: Int(edge.bindingsBefore),
+				boundFromScopeStruct: graph.receives.boundFromScopeStruct(atEdge: edgeIndex).map(propertyWithoutAny).sorted(),
+				hiddenFromCaller: graph.receives.hiddenFromCaller(atEdge: edgeIndex).map(propertyWithoutAny).sorted(),
+				fillHoleIsSendable: fillByEdge[Int32(edgeIndex)]?.holeIsSendable ?? false,
+				fillBuildsInSendableFunction: fillByEdge[Int32(edgeIndex)]?.buildsInSendableFunction ?? false,
+				fillKey: fillByEdge[Int32(edgeIndex)].map { graph.fillKeyTexts[Int($0.key)] },
+				fillHandedMemos: fillByEdge[Int32(edgeIndex)].map { fill in
+					graph.fillHandedMemos[Int(fill.handedMemoStart)..<Int(fill.handedMemoStart + fill.handedMemoCount)].map { memo in
+						Self.handedMemoDescription(of: graph.propertyTable[Int(memo.property)], deferral: memo.deferral)
+					}
+				} ?? [],
+			)
+		}
 		nodes = graph.graph.nodes.indices.map { index in
 			let edgeFacts = graph.edgeFacts(from: index)
 			return Node(
 				description: graph.description(ofNode: index),
+				declaration: graph.graph.nodes[index].scope.instantiable.concreteInstantiable.asSource + (graph.graph.nodes[index].property.map { " as \($0.asSource)" } ?? ""),
 				kind: "\(graph.kinds[index])",
 				construction: "\(graph.constructions[index])",
 				label: graph.graph.nodes[index].property?.label ?? "",
@@ -231,27 +274,9 @@ public struct TypeFactsReport: Sendable {
 				cycleKey: graph.cycleKey(ofNode: index),
 				cycleKeyID: Int(graph.cycleIDs[index]),
 				twin: Int(graph.twins[index]),
+				buildsInSendableFunction: graph.buildsInSendableFunction[index],
 				edges: graph.graph.edges(from: index).map(Int.init),
-				edgeFacts: zip(graph.graph.edgeIndices(from: index), edgeFacts).map { edgeIndex, edge in
-					Edge(
-						buildPosition: Int(edge.buildPosition),
-						loop: Int(edge.loop),
-						opens: "\(edge.opens)",
-						isFill: edge.isFill,
-						isCallEdge: edge.isCallEdge,
-						bindingsBefore: Int(edge.bindingsBefore),
-						boundFromScopeStruct: graph.receives.boundFromScopeStruct(atEdge: edgeIndex).map(propertyWithoutAny).sorted(),
-						hiddenFromCaller: graph.receives.hiddenFromCaller(atEdge: edgeIndex).map(propertyWithoutAny).sorted(),
-						fillHoleIsSendable: fillByEdge[Int32(edgeIndex)]?.holeIsSendable ?? false,
-						fillBuildsInSendableFunction: fillByEdge[Int32(edgeIndex)]?.buildsInSendableFunction ?? false,
-						fillKey: fillByEdge[Int32(edgeIndex)].map { graph.fillKeyTexts[Int($0.key)] },
-						fillHandedMemos: fillByEdge[Int32(edgeIndex)].map { fill in
-							graph.fillHandedMemos[Int(fill.handedMemoStart)..<Int(fill.handedMemoStart + fill.handedMemoCount)].map { memo in
-								Self.handedMemoDescription(of: graph.propertyTable[Int(memo.property)], deferral: memo.deferral)
-							}
-						} ?? [],
-					)
-				},
+				edgeFacts: zip(graph.graph.edgeIndices(from: index), edgeFacts).map(edgeReport),
 				instantiatedEdgeCount: edgeFacts.count { !$0.isFill },
 				madeAgain: graph.madeAgain(from: DeclarationID(index)).map(Int.init),
 				madeAgainLabels: graph.madeAgainLabels(from: DeclarationID(index)).map { graph.labelTexts[Int($0)] },
@@ -269,9 +294,9 @@ public struct TypeFactsReport: Sendable {
 				requiredIncludingFills: spelled(graph.receives.requiredIncludingFills, of: index, propertyWithoutAny),
 				onlyIfAvailableUnwrapped: spelled(graph.receives.onlyIfAvailableUnwrapped, of: index, propertyWithoutAny),
 				requiredAliasFulfilling: spelled(graph.receives.requiredAliasFulfilling, of: index, propertyWithoutAny),
-				typesDeclaredEscaping: spelled(graph.typesDeclaredEscaping, of: index, type),
-				typesBeneath: spelled(graph.typesBeneath, of: index, type),
-				holdsHoleBeneath: graph.holesBeneath.contains(0, inRow: index),
+				typesDeclaredEscaping: spelled(unionFacts.typesDeclaredEscaping, of: index, type),
+				typesBeneath: spelled(unionFacts.typesBeneath, of: index, type),
+				holdsHoleBeneath: unionFacts.holesBeneath.contains(0, inRow: index),
 				holdsCaseBeneath: graph.casesBeneath.contains(0, inRow: index),
 				builtType: type(graph.builtTypes[index]),
 				isOnCycle: graph.graph.isOnCycle(index),
@@ -371,6 +396,7 @@ public struct TypeFactsReport: Sendable {
 			requiredAliasFulfilling = facts.requiredAliasFulfilling.map(\.spelledWithoutAny).sorted()
 			typesDeclaredEscaping = facts.typesDeclaredEscaping.map(\.asSource).sorted()
 			buildsInSendableFunction = facts.buildsInSendableFunction
+			isMadeSendableByClosingCall = facts.isMadeSendableByClosingCall
 			constructsWithHandWrittenMock = facts.constructsWithHandWrittenMock
 			callsSeam = facts.callsSeam
 			callsPublicMock = facts.callsPublicMock
@@ -387,6 +413,8 @@ public struct TypeFactsReport: Sendable {
 		public let requiredAliasFulfilling: [String]
 		public let typesDeclaredEscaping: [String]
 		public let buildsInSendableFunction: Bool
+		/// Whether the place's builder function is `@Sendable` only because a cycle is closed on it.
+		public let isMadeSendableByClosingCall: Bool
 		public let constructsWithHandWrittenMock: Bool
 		public let callsSeam: Bool
 		public let callsPublicMock: Bool
@@ -395,6 +423,8 @@ public struct TypeFactsReport: Sendable {
 
 	public struct Node: Sendable {
 		public let description: String
+		/// The node's declaration, spelled as a place spells it (`Place.declaration`): its type, then ` as ` and its property.
+		public let declaration: String
 		/// The node's kind (`TypeFactsKind`).
 		public let kind: String
 		/// How the node's type comes to exist (`TypeFactsConstruction`).
@@ -410,6 +440,8 @@ public struct TypeFactsReport: Sendable {
 		public let cycleKeyID: Int
 		/// The first other node of its cycle identity, or -1.
 		public let twin: Int
+		/// Whether the node's builder function is `@Sendable` (`TypeFactsGraph.buildsInSendableFunction`).
+		public let buildsInSendableFunction: Bool
 		/// The positions of the nodes its edges lead to, in edge order.
 		public let edges: [Int]
 		/// Each edge's facts, parallel to `edges`.
@@ -524,18 +556,29 @@ public struct TypeFactsReport: Sendable {
 	public let world: String
 	/// How many variants each node has, by node position.
 	public let variantCountsByNode: [Int]
+	/// Why the fill channel does not model each fill yet (`TypeFactsFillRefusal`), in the order of the world's fills, `nil`
+	/// where it does.
+	public let fillRefusals: [String?]
 	/// Each variant's node.
 	public let variantNodes: [Int]
 	/// Each variant's family (`VariantFamily`), spelled as its case.
 	public let variantFamilies: [String]
 	/// Per variant, whether a call builds its body inside a `@Sendable` function, folded over every call into it.
 	public let variantBuildsInSendableFunction: [Bool]
+	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`.
+	public let variantIsMadeSendableByClosingCall: [Bool]
+	/// Whether the fold of closing calls dropped a closing of a variant met again, which refuses the world's records.
+	public let dropsClosingOfVariantMetAgain: Bool
 	/// Per variant, the group of twins' variants one function serves that it is in, which share the mark of any family.
 	public let variantOneFunctionGroups: [Int?]
 	/// The variant each edge of a variant's node calls, in edge order.
 	public let variantCalls: [[Int]]
 	/// The variant each made-again call of a variant calls, in the order its node rebinds the members.
 	public let variantMadeAgainCalls: [[Int]]
+	/// The node of each member a variant makes again, in the order it rebinds them.
+	public let variantMadeAgain: [[Int]]
+	/// The label a variant rebinds each member of `variantMadeAgain` as.
+	public let variantMadeAgainLabels: [[String]]
 	/// Whether each variant is called by exactly one call, a made-again call counted, and off every cycle.
 	public let variantIsCalledOnce: [Bool]
 	/// The forms no parameter carries that the world's variants split on (`TypeFactsFormDebt`), by name, sorted.
@@ -543,11 +586,14 @@ public struct TypeFactsReport: Sendable {
 	/// For each call of each variant, in edge order, where each answer it hands comes from: `none`, `passedThrough`, or
 	/// `bound` with the answer's form.
 	public let variantCallSources: [[[String]]]
+	/// What answers each read of the root variant, in the root's read order, as `variantCallSources` spells a source: a
+	/// seam's parameter, or `none`.
+	public let rootSources: [String]
 	/// As `variantCallSources`, for each made-again call.
 	public let variantMadeAgainCallSources: [[[String]]]
 	/// The loop members whose parents' loops make different members again.
 	public let loopMembersSharedApart: [Int]
-	/// The parameters each variant's function takes for what its subtree reads from above (`TypeFactsWorld.parameters(of:)`).
+	/// The parameters each variant's function takes for what its subtree reads from above (`TypeFactsWorld.parameters(of:arrivals:in:)`).
 	public let variantParameters: [[String]]
 
 	/// The world read through its interface only, as text: what a consumer of the frozen accessors sees.
@@ -592,7 +638,7 @@ public struct TypeFactsReport: Sendable {
 			lines.append(line)
 			let madeAgainCalls = world.madeAgainCalls(of: variant)
 			if !madeAgainCalls.isEmpty {
-				lines.append("v\(index) makes again \(Array(madeAgainCalls)) sources [\(madeAgainCalls.indices.map { "\(world.sources(ofMadeAgainCall: $0 - madeAgainCalls.startIndex, of: variant).map(\.kind))" }.joined(separator: ", "))]")
+				lines.append("v\(index) makes again \(Array(world.madeAgain(of: variant))) as \(Array(madeAgainCalls)) sources [\(madeAgainCalls.indices.map { "\(world.sources(ofMadeAgainCall: $0 - madeAgainCalls.startIndex, of: variant).map(\.kind))" }.joined(separator: ", "))]")
 			}
 		}
 		return lines.joined(separator: "\n")

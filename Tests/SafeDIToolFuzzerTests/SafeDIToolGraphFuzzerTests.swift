@@ -405,6 +405,28 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func seamSmokeSeeds_reportGeneratedLineCounts_forEverySeedTheToolAccepts() async throws {
+		// One `seam-smoke-lines` line per smoke seed, in seed order: the lines of every file the tool generated for the
+		// graph, and of its mock files alone. Train heads compare these with their base's
+		// (`train-smoke-check.sh`), which catches a head that writes more code for a graph while every pinned count holds.
+		var report = [String]()
+		for result in try await seamSmokeResults.value.sorted(by: { $0.fixture.seed < $1.fixture.seed }) {
+			switch result.outcome {
+			case let .accepted(generatedFiles, _):
+				let lineCount = generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+				let mockLineCount = generatedFiles.filter { $0.key.contains("SafeDIMock") }.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+				#expect(lineCount > 0, "seed \(result.fixture.seed)")
+				report.append("seam-smoke-lines seed=\(result.fixture.seed) files=\(generatedFiles.count) lines=\(lineCount) mock-lines=\(mockLineCount)")
+			case .rejected:
+				report.append("seam-smoke-lines seed=\(result.fixture.seed) rejected")
+			}
+		}
+		#expect(report.count == Self.seamSmokeSeeds.count)
+		print(report.joined(separator: "\n"))
+	}
+
+	@Test
 	func seamSmokeKnownIssuesBeyondTheCorpus_listOnlySmokeSeedsBeyondTheCorpusOnce() {
 		let seeds = Self.seamSmokeKnownIssuesBeyondTheCorpus.flatMap(\.seeds)
 		#expect(seeds == seeds.sorted() && Set(seeds).count == seeds.count)
@@ -6929,7 +6951,20 @@ struct SafeDIToolGraphFuzzerTests {
 	private static func bindingMockWorldSwitches(_ body: () async throws -> Void) async throws {
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
 			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
-				try await body()
+				// Where the mocks call their homes, each module's layout of its mock worlds is observed, and its oracle's
+				// differences (`MockWorldsLayoutReport.differences`: the rows, the homes, and each root's candidacy from facts
+				// against its names) fail the run.
+				guard GraphFuzzerLongRunConfiguration.writesHomes else { return try await body() }
+				let (layoutStream, layoutContinuation) = AsyncStream.makeStream(of: [String].self)
+				try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { layoutContinuation.yield($0.differences) }) {
+					try await body()
+				}
+				layoutContinuation.finish()
+				var layoutDifferences = [String]()
+				for await differences in layoutStream {
+					layoutDifferences += differences
+				}
+				#expect(layoutDifferences == [], "The layout oracle of the mock worlds differs")
 			}
 		}
 	}
@@ -6937,27 +6972,11 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		// The runs of the tool in this process report each production root that reaches a cycle with its plan's bodies
-		// (`PlanBodiesObservation`): the report's last line counts those roots, those that hold a twin, which stay built
-		// per path, and the bodies their plans build. A graph is run several times, so the counts are of roots of runs.
-		let (planStream, planContinuation) = AsyncStream.makeStream(of: (bodyCount: Int, holdsTwin: Bool).self)
-		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { _, bodiesOfPlan, _, twinValues in
-			planContinuation.yield((bodiesOfPlan.count, !twinValues.isEmpty))
-		}) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
-				try await Self.bindingMockWorldSwitches {
-					try await longRun()
-				}
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
+			try await Self.bindingMockWorldSwitches {
+				try await longRun()
 			}
 		}
-		planContinuation.finish()
-		var (cyclicRootCount, twinRootCount, bodyCount) = (0, 0, 0)
-		for await plan in planStream {
-			cyclicRootCount += 1
-			twinRootCount += plan.holdsTwin ? 1 : 0
-			bodyCount += plan.bodyCount
-		}
-		GraphFuzzerReport(path: GraphFuzzerLongRunConfiguration.current?.reportPath).append("per-type-plan cyclic-roots=\(cyclicRootCount) twin-roots=\(twinRootCount) bodies=\(bodyCount)")
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -8179,7 +8198,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x313A025E26635184
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xB56D9ABC27F3DA4E
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -8753,7 +8772,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `seamKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let seamKnownIssues = addingLaidOutMockShapes(seeds: seamCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: seamBuilderSurfaceSeeds, to: seamKnownIssuesBesideBuilderSurface))
+	static let seamKnownIssues = addingSeamCreationOrderShapes(to: addingLaidOutMockShapes(seeds: seamCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: seamBuilderSurfaceSeeds, to: seamKnownIssuesBesideBuilderSurface)))
 
 	/// `seamKnownIssues` and `seamSmokeKnownIssuesBeyondTheCorpus`, with the smoke seeds beyond the seam corpus that fail
 	/// the builder surface, which the corpus's list, bounded by its size, cannot hold.
@@ -10098,14 +10117,43 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_049, 3_180, 3_577, 4_117, 4_428, 4_549, 4_603, 4_640,
-		4_781, 4_786, 4_795,
+		24, 168, 508, 991, 1_366, 1_447, 1_677, 1_857, 1_970, 2_013, 2_518, 2_553, 2_669, 3_049, 3_180, 3_577, 3_579, 3_584,
+		3_894, 4_117, 4_206, 4_428, 4_549, 4_567, 4_603, 4_640, 4_781, 4_783, 4_786, 4_795,
 	]
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid
 	/// out: 311's `T6` enters one back-edge of its cycle with its configuration's field and the other with a configuration
 	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`.
 	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 991]
+
+	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
+	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
+	/// siblings (gap A4), in shapes `DifferentialValueHoleFills` does not leave out of the comparison. 2.4.5 generates the
+	/// same code for these graphs' hole builds.
+	static let seamHoleFillCreationOrderReason = "A seam’s body builds a hole’s fill after its later siblings, once every value the hole’s builder is handed exists, as 2.4.5 does, so the hole build creates values in another order than its visible build and its inline build"
+
+	/// The seam corpus's seeds that show `seamHoleFillCreationOrderReason`, from the corpus of the seam line's freeze head.
+	static let seamHoleFillCreationOrderSeeds: [UInt64] = [627, 1_163, 1_320]
+
+	/// Why a seam corpus graph's seam build creates a value at another point than its inline build: the seam's call reads
+	/// the instance of a lazily built value the seam is handed, so the seam build creates it at the call, where the inline
+	/// build creates it where it is first read (gap A5). 2.4.5 generates the same code for these graphs' seam builds.
+	static let seamLazyInstanceAtCallCreationOrderReason = "A seam’s call reads the instance of a lazily built value it is handed, as 2.4.5 does, so the seam build creates that value at the call, where the inline build creates it where it is first read"
+
+	/// The seam corpus's seeds that show `seamLazyInstanceAtCallCreationOrderReason`, from the corpus of the seam line's
+	/// freeze head.
+	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_453]
+
+	/// `issues` with the seam corpus's creation-order shapes added, each documenting only differences of creation order,
+	/// combined with its seeds' other shapes.
+	private static func addingSeamCreationOrderShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
+		GraphFuzzerKnownIssue.adding(
+			.seamBuildsOtherValuesThanInline(containing: "at creation order"),
+			reason: seamLazyInstanceAtCallCreationOrderReason,
+			seeds: seamLazyInstanceAtCallCreationOrderSeeds,
+			to: GraphFuzzerKnownIssue.adding([.holeBuildsOtherValuesThanVisibleBuild(containing: "at creation order"), .seamBuildsOtherValuesThanInline(containing: "at creation order")], reason: seamHoleFillCreationOrderReason, seeds: seamHoleFillCreationOrderSeeds, to: issues),
+		)
+	}
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under

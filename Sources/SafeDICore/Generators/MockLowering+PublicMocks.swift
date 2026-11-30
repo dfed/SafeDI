@@ -20,10 +20,9 @@
 
 extension ScopeGenerator {
 	/// The public mock of `instantiable`, this root's mocked type, under `publicMockContext`. A mock that takes no parameter and builds nothing but the type is the `mock()` and `__safeDI_mock()` pair, whose
-	/// guard hashes its empty signature; a mock with a tree is lowered by the walk (`lowerMockRootWithTree(of:context:)`),
-	/// which hands its nodes to `publicMockWithTree`.
-	/// `worldRoot` is the mock root's world, where a test observes node records, which lay the tree's nodes out where they
-	/// can (`lowerMockRootWithTree(of:context:worldRoot:)`).
+	/// guard hashes its empty signature; a mock with a tree is lowered by the walk (`lowerMockRootWithTree(of:context:worldRoot:)`),
+	/// which hands its nodes to `publicMockWithTree`. `worldRoot` is the root of the mock root's world, where a test observes
+	/// node records, which lay the tree's nodes out where they can.
 	func lowerPublicMockRoot(of instantiable: Instantiable, publicMockContext: PublicMockContext, context: MockContext, worldRoot: MockWorldRoot?) async throws -> MockLowering.Result {
 		guard propertiesToGenerate.isEmpty,
 		      instantiable.dependencies.isEmpty,

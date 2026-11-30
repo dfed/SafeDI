@@ -48,12 +48,15 @@ enum CheckKnownIssues {
 	enum Check: String {
 		case unpassableCycleLabels = "UnpassableCycleLabelChecks"
 		case planFactsKey = "PlanFactsKeyChecks"
+		case nodeRecords = "NodeRecordsChecks"
 
 		/// Whether the check judges each root once, so that a listed root it judges without the issue is stale.
 		var judgesEachRootOnce: Bool {
 			switch self {
 			case .unpassableCycleLabels: true
 			case .planFactsKey: false
+			// Node records judge only roots whose records differ, so a passing root is never judged and no entry goes stale.
+			case .nodeRecords: false
 			}
 		}
 	}
@@ -73,6 +76,13 @@ enum CheckKnownIssues {
 			kind: "CYCLE-FUNCTION-PARAMETERS",
 			judged: ["mock of S1201_T1", "mock of Z1201_T1"],
 			reason: "2.4.5’s: a mock of S1201_T1 with no fill. T1 is built for anyT1Builder, an ErasedInstantiator of T2? to AnyT1 that T0 declares, and forwards t2: T2?; the facts find that T3, beneath it through t3Builder, takes anyT1Builder and t2, both beneath T1 and beneath nothing. TypeFactsUnpassableCycleLabels skips calls only inside a fill.",
+		),
+		// Owner: seam calls, whose seam call record fix deletes this entry on the next train.
+		Entry(
+			seed: 1_902,
+			check: .nodeRecords,
+			kind: "holdsCall",
+			reason: "Seam corpus: node records hold a seam call at root.t1Builder of S1902_Root0 and S1902_Root1 where the tree’s records hold none. Only the observer sees it: the generated text equals the tree’s and 2.4.5’s. The record comes back in line with loops’ redo of the seam call layout.",
 		),
 	]
 

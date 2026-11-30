@@ -80,6 +80,15 @@ final class ScopeRecord: Sendable {
 	let propertiesToGenerate: [PropertyToGenerate]
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
+	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
+	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
+	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
+	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// What the one fill of each case nested by type that the call fills binds, by the case's key
+	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
+	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
+	/// reading it over every route to a case costs a walk of the called seam's place graph.
+	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// See `Scope.fillReceivedProperties`.
 	let fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>]
 	/// See `Scope.fillLabelsReadOnlyIfAvailable`.
@@ -129,6 +138,29 @@ final class ScopeRecord: Sendable {
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
 		self.holeArguments = holeArguments
+		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
+		// the inner seams' readers nor the called seam's place query.
+		var filledPlaces = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in holeArguments {
+			filledPlaces.append(hole)
+		}
+		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
+		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
+		var placesByCaseKey = [String: [SeamSignature.Hole]]()
+		let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
+		for hole in filledPlaces {
+			if let labels = innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
+				labelsSomeInnerRouteLacksBySite[hole.site] = labels
+			}
+			if hole.enumPlace != nil {
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+			}
+		}
+		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
+		let placesQuery = placesByCaseKey.isEmpty ? nil : calledBuilders?.builtPlacesQuery
+		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
+			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+		}
 		fillReceivedProperties = scope.fillReceivedProperties
 		fillLabelsReadOnlyIfAvailable = scope.fillLabelsReadOnlyIfAvailable
 		propertiesToDeclare = scope.propertiesToDeclare
@@ -227,18 +259,41 @@ struct FrozenScopeMap {
 			}
 			firstKeyByScope[identifier] = entry
 		}
-		let keyedScopes = firstKeyByScope.values.map { entry in
+		// The sort compares positions over keys made once, never the entries themselves, which are costly to copy: each scope's
+		// concrete type is spelled once, two concrete types are compared for equality as the numbers of their groups, and a
+		// key is spelled only for a scope that shares its concrete type with another, the only ones whose keys are compared.
+		let firstEntries = Array(firstKeyByScope.values)
+		var groupByConcreteType = [TypeDescription: Int]()
+		var scopeCountByGroup = [Int]()
+		var groups = [Int]()
+		var concreteTypeOrders = [TypeDescription.ScopeOrderKey]()
+		groups.reserveCapacity(firstEntries.count)
+		concreteTypeOrders.reserveCapacity(firstEntries.count)
+		for entry in firstEntries {
 			let concreteType = entry.scope.instantiable.concreteInstantiable
-			return (concreteType: concreteType, concreteTypeOrder: TypeDescription.ScopeOrderKey(concreteType), keyOrder: TypeDescription.ScopeOrderKey(entry.key), scope: entry.scope)
-		}.sorted { lhs, rhs in
-			if lhs.concreteType == rhs.concreteType {
-				lhs.keyOrder.precedes(rhs.keyOrder)
+			if let group = groupByConcreteType[concreteType] {
+				groups.append(group)
+				scopeCountByGroup[group] += 1
 			} else {
-				lhs.concreteTypeOrder.precedes(rhs.concreteTypeOrder)
+				groupByConcreteType[concreteType] = scopeCountByGroup.count
+				groups.append(scopeCountByGroup.count)
+				scopeCountByGroup.append(1)
+			}
+			concreteTypeOrders.append(TypeDescription.ScopeOrderKey(concreteType))
+		}
+		// A scope alone in its group has no key to compare, so its place holds its concrete type's spelling, never read.
+		let keyOrders = firstEntries.indices.map { index in
+			scopeCountByGroup[groups[index]] > 1 ? TypeDescription.ScopeOrderKey(firstEntries[index].key) : concreteTypeOrders[index]
+		}
+		let sortedIndices = firstEntries.indices.sorted { lhs, rhs in
+			if groups[lhs] == groups[rhs] {
+				keyOrders[lhs].precedes(keyOrders[rhs])
+			} else {
+				concreteTypeOrders[lhs].precedes(concreteTypeOrders[rhs])
 			}
 		}
-		for (_, _, _, scope) in keyedScopes {
-			_ = id(of: scope)
+		for index in sortedIndices {
+			_ = id(of: firstEntries[index].scope)
 		}
 		var idByKey = [TypeDescription: ScopeID]()
 		for (key, scope) in entries {
@@ -608,8 +663,9 @@ extension TypeDescription {
 	}
 
 	/// A type with the spellings `precedesInScopeOrder` compares, spelled once, so that a sort of many types spells each
-	/// once rather than at every comparison. Held only for the sort that makes it.
-	struct ScopeOrderKey {
+	/// once rather than at every comparison. Held only for the sort that makes it, and a class, so that the sort
+	/// copies a reference where it reads one.
+	final class ScopeOrderKey {
 		init(_ type: TypeDescription) {
 			self.type = type
 			spellings = (withoutAny: type.withoutAny.asSource, asSource: type.asSource)

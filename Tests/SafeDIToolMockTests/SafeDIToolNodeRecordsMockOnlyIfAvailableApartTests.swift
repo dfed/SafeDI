@@ -1,0 +1,496 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// An internal mock root one of whose variants is called where the calls answer a receive only if available apart: a
+/// required receive, the mocked type’s own or one on a cycle, pins the label at some calls (`OnlyIfAvailableAnswers`),
+/// and the variant reads the mock root’s override, named apart in its own form or its optional
+/// (`NodeRecords+MockNamesApart.swift`), at the others. Each shape is laid out from its world’s node records, and its
+/// values equal those the mock’s walk builds, which writes what 2.4.5 writes.
+struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: [
+		Self.promotedDependencyBesidePin,
+		Self.pinnedPlaceWithFunctionBesidePromotedDependency,
+		Self.pinnedPlaceBeneathChildBesidePromotedDependency,
+		Self.pinnedPlaceBeneathChildBuiltAfterPromotedDependency,
+		Self.requiredReceiveOnSecondLap,
+		Self.requiredReceiveAbovePins,
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == shape.mockRoot }.map(\.isLaidOutFromNodeRecords) == [true], "\(shape.name)")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: (["\(shape.mockRoot).mock()"] + shape.laterProbes).map { DifferentialValueProbe($0) },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(shape.name): \(comparison.report)")
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The mocked type’s required receive pins its own `Leaf`, and the `Leaf` beneath the promoted `Source` reads the
+	/// token `Reader` requires.
+	private static let promotedDependencyBesidePin: OnlyIfAvailableApartShape = .init(
+		name: "promotedDependencyBesidePin",
+		mockRoot: "Screen",
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Instantiator<Token>, leaf: Leaf, source: Source) {
+			        self.token = token
+			        self.leaf = leaf
+			        self.source = source
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Instantiated let leaf: Leaf
+			    @Received let source: Source
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(reader: Reader, leaf: Leaf) {
+			        self.reader = reader
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// The mocked type’s required receive pins its own `Leaf`, which builds a child, so that its one function takes the
+	/// token, and the `Leaf` beneath the promoted `Source` reads the token `Reader` requires.
+	private static let pinnedPlaceWithFunctionBesidePromotedDependency: OnlyIfAvailableApartShape = .init(
+		name: "pinnedPlaceWithFunctionBesidePromotedDependency",
+		mockRoot: "Screen",
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Instantiator<Token>, leaf: Leaf, source: Source) {
+			        self.token = token
+			        self.leaf = leaf
+			        self.source = source
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Instantiated let leaf: Leaf
+			    @Received let source: Source
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(reader: Reader, leaf: Leaf) {
+			        self.reader = reader
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?, detail: Detail) {
+			        self.token = token
+			        self.detail = detail
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// The mocked type’s required receive pins the `Leaf`, which builds a child, beneath its own `Holder`, and the `Leaf`
+	/// beneath the promoted `Source` reads the token `Reader` requires.
+	private static let pinnedPlaceBeneathChildBesidePromotedDependency: OnlyIfAvailableApartShape = .init(
+		name: "pinnedPlaceBeneathChildBesidePromotedDependency",
+		mockRoot: "Screen",
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Instantiator<Token>, holder: Holder, source: Source) {
+			        self.token = token
+			        self.holder = holder
+			        self.source = source
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Instantiated let holder: Holder
+			    @Received let source: Source
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(reader: Reader, leaf: Leaf) {
+			        self.reader = reader
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?, detail: Detail) {
+			        self.token = token
+			        self.detail = detail
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// The mocked type’s required receive pins the `Leaf`, which builds a child, beneath its own `Holder`, declared after
+	/// the promoted `Source`, and the `Leaf` beneath the promoted `Source` reads the token `Reader` requires.
+	private static let pinnedPlaceBeneathChildBuiltAfterPromotedDependency: OnlyIfAvailableApartShape = .init(
+		name: "pinnedPlaceBeneathChildBuiltAfterPromotedDependency",
+		mockRoot: "Screen",
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(token: Instantiator<Token>, source: Source, holder: Holder) {
+			        self.token = token
+			        self.source = source
+			        self.holder = holder
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Received let source: Source
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(reader: Reader, leaf: Leaf) {
+			        self.reader = reader
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?, detail: Detail) {
+			        self.token = token
+			        self.detail = detail
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"Detail.swift": """
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init() {}
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// A required receive on a lazy cycle is above the receive only on the second lap, which calls the member’s one
+	/// function again, so that it reads the override as the first lap does.
+	private static let requiredReceiveOnSecondLap: OnlyIfAvailableApartShape = .init(
+		name: "requiredReceiveOnSecondLap",
+		mockRoot: "Root",
+		laterProbes: ["Root.mock(safeDIOverrides: .init(token_Token: Token())).aBuilder.instantiate().b.aBuilder.instantiate()"],
+		files: [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(leaf: Leaf, b: B) {
+			        self.leaf = leaf
+			        self.b = b
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let b: B
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(token: Instantiator<Token>, aBuilder: Instantiator<A>) {
+			        self.token = token
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"Token.swift": """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// A required receive above pins the receive at every lap while the mocked type’s own `Other` reads the override.
+	private static let requiredReceiveAbovePins: OnlyIfAvailableApartShape = .init(
+		name: "requiredReceiveAbovePins",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock(safeDIOverrides: .init(value_Draft: Draft())).nextBuilder.instantiate().screenBuilder.instantiate()"],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true) public final class Screen: Instantiable {
+			    @Instantiated let other: Other
+			    @Instantiated let nextBuilder: Instantiator<Next>
+			    public init(other: Other, nextBuilder: Instantiator<Next>) { self.other = other; self.nextBuilder = nextBuilder }
+			}
+
+			@Instantiable public final class Value: Instantiable { public init() {} }
+
+			public final class Draft {}
+
+			@Instantiable public final class Next: Instantiable {
+			    @Received let value: Value
+			    @Instantiated let detail: Detail
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    public init(value: Value, detail: Detail, screenBuilder: Instantiator<Screen>) { self.value = value; self.detail = detail; self.screenBuilder = screenBuilder }
+			}
+
+			@Instantiable public final class Detail: Instantiable {
+			    @Received(onlyIfAvailable: true) let value: Draft?
+			    public init(value: Draft?) { self.value = value }
+			}
+
+			@Instantiable public final class Other: Instantiable {
+			    @Received(onlyIfAvailable: true) let value: Draft?
+			    public init(value: Draft?) { self.value = value }
+			}
+			""",
+		],
+	)
+
+	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
+	/// root of the run.
+	private static func layingOutMockRoots<Output>(
+		filesToDelete: inout [URL],
+		_ body: (inout [URL]) async throws -> Output,
+	) async throws -> (Output, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
+}
+
+/// A fixture whose mock root’s calls answer a receive only if available apart.
+struct OnlyIfAvailableApartShape: Sendable, CustomTestStringConvertible {
+	let name: String
+	let mockRoot: String
+	/// Values the mock builds only when a builder it returns is called, such as a cycle’s second lap.
+	var laterProbes: [String] = []
+	let files: [String: String]
+
+	var testDescription: String {
+		name
+	}
+}

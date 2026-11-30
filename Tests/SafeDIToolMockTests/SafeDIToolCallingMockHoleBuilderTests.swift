@@ -266,9 +266,208 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		"""])
 	}
 
+	// MARK: Tests – work
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsEachRootEnumInWorkLinearInTheBuilders_whenCallOfPublicMockFillsManyHoleTypes() async throws {
+		// `Root`'s mock calls `F`'s public mock, which takes a builder for each of n hole types, and fills them all. Each enum
+		// and place case of the call's dispatchers asks for the root enum of its hole type's family: scanned for among the
+		// builders, that took work growing with n squared; looked up, it grows with n.
+		var workPerBuilder = [Double]()
+		for holeTypeCount in [20, 40, 80] {
+			let modules = Self.modulesOfCallFillingEveryHoleType(count: holeTypeCount)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .findingRootEnumOfAFamily {
+				work += counted.elementCount
+			}
+			workPerBuilder.append(Double(work) / Double(holeTypeCount))
+		}
+		#expect(workPerBuilder.allSatisfy { $0 > 0 })
+		#expect(workPerBuilder.allSatisfy { $0 <= workPerBuilder[0] * 1.1 }, "work per builder at 20, 40 and 80 hole types: \(workPerBuilder)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsCallsDispatchersOnce_whenRecordsOfFilledCallNameWhatTheyFound() async throws {
+		// Each time the records of a call of `F`'s public mock are made, they found its dispatchers once to claim their names
+		// and again to name them; they now name what they found.
+		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var findings = 0
+		var recordsMade = 0
+		for await counted in stream {
+			if counted.step == .findingDispatchersOfAFilledCall {
+				findings += counted.elementCount
+			} else if counted.step == .makingRecordsOfAFilledCall {
+				recordsMade += counted.elementCount
+			}
+		}
+		#expect(recordsMade > 0)
+		#expect(findings == recordsMade)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesRecordsOfFilledCallOncePerWorld_whenClaimRefusalAndPlaceEachReadThem() async throws {
+		// The call's claim, the refusal of its fills and its place each read the records of `Root`'s call of `F`'s public
+		// mock, which `Root`'s world makes once.
+		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var recordsMade = 0
+		for await counted in stream where counted.step == .makingRecordsOfAFilledCall {
+			recordsMade += counted.elementCount
+		}
+		#expect(recordsMade == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesRecordsOfFilledCallOncePerModule_whenTwentyRootsMakeCallOfOneKey() async throws {
+		// Twenty mock roots each call `F`'s public mock and fill its three places with the same types: one key, whose call
+		// part the module makes once, in the first root's world, and every other root's world reads.
+		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 3)
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await Self.withMockSwitches(sharesMockWorlds: true) { [modules] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var recordsMade = 0
+		for await counted in stream where counted.step == .makingRecordsOfAFilledCall {
+			recordsMade += counted.elementCount
+		}
+		#expect(recordsMade == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsDeclareFillsNamesInPermutedOrders() async throws {
+		// The roots differ in everything outside the call's key: each declares, in its own order, values labeled as the
+		// call's fills and builders are. The part one root's world makes, which every root's call reads, writes what each
+		// world makes of its call alone, where the module shares no mock world.
+		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 3)
+		var files = [Bool: [String: String]]()
+		for sharesMockWorlds in [true, false] {
+			let output = try await Self.withMockSwitches(sharesMockWorlds: sharesMockWorlds) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+			}
+			files[sharesMockWorlds] = output.modules["App"]?.generatedFiles
+		}
+		#expect(files[true] != nil)
+		#expect(files[true] == files[false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsPassOnePlaceUpAndFillAnother() async throws {
+		// Each root passes `F`'s place of `Api0` up, which no type of `App` fulfills, and fills its place of `Api1`: the
+		// call's key holds a place passed up before a fill, and the part one root's world makes writes what each world makes.
+		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 2, holeTypesPassedUp: 1)
+		var files = [Bool: [String: String]]()
+		for sharesMockWorlds in [true, false] {
+			let output = try await Self.withMockSwitches(sharesMockWorlds: sharesMockWorlds) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+			}
+			files[sharesMockWorlds] = output.modules["App"]?.generatedFiles
+		}
+		#expect(files[true] != nil)
+		#expect(files[true] == files[false])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `F`, in module `Feat`, with a public mock, instantiating one value of each of `count` protocols of module `Base`; a
+	/// mock root of module `App` that instantiates `F`, beside a fulfilling type of each protocol.
+	private static func modulesOfCallFillingEveryHoleType(count: Int) -> [ModuleFixture] {
+		let holeTypes = 0..<count
+		let protocols = holeTypes.map { "public protocol Api\($0): Sendable {}" }.joined(separator: "\n")
+		let parameters = holeTypes.map { "api\($0): any Api\($0)" }.joined(separator: ", ")
+		let assignments = holeTypes.map { "\n        self.api\($0) = api\($0)" }.joined()
+		let properties = holeTypes.map { "\n    @Instantiated let api\($0): any Api\($0)" }.joined()
+		let fulfillers = holeTypes.map { "\n\n@Instantiable(fulfillingAdditionalTypes: [(any Api\($0)).self])\npublic struct Live\($0): Api\($0), Instantiable {\n    public init() {}\n}" }.joined()
+		return [
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: ["BaseTypes.swift": "import SafeDI\n\n\(protocols)"]),
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": "import Base\nimport SafeDI\n\n@Instantiable(generateMock: .public)\npublic struct F: Instantiable {\n    init(\(parameters)) {\(assignments)\n    }\n\(properties)\n}",
+			], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": "import Base\nimport Feat\nimport SafeDI\(fulfillers)\n\n@Instantiable(generateMock: true)\npublic struct Root: Instantiable {\n    public init(f: F) {\n        self.f = f\n    }\n\n    @Instantiated let f: F\n}",
+			], dependencies: ["Base", "Feat"]),
+		]
+	}
+
+	/// Runs `body` with mock roots laid out from node records and filled calls recorded, the module sharing its mock worlds
+	/// or not, pinned so that a sweep's switch cannot move it.
+	private static func withMockSwitches<Result>(sharesMockWorlds: Bool, _ body: () async throws -> Result) async throws -> Result {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+					try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+						try await body()
+					}
+				}
+			}
+		}
+	}
+
+	/// `F`, in module `Feat`, with a public mock, instantiating one value of each of `holeTypeCount` protocols of module
+	/// `Base`; and `rootCount` mock roots of module `App` that each instantiate `F`, beside a fulfilling type of each
+	/// protocol but the first `holeTypesPassedUp`, whose places each call passes up. Each root also instantiates `Live`
+	/// values labeled as `F`'s fills and their builders are, each root in an order of its own.
+	private static func modulesOfRootsCallingMockFillingEveryHoleType(rootCount: Int, holeTypeCount: Int, holeTypesPassedUp: Int = 0) -> [ModuleFixture] {
+		let holeTypes = 0..<holeTypeCount
+		let filledHoleTypes = holeTypesPassedUp..<holeTypeCount
+		let protocols = holeTypes.map { "public protocol Api\($0): Sendable {}" }.joined(separator: "\n")
+		let parameters = holeTypes.map { "api\($0): any Api\($0)" }.joined(separator: ", ")
+		let assignments = holeTypes.map { "\n        self.api\($0) = api\($0)" }.joined()
+		let properties = holeTypes.map { "\n    @Instantiated let api\($0): any Api\($0)" }.joined()
+		let fulfillers = filledHoleTypes.map { "\n\n@Instantiable(fulfillingAdditionalTypes: [(any Api\($0)).self])\npublic struct Live\($0): Api\($0), Instantiable {\n    public init() {}\n}" }.joined()
+		// The labels a root declares beside `f`: those of `F`'s fills and of their builders.
+		let labels = filledHoleTypes.flatMap { holeType in ["api\(holeType)", "api\(holeType)Builder"].map { label in (label: label, type: "Live\(holeType)") } }
+		let roots = (0..<rootCount).map { index in
+			// Each root's own order: the labels rotated by its index, reversed for every other root.
+			let rotated = Array(labels[index % labels.count..<labels.count] + labels[0..<index % labels.count])
+			let declared = [(label: "f", type: "F")] + (index.isMultiple(of: 2) ? rotated : rotated.reversed())
+			let initializerParameters = declared.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+			let initializerAssignments = declared.map { "\n        self.\($0.label) = \($0.label)" }.joined()
+			let rootProperties = declared.map { "\n    @Instantiated let \($0.label): \($0.type)" }.joined()
+			return "\n\n@Instantiable(generateMock: true)\npublic struct Root\(index): Instantiable {\n    public init(\(initializerParameters)) {\(initializerAssignments)\n    }\n\(rootProperties)\n}"
+		}.joined()
+		return [
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: ["BaseTypes.swift": "import SafeDI\n\n\(protocols)"]),
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": "import Base\nimport SafeDI\n\n@Instantiable(generateMock: .public)\npublic struct F: Instantiable {\n    init(\(parameters)) {\(assignments)\n    }\n\(properties)\n}",
+			], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": "import Base\nimport Feat\nimport SafeDI\(fulfillers)\(roots)",
+			], dependencies: ["Base", "Feat"]),
+		]
+	}
 
 	/// `Root`, in module `App`, instantiates `F`, whose public mock module `Feat` generates, and `F` instantiates `api`,
 	/// which only `App`'s `Live` fulfills: `Root`'s mock calls `F`'s and fills `api` with `Live`.

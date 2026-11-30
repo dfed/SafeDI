@@ -90,6 +90,54 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesSeamTheRebinding_whenSeamReceivesErasedInstantiatorOnlyIfAvailableInsideCallersLoop() async throws {
+		// As above, with `screenBBuilder` an erased instantiator and `ScreenB` a seam whose call makes `screenABuilder`
+		// again: `Root` declares `screenBBuilder` after `screenABuilder`, and `Detail` receives it only if available, so a
+		// call of `ScreenA` passing `nil` would compile and hand over a wrong value where it passes the `screenBBuilder`
+		// that `screenABuilder`'s function makes again.
+		let feature = [
+			"public protocol Opened {}",
+			seamFixtureType(named: "Detail", declarations: ["@Received(onlyIfAvailable: true) let screenBBuilder: ErasedInstantiator<(), any Opened>?"]),
+			seamFixtureType(named: "ScreenA", isSeam: true, declarations: ["@Instantiated let detail: Detail"]),
+			seamFixtureType(named: "Info", declarations: ["@Received let screenABuilder: Instantiator<ScreenA>"]),
+			seamFixtureType(named: "ScreenB", isSeam: true, declarations: ["@Instantiated let info: Info"], conformances: ", Opened"),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", #"@Instantiated(fulfilledByType: "ScreenB") let screenBBuilder: ErasedInstantiator<(), any Opened>"#])
+		let modules = Self.modules(feature: feature, app: [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_screenABuilder() -> ScreenA {
+			            let screenBBuilder = ErasedInstantiator<(), any Opened>(__safeDI_screenBBuilder)
+			            _ = ScreenA.__safeDI_ScreenA_3FCB6D2D20A7C168.self\(Self.callComment(module: "Feature"))
+			            return ScreenA(__safeDI_screenBBuilder: screenBBuilder)
+			        }
+			        let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			        func __safeDI_screenBBuilder() -> ScreenB {
+			            let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			            _ = ScreenB.__safeDI_ScreenB_9580293D15CB6613.self\(Self.callComment(module: "Feature"))
+			            return ScreenB(__safeDI_screenABuilder: screenABuilder)
+			        }
+			        let screenBBuilder = ErasedInstantiator<(), any Opened>(__safeDI_screenBBuilder)
+			        self.init(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder)
+			    }
+			}
+			""",
+		])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: inlineFixture(feature), app: [root]), probes: [
+			DifferentialValueProbe("Root()"),
+			DifferentialValueProbe("Root().screenABuilder.instantiate().detail.screenBBuilder?.instantiate()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillReadsCallersRebinding_whenFillReceivesInstantiatorOfCallersLoop() async throws {
 		// `DefaultWidget`, which fills `ScreenA`'s `widget`, receives `screenBBuilder`, and `ScreenB` requires
 		// `screenABuilder`: inline, the two instantiators of `Root` are a loop. The fill is declared inside
@@ -2313,6 +2361,74 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(generatedFiles, try ["App.swift": Self.expectedScreenRootFile(edges: edges, units: [Array(1..<screenCount), [0]], output: output, rootGeneratesMock: rootGeneratesMock)])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenOnlyLaterLoopMemberHoldsHole() async throws {
+		// The loop of `generate_bindsLaterMembersPayloadBeforeLoop_whenOnlyLaterLoopMemberHoldsHole`, too small for a box:
+		// node records bind `bBuilder`'s payload before `aBuilder`'s function, the loop's first, as the tree does, so `Flow`'s
+		// own root is laid out from them.
+		let feature = [
+			"public protocol Widget {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated let mark: Mark", "@Received let aBuilder: Instantiator<A>", "@Instantiated let widget: any Widget"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+		]
+		let fulfillers = [Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received let mark: Mark"])]
+		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenSeamTakesDeferredParameterOfReceivedFunctionsName() async throws {
+		// The seam of `generate_namesReceivedFunctionApart_whenSeamTakesDeferredParameterOfItsName`: node records name the
+		// `_received` function apart from the deferred parameter the seam binds, as the tree does.
+		let feature = [
+			seamFixtureType(named: "Session", declarations: []),
+			seamFixtureType(named: "Thing", declarations: []),
+			seamFixtureType(named: "Other", declarations: ["@Received let screenBuilder_received: Thing"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+			seamFixtureType(named: "Detail", declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Step", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let other: Other"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenBuilder_received: Thing", "@Instantiated let flow: Flow"])
+		let modules = Self.modules(feature: feature, app: [root])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsSeamsOwnRootOnTree_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
+		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. A record of a member is
+		// shared by every parent that builds it, so it cannot leave its payloads to the loop under one parent only: `Flow`'s
+		// own root keeps the tree's layout, refused as a boxed loop, until a member's record is made per parent.
+		let feature = [
+			"public protocol Widget {}",
+			"public protocol Gadget {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received let bBuilder: Instantiator<B>", "@Instantiated let widget: any Widget"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated let mark: Mark", "@Received let aBuilder: Instantiator<A>", "@Instantiated let gadget: any Gadget"]),
+			seamFixtureType(named: "Other", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
+		]
+		let fulfillers = [
+			Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received let mark: Mark"]),
+			Self.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received let mark: Mark"]),
+		]
+		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == ["builderLoopBoxed"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
 	// MARK: Private
 
 	/// The feature module of a seam, `Flow`, declared with `generateDependencyTree: true` and `seamAttributes`, whose `T4`
@@ -2531,6 +2647,25 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		}
 		lines += ["#endif", ""]
 		return generatedFileHeader + lines.joined(separator: "\n")
+	}
+
+	/// The reports of node records of `Flow`'s own root, laid out from them, in a run of `modules`. A seam's own root also
+	/// reports how its place graph's drafts differ from its places, which compares no records and is left out.
+	private static func flowReports(laidOutFrom modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> [NodeRecordsReport] {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Flow" && report.placesDraftDifferences == nil {
+			reports.append(report)
+		}
+		return reports
 	}
 
 	private static func modules(feature: [String], app: [String]) -> [ModuleFixture] {

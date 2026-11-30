@@ -31,6 +31,10 @@ enum ConstructionTarget: Hashable, Sendable {
 	case publicMockCall(TypeDescription, guard: CallGuard)
 	/// Nothing: an `@Instantiated(onlyIfAvailable: true)` property no production declaration fulfills, which is `nil`.
 	case unavailable
+	/// `target`'s function called with the comment that its type is incorrectly configured in place of any argument: a type
+	/// with no initializer, which the macro rejects (`Instantiable.incorrectlyConfiguredComment`), so the build reports the
+	/// macro's error rather than one of the generated code's. Its target is `.initializer` or `.instantiate`, never a call.
+	indirect case incorrectlyConfigured(ConstructionTarget)
 
 	/// The function the construction calls, spelled through `TypeDescription`: the concrete type itself for an
 	/// initializer, and the method as a member of the concrete type otherwise. `nil` for a target that constructs nothing.
@@ -46,6 +50,8 @@ enum ConstructionTarget: Hashable, Sendable {
 			TypeDescription.nested(name: ReservedName.publicMockFunctionName, parentType: concreteType, generics: []).asSource
 		case .unavailable:
 			"nil"
+		case let .incorrectlyConfigured(target):
+			target.callee
 		}
 	}
 
@@ -55,7 +61,7 @@ enum ConstructionTarget: Hashable, Sendable {
 		switch self {
 		case let .publicMockCall(_, callGuard):
 			callGuard.spelled
-		case .initializer, .instantiate, .mock, .unavailable:
+		case .initializer, .instantiate, .mock, .unavailable, .incorrectlyConfigured:
 			nil
 		}
 	}
@@ -66,7 +72,7 @@ enum ConstructionTarget: Hashable, Sendable {
 		switch self {
 		case .publicMockCall:
 			true
-		case .initializer, .instantiate, .mock, .unavailable:
+		case .initializer, .instantiate, .mock, .unavailable, .incorrectlyConfigured:
 			false
 		}
 	}
@@ -79,6 +85,8 @@ enum ConstructionTarget: Hashable, Sendable {
 			"\(callee)(\(arguments))"
 		case .unavailable:
 			callee
+		case .incorrectlyConfigured:
+			"\(callee)(\(Instantiable.incorrectlyConfiguredComment))"
 		}
 	}
 }

@@ -402,6 +402,117 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesCycleMemberBuiltTwoWays_whenCycleIsEnteredFromRootAndFromBeneathIt() async throws {
+		// `Root` enters the cycle at `T0` and its `Entry` at `T2`. The records walk `T2` once, beneath `T1` inside `T0`'s
+		// function, where its builder closes on `T0` above it; beneath `Entry` nothing of the cycle is above, so the one
+		// place of `T2` would call a function no body there declares. The world keeps the walk until mocks have a per-type
+		// plan of their cycles.
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(t0Builder: Instantiator<T0>, entry: Entry) {
+					        self.t0Builder = t0Builder
+					        self.entry = entry
+					    }
+
+					    @Instantiated let t0Builder: Instantiator<T0>
+					    @Instantiated let entry: Entry
+					}
+					""",
+					"""
+					@Instantiable
+					public final class T0: Instantiable {
+					    public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
+					        self.t1Builder = t1Builder
+					        self.t2Builder = t2Builder
+					        self.t3Builder = t3Builder
+					    }
+
+					    @Instantiated let t1Builder: Instantiator<T1>
+					    @Instantiated let t2Builder: Instantiator<T2>
+					    @Instantiated let t3Builder: Instantiator<T3>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class T1: Instantiable {
+					    public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+					        self.t2Builder = t2Builder
+					        self.t3Builder = t3Builder
+					        self.t4Builder = t4Builder
+					    }
+
+					    @Instantiated let t2Builder: Instantiator<T2>
+					    @Instantiated let t3Builder: Instantiator<T3>
+					    @Instantiated let t4Builder: Instantiator<T4>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class T2: Instantiable {
+					    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>) {
+					        self.t3Builder = t3Builder
+					        self.t4Builder = t4Builder
+					        self.t0Builder = t0Builder
+					    }
+
+					    @Instantiated let t3Builder: Instantiator<T3>
+					    @Instantiated let t4Builder: Instantiator<T4>
+					    @Instantiated let t0Builder: Instantiator<T0>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class T3: Instantiable {
+					    public init(t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+					        self.t4Builder = t4Builder
+					        self.t0Builder = t0Builder
+					        self.t1Builder = t1Builder
+					    }
+
+					    @Instantiated let t4Builder: Instantiator<T4>
+					    @Instantiated let t0Builder: Instantiator<T0>
+					    @Instantiated let t1Builder: Instantiator<T1>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class T4: Instantiable {
+					    public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
+					        self.t0Builder = t0Builder
+					        self.t1Builder = t1Builder
+					        self.t2Builder = t2Builder
+					    }
+
+					    @Instantiated let t0Builder: Instantiator<T0>
+					    @Instantiated let t1Builder: Instantiator<T1>
+					    @Instantiated let t2Builder: Instantiator<T2>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Entry: Instantiable {
+					    public init(t2Builder: Instantiator<T2>) {
+					        self.t2Builder = t2Builder
+					    }
+
+					    @Instantiated let t2Builder: Instantiator<T2>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] != nil)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["cycleMemberBuiltTwoWays"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_onlyHandsThePlacesOn_whenTypeOnNoCycleIsBuiltBetweenAnEnteredPlaceAndACycleBeneathIt() async throws {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.porchFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in

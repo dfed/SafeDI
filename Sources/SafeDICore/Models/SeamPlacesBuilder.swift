@@ -77,7 +77,6 @@ struct SeamPlacesBuilder {
 		let siteOpensSendableFunction: Bool
 		var isPassedOnSendable = false
 		var calledCopyDeclarations = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
-		var uncarriedReplacedOnPathsToCalls = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
 		var reenteringCallDeclarations = UnionOfDistinct<SeamSignature.Hole.ReenteringCallDeclaration>()
 		var reenteringPlaceFields = UnionOfDistinct<SeamSignature.Hole.ReenteringPlaceField>()
 		var narrowestAccess: SeamSignature.Places.Case.Access?
@@ -193,7 +192,6 @@ struct SeamPlacesBuilder {
 		ofCase caseIndex: Int,
 		isPassedOnSendable: Bool,
 		calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
-		uncarriedReplacedOnPathsToCalls: [SeamSignature.Hole.UncarriedDeclaration],
 		reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration],
 		reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField],
 		access: SeamSignature.Places.Case.Access,
@@ -204,7 +202,6 @@ struct SeamPlacesBuilder {
 		}
 		cases[caseIndex].isPassedOnSendable = cases[caseIndex].isPassedOnSendable || isPassedOnSendable
 		cases[caseIndex].calledCopyDeclarations.add(calledCopyDeclarations)
-		cases[caseIndex].uncarriedReplacedOnPathsToCalls.add(uncarriedReplacedOnPathsToCalls)
 		cases[caseIndex].reenteringCallDeclarations.add(reenteringCallDeclarations)
 		cases[caseIndex].reenteringPlaceFields.add(reenteringPlaceFields)
 	}
@@ -346,7 +343,6 @@ struct SeamPlacesBuilder {
 					firstCasePresentingSamePlaces: firstCaseByCase[caseIndex] == caseIndex ? nil : firstCaseByCase[caseIndex],
 					isPassedOnSendable: draft.isPassedOnSendable,
 					calledCopyDeclarations: draft.calledCopyDeclarations.elements,
-					uncarriedReplacedOnPathsToCalls: draft.uncarriedReplacedOnPathsToCalls.elements,
 					reenteringCallDeclarations: draft.reenteringCallDeclarations.elements,
 					reenteringPlaceFields: draft.reenteringPlaceFields.elements,
 					namingRoute: namingRouteByCase[caseIndex] ?? [],
@@ -429,7 +425,7 @@ struct SeamPlacesBuilder {
 }
 
 /// The distinct elements added, in the order first added.
-private struct UnionOfDistinct<Element: Hashable> {
+struct UnionOfDistinct<Element: Hashable> {
 	private(set) var elements = [Element]()
 	private var seen = Set<Element>()
 

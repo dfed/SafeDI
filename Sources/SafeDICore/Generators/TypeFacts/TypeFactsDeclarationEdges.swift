@@ -34,13 +34,10 @@ extension TypeFactsDeclaration {
 	var edges: [Edge] {
 		guard key.leaf == .none else { return [] }
 		var edges = [Edge]()
-		// A mock root lists a property again where a promoted dependency's tree receives one it instantiates, and code is
-		// generated for the first listing alone (`ScopeGenerator.orderedPropertiesToGenerate`), so the second is no edge.
-		var instantiatedProperties = Set<Property>()
-		for (index, propertyToGenerate) in scope.propertiesToGenerate.enumerated() {
-			if case let .instantiated(property, _, _, _) = propertyToGenerate {
-				guard instantiatedProperties.insert(property).inserted else { continue }
-			}
+		// A mock root can list a property again, where a promoted scope receives one it instantiates, and the tree
+		// generates only the first child listing it (`ScopeGenerator.siblingGraph`), so the declaration's edges hold only that one.
+		var listedProperties = Set<Property>()
+		for (index, propertyToGenerate) in scope.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.listedProperty).inserted {
 			let target = switch propertyToGenerate {
 			case let .instantiated(property, child, erasedToConcreteExistential, propertyID):
 				TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
@@ -52,7 +49,7 @@ extension TypeFactsDeclaration {
 			edges.append(Edge(target: target, entry: Int32(index), filledHole: nil))
 		}
 		for case let (index, .fill(hole, child, fillContext)) in scope.holeArguments.enumerated() {
-			edges.append(Edge(target: TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: false, isFill: true), entry: Int32(index), filledHole: hole))
+			edges.append(Edge(target: TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true), entry: Int32(index), filledHole: hole))
 		}
 		return edges
 	}

@@ -33,9 +33,104 @@ enum GraphFuzzerRestoredHomes {
 		let declared = declaredHomes(in: files.keys.sorted().compactMap { files[$0] })
 		var restored = [String: String]()
 		for (name, text) in files {
-			restored[name] = restoring(text, claimsByType: claimsByType, declared: declared)
+			restored[name] = passingOverridesInPlace(restoring(text, claimsByType: claimsByType, declared: declared))
 		}
 		return restored
+	}
+
+	/// `text` with each local function of a `mock()` that takes its overrides as its last parameter, `safeDIOverrides`,
+	/// where every call of it in that `mock()` hands one read of the mock's overrides (`safeDIOverrides.t1Builder`),
+	/// reading that read in its body in place of the parameter, and its calls handing nothing for it; and an
+	/// instantiator whose closure only calls such a function with no argument made of the function itself. A home's
+	/// local functions take what they build from as a parameter, since the home is handed its configuration, while the
+	/// `mock()` without homes reads its overrides where it declares the function; the two build alike.
+	static func passingOverridesInPlace(_ text: String) -> String {
+		var lines = text.components(separatedBy: "\n")
+		var index = 0
+		while index < lines.count {
+			guard matches(mockMember, lines[index].trimmingCharacters(in: .whitespaces)), matches(mockName, lines[index]) else {
+				index += 1
+				continue
+			}
+			while index < lines.count, !lines[index].trimmingTrailingWhitespace.hasSuffix("{") {
+				index += 1
+			}
+			var end = index + 1
+			while end < lines.count, lines[end] != "    }" {
+				end += 1
+			}
+			guard end < lines.count else { return text }
+			let body = (try? overridesPassedInPlace(in: Array(lines[(index + 1)..<end]))) ?? Array(lines[(index + 1)..<end])
+			lines.replaceSubrange((index + 1)..<end, with: body)
+			index += body.count + 2
+		}
+		let joined = lines.joined(separator: "\n")
+		return zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
+	}
+
+	private static func overridesPassedInPlace(in body: [String]) throws -> [String] {
+		var body = body
+		var changed = true
+		while changed {
+			changed = false
+			// Each local function that takes overrides, by the lines it spans: a call inside one reads that function's
+			// overrides, not the mock's, so only the calls outside every such function decide a read.
+			var functions = [(start: Int, end: Int, header: NSTextCheckingResult)]()
+			for (start, line) in body.enumerated() {
+				guard let header = localFunctionWithOverrides.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
+				var end = start + 1
+				while end < body.count, body[end] != "        }" {
+					end += 1
+				}
+				guard end < body.count else { throw ClaimsDoNotFit.unexpected }
+				functions.append((start, end, header))
+			}
+			let outside = body.indices.filter { index in !functions.contains { $0.start <= index && index <= $0.end } }.map { body[$0] }.joined(separator: "\n")
+			for (start, end, header) in functions {
+				let line = body[start]
+				let name = (line as NSString).substring(with: header.range(at: 1))
+				// A function beneath it that takes overrides of its own would read the substituted name as its own.
+				guard !body[(start + 1)..<end].contains(where: { $0.contains("safeDIOverrides:") && $0.contains("func ") }), let read = singleOverridesArgument(ofCallsOf: name, in: outside) else { continue }
+				var parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
+				parameters.removeLast()
+				body[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: parameters.joined(separator: ", "))
+				for inner in (start + 1)..<end {
+					body[inner] = overridesParameter.stringByReplacingMatches(in: body[inner], range: NSRange(location: 0, length: (body[inner] as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: read))
+				}
+				let escapedRead = NSRegularExpression.escapedPattern(for: read)
+				let handedOverrides = expression("(\\b\(NSRegularExpression.escapedPattern(for: name))\\((?:[^()]|\\([^()]*\\))*?)(?:, )?safeDIOverrides: \(escapedRead)\\)")
+				body = body.map { handedOverrides.stringByReplacingMatches(in: $0, range: NSRange(location: 0, length: ($0 as NSString).length), withTemplate: "$1)") }
+				changed = true
+				break
+			}
+		}
+		return body
+	}
+
+	/// The one read of the mock's overrides every call of `name` in `text` hands as its last argument, `safeDIOverrides`;
+	/// `nil` where `text` calls it otherwise, hands two reads, or never calls it.
+	private static func singleOverridesArgument(ofCallsOf name: String, in text: String) -> String? {
+		let nsText = text as NSString
+		let calls = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(").matches(in: text, range: NSRange(location: 0, length: nsText.length))
+		var reads = Set<String>()
+		for call in calls {
+			var depth = 1
+			var position = call.range.location + call.range.length
+			let start = position
+			while position < nsText.length, depth > 0 {
+				let character = nsText.character(at: position)
+				if character == 40 {
+					depth += 1
+				} else if character == 41 {
+					depth -= 1
+				}
+				position += 1
+			}
+			guard depth == 0, let last = topLevelParts(of: nsText.substring(with: NSRange(location: start, length: position - 1 - start))).last, let read = overridesArgument.firstMatch(in: last, range: NSRange(location: 0, length: (last as NSString).length)) else { return nil }
+			reads.insert((last as NSString).substring(with: read.range(at: 1)))
+		}
+		guard reads.count == 1 else { return nil }
+		return reads.first
 	}
 
 	/// `text` with its homes put back; `text` itself where it declares no home and none of its `mock()`s calls one, or
@@ -121,7 +216,9 @@ enum GraphFuzzerRestoredHomes {
 			let order: [[String]]
 			let calls: [String]
 			let homes: [String: MockHomeClaims.Home]
-			if world.skip != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
+			// A `mock()` that is one call of its own type's home claims nothing more (`callsOwnHome`): the home's body is
+			// written out as the `mock()`'s, as for a world that recorded no claims.
+			if world.skip != true, world.callsOwnHome != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
 				(order, calls, homes) = (worldOrder, worldCalls, worldHomes)
 			} else if let ownHome = try ownHomeInlined(body, declared: declared) {
 				(body, order, calls, homes) = ownHome
@@ -371,6 +468,10 @@ enum GraphFuzzerRestoredHomes {
 	private static let homeHeader = expression(#"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$"#)
 	private static let extensionHeader = expression(#"^(?:\S+ )*extension (\S+) \{$"#)
 	private static let homeCall = expression(#"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)
+	private static let localFunctionWithOverrides = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\((.*safeDIOverrides: [^,]*)\) -> .+ \{$"#)
+	private static let overridesParameter = expression(#"(?<![\w.])safeDIOverrides(?![\w:])"#)
+	private static let overridesArgument = expression(#"^safeDIOverrides: (safeDIOverrides(?:\.\w+)+)$"#)
+	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?Instantiator<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
 	private static let ownHomeCall = expression(#"^        return ([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\(safeDIOverrides: \.init\((.*)\)\)$"#)
 	private static let forwardedField = expression(#"^(\w+): safeDIOverrides\.\1$"#)
 	private static let unconfiguredBuild = expression(#"^        (?:return )?if let safeDIBuilder = safeDIOverrides\.safeDIBuilder \{ safeDIBuilder\(.*\) \} else \{ (.*) \}$"#)

@@ -107,30 +107,105 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		}
 	}
 
-	// MARK: Inline tree
+	// MARK: Inline world
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsNoInlineTreeOfSeam_whenSeamsTreeReceivesEachLabelItDeclaresInOneForm() async throws {
+	mutating func generate_buildsNoInlineWorldOfSeam_whenSeamsTreeReceivesEachLabelItDeclaresInOneForm() async throws {
 		// `Reader` and `LiveApi` receive `tag` in one form, which one parameter always carries, so `App` learns from the
-		// scopes alone that `Hub`'s tree holds no label to report, and builds no generator of it.
-		let inlineTrees = try await inlineTreesOfForeignSeams(
+		// scopes alone that `Hub`'s inline world holds no label to report, and builds no world of it.
+		let inlineWorlds = try await inlineWorldsOfForeignSeams(
 			readerReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 			liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 		)
-		#expect(inlineTrees == [])
+		#expect(inlineWorlds == [])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsInlineTreeOfSeam_whenSeamsTreeReceivesLabelItDeclaresInTwoForms() async throws {
+	mutating func generate_buildsInlineWorldOfSeam_whenSeamsTreeReceivesLabelItDeclaresInTwoForms() async throws {
 		// `Reader` requires `tag: LazilyInstantiated<Tag>` and `LiveApi` receives `tag: Tag?`: two forms of a label `B`
-		// declares, which only the tree's generators can judge, so `App` builds `Hub`'s tree, once.
-		let inlineTrees = try await inlineTreesOfForeignSeams(
+		// declares, which only the facts of `Hub`'s inline world can judge, so `App` builds that world, once.
+		let inlineWorlds = try await inlineWorldsOfForeignSeams(
 			readerReceive: "@Received public let tag: LazilyInstantiated<Tag>",
 			liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
 		)
-		#expect(inlineTrees == ["App: Hub"])
+		#expect(inlineWorlds == ["App: Hub"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsFillAboveCycleFunctionInItsPlace_whenCallBeneathClosesOnMemberAboveTheFill() async throws {
+		// `Root` builds `Hub` through `hubBuilder`, and `App` fills `A`'s `api` with `LiveApi`, which opens `Join`; `Join` and
+		// `Join2` open each other, and `B`, beneath `Join`, builds `hubBuilder` again, so the fill is on the cycle through
+		// `Hub`. No call beneath `Join`'s function builds `LiveApi` again, yet `B`'s call, which closes on `Hub` above the
+		// fill, reenters it, so the place of `Join`'s function keeps the fill above it as the tree does.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Tag", declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received public let tag: Tag"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "Join", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let join2Builder: Instantiator<Join2>", "@Instantiated public let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "Join2", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let joinBuilder: Instantiator<Join>"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let aBuilder: Instantiator<A>"]),
+		]
+		let app = [
+			seamFixtureType(named: "LiveApi", declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag?", "@Instantiated public let joinBuilder: Instantiator<Join>"], conformances: ", Api")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hubBuilder: Instantiator<Hub>"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (factsLines: [String], todaysTreeLines: [String]).self)
+		var filesToDelete = filesToDelete
+		try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, _, _, factsLines, todaysTreeLines in
+			if root == "Root" {
+				continuation.yield((factsLines, todaysTreeLines))
+			}
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		self.filesToDelete = filesToDelete
+		continuation.finish()
+		var observations = [(factsLines: [String], todaysTreeLines: [String])]()
+		for await observation in stream {
+			observations.append(observation)
+		}
+		#expect(observations.count == 1)
+		#expect(observations.map(\.factsLines) == observations.map(\.todaysTreeLines))
+		#expect(observations.first?.factsLines.first?.hasPrefix("Join for joinBuilder: Instantiator<Join> beneath [Hub for hubBuilder: Instantiator<Hub>, LiveApi for api: any Api] takes tag: Tag from Join2.tag: Tag at ") == true)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersOfBuildersInsideCycleDoubleThePaths() async throws {
+		// `A` builds `left` and `right`, the two builders of the first layer, and each builder of a layer builds both of the
+		// next, the last building `B`, which builds `A` again: every layer is inside the function the cycle closes on, and
+		// the paths to `B` double with each layer. The function's body visits each declaration once, and a builder of a
+		// layer, which no call beneath it builds again, is no place of a function, nor part of one beneath it. Keyed by
+		// every member of the cycle above it and walked along every path, the work grew with the paths.
+		var workByLayerCount = [Int]()
+		for layerCount in [4, 6, 8, 10] {
+			let modules = Self.modules(
+				readerReceive: "@Received public let tag: LazilyInstantiated<Tag>",
+				liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
+				layerCount: layerCount,
+			)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work += counted.elementCount
+			}
+			workByLayerCount.append(work)
+		}
+		#expect(workByLayerCount == [120, 156, 192, 228])
 	}
 
 	// MARK: Accepted
@@ -335,7 +410,9 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	/// `Feature`, in package `Shop`, whose `Reader` receives `tag` as `readerReceive` declares it, and `App`, in package
 	/// `Other`, which declares `LiveApi`, receiving `tag` as `liveApiReceive` declares it, and `Root`. With
 	/// `fulfillerInFeature`, `Feature` declares `LiveApi` instead, so no hole is left and `Hub`'s tree is built inline.
-	private static func modules(readerReceive: String, liveApiReceive: String, fulfillerInFeature: Bool = false) -> [ModuleFixture] {
+	/// With `layerCount` layers, `A` builds the two builders of the first layer, `left` and `right`, in place of `bBuilder`,
+	/// each builder of a layer builds both of the next, and those of the last build `B`.
+	private static func modules(readerReceive: String, liveApiReceive: String, fulfillerInFeature: Bool = false, layerCount: Int = 0) -> [ModuleFixture] {
 		let tag = """
 		@Instantiable
 		public final class Tag: Instantiable {
@@ -349,11 +426,16 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			"public protocol Api {}",
 			tag,
 			seamFixtureType(named: "Reader", declarations: [readerReceive]),
-			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api", "@Instantiated public let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"] + Self.builders(ofLayer: 1, layerCount: layerCount)),
 			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
 		]
 		var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])]
+		for layer in stride(from: 1, through: layerCount, by: 1) {
+			for side in ["Left", "Right"] {
+				feature.append(seamFixtureType(named: "Layer\(layer)\(side)", declarations: Self.builders(ofLayer: layer + 1, layerCount: layerCount)))
+			}
+		}
 		if fulfillerInFeature {
 			feature.append(liveApi(liveApiReceive))
 		} else {
@@ -366,6 +448,12 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	}
 
 	private static let stamp = DifferentialValueCreationStamp.property(counterNamed: "Counter")
+
+	/// What a scope above `layer` builds: both builders of the layer, or `bBuilder` past the last.
+	private static func builders(ofLayer layer: Int, layerCount: Int) -> [String] {
+		guard layer <= layerCount else { return ["@Instantiated public let bBuilder: Instantiator<B>"] }
+		return ["@Instantiated public let left: Instantiator<Layer\(layer)Left>", "@Instantiated public let right: Instantiator<Layer\(layer)Right>"]
+	}
 
 	/// Expects the build with `LiveApi` in `App` to generate `featureFile` and `appFile`, to compile, and to construct the
 	/// values the same graph builds with `LiveApi` in `Feature`, where no hole is left: the `A` `Hub` builds, and the one its
@@ -397,16 +485,16 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		)
 	}
 
-	/// The inline trees of other modules' seams that the runs of the build with `LiveApi` in `App` build, each as the
+	/// The inline worlds of other modules' seams that the runs of the build with `LiveApi` in `App` build, each as the
 	/// run's module and the seam's type, in order.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func inlineTreesOfForeignSeams(readerReceive: String, liveApiReceive: String) async throws -> [String] {
+	private mutating func inlineWorldsOfForeignSeams(readerReceive: String, liveApiReceive: String) async throws -> [String] {
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 		let modules = Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive)
 		var filesToDelete = filesToDelete
 		try await GenerationLayerObservation.$observer.withValue(TaskLocalFunction { runModuleName, layer in
 			switch layer {
-			case let .inlineTreeOfForeignSeam(type):
+			case let .inlineWorldOfForeignSeam(type):
 				continuation.yield("\(runModuleName ?? "nil"): \(type.asSource)")
 			case .seamSignatures, .accessProof, .dependencyTree, .mockScopes:
 				break
@@ -416,11 +504,11 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		}
 		self.filesToDelete = filesToDelete
 		continuation.finish()
-		var inlineTrees = [String]()
-		for await inlineTree in stream {
-			inlineTrees.append(inlineTree)
+		var inlineWorlds = [String]()
+		for await inlineWorld in stream {
+			inlineWorlds.append(inlineWorld)
 		}
-		return inlineTrees
+		return inlineWorlds
 	}
 
 	/// Expects the build with `LiveApi` in `App` to throw `diagnostics` in `App`, and the same graph with `LiveApi` in

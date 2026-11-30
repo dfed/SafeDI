@@ -418,6 +418,8 @@ func executeSafeDIToolMultiModuleTest(
 	// respelled, so only runs over module info files have the twin.
 	let comparesUnobservedRun = integration == .moduleInfo && moduleInfoOverrides.isEmpty
 	var outputs = [String: ModuleTestOutput]()
+	// The homes each module's mocks call, recorded with its outputs (`ExpectationRecording.homeClaims(of:among:)`).
+	var homeClaimsByModuleName = [String: [String: MockHomeClaims]]()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
 	for module in writtenModules {
@@ -608,9 +610,16 @@ func executeSafeDIToolMultiModuleTest(
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
 			// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 			let lastSettlingPassPlaces = LastSettlingPassPlaces()
+			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: MockHomeClaimsObservation.observer)
+				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				await lastSettlingPassPlaces.recordMismatches()
+				homeClaimsContinuation.finish()
+				for await claimsByType in homeClaimsStream {
+					for (type, claims) in claimsByType {
+						homeClaimsByModuleName[moduleName, default: [:]][type.asSource] = claims
+					}
+				}
 			} catch {
 				await lastSettlingPassPlaces.recordMismatches()
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
@@ -697,7 +706,7 @@ func executeSafeDIToolMultiModuleTest(
 			let moduleName = module.fixture.name
 			let output = outputs[moduleName]
 			for (fileName, content) in (output?.generatedFiles ?? [:]).sorted(by: { $0.key < $1.key }) {
-				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content))
+				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content, homeClaims: ExpectationRecording.homeClaims(of: content, among: homeClaimsByModuleName[moduleName] ?? [:])))
 			}
 			if let dotTree = output?.dotTree {
 				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: ExpectationRecording.dotTreeOutputName, content: dotTree))
@@ -906,13 +915,15 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// Whether node records lay a root out, and whether mocks write homes, is no observer but the mode the observed run
-		// generated in, a test's or the sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`,
+		// Whether node records lay a root out, whether they record filled calls, and whether mocks write homes, is no
+		// observer but the mode the observed run generated in, a test's or the sweep's switch's
+		// (`NodeRecordsChecks.laysOutMockRoots`, `NodeRecordsChecks.recordsFilledCalls`,
 		// `MockBuilderHomesObservation.writesHomes`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = MockBuilderHomesObservation.writesHomes
+		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -934,6 +945,11 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
 						try await generate()
 					}
 				}

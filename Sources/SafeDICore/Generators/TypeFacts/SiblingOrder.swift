@@ -70,28 +70,38 @@ struct TypeFactsReceives: Sendable {
 	/// `requiredReceivedProperties` holds them: the fold of `required` along every edge, fill edges included. Sibling
 	/// order reads `required`, whose fold leaves fills out.
 	let requiredIncludingFills: BitRows
-	/// For each fill edge, by its position among the graph's edges, what the fill binds from the site's scope struct
-	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:innerScopeReaders:handedMemoByLabel:)`), each property with its
-	/// optional forms: all of it, and the part that hides the fill's reads from the caller. `nil` in a world without
-	/// fills.
-	let fillStructRows: (bound: BitRows, hiddenFromCaller: BitRows)?
+	/// The rows only a world with fills holds, `nil` in a world without: for each fill edge, by its position among the
+	/// graph's edges, what the fill binds from the site's scope struct
+	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:handedMemoByLabel:)`), each
+	/// property with its optional forms, all of it and the part that hides the fill's reads from the caller; and for each
+	/// node, what its subtree receives only if available from above it with the receives inside fills counted, along fill
+	/// edges as `requiredIncludingFills` folds them, which `receivedIncludingFills(inRow:)` reads.
+	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
 	let requiredAliasFulfilling: BitRows
+
+	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
+	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
+	/// fills. In increasing ID order, each once.
+	func receivedIncludingFills(inRow node: Int) -> [Int32] {
+		guard let fillRows else { return received.columns(inRow: node) }
+		return Array(Set(requiredIncludingFills.columns(inRow: node) + fillRows.onlyIfAvailableIncludingFills.columns(inRow: node))).sorted()
+	}
 
 	/// The properties a fill binds from the site's scope struct along `edge`, in increasing ID order: none along an edge
 	/// that is no fill's.
 	func boundFromScopeStruct(atEdge edge: Int) -> [Int32] {
-		fillStructRows?.bound.columns(inRow: edge) ?? []
+		fillRows?.bound.columns(inRow: edge) ?? []
 	}
 
 	/// Those of `boundFromScopeStruct(atEdge:)` that hide the fill's reads of them from the caller, which the fold
 	/// including fills leaves out along the edge.
 	func hiddenFromCaller(atEdge edge: Int) -> [Int32] {
-		fillStructRows?.hiddenFromCaller.columns(inRow: edge) ?? []
+		fillRows?.hiddenFromCaller.columns(inRow: edge) ?? []
 	}
 
 	var wordCount: Int {
-		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillStructRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
+		received.wordCount + required.wordCount + requiredIncludingFills.wordCount + (fillRows.map { $0.bound.wordCount + $0.hiddenFromCaller.wordCount + $0.onlyIfAvailableIncludingFills.wordCount } ?? 0) + onlyIfAvailableUnwrapped.wordCount + requiredAliasFulfilling.wordCount
 	}
 }
 

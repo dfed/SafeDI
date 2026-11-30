@@ -19,28 +19,17 @@
 // SOFTWARE.
 
 import SafeDICore
-import Testing
 
-/// Checks, for every production root that reaches a cycle, that the bodies its plan marks `@Sendable` are the bodies
-/// the type key lays out as `@Sendable`: the two are computed apart until one of them is removed.
-enum PlanSendableChecks {
-	/// Runs `operation` while comparing the two, handing each comparison to `enclosingObserver` too, and records an issue
-	/// for each root whose plan and layout mark other bodies.
-	static func comparing<Result>(
-		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ marksOfPlan: [Bool], _ familyOfLayout: [Bool]) -> Void>?,
-		_ operation: () async throws -> Result,
-	) async throws -> Result {
-		try await PlanSendableObservation.$observer.withValue(TaskLocalFunction { root, marksOfPlan, familyOfLayout in
-			if marksOfPlan != familyOfLayout {
-				Issue.record(Comment(rawValue: """
-				The plan of \(root) marks other bodies `@Sendable` than the type key lays out so:
-				plan: \(marksOfPlan)
-				layout: \(familyOfLayout)
-				"""))
-			}
-			enclosingObserver?(root, marksOfPlan, familyOfLayout)
-		}) {
-			try await operation()
+extension SeamComposedBuildersComparison.Parts {
+	/// The bytes a `.safedi` file writes for each part of a signature these parts store, for the composed gate
+	/// (`SeamComposedBuildersChecks`), which compares the two shapings as a reader of the file would. `public` for the test
+	/// support target, which imports the library without `@testable`.
+	public var storedBytes: (holes: [UInt8], builders: [UInt8], scopeEnums: [UInt8]) {
+		func bytes(of value: some BinaryCodable) -> [UInt8] {
+			var writer = BinaryWriter.writingStringsInline()
+			value.write(to: &writer)
+			return writer.encoded
 		}
+		return (bytes(of: holes), bytes(of: builders), bytes(of: scopeEnums))
 	}
 }

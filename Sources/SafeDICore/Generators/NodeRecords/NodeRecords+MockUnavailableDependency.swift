@@ -23,7 +23,7 @@ extension NodeRecords {
 	/// instantiated only if available that no declaration fulfills (`ConstructionScope.isUnavailableDependency`): as
 	/// production's kind does, it discharges stage 1's refusal of an unavailable dependency, and of a type with no
 	/// initializer, since the node builds nothing. `nil` for any other node.
-	static func mockUnavailableDependencyClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
+	static func mockUnavailableDependencyClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> NodeRecordClaim? {
 		guard world.scope(of: declaration).isUnavailableDependency else { return nil }
 		return NodeRecordClaim(kind: .mockUnavailableDependency, discharges: [.unavailableOrInlineSeam, .noInitializer])
 	}
@@ -36,7 +36,7 @@ extension NodeRecords {
 	/// property's label the record is no place (`isBoundBeforeMockNodes(_:in:)`). Where the override is named apart, the
 	/// record binds the label to that name. Where `mock()` takes no override, as of a property declared only inside
 	/// `@Sendable` functions, the property is bound to `nil`.
-	static func mockUnavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+	static func mockUnavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let record = try unavailableDependencyRecord(of: declaration, in: world)
 		guard let name = world.mockRootNames.unavailableDependencyOverrideName(of: record.property) else { return record }
 		guard name != record.property.label else {
@@ -58,7 +58,7 @@ extension NodeRecords {
 	/// before its nodes under the property's own label. That binding is the declaration every type that declares the
 	/// property reads, the root among them, so the node is no place of any body: a line that bound the label again would
 	/// declare it twice in `mock()`'s body.
-	static func isBoundBeforeMockNodes(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func isBoundBeforeMockNodes(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		guard world.isMockWorld, world.scope(of: declaration).isUnavailableDependency, let property = world.property(of: declaration) else { return false }
 		return world.mockRootNames.unavailableDependencyOverrideName(of: property) == property.label
 	}
