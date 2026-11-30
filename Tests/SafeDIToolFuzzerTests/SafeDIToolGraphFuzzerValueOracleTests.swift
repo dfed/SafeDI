@@ -1082,6 +1082,35 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsOwnHomeHandsItsLocalFunctionItsOverrides() async throws {
+		// The screen's own home declares the leaf's builder function taking the leaf's override as a parameter, which its
+		// instantiator's closure hands it, where the corpus run's `mock()` reads the override in the function and hands
+		// the instantiator the function itself: the two build alike.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		let valueOracleFile = try #require(valueOracleFiles[fileName])
+		#expect(valueOracleFile.contains("func __safeDI_leafBuilder(safeDIOverrides: (() -> S1_Leaf)?) -> S1_Leaf {"))
+		#expect(try #require(drawnMockFiles[fileName]).contains("let leafBuilder = Instantiator<S1_Leaf>(__safeDI_leafBuilder)"))
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeLocalFunctionReadsAnotherOverride() async throws {
+		// The leaf's builder function in the screen's own home ignores the override it is handed.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture,
+			editingValueOracleHomesReplacing: "if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S1_Leaf() }",
+			with: "S1_Leaf()",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeBuildsAnotherValue() async throws {
 		// The feature's home, which the screen's own home calls, builds its mark anew.
 		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
@@ -2122,6 +2151,16 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen"]),
 		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detail: S1_Detail"]),
 		type("S1_Detail", properties: []),
+	])
+
+	/// A root whose two children each build a mocked screen, which builds its leaf through an instantiator: the
+	/// value-oracle run mocks the root too, whose world calls the screen's home.
+	private static let rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let first: S1_First", "@Instantiated let second: S1_Second"]),
+		type("S1_First", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Second", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let leafBuilder: Instantiator<S1_Leaf>"]),
+		type("S1_Leaf", properties: []),
 	])
 
 	/// A root whose two children each build a mocked screen, which builds a mocked feature and a mark: the value-oracle
