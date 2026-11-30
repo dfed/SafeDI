@@ -770,13 +770,16 @@ struct NodeRecords: Sendable {
 				// So does a call of a declaration whose own place is on the path in the other family: the facts key a mock's body
 				// by whether a `@Sendable` function encloses it, for the local the walk reads its overrides into there, and a
 				// function on a cycle reads no local.
+				// In a production world, a call of another variant of a declaration whose place is on the path closes on that place,
+				// as today's tree closes it, where the facts build the variant again; its twins stay the facts' variants.
 				let calleeDeclaration = world.declaration(of: callee)
 				// Only a frame of the declaration or of its twin can match, and the walk enters every frame but the root's in
 				// `twins`, so the path is searched only where `twins` holds one, or where the callee is the root's declaration:
 				// a search per call made the walk quadratic in the depth of a ring.
 				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItOrItsTwin(calleeDeclaration)
-				let closedOnTwin = enteredSlots == nil || isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
+				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
+					guard enteredSlots != nil else { return declaration == calleeDeclaration }
 					return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration && world.keys(of: frame.variant) == world.keys(of: callee)
 				})?.variant
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
@@ -994,6 +997,32 @@ struct NodeRecords: Sendable {
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
 			guard !takesWrapperReadOnlyIfAvailable else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
+		}
+		// A production call of another variant of a declaration whose place is on the path closes on that place, as today's
+		// tree closes it, where the facts build that variant again. Today's function takes as its parameter each label a place
+		// between declares that its tree, or a function it calls, receives, which the facts' fold sees only where some call of
+		// the variant closes on the place. A world whose function takes no parameter of such a label, for any receive of the
+		// label in the world, keeps its tree, as does one laid out from the per-type plan, which calls each variant's own
+		// function.
+		if !world.isMockWorld, twinsClosedOn.contains(where: { !$0.isEmpty }) {
+			guard !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
+			// Every label some type of the world receives, or aliases from above.
+			var labelsReceived = Set<String>()
+			for declaration in 0..<Int32(declarationCount) {
+				for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source.isReceived || dependency.source.fulfillingProperty != nil {
+					labelsReceived.insert((dependency.source.fulfillingProperty ?? dependency.property).label)
+				}
+			}
+			// The closing reaches every function enclosing the call, which takes what the functions between it and a call
+			// that closes on it take.
+			for variant in 0..<Int32(world.variantCount) where !variantsBetween[Int(variant)].isEmpty {
+				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
+				var labelsTodaysFunctionTakes = labelsDeclaredBetween[Int(variant)]
+				for between in variantsBetween[Int(variant)] where between != variant {
+					labelsTodaysFunctionTakes.formUnion(cycleParameters(of: between).map(\.property.label))
+				}
+				guard labelsTodaysFunctionTakes.intersection(labelsReceived).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
+			}
 		}
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call

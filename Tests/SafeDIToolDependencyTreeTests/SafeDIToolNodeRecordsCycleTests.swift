@@ -1177,9 +1177,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreesLayout_whenCallReachesAnotherVariantOfDeclarationOnThePath() async throws {
+	mutating func generate_closesOnPlaceAbove_whenCallReachesAnotherVariantOfDeclarationOnThePath() async throws {
 		// `Root` declares `x` lazily and `Mid` declares it by value, so `Mid`'s call of `A` reaches another variant of `A`'s
-		// declaration than `Root`'s, where today's tree closes the cycle on `Root`'s place of it.
+		// declaration than `Root`'s, where node records close the cycle on `Root`'s place of it, as today's tree does, and
+		// `A`'s function takes `x`, which `Mid` declares between.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1258,7 +1259,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
