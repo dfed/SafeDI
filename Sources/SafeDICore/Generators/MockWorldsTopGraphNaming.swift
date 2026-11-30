@@ -27,15 +27,20 @@
 /// Its refusals are decided before any facts are built for the root: a public mock and a check of its tree from its
 /// promotion, an erased instantiator from one pass over the graphs, which, where it finds one, names every root from its
 /// world built whole (`init(graphs:scansForErasedInstantiators:)` is `nil`), and its tree's names from its top graph,
-/// each frontier answering for its shared subtree (`TypeFactsGraph.FrontierRows.TreeNames`).
-/// It holds the graphs and the module's one reader of the names beneath the frontiers, for as long as `generateMockCode`
-/// names its roots.
+/// each frontier answering for its shared subtree (`TypeFactsGraph.FrontierRows.TreeNames`). Where the mocks call their
+/// types' homes, a root the facts say may be one call of its own type's home (`MockWorldsCandidacies`) and whose reach
+/// refuses nothing (`MockTreeNamesFromWorld.reachesBeforeNames(of:world:)`) is not named here: it is made before names
+/// (`UnbuiltMockRoot.beforeNames(_:worldRoot:topGraph:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`),
+/// and named only where its world is laid out (`MockWorldsSharing`).
+/// It holds the graphs, the candidacies and the module's one reader of the names beneath the frontiers, for as long as
+/// `generateMockCode` names its roots.
 struct MockWorldsTopGraphNaming {
 	/// `nil` where the module shares no mock worlds, or where `scansForErasedInstantiators` says some world holds an erased
 	/// instantiator whose first generic argument is not the forwarded properties of the type it builds.
 	init?(graphs: MockWorldsGraph?, scansForErasedInstantiators: Bool) {
 		guard let graphs, !scansForErasedInstantiators else { return nil }
 		self.graphs = graphs
+		candidacies = MockWorldsCandidacies(graphs: graphs, scansForErasedInstantiators: scansForErasedInstantiators)
 		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists)
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in graphs.worlds.enumerated() {
@@ -50,17 +55,23 @@ struct MockWorldsTopGraphNaming {
 	/// world builds inline are read from the types built beneath its top graph's root, a frontier's from its shared subtree.
 	mutating func named(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypes: Set<TypeDescription>) -> UnbuiltMockRoot.Outcome? {
 		guard let index = indexByMockedType[promoted.instantiable.concreteInstantiable] else { return nil }
-		let sharedWorld = graphs.shared.worlds[index]
+		let sharedWorld = graphs.standInWorld(ofWorld: index)
 		guard MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, let topGraph = graphs.topGraph(ofWorld: index) else { return nil }
+		let foreignPublicMockTypesBuiltInline: Set<TypeDescription> = foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.unionFacts().typesBeneath.columns(inRow: 0).compactMap { type in
+			foreignPublicMockTypes.contains(topGraph.typeTable[Int(type)]) ? topGraph.typeTable[Int(type)] : nil
+		})
+		let worldRoot = MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil)
+		// A candidate is named only once its world is laid out.
+		if candidacies?.beforeNames(of: promoted)?.isCandidate == true, MockTreeNamesFromWorld.reachesBeforeNames(of: promoted.instantiable, world: topGraph) {
+			return .leftUnbuilt(UnbuiltMockRoot.beforeNames(promoted.instantiable, worldRoot: worldRoot, topGraph: topGraph, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline))
+		}
 		let named = UnbuiltMockRoot.named(
 			promoted.instantiable,
-			worldRoot: MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil),
+			worldRoot: worldRoot,
 			spelledAs: promoted.allReceived,
 			from: .topGraph(topGraph),
 			flatParameterMockDefaults: flatParameterMockDefaults,
-			foreignPublicMockTypesBuiltInline: foreignPublicMockTypes.isEmpty ? [] : Set(topGraph.unionFacts().typesBeneath.columns(inRow: 0).compactMap { type in
-				foreignPublicMockTypes.contains(topGraph.typeTable[Int(type)]) ? topGraph.typeTable[Int(type)] : nil
-			}),
+			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,
 			declarationVisits: &treeNamesDeclarationVisits,
 			nameListReader: &nameListReader,
 		)
@@ -76,6 +87,7 @@ struct MockWorldsTopGraphNaming {
 	private(set) var sharedDeclarationsRead = 0
 
 	private let graphs: MockWorldsGraph
+	private let candidacies: MockWorldsCandidacies?
 	private let indexByMockedType: [TypeDescription: Int]
 	private var nameListReader: MockWorldsTreeNameListReader?
 }

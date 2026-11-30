@@ -20,78 +20,94 @@
 
 /// What a record's making asks of its declaration's parents (`NodeRecordSources.isSentToActor(_:)`,
 /// `hasExactlyOneParent(_:)`, `firstParentCapturesOverridesLocal(_:)`), answered for one world of the mock worlds'
-/// shared graph: the parents the world reaches a shared declaration through
-/// (`MockWorldsSharedGraph.World.parentsByDeclaration`), its own top declarations and the shared graph's, which differ
+/// shared graph: the parents the world reaches a shared declaration through (`MockWorldSharedParents`), its own top
+/// declarations and the shared graph's, which differ
 /// by world, where the shared graph gives the declaration a world calls first no parent.
 /// A row logs each answer (`MockWorldQuestion.parents`), so a later world shares the row only where it answers alike.
 ///
+/// Each answer is found when a row first asks it and kept for the world: the parents through the fold and the world's
+/// own walk up (`MockWorldSharedParents`), and each read only if available through a walk up its parents whose table of
+/// what is found above each declaration is kept for the world, so every read of one property beneath a declaration shares
+/// what is found above it. An answer the fold gives every world alike is a constant (`constantAnswer(of:)`), which no row
+/// logs.
+///
 /// Made once per world by the rows (`MockWorldsRows`) and read by each row made for that world, on the task that makes
-/// them; it holds the world's parents and top graph by value, for as long as the rows' initializer runs.
-struct MockWorldParents: Sendable {
+/// them; it holds the world's top graph by value, and what it found, for as long as the rows' initializer runs.
+///
+/// A class because its answers are found as they are asked: every question a record's making asks reaches it through
+/// the row's names (`MockWorldsRowWorld`, `MockWorldQuestion.answer(in:parents:)`), which a struct's memo would have to
+/// be handed `inout` through each of them. It is never `Sendable` and nothing `Sendable` holds it: one task makes it,
+/// asks it and drops it.
+final class MockWorldParents {
 	/// - Parameters:
 	///   - world: The world, as the shared graph keeps it.
 	///   - shared: The shared graph.
 	///   - rootBindings: What the world's mock root binds before its nodes (`rootBindings(ofLabel:)`).
-	init(world: MockWorldsSharedGraph.World, shared: TypeFactsGraph, rootBindings: [Property]) {
+	init(world: MockWorldsSharedGraph.World, shared: MockWorldsSharedGraph, rootBindings: [Property]) {
 		self.rootBindings = rootBindings
-		var parentsByDeclaration = world.parentsOfTopDeclarationsBeneathShared
-		for (declaration, parents) in world.parentsByDeclaration {
-			parentsByDeclaration[declaration] = parents
-		}
-		self.parentsByDeclaration = parentsByDeclaration
+		sharedParents = world.sharedParents(in: shared)
+		fold = shared.parentsFold
 		topGraph = world.topGraph
 		topDeclarationByTableID = world.topDeclarationByTableID
-		self.shared = shared
-		answersByRead = [:]
-		walkStepCount = 0
-		(answersByRead, walkStepCount) = answersOfReadsOnlyIfAvailable(by: world.parentsByDeclaration.map(\.declaration))
+		self.shared = shared.graph
+	}
+
+	/// The answer every world that reaches its declaration gives `question`, which the fold of the shared graph's parents
+	/// holds (`MockWorldsSharedParentsFold`), so a row that asks it logs nothing; `nil` where worlds can answer apart.
+	func constantAnswer(of question: MockWorldParentsQuestion) -> Bool? {
+		switch question {
+		case let .hasExactlyOneParent(declaration):
+			fold.constantHasExactlyOneParent(of: declaration)
+		case let .firstParentCapturesOverridesLocal(declaration):
+			fold.constantFirstParentCapturesOverridesLocal(of: declaration)
+		case let .isSentToActor(declaration):
+			fold.constantIsSentToActor(of: declaration)
+		case .answersAbove, .renameAnswers, .rootBindings:
+			nil
+		}
+	}
+
+	/// How many declarations, parents and frontier entries the world's answers of parents read
+	/// (`GenerationWork.Step.answeringWorldParents`).
+	var parentVisits: Int {
+		sharedParents.visits
 	}
 
 	/// Whether some parent the world reaches `declaration` through is an actor the mock builds with its initializer
 	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), asked of the graph that holds the parent.
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).contains { parent in
-			switch parent {
-			case let .top(tableID):
-				topDeclarationByTableID[tableID].map { NodeRecords.isActorBuiltWithInitializer($0, in: topGraph) } ?? false
-			case let .shared(sharedDeclaration):
-				NodeRecords.isActorBuiltWithInitializer(sharedDeclaration, in: shared)
-			}
-		}
+		sharedParents.isSentToActor(ofShared: declaration)
 	}
 
 	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
 	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
 	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:)`).
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).count == 1
+		sharedParents.hasExactlyOneParent(ofShared: declaration)
 	}
 
 	/// Whether the first parent the world reaches `declaration` through is a node other than the root, built in a
 	/// `@Sendable` function of its own, that captures the local its override is read into
 	/// (`NodeRecords.capturesOverridesLocal(_:in:)`): a node the root alone builds. The parents are in the order the
 	/// world built whole lists them (`TypeFactsGraph.parents(of:)`, each parent in the walk's order of nodes, each its
-	/// edges in order), since both walk one graph's edges from one root (`MockWorldsSharedGraph.World.parentsByDeclaration`),
+	/// edges in order), since both walk one graph's edges from one root (`MockWorldsSharedGraph.parentsInWalkOrder`),
 	/// so the first is the world built whole's. A shared parent is built beneath a root's child at the nearest
 	/// (`MockWorldsTable`), never by the root alone. A parent the world keeps top is asked of the top graph, which lacks
 	/// a shared parent of it (a child of the root a shared declaration builds too); such a node built in a `@Sendable`
 	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:)`), so its answer is
-	/// never read.
+	/// never read. A deliberate gap: a world that takes rows keeps refusing a child of a `@Sendable` node that builds children
+	/// of its own, since rows answer parents from the shared graph, which no world logs; a world built whole lays it out,
+	/// reading this answer of the child's parent (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`).
+	/// Only where some parent captures and there are several is the world's walk asked which is first
+	/// (`MockWorldSharedParents.firstParentCapturesOverridesLocal(ofShared:in:)`).
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		switch parents(of: declaration).first {
-		case let .top(tableID):
-			// The root builds no shared declaration, and its kind is built in no `@Sendable` function.
-			guard let parent = topDeclarationByTableID[tableID] else { return false }
-			return NodeRecords.isBuiltInSendableFunction(parent, in: topGraph) && NodeRecords.capturesOverridesLocal(parent, in: topGraph)
-		case .shared, nil:
-			return false
-		}
+		sharedParents.firstParentCapturesOverridesLocal(ofShared: declaration, in: topGraph)
 	}
 
 	/// The parents the world reaches `declaration`, a declaration of the shared graph, through; none for one the world
 	/// does not reach, which no record the world takes asks of.
 	private func parents(of declaration: DeclarationID) -> [MockWorldsSharedGraph.Parent] {
-		parentsByDeclaration[declaration] ?? []
+		sharedParents.parents(ofShared: declaration)
 	}
 
 	/// What the world's mock root binds of `label` before its nodes, in the order `OnlyIfAvailableAnswers` reads them:
@@ -124,17 +140,21 @@ struct MockWorldParents: Sendable {
 		answers(of: ReadOnlyIfAvailable(declaration: rename, property: property, bindsRename: true))
 	}
 
-	/// The answers of `read`, which the table holds for every read only if available of every shared declaration the
-	/// world reaches (`readsOnlyIfAvailable(by:)`): every receive only if available the records of a row ask of
-	/// (`MockWorldsRowWorld.isAvailable(_:toReceiveOf:in:)`) and every rename only if available
-	/// (`renameBinding(of:fulfilledBy:)`), both of a declaration the world reaches, so none is missing.
+	/// The answers of `read`, found the first time a row asks them (`answers(found:)`): a receive only if available the
+	/// records of a row ask of (`MockWorldsRowWorld.isAvailable(_:toReceiveOf:in:)`) or a rename only if available
+	/// (`renameBinding(of:fulfilledBy:)`), both of a declaration the world reaches.
 	private func answers(of read: ReadOnlyIfAvailable) -> [MockWorldAnswerAbove] {
-		answersByRead[read] ?? []
+		if let known = answersByRead[read] {
+			return known
+		}
+		let found = answers(found: read)
+		answersByRead[read] = found
+		return found
 	}
 
-	/// How many steps of the walk the world's table took (`answersOfReadsOnlyIfAvailable(by:)`): one per parent's edge to
-	/// a declaration above a read only if available, per property read. Read only by a test (`MockWorldsRowsReport`).
-	private(set) var walkStepCount: Int
+	/// How many steps of the walk the world's reads took (`answers(found:)`): one per parent's edge to a declaration above
+	/// a read only if available, per property read, of the reads its rows asked. Read only by a test (`MockWorldsRowsReport`).
+	private(set) var walkStepCount = 0
 
 	/// A read only if available of a shared declaration: the declaration, the property it reads, and whether it is a
 	/// rename's, which its scope binds from what it creates first.
@@ -144,67 +164,37 @@ struct MockWorldParents: Sendable {
 		let bindsRename: Bool
 	}
 
-	/// Each read only if available of `declarations`, shared declarations the world reaches: a receive only if available of
-	/// a declaration that is no rename, or the fulfilling property of a rename only if available, in the order of
-	/// `declarations` and each declaration's dependencies.
-	private func readsOnlyIfAvailable(by declarations: [DeclarationID]) -> [ReadOnlyIfAvailable] {
-		var reads = [ReadOnlyIfAvailable]()
-		for declaration in declarations {
-			let dependencies = shared.scope(of: declaration).instantiable.dependencies
-			if shared.kind(of: declaration) == .alias {
-				for dependency in dependencies where dependency.property == shared.property(of: declaration) {
-					if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
-						reads.append(ReadOnlyIfAvailable(declaration: declaration, property: fulfillingProperty, bindsRename: true))
-					}
-				}
-			} else {
-				for dependency in dependencies where dependency.source == .received(onlyIfAvailable: true) {
-					reads.append(ReadOnlyIfAvailable(declaration: declaration, property: dependency.property, bindsRename: false))
+	/// What `read` finds on each path above its declaration, and whether the world's calls of it are answered apart: what
+	/// a read of each property finds above each declaration is found once for the world, in `readTable`, for every read of
+	/// that property beneath it (`answersAbove(_:reading:table:steps:)`), so the walk takes one step per parent's edge to a
+	/// declaration above a read, per property read, however many reads and paths meet there.
+	private func answers(found read: ReadOnlyIfAvailable) -> [MockWorldAnswerAbove] {
+		let start = WalkNode.shared(read.declaration)
+		let found: Set<MockWorldAnswerAbove>
+		if read.bindsRename {
+			// A rename is bound from its scope first, so its first step is its own; above it, what a read finds.
+			var renameFound = Set<MockWorldAnswerAbove>()
+			for step in walkSteps(beneath: start) {
+				walkStepCount += 1
+				if let answer = answer(at: step, reading: read.property, bindsRename: true) {
+					renameFound.insert(answer)
+				} else {
+					renameFound.formUnion(answersAbove(step.parent, reading: read.property, table: &readTable, steps: &walkStepCount))
 				}
 			}
+			found = renameFound
+		} else {
+			found = answersAbove(start, reading: read.property, table: &readTable, steps: &walkStepCount)
 		}
-		return reads
-	}
-
-	/// The answers of every read only if available of `declarations` (`readsOnlyIfAvailable(by:)`), and how many steps the
-	/// walk took: what a read of each property finds above each declaration is found once, for every read of that property
-	/// beneath it (`answersAbove(_:reading:table:steps:)`), so the walk takes one step per parent's edge to a declaration
-	/// above a read, per property read, however many reads and paths meet there. The table of what is found above each
-	/// declaration dies with the call; the answers of the reads are the world's, for as long as it is kept.
-	private func answersOfReadsOnlyIfAvailable(by declarations: [DeclarationID]) -> (answers: [ReadOnlyIfAvailable: [MockWorldAnswerAbove]], steps: Int) {
-		var table = [NodeRead: Set<MockWorldAnswerAbove>]()
-		var seenTable = [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]()
-		var steps = 0
-		var answers = [ReadOnlyIfAvailable: [MockWorldAnswerAbove]]()
-		for read in readsOnlyIfAvailable(by: declarations) {
-			let start = WalkNode.shared(read.declaration)
-			let found: Set<MockWorldAnswerAbove>
-			if read.bindsRename {
-				// A rename is bound from its scope first, so its first step is its own; above it, what a read finds.
-				var renameFound = Set<MockWorldAnswerAbove>()
-				for step in walkSteps(beneath: start) {
-					steps += 1
-					if let answer = answer(at: step, reading: read.property, bindsRename: true) {
-						renameFound.insert(answer)
-					} else {
-						renameFound.formUnion(answersAbove(step.parent, reading: read.property, table: &table, steps: &steps))
-					}
-				}
-				found = renameFound
-			} else {
-				found = answersAbove(start, reading: read.property, table: &table, steps: &steps)
-			}
-			var sorted = found.sorted { $0.description < $1.description }
-			if isAnsweredApart(start, label: read.property.label, table: &seenTable) {
-				sorted.append(.answeredApart)
-			}
-			answers[read] = sorted
+		var sorted = found.sorted { $0.description < $1.description }
+		if isAnsweredApart(start, label: read.property.label, table: &seenTable) {
+			sorted.append(.answeredApart)
 		}
-		return (answers, steps)
+		return sorted
 	}
 
 	/// Whether the calls by which the world reaches `node` see declarations of `label` that the world built whole cannot
-	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:)`, the one rule both fold with): what each
+	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`, the one rule both fold with): what each
 	/// path's call sees, folded. A path whose call sees no declaration of the label takes what the others see, so it
 	/// refuses nothing. The outcome does not depend on the order the paths are folded in, since the rule compares each
 	/// path's declarations with the first's.
@@ -221,7 +211,7 @@ struct MockWorldParents: Sendable {
 				continue
 			}
 			do {
-				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen)
+				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
 			} catch {
 				return true
 			}
@@ -234,7 +224,7 @@ struct MockWorldParents: Sendable {
 	/// declaration of it. The mock root's own call sees what it binds before its nodes (`rootBindings(ofLabel:)`); any
 	/// other node's call sees what its parent's call sees, the parent's forwarded property of the label or the dependency of
 	/// it the parent instantiates that no scope builds in its place, and nearer, the parent's children of the label
-	/// (`OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren:inside:besideParameters:)`). An explicit stack, as for
+	/// (`OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren:inside:besideParameters:isMockWorld:)`). An explicit stack, as for
 	/// `answersAbove(_:reading:table:steps:)`, over the same parents, which are off every cycle.
 	private func seenByCalls(of node: WalkNode, label: String, table: inout [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]) -> Set<[OnlyIfAvailableAnswers.Binding]> {
 		let root = WalkNode.top(topGraph.rootDeclaration)
@@ -295,7 +285,7 @@ struct MockWorldParents: Sendable {
 			return OnlyIfAvailableAnswers.Binding(property: property, state: state)
 		}
 		guard !children.isEmpty else { return inside }
-		return OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren: children, inside: inside.isEmpty ? nil : inside, besideParameters: isRoot) ?? []
+		return OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren: children, inside: inside.isEmpty ? nil : inside, besideParameters: isRoot, isMockWorld: true) ?? []
 	}
 
 	/// What a read of `property` finds on every path above `node`, from `table` or found and kept there: each parent's
@@ -367,7 +357,7 @@ struct MockWorldParents: Sendable {
 
 	/// The steps up from `node`: one per edge of each parent the world reaches it through that builds it. Every such parent
 	/// has one, since the world's parents of a declaration are the walk's sources of its edges
-	/// (`MockWorldsSharedGraph.World.parentsByDeclaration`, `TypeFactsGraph.parents(of:)`).
+	/// (`MockWorldSharedParents.parents(ofShared:)`, `TypeFactsGraph.parents(of:)`).
 	private func walkSteps(beneath node: WalkNode) -> [WalkStep] {
 		let child = declaration(of: node)
 		return parents(ofNode: node).flatMap { parent in
@@ -418,7 +408,7 @@ struct MockWorldParents: Sendable {
 		case let .shared(declaration):
 			walkNodes(of: parents(of: declaration))
 		case let .top(declaration):
-			if let index = shared.graph.index(of: topGraph.graph.nodes[Int(declaration)]), let worldParents = parentsByDeclaration[DeclarationID(index)] {
+			if let worldParents = sharedParents.parents(ofTopDeclaration: declaration) {
 				walkNodes(of: worldParents)
 			} else {
 				topGraph.parents(of: declaration).map { WalkNode.top($0.parent) }
@@ -449,13 +439,18 @@ struct MockWorldParents: Sendable {
 		return graph.graph.nodes[Int(declaration)]
 	}
 
-	private let parentsByDeclaration: [DeclarationID: [MockWorldsSharedGraph.Parent]]
+	private let sharedParents: MockWorldSharedParents
+	private let fold: MockWorldsSharedParentsFold
 	private let topGraph: TypeFactsGraph
 	private let topDeclarationByTableID: [Int32: DeclarationID]
 	private let shared: TypeFactsGraph
 	private let rootBindings: [Property]
-	/// The answers of every read only if available of the shared declarations the world reaches.
-	private var answersByRead: [ReadOnlyIfAvailable: [MockWorldAnswerAbove]]
+	/// The answers of each read only if available a row of the world asked.
+	private var answersByRead = [ReadOnlyIfAvailable: [MockWorldAnswerAbove]]()
+	/// What a read of each property finds above each declaration of the world, and what each call of a declaration sees
+	/// of a label, kept for every later read of the world.
+	private var readTable = [NodeRead: Set<MockWorldAnswerAbove>]()
+	private var seenTable = [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]()
 }
 
 /// What a read only if available finds on one path above the declaration that makes it, in one world
@@ -470,7 +465,7 @@ enum MockWorldAnswerAbove: Hashable, Sendable {
 	/// the root binds before its nodes answers (`MockWorldParents.rootBindings(ofLabel:)`).
 	case mockRoot
 	/// Not one path's answer: the world's calls of the declaration see declarations of the label that the world built
-	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:)`), so its row is none. Listed
+	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`), so its row is none. Listed
 	/// after every path's answer, and only where it holds.
 	case answeredApart
 

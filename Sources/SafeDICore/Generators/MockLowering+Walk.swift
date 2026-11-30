@@ -195,8 +195,10 @@ extension ScopeGenerator {
 			// siblings (`inlineOrdered(_:property:)`).
 			surface.publicOverridesMembers = inlineOrdered(nodes, property: \.property).compactMap(MockLowering.PublicConstructionRecord.ChildMember.init(of:))
 		}
+		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
+		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -272,10 +274,7 @@ extension ScopeGenerator {
 				placeBuilderBindings: placeBuilderBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: Dictionary(
-					signature.seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
-					uniquingKeysWith: { first, _ in first },
-				),
+				filledCallBuilders: signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(
@@ -304,11 +303,15 @@ extension ScopeGenerator {
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+				publicMockCallParts: context.publicMockCallParts,
+				// A public mock declares its entered places itself: its body is emitted per tier.
+				declaresEnteredPlacesInModule: publicMockRoot == nil,
 			) {
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
 				}
 				surface = layout.surface
+				moduleEnteredPlacesUse = layout.moduleEnteredPlacesUse
 				rootRenames = layout.bindings.renames
 				let statements = layout.statements
 				// The builders' and the overrides' bindings, and the mocked type's own receives bound again, stay before the nodes
@@ -332,11 +335,27 @@ extension ScopeGenerator {
 				DependencyTreeGenerator.reportMockTextDifferences(
 					of: instantiable.concreteInstantiable.asSource,
 					walked: Self.mockWithTree(of: instantiable, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, builders: builders, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context),
-					laidOut: code,
+					laidOut: Self.codeDeclaringEnteredPlacesInMock(code, use: moduleEnteredPlacesUse),
 				)
 			}
-			return MockLowering.Result(code: code, configurations: surface.configurations)
+			return MockLowering.Result(code: code, configurations: surface.configurations, moduleEnteredPlacesUse: moduleEnteredPlacesUse)
 		}
+	}
+
+	/// `code` with the plain form of the entered places' types, which the module declares once for every root, declared in
+	/// `mock()` again where they stood before, just before the value with none entered, so the whole-text comparison with
+	/// the walk reads the text the approved differences rewrite (entry 20). Made only where a test observes node records,
+	/// once per mock root.
+	static func codeDeclaringEnteredPlacesInMock(_ code: String, use: MockEnteredPlacesUse?) -> String {
+		guard let use else { return code }
+		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount)
+		guard let enteredLine = declaration.last, let range = code.range(of: "\n\(TypeKeyBody.rootStatementIndentation)\(enteredLine)\n") else { return code }
+		var withDeclaration = String(code[..<range.lowerBound])
+		for line in declaration.dropLast() {
+			withDeclaration.append("\n\(TypeKeyBody.rootStatementIndentation)\(line)")
+		}
+		withDeclaration.append(contentsOf: code[range.lowerBound...])
+		return withDeclaration
 	}
 
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:

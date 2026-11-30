@@ -136,7 +136,7 @@ struct FillInnerScopes: Sendable {
 
 	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
 	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
-	private static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+	static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
 		var visited = Set<DeclarationID>()
 		var stack = world.parents(of: declaration).map(\.parent)
 		while let ancestor = stack.popLast() {
