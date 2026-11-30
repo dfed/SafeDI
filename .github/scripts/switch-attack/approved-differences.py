@@ -16,11 +16,17 @@ states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard
 written again before each nested copy of the function it stands before).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
-function that builds the mocked type again in its own mock, states its type where the walk's copy there does not). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
-function that declares it in the walk) and 17 (a local only the records read) read one too. Not rewritten, so
+function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
+and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
+the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
+declares and binds again in its first line, which the records' function does not declare). Entry 13's channel (one function
+with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
+nil, where that call hands nil too. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
+function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
+ruled 11-29 18:30Z) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
-members are declared one after another. 20 (cycle kind, form c) removes the places list's declaration and the calls that
+members of each loop are declared one after another, before that loop's first member. 20 (cycle kind, form c) removes the places list's declaration and the calls that
 hand it on; a call of a function the caller is nested in closes on that function, and a fresh configuration
 holds no override; a function reading the nearest place of its type takes the configuration that place was
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
@@ -59,8 +65,9 @@ def block_end(lines,i):
     j=i+1
     while j<len(lines) and lines[j]!=close: j+=1
     return j
-LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration: ')
-LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration): [^,]*$')
+# a level's argument named apart from a property's builder takes trailing underscores (entry 11)
+LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration_*: ')
+LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration_*): [^,]*$')
 def find_call_arg(line,name):
     """returns (start,end,expr) of ', safeDIOverrides: EXPR' in a call of name"""
     for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',line):
@@ -118,7 +125,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
     level=set()
     for line in lines:
-        if '_loopConfiguration: ' not in line: continue
+        if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
             if name in line:
                 r=find_call_arg(line,name)
@@ -192,6 +199,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             chain=entered.get(('scopes',),())
             since=next((n for n,(keys,_) in enumerate(chain) if closes in keys),0)
             rebound=frozenset().union(*[labels for _,labels in chain[since:]]) if chain else frozenset()
+            # entry 13's channel: a copy that no longer declares an optional parameter, because the call that
+            # placed it handed nil, is called again with nil where the cycle closes on it; any other value differs
+            for label in entered.get(('nil',closes),()):
+                newline=drop_nil_argument(newline,name,label)
             newline=reference(newline,name,hoisted,entered.get(('kept',closes),()),rebound)
             newline=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=\()',entered[closes],newline)
             if how:
@@ -258,7 +269,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         loop_parameter=LOOP_PARAMETER.search(m.group(4))
         params=LOOP_PARAMETER.sub('',m.group(4))
         params=re.sub(r'(^|, )safeDIOverrides: .*$','',params)
-        handed=None;kept_labels=[]
+        handed=None;kept_labels=[];nil_labels=[]
         if loop_parameter and loop is not None:
             handed=re.compile(r'(?<![\w.])'+re.escape(loop_parameter.group(2))+r'(?![\w:])')
         # a parameter every call hands the value of its own name was a capture
@@ -266,7 +277,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         callm=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
         if callm:
             alist=split_top(callm.group(1))
-            keep_p=[];keep_a=[];kept_labels=[]
+            keep_p=[];keep_a=[];kept_labels=[];nil_labels=[]
             for pp in plist:
                 lab=pp.split(':')[0]
                 ident=lab+': '+lab
@@ -288,8 +299,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     alist.remove(absent)
                     read=re.compile(r'(?<![\w.`])'+re.escape(lab)+r'(?![\w:`])')
                     body=[read.sub('nil',x) for x in body]
+                    nil_labels.append(lab)
                     ALSO_USED.append('13')
-                else: keep_p.append(pp)
+                else:
+                    # a parameter the function keeps because this call hands another value than its own name
+                    # (entry 49's `.instance`) is kept at every call, a call that closes on the function too
+                    keep_p.append(pp);kept_labels.append(lab)
             if len(keep_p)!=len(plist):
                 params=', '.join(keep_p)
                 newline=newline[:callm.start(1)]+', '.join(alist)+newline[callm.end(1):]
@@ -339,10 +354,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if how and how[0] in ('enteringNearest','passing'):
             inside[('self',name)]=newname
             inside[('kept',('self',name))]=kept_labels
+            inside[('nil',('self',name))]=nil_labels
         if not how: inside[name]=newname
         elif how[0]=='entering':
             inside[('slot',how[1])]=newname
             inside[('kept',('slot',how[1]))]=kept_labels
+            inside[('nil',('slot',how[1]))]=nil_labels
             inside[('left',('slot',how[1]))]=left_out
             inside[('expr',('slot',how[1]))]=expr
         inside[('left out',)]=left_out
@@ -364,9 +381,18 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             if key in level:
                 # entry 16: the walk declares a loop's members one after another, in the order this level
                 # binds them (its own declaration order, which a second level of the loop may not share with
-                # the first), before the first is bound
-                if not members: out.insert(k,MEMBERS)
-                members.append((list(hoisted).index(name),inst))
+                # the first), before the first is bound. A level that builds two loops declares each loop's
+                # members before that loop's first: a member joins the loop of a member its body calls or that
+                # calls it.
+                text_of=lambda body:'\n'.join(body)
+                calls=lambda body,called:re.search(r'(?<![\w`])'+re.escape(called)+r'(?![\w`])',text_of(body))
+                group=next((g for g in members if any(calls(inst,other) for other in g['names']) or any(calls(body,name) for _,body in g['members'])),None)
+                if group is None:
+                    group={'marker':MEMBERS+str(len(members)),'names':set(),'members':[]}
+                    out.insert(k,group['marker'])
+                    members.append(group)
+                group['names'].add(name)
+                group['members'].append((list(hoisted).index(name),inst))
             else:
                 out[k:k]=inst
             declared.add(key)
@@ -384,9 +410,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             i+=2; continue
         # re-scan same line for more calls
         continue
-    if members:
-        at=out.index(MEMBERS)
-        out[at:at+1]=[line for _,inst in members for line in inst]
+    for group in members:
+        at=out.index(group['marker'])
+        out[at:at+1]=[line for _,inst in group['members'] for line in inst]
     return out
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
@@ -464,6 +490,16 @@ def names_bound(line):
     for group in re.findall(r'\bfunc [^(]+\((.*)\)(?: async| throws)* ->',line):
         found.update(part.split(':')[0].split()[-1].strip('`') for part in split_top(group) if part.split(':')[0].split())
     return found
+def drop_nil_argument(newline,name,label):
+    """the argument `label: nil` of a call of name dropped, where the call hands it"""
+    call=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
+    if not call: return newline
+    arguments=split_top(call.group(1))
+    absent=label.strip('`')+': nil'
+    if absent not in arguments: return newline
+    arguments.remove(absent)
+    ALSO_USED.append('13')
+    return newline[:call.start(1)]+', '.join(arguments)+newline[call.end(1):]
 def reference(newline,name,hoisted,kept=(),rebound=frozenset()):
     """a call of a function declared above: an argument handed under its own name was a capture there"""
     call=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
@@ -502,7 +538,7 @@ def unhoist(text,walk=None):
             hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
-                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
+                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
                     e=block_end(body,k)
                     # entry 10: a public mock's guard line stands before the function that calls the mock
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
@@ -623,8 +659,12 @@ def e6(text,walk=None):
         out.append(line)
     return '\n'.join(out)
 E6_CALL=re.compile(r'(?<![\w.`])(?:(?:[A-Z]\w*\.)*[A-Z]\w*(?:\.\w+)?|safeDIBuilder)\(')
+E4=re.compile(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2')
 def e4(text,walk=None):
-    return re.sub(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2',r'\1 = \2',text,flags=re.M)
+    # a binding the walk writes with its type too, as a member of a loop of builders binds a builder under a rename,
+    # is no difference and keeps its type
+    stated=set(line.strip() for line in walk.split('\n')) if walk is not None else set()
+    return '\n'.join(line if line.strip() in stated else E4.sub(r'\1 = \2',line) for line in text.split('\n'))
 def e20(text,walk=None):
     # entry 20, cycle kind form c: the places list's declaration and the calls that hand it on are removed.
     # What a function then reads of its configuration, and every other line, stays in the byte comparison.
@@ -993,6 +1033,7 @@ def e5(text,walk):
     lines=text.split('\n')
     walk_lines=walk.split('\n')
     walk_at_root=set(l for l in walk_lines if UNAVAILABLE.match(l) and l.startswith('        l'))
+    lines=placed_as_the_walk_places(lines,walk_lines,walk_at_root)
     bound=set()
     for i in range(len(lines)-1,-1,-1):
         binding=UNAVAILABLE.match(lines[i])
@@ -1035,6 +1076,25 @@ def e5(text,walk):
             i+=1
     return '\n'.join(lines)
 UNAVAILABLE=re.compile(r'^ +let (\w+): (.+\?) = safeDIOverrides\.(\w+)$')
+def placed_as_the_walk_places(lines,walk_lines,walk_at_root):
+    """entry 5 as ruled 11-29 18:30Z: a dependency nothing fulfills that both texts bind in mock()'s body may be bound
+    at another point there, where no line between the two points reads its name: the records' binding moves to
+    just after the line the walk binds it after. A binding the walk does not hold once, a line before it that the
+    records do not hold once, or a read of the name between the two points leaves the texts as they are."""
+    for line in sorted(walk_at_root):
+        name=UNAVAILABLE.match(line).group(1)
+        if lines.count(line)!=1 or walk_lines.count(line)!=1: continue
+        k=walk_lines.index(line)
+        old=lines.index(line)
+        rest=lines[:old]+lines[old+1:]
+        if rest.count(walk_lines[k-1])!=1: continue
+        new=rest.index(walk_lines[k-1])+1
+        if new==old: continue
+        between=rest[min(old,new):max(old,new)]
+        read=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?!\w)')
+        if any(read.search(l) for l in between): continue
+        lines=rest[:new]+[line]+rest[new:]
+    return lines
 TWO_VARIANTS_APPROVED=True
 def e21(text,walk):
     # entry 21: the walk names a nested function apart by its type (__safeDI_x_Type) where the records'
@@ -1364,9 +1424,11 @@ def e19(text,walk=None):
         if not all(fields): return text
         fields=[field.group(1) for field in fields]
         struct=found.group(2);level=found.group(3)
-        configuration='__safeDI_'+level+'_loopConfiguration'
-        built=[k for k,line in enumerate(lines) if line.strip().startswith('let '+configuration+' = '+struct+'(')]
+        # the struct's name, named apart from the level's configuration with trailing underscores where the level
+        # also hands its configuration to a loop of plain members (entry 11)
+        built=[k for k,line in enumerate(lines) if re.match(r'^ *let __safeDI_'+re.escape(level)+r'_loopConfiguration_* = '+re.escape(struct)+r'\(',line)]
         if len(built)!=1: return text
+        configuration=re.match(r'^ *let (\w+) = ',lines[built[0]]).group(1)
         b=built[0]
         call=re.match(r'^( *)let '+configuration+' = '+struct+r'\((.*)\)$',lines[b])
         if not call: return text
@@ -1590,6 +1652,80 @@ def e35(text,walk):
             lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
     return '\n'.join(lines)
 e35=per_mock(e35)
+def e49(text,walk):
+    # entry 49 (lead, 2026-11-30): a mock forces a lazy instance in a cycle of builders where production does. The
+    # walk's function on the cycle takes the instance (`label: T`), each call from outside the cycle hands
+    # `wrapper.instance`, so the instance is created at the builder call, and the functions nested in it close on
+    # the instance. The records hand the wrapper (`label: LazilyInstantiated<T>`) along the cycle and read
+    # `label.instance` where the value is read. The rewrite writes the walk's form: the parameter's type in each
+    # function that is handed the wrapper along the cycle, the plain label where `.instance` was read, and
+    # `.instance` at each call from outside the cycle. Only where some function the walk declares with the name
+    # declares `label: T` and none declares the wrapper; a function joins only where every call of it hands the
+    # label under its own name from inside a function that already joined, and every read of the label in a
+    # function that joined is `label.instance` or that argument of a call of a function that joined. Anything else,
+    # and a function that joined binding the label again, leaves the texts different.
+    if text==walk: return text
+    walk_parameters={}
+    for line in walk.split('\n'):
+        f=FUNC.match(line)
+        if f: walk_parameters.setdefault(f.group(3),[]).append(set(split_top(f.group(4))))
+    lines=text.split('\n')
+    declarations={}
+    for i,line in enumerate(lines):
+        f=FUNC.match(line)
+        if f: declarations.setdefault(f.group(3),[]).append(i)
+    # the innermost function each line is in
+    within=[None]*len(lines)
+    for name,found in declarations.items():
+        for i in found:
+            for k in range(i+1,block_end(lines,i)):
+                if within[k] is None or within[k][1]<i: within[k]=(name,i)
+    def lazy_parameters(i):
+        found={}
+        for parameter in split_top(FUNC.match(lines[i]).group(4)):
+            lazy=LAZY_PARAMETER.match(parameter)
+            if lazy and not parameter.split(': ',1)[1].startswith(('Sendable','SafeDI.Sendable')): found[lazy.group(1)]=(parameter,lazy.group(2))
+        return found
+    def calls_of(name):
+        return [(k,m) for k in range(len(lines)) for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',lines[k]) if not FUNC.match(lines[k])]
+    for name,found in sorted(declarations.items()):
+        if len(found)!=1: continue
+        for label,(parameter,of) in lazy_parameters(found[0]).items():
+            theirs=walk_parameters.get(name,[])
+            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
+            joined={name:found[0]}
+            grew=True
+            while grew:
+                grew=False
+                for other,places in sorted(declarations.items()):
+                    if other in joined or len(places)!=1 or lazy_parameters(places[0]).get(label)!=(parameter,of): continue
+                    calls=calls_of(other)
+                    if calls and all(within[k] and within[k][0] in joined and lines[k][m.end():].startswith(label+': '+label+',') or lines[k][m.end():].startswith(label+': '+label+')') and within[k] and within[k][0] in joined for k,m in calls):
+                        joined[other]=places[0];grew=True
+            read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`])')
+            instance=re.compile(r'(?<![\w.`])'+re.escape(label)+r'\.instance(?![\w`(])')
+            handed=re.compile(r'(?<![\w.])('+'|'.join(re.escape(n) for n in joined)+r')\((?:[^()]*, )?'+re.escape(label)+r': '+re.escape(label)+r'(?=[,)])')
+            fits=True
+            for other,i in joined.items():
+                for k in range(i+1,block_end(lines,i)):
+                    if label.strip('`') in names_bound(lines[k]): fits=False
+                    rest=handed.sub('',instance.sub('',lines[k]))
+                    if read.search(rest.replace(label+':','')): fits=False
+            outside=[]
+            for k,m in calls_of(name):
+                tail=lines[k][m.end():]
+                if not (tail.startswith(label+': '+label+',') or tail.startswith(label+': '+label+')')): fits=False
+                elif not (within[k] and within[k][0] in joined): outside.append((k,m.end()+len(label+': '+label)))
+            if not fits or not outside: continue
+            for k,position in sorted(outside,reverse=True):
+                lines[k]=lines[k][:position]+'.instance'+lines[k][position:]
+            for other,i in joined.items():
+                for k in range(i+1,block_end(lines,i)): lines[k]=instance.sub(label,lines[k])
+                f=FUNC.match(lines[i])
+                parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+                lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
+    return '\n'.join(lines)
+e49=per_mock(e49)
 APART_REFERENCE=re.compile(r'(?<![\w.`])(__safeDI_\w*?[A-Za-z0-9])(_*)(?=[(),]|$)')
 def e11_scopes(text,walk):
     # entry 11 with entry 29's extension to the inner function (lead, 11-28 15:20Z), one scope at a time. The
@@ -1667,7 +1803,58 @@ def e36(text,walk):
             lines[k]=theirs[k]
     return '\n'.join(lines)
 e36=per_mock(e36)
-REWRITES=[('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+def e50(text,walk):
+    # entry 50 (proposed 2026-11-30, the lead numbers it): the walk's function on a cycle declares a parameter whose
+    # name its body's first line binds again, of the same type (`func f(x: T?) -> R {` then `let x: T? = v`), so the
+    # parameter is never read, and each call hands it `x: v`; the records' function declares no such parameter and
+    # its calls hand nothing. The rewrite adds the parameter, at the place the walk's declaration has it, and the
+    # argument `x: v` to each call. Only where the walk's function at the same indentation, of the same name,
+    # declares the records' parameters and that one, both bodies open with the same binding, and v is a plain name;
+    # each call keeps its place in the byte comparison, so a call that hands anything else still differs.
+    if text==walk: return text
+    lines=text.split('\n');theirs=walk.split('\n')
+    walk_declarations={}
+    for k,line in enumerate(theirs):
+        f=FUNC.match(line)
+        if f and k+1<len(theirs): walk_declarations.setdefault((len(f.group(1)),f.group(3)),[]).append((split_top(f.group(4)),theirs[k+1]))
+    for i in range(len(lines)):
+        f=FUNC.match(lines[i])
+        if not f or i+1>=len(lines): continue
+        indent,name=len(f.group(1)),f.group(3)
+        found=walk_declarations.get((indent,name),[])
+        if len(found)!=1: continue
+        walk_parameters,first=found[0]
+        if first!=lines[i+1]: continue
+        binding=re.match(r'^ *let (`?\w+`?): (.+?) = (`?\w+`?)$',first)
+        if not binding: continue
+        label,of,value=binding.groups()
+        parameter=label+': '+of
+        ours=split_top(f.group(4))
+        if parameter in ours or [p for p in walk_parameters if p!=parameter]!=ours or parameter not in walk_parameters: continue
+        position=walk_parameters.index(parameter)
+        lines[i]=f.group(1)+f.group(2)+name+'('+', '.join(walk_parameters)+')'+f.group(5)+' {'
+        argument=label.strip('`')+': '+value
+        k=0
+        while k<len(lines):
+            if k==i: k+=1; continue
+            wrapper=re.match(r'^( *)(let .*>)\('+re.escape(name)+r'\)$',lines[k])
+            if wrapper:
+                lines[k:k+1]=[wrapper.group(1)+wrapper.group(2)+' {',wrapper.group(1)+'    '+name+'('+argument+')',wrapper.group(1)+'}']
+                k+=3;continue
+            for m in reversed(list(re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',lines[k]))):
+                depth=0
+                for end in range(m.end()-1,len(lines[k])):
+                    if lines[k][end] in '([': depth+=1
+                    elif lines[k][end] in ')]':
+                        depth-=1
+                        if depth==0: break
+                arguments=split_top(lines[k][m.end():end])
+                arguments.insert(position,argument)
+                lines[k]=lines[k][:m.end()]+', '.join(arguments)+lines[k][end:]
+            k+=1
+    return '\n'.join(lines)
+e50=per_mock(e50)
+REWRITES=[('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):

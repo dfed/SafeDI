@@ -63,9 +63,9 @@ on:
         required: false
         default: 'corpus'
       shards:
-        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise.
+        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a seam corpus shard nears the limit of its job.
         type: choice
-        options: ['auto', '1', '2', '3', '4']
+        options: ['auto', '1', '2', '3', '4', '5', '6', '7', '8']
         default: 'auto'
       coverage:
         description: Instead of the fuzzing above, list the generator lines the commit the run is dispatched on changed since `base` that no corpus graph executed, fuzzing every corpus as ci.yml does. The inputs above are ignored.
@@ -153,7 +153,11 @@ jobs:
     if: ${{ !inputs.coverage && !inputs.release_acceptance && !inputs.targeted }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 90
+    # 150 since three of the seam corpus's four shards were cancelled at 90
+    # (2026-11-29): the corpus's graphs, and the checks each one runs, have
+    # grown since four shards were sized. Not yet measured at 150; set it to
+    # twice the slowest shard once a run with eight shards has finished.
+    timeout-minutes: 150
     permissions:
       contents: read
     strategy:
@@ -163,9 +167,12 @@ jobs:
       # 63 minutes after a 26-minute build, against the job's 90: run 340 of
       # this workflow was cancelled at the limit, and run 345 finished with
       # under a minute to spare. Four halve each shard's graphs, which should
-      # leave a shard near 57 minutes; that is not measured yet.
+      # leave a shard near 57 minutes; that is not measured yet. It no longer
+      # holds: with four, three shards passed 90 minutes on 2026-11-29, so a
+      # dispatch may ask for up to eight, which halve a shard's graphs again
+      # while each still pays the build.
       matrix:
-        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
+        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
     defaults:
       run:
         shell: bash
@@ -694,10 +701,13 @@ jobs:
   # Builds each of the two tools once, in release as the tool ships, linked
   # with the Swift runtime so the shards run it without a Swift container.
   # It builds a commit an input names, which the jobs above never do, so it
-  # restores and saves no cache, takes the commit only from this repository,
-  # and has no permission beyond reading it: nothing it runs can write a
-  # branch's caches. The switch-attack scripts come from the commit the run
-  # is dispatched on, never from the commits under test.
+  # saves no cache, takes the commit only from this repository, and has no
+  # permission beyond reading it: nothing it runs can write a branch's
+  # caches. The off side restores the tool an earlier run of the same branch
+  # built from the same commit, which "Keep the Off Tool for Later Runs"
+  # saved, and then builds nothing: the off commit of a line's byte runs
+  # stays the same from head to head. The switch-attack scripts come from
+  # the commit the run is dispatched on, never from the commits under test.
   targeted-build:
     name: Build the Targeted Fuzzer's SafeDITool on Linux (${{ matrix.side }})
     needs: targeted-plan
@@ -723,9 +733,23 @@ jobs:
         with:
           ref: ${{ env.COMMITISH }}
       - name: Record the Commit
+        id: commit
         run: |
           git config --global --add safe.directory "$PWD"
           git rev-parse HEAD | tee commit.txt
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # The key names the commit and what builds it; raise the number when
+      # "Build SafeDITool" or the container changes. A cache is read from the
+      # branch the run is dispatched on and from main, so byte runs share the
+      # off tool when they are dispatched on one branch with `on_commit`
+      # naming the head.
+      - name: Restore the Off Tool
+        if: ${{ matrix.side == 'off' }}
+        id: off-tool
+        uses: actions/cache/restore@v6
+        with:
+          path: tool
+          key: targeted-off-tool-1-swift-6.2-${{ steps.commit.outputs.sha }}
       # The patch comes from the commit the run is dispatched on, as the scripts do.
       - name: Checkout the Mock Layout Patch
         if: ${{ inputs.targeted_mocks && matrix.side == 'on' }}
@@ -740,12 +764,44 @@ jobs:
           rm -rf dispatch
           echo "with lay-out-mocks.sh" >> commit.txt
       - name: Build SafeDITool
+        if: ${{ steps.off-tool.outputs.cache-hit != 'true' }}
         run: swift build -c release --product SafeDITool --static-swift-stdlib
       - name: Package the Tool
         run: |
-          mkdir tool
-          cp .build/release/SafeDITool commit.txt tool/
+          if [ "$RESTORED" = "true" ]; then
+            test "$(head -n 1 tool/commit.txt)" = "$(head -n 1 commit.txt)" || { echo "::error::The restored off tool was built from another commit."; exit 1; }
+            echo "The off tool of $(head -n 1 commit.txt) was restored; nothing was built."
+          else
+            mkdir tool
+            cp .build/release/SafeDITool commit.txt tool/
+          fi
           tool/SafeDITool --version
+        env:
+          RESTORED: ${{ steps.off-tool.outputs.cache-hit }}
+      # The production gate's reader of approved differences, built beside
+      # the on tool so that a shard, which has no Swift, finds it there
+      # (gate.sh). The registry it is compiled with is the commit under
+      # test's, as that commit's tests read it; the reader's own source and
+      # the script that builds it come from the commit the run is dispatched
+      # on, as the other switch-attack scripts do. A commit under test with
+      # no registry builds none, and every differing graph is then a DIFF.
+      - name: Checkout the Approval Reader's Source
+        if: ${{ !inputs.targeted_mocks && matrix.side == 'on' }}
+        uses: actions/checkout@v7
+        with:
+          path: dispatch
+          sparse-checkout: .github/scripts/switch-attack
+      - name: Build the Reader of Approved Production Differences
+        if: ${{ !inputs.targeted_mocks && matrix.side == 'on' }}
+        run: |
+          status=0
+          dispatch/.github/scripts/switch-attack/build-approved-production-differences.sh . tool/approved-production-differences || status=$?
+          rm -rf dispatch
+          case "$status" in
+            0) echo "The reader is built with this commit's registry." ;;
+            3) echo "::warning::No reader of approved production differences was built: every differing graph will be a DIFF." ;;
+            *) echo "::error::The reader of approved production differences did not compile."; exit 1 ;;
+          esac
       - name: Upload the Tool
         uses: actions/upload-artifact@v7
         with:
@@ -753,6 +809,44 @@ jobs:
           path: tool/
           if-no-files-found: error
           retention-days: 3
+
+  # Saves the off tool under its commit for later runs, from the artifact
+  # "Build the Targeted Fuzzer's SafeDITool" uploaded. It is a job of its own
+  # so that the job that runs the commit under test's build saves no cache,
+  # and it runs in that job's container so that the cache it saves is the
+  # one that job looks up (the two images compress a cache differently).
+  # Saving a key that exists changes nothing and fails nothing.
+  targeted-keep-off-tool:
+    name: Keep the Off Tool for Later Runs
+    needs: targeted-build
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Download the Off Tool
+        uses: ./.github/actions/download-artifact
+        with:
+          name: targeted-tool-off
+          path: tool
+      - name: Read the Tool's Commit
+        id: commit
+        run: |
+          chmod +x tool/SafeDITool
+          sha=$(head -n 1 tool/commit.txt)
+          case "$sha" in *[!0-9a-f]*|'') echo "::error::The off tool's commit.txt does not start with a commit."; exit 1 ;; esac
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Save the Off Tool
+        uses: actions/cache/save@v6
+        with:
+          path: tool
+          key: targeted-off-tool-1-swift-6.2-${{ steps.commit.outputs.sha }}
 
   # One shard: its seeds, both declaration orders, through both tools, one
   # worker per core. No container: the tools carry their runtime and the
@@ -784,6 +878,8 @@ jobs:
       - name: Run the Targeted Fuzzer
         run: |
           chmod +x "$RUNNER_TEMP/tools/targeted-tool-on/SafeDITool" "$RUNNER_TEMP/tools/targeted-tool-off/SafeDITool"
+          # The reader of approved production differences, where the build job made one: gate.sh looks beside the on tool.
+          if [ -f "$RUNNER_TEMP/tools/targeted-tool-on/approved-production-differences" ]; then chmod +x "$RUNNER_TEMP/tools/targeted-tool-on/approved-production-differences"; fi
           status=0
           .github/scripts/switch-attack/gate.sh "$RUNNER_TEMP/tools/targeted-tool-on/SafeDITool" "$RUNNER_TEMP/tools/targeted-tool-off/SafeDITool" \
             "$FIRST" "$LAST" "$(nproc)" "$RUNNER_TEMP/targeted" | tee "$RUNNER_TEMP/targeted-result.txt" || status=$?
@@ -1165,7 +1261,13 @@ jobs:
             echo "|---|---|"
             for result in SAME APPROVED ERRSAME DIFF EXITDIFF ERRDIFF; do echo "| $result | $(count "$result") |"; done
             echo
-            if [ "$(count APPROVED)" -gt 0 ]; then
+            if [ "$TARGETED_MOCKS" != "true" ]; then
+              echo "Unexplained graphs: $different. Graphs the registry of approved production differences explains (APPROVED), by entry:"
+              echo '```'
+              grep -o ' entries=[^ ]*' "$RUNNER_TEMP/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn
+              echo '```'
+            fi
+            if [ "$TARGETED_MOCKS" = "true" ] && [ "$(count APPROVED)" -gt 0 ]; then
               echo "Approved mock differences by number (approved-byte-differences.md): sites, and graphs that show it:"
               echo '```'
               grep -o ' [1-6]=[0-9]*' "$RUNNER_TEMP/all.log" | awk -F= '{ sum[$1] += $2; graphs[$1]++ } END { for (k in sum) printf "%s: %d sites in %d graphs\n", k, sum[k], graphs[k] }' | sort
