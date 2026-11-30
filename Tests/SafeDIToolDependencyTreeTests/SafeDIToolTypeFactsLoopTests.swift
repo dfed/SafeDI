@@ -348,7 +348,6 @@ struct SafeDIToolTypeFactsLoopTests: ~Copyable {
 		let innerB = try node(declaring: "B as innerBBuilder: Instantiator<B>", in: report)
 
 		// Each inner member is placed beneath every path into the lazy cycle, and every call of it keys alike.
-		#expect(report.places.count(where: { $0.node == innerA }) == 3 && report.places.count(where: { $0.node == innerB }) == 3, "\(report.world)")
 		#expect(report.variantCountsByNode[innerA] == 1 && report.variantCountsByNode[innerB] == 1, "\(report.world)")
 		expectMadeAgainCallsNameTheParentsCalls(in: report)
 	}
@@ -440,7 +439,7 @@ struct SafeDIToolTypeFactsLoopTests: ~Copyable {
 	}
 
 	private func node(declaring declaration: String, in report: TypeFactsReport) throws -> Int {
-		try #require(report.places.first(where: { $0.declaration == declaration })?.node, "\(report.world)")
+		try #require(report.nodes.firstIndex(where: { $0.declaration == declaration }), "\(report.world)")
 	}
 
 	/// The first variant of `node`.

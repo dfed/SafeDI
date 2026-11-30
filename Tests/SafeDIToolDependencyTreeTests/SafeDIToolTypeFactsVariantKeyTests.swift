@@ -54,7 +54,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
 		])
 
-		#expect(report.places.count(where: { $0.declaration == "Child as child: Child" }) == 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Child as child: Child", in: report) == 1, "\(report.world)")
 	}
 
@@ -130,7 +129,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			}
 			let report = try await rootReport(of: types, skipCompileVerification: true)
 
-			#expect(report.places.count(where: { $0.declaration == "Reader as reader: Reader" }) == 1 << layerCount, "\(layerCount)")
 			#expect(report.variantCountsByNode.allSatisfy { $0 == 1 }, "\(layerCount): \(report.world)")
 		}
 	}
@@ -153,7 +151,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			}
 			let report = try await rootReport(of: types, skipCompileVerification: true)
 
-			#expect(report.places.count(where: { $0.declaration == "Reader as reader: Reader" }) == 1 << layerCount, "\(layerCount)")
 			#expect(report.variantCountsByNode.allSatisfy { $0 == 1 }, "\(layerCount): \(report.world)")
 		}
 	}
@@ -190,7 +187,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Received let firstBuilder: Instantiator<First>"]),
 		])
 
-		#expect(report.places.count(where: { $0.declaration == "Child as child: Child" }) >= 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Child as child: Child", in: report) == 1, "\(report.world)")
 	}
 
@@ -240,7 +236,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let home: Home?"]),
 		])
 
-		#expect(report.places.count(where: { $0.declaration == "Leaf as leaf: Leaf" }) == 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leaf: Leaf", in: report) == 1, "\(report.world)")
 	}
 
@@ -1320,7 +1315,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: [], conformances: ", Sendable"),
 		])
 
-		#expect(report.places.count(where: { $0.declaration == "Leaf as leaf: Leaf" }) == 2, "\(report.world)")
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leaf: Leaf", in: report) == 1, "\(report.world)")
 		#expect(Set(report.variantFamilies) == ["plain"], "\(report.world)")
 	}
@@ -1551,7 +1545,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 	}
 
 	private func variantCount(ofNodeDeclaring declaration: String, in report: TypeFactsReport) -> Int? {
-		guard let node = report.places.first(where: { $0.declaration == declaration })?.node else {
+		guard let node = report.nodes.firstIndex(where: { $0.declaration == declaration }) else {
 			return nil
 		}
 		return report.variantCountsByNode[node]

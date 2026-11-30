@@ -73,13 +73,14 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Instantiated let y: Y"]),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
-		let shared = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
+		let shared = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		var observedChanges = [Bool]()
 		for seed in UInt64(0)..<8 {
 			let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
 			let scheduled = try await ConstructionSharingSchedule.$current.withValue(ConstructionSharingSchedule(seed: seed, offersLaterPlacesCandidates: seed.isMultiple(of: 2))) { [fixture] in
 				try await ConstructionSharingSchedule.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 				}
 			}
 			continuation.finish()
@@ -485,7 +486,8 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 	private mutating func typesKeyedInMemo(of fixture: [String], moduleMembershipArguments: [String] = []) async throws -> Set<String> {
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 		_ = try await ConstructionMemoOracle.$keyedPlaceObserver.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, moduleMembershipArguments: moduleMembershipArguments)
+			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, moduleMembershipArguments: moduleMembershipArguments)
 		}
 		continuation.finish()
 		var keyedTypes = Set<String>()
