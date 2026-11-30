@@ -2954,6 +2954,31 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homeClaims_restoreMockWithoutHomes_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
+		let withoutHomes = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		let (withHomes, claims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) {
+			try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		// The `mock()` that binds `network` and calls its home reads, with the home’s body put back after that binding, as
+		// the `mock()` without homes, both read as the fuzzer compares them.
+		func mockFunction(of text: String?) -> String? {
+			guard let text, let start = text.range(of: "    static func mock("), let end = text.range(of: "\n    }\n", range: start.upperBound..<text.endIndex) else { return nil }
+			return String(text[start.lowerBound..<end.upperBound])
+		}
+		let restored = GraphFuzzerRestoredHomes.restoring(withHomes.mockFiles, claimsByType: claims)
+		#expect(withHomes.mockFiles["ScreenB+SafeDIMock.swift"]?.contains("return ScreenB.__safeDI_mockBuilder(network: network, ") == true)
+		let restoredWithoutHomes = GraphFuzzerRestoredHomes.restoring(withoutHomes.mockFiles, claimsByType: [:])
+		#expect(mockFunction(of: restored["ScreenB+SafeDIMock.swift"]) == mockFunction(of: restoredWithoutHomes["ScreenB+SafeDIMock.swift"]))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let output = try await Self.withHomesWritten {
