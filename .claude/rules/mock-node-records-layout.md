@@ -35,3 +35,7 @@ The loop over a module's mock roots runs in three phases: every candidate is pro
 ## Rows and `@Sendable` shapes
 
 A deliberate gap: a mock world that takes rows of the shared graph (`NodeRecordSources.takesRows`: a row's world, or a clean world's top graph with a frontier) keeps refusing as `sendable` a child of a `@Sendable` node with another parent, which a world built whole lays out (`NodeRecords.mockSendableRefusals(of:in:)`), since rows answer parents from the shared graph, which no world logs; lifting them there takes the parents a row reads logged first.
+
+## A declaration a later child hides
+
+In a mock's world, one variant's calls may differ in that one sees a label's declaration and another sees it hidden by a child its caller, or a body above, builds after it (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`, the `hiddenAvailable` state). The mock's layout passes `TypeKeyBody.statements(ofRootBody:…)` `hidesDeclarationsAboveLaterOnes`, so a look-up in the type key's and the path key's code finds no declaration above a body that declares the label later, and a function no call provides the label reads none wherever it is declared, as the tree answers (`bodyAnswers`): the hidden call passes `nil` (the two `mock_laysOutTypePassedNilWhereLaterSibling…` tests). Production refuses such calls (`onlyIfAvailableAnsweredApart`) and keeps the look-ups that climb, a deliberate gap until F5 lifts production's refusal; both sites say so.
