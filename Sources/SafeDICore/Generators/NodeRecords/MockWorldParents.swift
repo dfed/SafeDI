@@ -206,7 +206,7 @@ struct MockWorldParents: Sendable {
 	}
 
 	/// Whether the calls by which the world reaches `node` see declarations of `label` that the world built whole cannot
-	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:)`, the one rule both fold with): what each
+	/// pass one variant together (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`, the one rule both fold with): what each
 	/// path's call sees, folded. A path whose call sees no declaration of the label takes what the others see, so it
 	/// refuses nothing. The outcome does not depend on the order the paths are folded in, since the rule compares each
 	/// path's declarations with the first's.
@@ -223,7 +223,7 @@ struct MockWorldParents: Sendable {
 				continue
 			}
 			do {
-				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen)
+				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
 			} catch {
 				return true
 			}
@@ -236,7 +236,7 @@ struct MockWorldParents: Sendable {
 	/// declaration of it. The mock root's own call sees what it binds before its nodes (`rootBindings(ofLabel:)`); any
 	/// other node's call sees what its parent's call sees, the parent's forwarded property of the label or the dependency of
 	/// it the parent instantiates that no scope builds in its place, and nearer, the parent's children of the label
-	/// (`OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren:inside:besideParameters:)`). An explicit stack, as for
+	/// (`OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren:inside:besideParameters:isMockWorld:)`). An explicit stack, as for
 	/// `answersAbove(_:reading:table:steps:)`, over the same parents, which are off every cycle.
 	private func seenByCalls(of node: WalkNode, label: String, table: inout [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]) -> Set<[OnlyIfAvailableAnswers.Binding]> {
 		let root = WalkNode.top(topGraph.rootDeclaration)
@@ -297,7 +297,7 @@ struct MockWorldParents: Sendable {
 			return OnlyIfAvailableAnswers.Binding(property: property, state: state)
 		}
 		guard !children.isEmpty else { return inside }
-		return OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren: children, inside: inside.isEmpty ? nil : inside, besideParameters: isRoot) ?? []
+		return OnlyIfAvailableAnswers.bindingsSeenByCall(amongChildren: children, inside: inside.isEmpty ? nil : inside, besideParameters: isRoot, isMockWorld: true) ?? []
 	}
 
 	/// What a read of `property` finds on every path above `node`, from `table` or found and kept there: each parent's
@@ -472,7 +472,7 @@ enum MockWorldAnswerAbove: Hashable, Sendable {
 	/// the root binds before its nodes answers (`MockWorldParents.rootBindings(ofLabel:)`).
 	case mockRoot
 	/// Not one path's answer: the world's calls of the declaration see declarations of the label that the world built
-	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:)`), so its row is none. Listed
+	/// whole refuses to pass one variant (`OnlyIfAvailableAnswers.bindings(merging:with:isMockWorld:)`), so its row is none. Listed
 	/// after every path's answer, and only where it holds.
 	case answeredApart
 

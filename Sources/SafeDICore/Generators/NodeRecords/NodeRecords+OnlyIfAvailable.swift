@@ -73,7 +73,7 @@ extension NodeRecords {
 ///
 /// Rule 1 of the per-type facts keys a read only if available alike whether it is `nil` or a value, so one variant can be
 /// called where the read is `nil` and where it is a value. Such a variant reads the value: its function takes the label
-/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:)`). A member of
+/// as one optional parameter, and the call that finds no declaration passes `nil` (`context(merging:with:isMockWorld:)`). A member of
 /// a production cycle does so only where its function takes each such label as a parameter (`TypeFactsOutcome.parameter`);
 /// a mock's, like any other, whose calls around the cycle hand the parameter on. So does a variant one call of which
 /// sees a declaration and another that declaration's optional form, as beneath a mock root's override of a receive only
@@ -226,7 +226,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					childBindingsByLabel[property.label, default: []].append(Binding(property: property, state: state))
 				}
 				for (label, bindings) in childBindingsByLabel {
-					calleeContext[label] = Self.bindingsSeenByCall(amongChildren: bindings, inside: contextInside[label], besideParameters: bindsLevelBesideParameters)
+					calleeContext[label] = Self.bindingsSeenByCall(amongChildren: bindings, inside: contextInside[label], besideParameters: bindsLevelBesideParameters, isMockWorld: world.isMockWorld)
 				}
 				if receivesPassedNil.indices.contains(Int(callee)) {
 					for property in receivesPassedNil[Int(callee)] {
@@ -269,7 +269,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
-					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
+					var labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
+					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
+					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
+					if world.isMockWorld {
+						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
+							labelsOneCallAnswers.insert(label)
+						}
+					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
 					// statement for every call, so in a production world a label one fulfills is not taken as a parameter. A
 					// mock's world takes it as one only where the call is made in a cycle member's function or calls one: that
@@ -285,7 +292,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && ((world.isMockWorld && (world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)))) || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -325,7 +332,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 				for dependency in scope.instantiable.dependencies where dependency.property == world.property(of: renameDeclaration) {
 					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source else { continue }
 					let binding: Binding?
-					if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
+					// A rename the mock passes `nil` wherever its type is built, or beneath a required receive above that pins its
+					// fulfilling label to a form it cannot read, binds `nil`, as a receive only if available does (below).
+					let isPassedNilByMock = receivesPassedNil.indices.contains(Int(variant)) && receivesPassedNil[Int(variant)].contains(fulfillingProperty)
+					let isPinnedAtEveryCall = try Self.pins(of: dependency, among: pinsByVariant[Int(callee)][fulfillingProperty.label] ?? []).isPinnedAtEveryCall
+					if scope.createdBinding(of: fulfillingProperty) == nil, isPassedNilByMock || isPinnedAtEveryCall {
+						binding = nil
+					} else if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
 						binding = Binding(property: createdBinding, state: .available)
 					} else {
 						// A rename that keeps its label is no declaration of it where its own value is read.
@@ -397,25 +410,30 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// What a call sees of a label its caller's children declare as `children`, each built before, during or after the
 	/// call's branch, where the caller's construction sees `inside` of it (its own context, or the forwarded property or
 	/// dependency its scope does not build that replaces it): on a mock root's level (`besideParameters`), which binds its
-	/// children beside what `mock()` binds, every child built before the call, and each `Instantiator`, followed by
-	/// `inside`; beneath any other node, the nearest of them (`nearestBindings(_:shadowing:)`). `nil` where it sees none.
-	/// The rows' walk above a read only if available (`MockWorldParents`) reads it too, for what each path's call sees.
-	static func bindingsSeenByCall(amongChildren children: [Binding], inside: [Binding]?, besideParameters: Bool) -> [Binding]? {
+	/// children beside what `mock()` binds, every child built before the call, a child built after it being no
+	/// declaration the call sees, followed by `inside`; beneath any other node, the nearest of them
+	/// (`nearestBindings(_:shadowing:keepsInstantiatorsBuiltLater:)`), which keeps an `Instantiator` not built yet
+	/// outside a mock's world. `nil` where it sees none. The rows' walk above a read only if available
+	/// (`MockWorldParents`) reads it too, for what each path's call sees.
+	static func bindingsSeenByCall(amongChildren children: [Binding], inside: [Binding]?, besideParameters: Bool, isMockWorld: Bool) -> [Binding]? {
 		if besideParameters {
-			let besideParameters = children.filter { $0.state == .available || $0.property.propertyType.isInstantiator } + (inside ?? [])
+			let besideParameters = children.filter { $0.state == .available } + (inside ?? [])
 			return besideParameters.isEmpty ? nil : besideParameters
 		} else {
-			return nearestBindings(children, shadowing: inside)
+			return nearestBindings(children, shadowing: inside, keepsInstantiatorsBuiltLater: !isMockWorld)
 		}
 	}
 
 	/// What a call sees of a label its caller's children declare as `bindings`, which are nearer than `shadowed`, what the
-	/// caller sees of the label: the children built before the call, and each `Instantiator` not built yet, which a loop
-	/// of builders may give the read (`declaration(reading:in:)`). A child not built yet gives a read nothing, so it is left
-	/// out, and a call that sees only such children sees no declaration (`nil`), as a call does whose caller declares none;
-	/// where a declaration above is available, though, the children hide it, which the mark `hiddenAvailable` keeps.
-	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?) -> [Binding]? {
-		var nearest = bindings.filter { $0.state == .available || $0.property.propertyType.isInstantiator }
+	/// caller sees of the label: the children built before the call, and, where `keepsInstantiatorsBuiltLater`, each
+	/// `Instantiator` not built yet, which a loop of builders may give the read (`declaration(reading:in:)`). A child not built
+	/// yet gives a read nothing, so it is left out, and a call that sees only such children sees no declaration (`nil`), as
+	/// a call does whose caller declares none; where a declaration above is available, though, the children hide it, which
+	/// the mark `hiddenAvailable` keeps. A mock's world keeps no `Instantiator` not built yet: a loop member reads its
+	/// loop's builders from its own rebindings (`TypeFactsWorld.madeAgain(from:)`), and a read of one by any other type
+	/// finds no declaration, so the call is passed `nil` as a call whose caller declares none is.
+	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?, keepsInstantiatorsBuiltLater: Bool) -> [Binding]? {
+		var nearest = bindings.filter { $0.state == .available || (keepsInstantiatorsBuiltLater && $0.property.propertyType.isInstantiator) }
 		if !nearest.contains(where: { $0.state == .available }), let hidden = shadowed?.first(where: { $0.state == .available || $0.state == .hiddenAvailable }) {
 			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable, rootWrappersInstance: hidden.rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls))
 		}
@@ -427,14 +445,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// parameter, which the call that sees nothing passes `nil` (the engine's `TypeKeyBody.spelledArgument`), so one
 	/// variant serves a call that answers a read only if available and a call that does not. Where the calls see
 	/// declarations that differ only in that one's is the optional form of the other's, the variant sees the optional
-	/// ones, which the same parameter carries. Each merge only adds a label or makes a declaration optional, so the
+	/// ones, which the same parameter carries. In a mock's world, a label one call sees only hidden by its caller's
+	/// children is taken as a label that call sees no declaration of, and a declaration of a label one call sees beside
+	/// the declarations both see, such as an `Instantiator` the other call's caller builds after it (`nearestBindings`) or
+	/// a form of the label the mock root binds before one call and after the other, is taken as a label is: a read of it
+	/// is a parameter the other call passes `nil`. Each merge only adds a label or such a declaration, or makes a
+	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]]) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				merged[label] = try Self.bindings(merging: existingBindings, with: bindings)
+				merged[label] = try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
 			} else {
 				merged[label] = bindings
 			}
@@ -443,13 +466,47 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both
-	/// declarations of it: the optional one of each pair, which one parameter carries (`context(merging:with:)`). The rows'
-	/// walk above a read only if available folds what each path's call sees with it (`MockWorldParents`), so a row refuses
-	/// where the world built whole does.
+	/// declarations of it (`context(merging:with:isMockWorld:)`). In a mock's world, a call that sees the label only
+	/// hidden sees no declaration of it, so the variant sees what the other call sees; otherwise the declarations merge
+	/// (`bindings(merging:with:mergesDeclarationsOneCallLacks:)`). The rows' walk above a read only if available folds
+	/// what each path's call sees with it (`MockWorldParents`), so a row refuses where the world built whole does.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations that differ otherwise.
-	static func bindings(merging existing: [Binding], with other: [Binding]) throws(NodeRecordRefusal) -> [Binding] {
-		guard existing.map(\.unwrapped) == other.map(\.unwrapped) else { throw .onlyIfAvailableAnsweredApart }
-		return zip(existing, other).map { $0.property.typeDescription.isOptional ? $0 : $1 }
+	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) throws(NodeRecordRefusal) -> [Binding] {
+		if isMockWorld, isHidden(existing) != isHidden(other) {
+			isHidden(existing) ? other : existing
+		} else {
+			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
+		}
+	}
+
+	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
+	/// (`nearestBindings`), which gives a read nothing.
+	private static func isHidden(_ bindings: [Binding]) -> Bool {
+		bindings.allSatisfy { $0.state == .hiddenAvailable }
+	}
+
+	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
+	/// the optional one where the calls see a declaration and its optional form, then, where
+	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
+	/// declaration of the label provides (`TypeKeyBody.provides`): an `Instantiator`, or any declaration but a
+	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states or another
+	///   order, or one sees a declaration the other does not that is not such a declaration.
+	private static func bindings(merging existing: [Binding], with other: [Binding], mergesDeclarationsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
+		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
+		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
+		let existingShared = existing.filter { otherProperties.contains($0.property.asUnwrappedProperty) }
+		let otherShared = other.filter { existingProperties.contains($0.property.asUnwrappedProperty) }
+		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
+			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
+		let lazilyInstantiatedInstanceTypes = Set((existing + other).compactMap(\.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType))
+		guard existingShared.map(\.unwrapped) == otherShared.map(\.unwrapped),
+		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
+		      	let type = binding.property.typeDescription.unwrapped
+		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
+		      })
+		else { throw .onlyIfAvailableAnsweredApart }
+		return zip(existingShared, otherShared).map { $0.property.typeDescription.isOptional ? $0 : $1 } + onlyOneCallSees
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
