@@ -39,16 +39,16 @@ extension NodeRecords {
 	}
 
 	/// The place of `declaration`, a hole: its site's code, as a seam's tree writes it (`HoleSitePlaces`), from the site and
-	/// what the tree binds at its path, which `seamHoles` holds by path (`pathFacts(of:in:rootLazilyInstantiatedInstanceProperties:)`).
+	/// what the tree binds at its path, which `seamHoles` holds by path (`pathFacts(of:in:heldInstanceProperties:)`).
 	/// The place is text, one alias record for the site and one for each payload bound before it, so it is held as a place,
 	/// not as one `PlaceRecord`.
 	static func seamHolePlace(
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
-		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		heldInstanceProperties: HeldInstanceProperties,
 	) -> GeneratedCode {
-		let (sitePath, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+		let (sitePath, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
 		return seamHolePlace(of: declaration, in: world, seamHoles: seamHoles, at: sitePath, readingInstancesOf: lazilyInstantiatedInstanceProperties)
 	}
 
@@ -89,9 +89,9 @@ extension NodeRecords {
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
-		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		heldInstanceProperties: HeldInstanceProperties,
 	) -> GeneratedCode {
-		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
 		return placeOnRouteToHole(builtPlace, seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
 	}
 
@@ -115,10 +115,10 @@ extension NodeRecords {
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
-		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		heldInstanceProperties: HeldInstanceProperties,
 	) -> [GeneratedCode] {
 		guard seamHoles.makesMemberCallsInsideFunctions else { return [] }
-		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
 		return memberCallPlaces(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
 	}
 
@@ -147,7 +147,7 @@ extension NodeRecords {
 	private static func pathFacts(
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
-		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		heldInstanceProperties: HeldInstanceProperties,
 	) -> (path: [Property], lazilyInstantiatedInstanceProperties: Set<Property>) {
 		var path = [Property]()
 		var scopesAbove = [DeclarationID]()
@@ -157,19 +157,51 @@ extension NodeRecords {
 			node = parent.parent
 			scopesAbove.append(node)
 		}
-		var lazilyInstantiatedInstanceProperties = rootLazilyInstantiatedInstanceProperties
+		var lazilyInstantiatedInstanceProperties = heldInstanceProperties.root
 		for scopeNode in scopesAbove.reversed() {
-			lazilyInstantiatedInstanceProperties = Self.lazilyInstantiatedInstanceProperties(handedBy: world.scope(of: scopeNode), holding: lazilyInstantiatedInstanceProperties)
+			lazilyInstantiatedInstanceProperties = Self.lazilyInstantiatedInstanceProperties(
+				handedBy: world.scope(of: scopeNode),
+				takingCycleParameters: heldInstanceProperties.cycleParameters(of: scopeNode),
+				holding: lazilyInstantiatedInstanceProperties,
+			)
 		}
 		return (path.reversed(), lazilyInstantiatedInstanceProperties)
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand
-	/// it `instanceProperties`: it hides what its declarations shadow and adds what it declares lazily.
-	static func lazilyInstantiatedInstanceProperties(handedBy scope: ConstructionScope, holding instanceProperties: Set<Property>) -> Set<Property> {
-		instanceProperties
+	/// it `instanceProperties` and its function takes `cycleParameters`, a lazy cycle closing on it: each parameter hides
+	/// every declaration of its label above, a wrapper parameter offering its instance, as the tree's scope has it
+	/// (`ScopeGeneratorUnderConstruction`'s `ownCycleParameters`); then the scope hides what its declarations shadow and
+	/// adds what it declares lazily.
+	static func lazilyInstantiatedInstanceProperties(handedBy scope: ConstructionScope, takingCycleParameters cycleParameters: [Property], holding instanceProperties: Set<Property>) -> Set<Property> {
+		let cycleParameterLabels = Set(cycleParameters.map(\.label))
+		return instanceProperties
+			.filter { !cycleParameterLabels.contains($0.label) }
+			.union(cycleParameters.compactMap(\.asLazilyInstantiatedInstancePropertyOfDeclaredBinding))
 			.filter { !scope.declaredLabels.contains($0.label) }
 			.union(scope.declaredLazilyInstantiatedInstanceProperties)
+	}
+}
+
+/// What a seam's tree hands the scopes on a hole's route as the instances of `LazilyInstantiated` properties: the root's,
+/// and the parameters of each function a lazy cycle closes on (`NodeRecords.lazilyInstantiatedInstanceProperties(handedBy:takingCycleParameters:holding:)`).
+struct HeldInstanceProperties {
+	/// The instances the seam's root reads through the wrappers it holds or is handed.
+	var root: Set<Property>
+	/// The parameters, in the generator's form, of each variant's function a lazy cycle closes on; empty where the world
+	/// holds no cycle, or no hole whose route reads them.
+	var cycleParametersByVariant = [[Property]]()
+	/// Each declaration's first variant, the one a node off every route of several paths is placed as.
+	var variantByDeclaration = [VariantID]()
+
+	/// The parameters of the function of `declaration`'s first variant a lazy cycle closes on.
+	func cycleParameters(of declaration: DeclarationID) -> [Property] {
+		cycleParametersByVariant.isEmpty ? [] : cycleParametersByVariant[Int(variantByDeclaration[Int(declaration)])]
+	}
+
+	/// The parameters of `variant`'s function a lazy cycle closes on.
+	func cycleParameters(ofVariant variant: VariantID) -> [Property] {
+		cycleParametersByVariant.isEmpty ? [] : cycleParametersByVariant[Int(variant)]
 	}
 }
 
@@ -274,7 +306,7 @@ extension NodeRecords {
 		bodies: [VariantID],
 		entries: [[BodyEntry]],
 		seamHoles: SeamHoles,
-		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		heldInstanceProperties: HeldInstanceProperties,
 		functionName: (VariantID) -> String,
 		claimingName: (String) -> String?,
 	) throws(NodeRecordRefusal) -> SeamLoopPayloads {
@@ -302,7 +334,7 @@ extension NodeRecords {
 			for loop in loops {
 				let members = membersByLoop[loop, default: []]
 				let bindings = members.compactMap(\.member).map { member in
-					let (path, instances) = pathFacts(of: world.declaration(of: member), in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+					let (path, instances) = pathFacts(of: world.declaration(of: member), in: world, heldInstanceProperties: heldInstanceProperties)
 					return (member: member, bindings: seamHoles.valuesBindings(at: path), instances: instances)
 				}
 				guard let first = members.first, bindings.contains(where: { !$0.bindings.isEmpty }) else { continue }
@@ -317,7 +349,7 @@ extension NodeRecords {
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
 				// (`ScopeGenerator.loopBoxes`); its arguments follow the order the body builds them in.
 				let boxedBindings = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop == loop && world.kind(of: $0.child) != .alias }.flatMap { edge in
-					seamHoles.valuesBindings(at: pathFacts(of: edge.child, in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties).path).filter { $0.formsRunAfter == nil }
+					seamHoles.valuesBindings(at: pathFacts(of: edge.child, in: world, heldInstanceProperties: heldInstanceProperties).path).filter { $0.formsRunAfter == nil }
 				}
 				let isBoxed = seamHoles.holdsLoopPayloadsInBoxes && boxedBindings.count > 1 && !members.contains { buildsInSendableFunction($0.declaration, in: world) }
 				guard isBoxed else {
