@@ -214,8 +214,8 @@ extension DependencyTreeGenerator {
 		// Every mock graph this serial phase builds (the shared graph with each world's top graph, and each world built
 		// whole to name a root or make a call part) reads and makes its records' facts in one store, so a record that every
 		// world reaches, such as a call each root makes of another module's public mock and its fills, has its facts made
-		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
-		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
+		// once for the module. It holds every record it reached, with its facts, until the roots are named; the lowering
+		// makes its own, since holding this one through it raised the mock pass's peak memory.
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
 		var graphsMakingCallParts = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
 		graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
@@ -311,8 +311,8 @@ extension DependencyTreeGenerator {
 		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
 			mockRoots.reverse()
 		}
-		// The roots are named, so the serial phase builds no more mock graphs: the store takes no more facts.
-		let frozenModuleRecordFacts = moduleRecordFacts.frozen()
+		// The roots are named, so the serial phase builds no more mock graphs: the store is released.
+		moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
 		// The memo and the cache are read again only to build the trees of roots left unbuilt whose records refuse them.
 		// Without such a root they are released here, before the checks and the lowering: held to the end of this
 		// function, the memo kept every mock root's construction log alive through the lowering, which raised the peak
@@ -474,7 +474,7 @@ extension DependencyTreeGenerator {
 					sendableConfigurations.rootsReadingSendableFieldBeneathActor.append(mockedType.asSource)
 				}
 				sendableConfigurations.actorScanDifferences += [MockRootNamesFromFactsReport.actorScanDifference(
-					wholeWorld: TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: unbuilt.worldBuiltWhole(reading: frozenModuleRecordFacts), sendableConfigurationTypeNames: sendableConfigurationTypeNames),
+					wholeWorld: TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: unbuilt.worldBuiltWhole(), sendableConfigurationTypeNames: sendableConfigurationTypeNames),
 					fromFacts: fromFacts,
 					ofMockedType: mockedType.asSource,
 				)].compactMap(\.self)
@@ -492,7 +492,6 @@ extension DependencyTreeGenerator {
 			publicMockContext: publicMockContext,
 			foreignPublicMocks: foreignPublicMocks,
 			publicMockCallParts: mockWorldsGraphs?.callParts ?? MockWorldsCallParts(),
-			moduleRecordFacts: frozenModuleRecordFacts,
 		)
 		// Each root left unbuilt is laid out from its node records with no tree; where they refuse it, its tree is built after
 		// all, in type order, and it is lowered with the others. Its promotion passed, and the build's own checks do not
@@ -625,7 +624,7 @@ extension DependencyTreeGenerator {
 				recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 			}
 			let table = MockWorldsTable(worlds: worlds)
-			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
 			let shared = MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
 			// The oracle: each world's facts taken from the shared graph against the world built whole.
 			let worldsBuiltWhole = worlds.map { UnbuiltMockRoot.worldBuiltWhole(of: $0.root, recordFacts: &recordFacts) }
@@ -700,7 +699,7 @@ extension DependencyTreeGenerator {
 					recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 				}
 				mockedTypes = worlds.map(\.mockedType)
-				var rowsRecordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
+				var rowsRecordFacts = TypeFactsRecordFacts.ByRecord()
 				rows = MockWorldsRows(
 					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds), recordFacts: &rowsRecordFacts),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },

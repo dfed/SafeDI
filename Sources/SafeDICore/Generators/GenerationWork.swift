@@ -313,9 +313,6 @@ public struct GenerationWork: Sendable {
 		/// Making a record's facts (`TypeFactsRecordFacts.ByRecord`): once per record for each store, so once per record
 		/// for the module's mock graphs, which share one store, however many worlds reach the record.
 		case makingRecordFacts
-		/// Making, in a lowering task, the facts of a record the module's frozen store lacks
-		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
-		case makingRecordFactsMissingFromModule
 		/// Making the dispatchers a call's record declares, which decide its fills' sendability
 		/// (`TypeFactsFillSendability.recordDispatchers(of:)`): once per call record for each store of record facts, so once
 		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store.

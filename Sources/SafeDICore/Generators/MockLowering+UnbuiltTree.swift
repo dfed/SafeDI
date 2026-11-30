@@ -27,7 +27,7 @@
 /// It holds the root's world, whose frozen table shares its storage with the other mock roots' tables, until the root is
 /// lowered. A root the mock worlds' pre-pass can decide clean before it is named is named from its world's top graph
 /// (`MockWorldsTopGraphNaming`), and holds no world built whole: its lowering builds one only where its clean records
-/// refuse it (`worldBuiltWhole(reading:)`).
+/// refuse it (`worldBuiltWhole()`).
 struct UnbuiltMockRoot: Sendable {
 	/// The root of the mock root's world, with the receives only if available its promotion passes `nil`.
 	let worldRoot: MockWorldRoot
@@ -70,26 +70,26 @@ struct UnbuiltMockRoot: Sendable {
 	/// builds it, for its names where its world is not decided clean, for its lowering where its clean records refuse it,
 	/// and for the oracles that compare a clean root with its world built whole.
 	/// Its records' facts are read from, and made into, `recordFacts`: the driver's store for the module's mock graphs, or
-	/// one that reads it frozen (`TypeFactsRecordFacts.ByRecord`).
+	/// the caller's own (`TypeFactsRecordFacts.ByRecord`).
 	static func worldBuiltWhole(of worldRoot: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
 		TypeFactsGraph(root: worldRoot, forMockGeneration: true, recordFacts: &recordFacts)
 	}
 
 	/// The root's world built whole: the one it was named from, or else built now (`worldBuiltWhole(of:recordFacts:)`),
-	/// reading the facts the module's mock graphs made of its records from `moduleRecordFacts`.
-	func worldBuiltWhole(reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
+	/// with a store of its own.
+	func worldBuiltWhole() -> TypeFactsGraph {
 		switch namedFrom {
 		case let .worldBuiltWhole(world):
 			world
 		case .topGraph:
-			Self.worldBuiltWhole(of: worldRoot.scope, reading: moduleRecordFacts)
+			Self.worldBuiltWhole(of: worldRoot.scope)
 		}
 	}
 
-	/// The world of the mock root whose world's root is `worldRoot`, built whole, outside the driver's serial phase: its
-	/// records' facts are read from `moduleRecordFacts`, and those it lacks made for this world alone.
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
-		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: moduleRecordFacts)
+	/// The world of the mock root whose world's root is `worldRoot`, built whole, outside the driver's serial phase, with a
+	/// store of record facts of its own.
+	static func worldBuiltWhole(of worldRoot: ConstructionScope) -> TypeFactsGraph {
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		return worldBuiltWhole(of: worldRoot, recordFacts: &recordFacts)
 	}
 
@@ -472,7 +472,7 @@ extension ScopeGenerator {
 		let unavailableProperties = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil)
 		// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's are
 		// its world's built whole, the one it was named from where it was.
-		var world = cleanWorld?.topGraph ?? root.worldBuiltWhole(reading: context.moduleRecordFacts)
+		var world = cleanWorld?.topGraph ?? root.worldBuiltWhole()
 		world.mockRootNames = names.names
 		world.publicMockCallParts = context.publicMockCallParts
 		// The module's numbering of its entered slots, where the mock worlds' pre-pass made one.
