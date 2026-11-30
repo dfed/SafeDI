@@ -65,7 +65,8 @@ struct MockRootTreeChecks: Sendable {
 	/// - Parameters:
 	///   - plan: The mock root's promotion plan, whose root builds the mocked type's own children and the promoted ones.
 	///   - rows: The rows `plan` was made from, whose facts say what each child's tree holds.
-	///   - mockRootScope: The mock root's scope made of `plan`, which the reach of unpassable cycle labels still walks.
+	///   - mockRootScope: The mock root's scope made of `plan`, whose walk a test compares the reach of unpassable cycle
+	///     labels with.
 	init(plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope, readsScopes: Bool) {
 		guard readsScopes else {
 			needingTree = Set(MockRootTreeCheck.allCases)
@@ -88,7 +89,7 @@ struct MockRootTreeChecks: Sendable {
 		let holdsCall = holdings.call
 		let holdsSendableWrapper = holdings.sendableWrapper
 		var needingTree = Set<MockRootTreeCheck>()
-		if holdsCall || DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope, countingWorkAs: .promotingMockRoot) {
+		if holdsCall || Self.canHoldUnpassableCycleLabel(inMockTreeOf: plan, rows: rows, mockRootScope: mockRootScope) {
 			needingTree.insert(.cycleLabels)
 		}
 		if holdsCall {
@@ -99,6 +100,23 @@ struct MockRootTreeChecks: Sendable {
 		}
 		self.needingTree = needingTree
 		self.holdsCall = holdsCall
+	}
+
+	/// Whether the tree of `plan` can hold an unpassable cycle label, read from the subtrees folded once per map
+	/// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inMockTreeOf:rows:)`). Where a test compares it
+	/// (`MockRootCycleValidationObservation`), the walk of `mockRootScope` answers too, counting no work.
+	private static func canHoldUnpassableCycleLabel(inMockTreeOf plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope) -> Bool {
+		let canHold = DependencyTreeGenerator.canHoldUnpassableCycleLabel(inMockTreeOf: plan, rows: rows)
+		if let observer = MockRootCycleValidationObservation.comparesWholeWalk {
+			observer(MockRootCycleValidationComparison(
+				root: plan.instantiable.concreteInstantiable.asSource,
+				skippingWalkError: nil,
+				wholeWalkError: nil,
+				foldedCycleLabelReach: canHold,
+				walkedCycleLabelReach: DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope),
+			))
+		}
+		return canHold
 	}
 
 	/// The checks that need the root's generator tree.

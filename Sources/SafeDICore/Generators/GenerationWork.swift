@@ -171,9 +171,11 @@ public struct GenerationWork: Sendable {
 		case findingMockSendableCapture
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
-		/// order of the promoted children, the forwarded-property check, the cycle check, the hand-written mocks' parameters,
-		/// `MockRootTreeChecks` and `canHoldUnpassableCycleLabel(inTreeRootedAt:countingWorkAs:)`), and each construction
-		/// its access check collects. The walks memoized across mock roots (the received properties, the children that
+		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and
+		/// `MockRootTreeChecks`), each record the cycle check walks (`validateMockRootForCycles`) and each child, insert and
+		/// record the reach of unpassable cycle labels reads (`canHoldUnpassableCycleLabel(inMockTreeOf:rows:)`), both of
+		/// which read the subtrees folded once per map and skip those (`MockRootCycleSubtrees`), and each construction its
+		/// access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) are not counted.
 		case promotingMockRoot
 		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
@@ -263,6 +265,14 @@ public struct GenerationWork: Sendable {
 		/// (`PromotionRecordFacts`): each property and fill each record's lists hold and each child it reads, for every
 		/// record of the map.
 		case foldingPromotionRecordFacts
+		/// Folding, once per frozen mock scope map, the subtree of each record for a mock root's cycle validation
+		/// (`MockRootCycleSubtrees`): each label inserted into a subtree's set of labels that might close a cycle. A subtree
+		/// keeps its largest child's set, so a chain inserts each label once; a mock root reads the subtrees it shares.
+		case foldingMockRootCycleSubtrees
+		/// Folding, once per frozen mock scope map, what the reach of unpassable cycle labels reads of each record's subtree
+		/// (`MockRootCycleSubtrees.CycleLabelReach`): each label and each received form inserted into a subtree's sets, each
+		/// subtree keeping its largest child's.
+		case foldingMockRootCycleLabelReach
 		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
 		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
 		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers

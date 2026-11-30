@@ -989,14 +989,25 @@ extension DependencyTreeGenerator {
 	/// alias the same way, since `Scope.requiredReceivedProperties` lists its fulfilling property unless `scope`
 	/// instantiates or is forwarded it.
 	static func closingReceive(of dependency: Dependency, in scope: Scope) -> CycleClosingReceive? {
+		closingReceive(of: dependency, creating: { scope.createdProperties.contains($0) })
+	}
+
+	/// `closingReceive(of:in:)` for a dependency of a record's type, `instantiable`, which creates the properties
+	/// `Scope.createdProperties(of:)` lists.
+	static func closingReceive(of dependency: Dependency, declaredBy instantiable: Instantiable) -> CycleClosingReceive? {
+		closingReceive(of: dependency, creating: { Scope.createdProperties(of: instantiable).contains($0) })
+	}
+
+	/// `closingReceive(of:in:)`, where `creates` says whether the dependency's scope creates a property.
+	private static func closingReceive(of dependency: Dependency, creating creates: (Property) -> Bool) -> CycleClosingReceive? {
 		switch dependency.source {
 		case .received:
 			CycleClosingReceive()
 		case let .aliased(fulfillingProperty, _, _):
-			// An alias receives its fulfilling property, unless `scope` creates the property, which the alias then
+			// An alias receives its fulfilling property, unless its scope creates the property, which the alias then
 			// refers to, so the dependency that creates it is what closes the cycle. An `onlyIfAvailable` alias closes
 			// no cycle (`Dependency.canCloseDependencyCycle`).
-			if scope.createdProperties.contains(fulfillingProperty) {
+			if creates(fulfillingProperty) {
 				nil
 			} else {
 				CycleClosingReceive()
@@ -1015,6 +1026,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - fulfillingProperty: The property `dependency` instantiates, or the property it receives: the fulfilling
 	///     property of an alias.
+	///   - builtType: The concrete type of the scope `scope` builds for a property, the first it builds of it, or `nil`
+	///     where it builds no scope of it.
 	///   - receivedForms: The forms of `fulfillingProperty`, as cycle validation sees them, that a stack entry matches,
 	///     the first the property itself.
 	///   - closesByReceive: Whether `dependency` closes a cycle by receiving (see `closingReceive(of:in:)`).
@@ -1027,7 +1040,7 @@ extension DependencyTreeGenerator {
 	///     is declared by a scope built inside `propertyStack.count - 1 - i` scopes.
 	static func indexOfEntryClosedOn(
 		by fulfillingProperty: Property,
-		of scope: Scope,
+		builtType: (Property) -> TypeDescription?,
 		receivedForms: [Property],
 		closesByReceive: Bool,
 		propertyStack: [Property],
@@ -1045,9 +1058,15 @@ extension DependencyTreeGenerator {
 			// instantiated type nothing fulfills is rejected before scopes exist, and a dependency a mock cannot build shares
 			// no property with an entry built from a scope.
 			guard propertyStack.contains(receivedForms[0]) else { return nil }
-			let builtType = scope.propertiesToGenerate.first { $0.property == fulfillingProperty }?.builtScope?.instantiable.concreteInstantiable
+			let builtType = builtType(fulfillingProperty)
 			return propertyStack.indices.first { propertyStack[$0] == receivedForms[0] && concreteTypeOfEntry($0) == builtType }
 		}
+	}
+
+	/// The concrete type of the scope `scope` builds for `property`, the first it builds of it, or `nil` where it builds no
+	/// scope of it: `indexOfEntryClosedOn`'s `builtType` for a scope.
+	static func concreteTypeBuilt(for property: Property, by scope: Scope) -> TypeDescription? {
+		scope.propertiesToGenerate.first { $0.property == property }?.builtScope?.instantiable.concreteInstantiable
 	}
 
 	/// Whether a receive of `receivedForms`, the first the property received, as cycle validation sees them, resolves to a
