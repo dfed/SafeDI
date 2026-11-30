@@ -58,10 +58,9 @@ extension ScopeGenerator {
 	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// `world` is then that top graph with the root's names, no world is built whole, and nothing is reported, since a
 	/// refusal there builds the world whole after, whose lowering reports; the actor scan is the pre-pass's
-	/// (`CleanWorld.readsSendableFieldBeneathActor`). Where `requiresOwnHomeCall` holds, the root has no names, and is laid
-	/// out only as one call of its own type's home (`ownHome`), or not at all.
+	/// (`CleanWorld.readsSendableFieldBeneathActor`).
 	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false, requiresOwnHomeCall: Bool = false) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
 		var world = world
 		world.mockRootNames.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		// What the root binds beside its nodes and passes the mocked type follows from those names, and its receives bound
@@ -89,18 +88,10 @@ extension ScopeGenerator {
 		}
 		// A root whose own type's home builds what its body would, and which binds nothing before its nodes but what its
 		// signature binds, is one call of that home, handed each value the home captures and a configuration of its
-		// overrides' members. Its overrides and the walk of its configured nodes are
-		// the home's row's (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`), so no records of its world are made.
-		// The row enters no cycle, since the rows share nothing a cycle reaches, so the root declares no entered places and
-		// hands none.
-		if let ownHome, ownHome.promotedCaptures.isEmpty, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) {
-			// A test that observes the homes a `mock()` calls is told it calls its own, whose body a review writes out as the
-			// `mock()`'s.
-			let homeClaims = MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
-			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: homeClaims, callsOwnHome: true, moduleEnteredPlacesUse: nil)
+		// overrides' members (`MockLowering.ownHomeCallStatements(ownHome:bindings:bindsOnlyNodes:homeWorld:)`).
+		if let ownHome, let cleanWorld, let laidOut = MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodes, homeWorld: cleanWorld.ownHomeCallWorld) {
+			return laidOut
 		}
-		// A root lowered with no names (`requiresOwnHomeCall`) has no records to lay out.
-		guard !requiresOwnHomeCall else { return nil }
 		// A public mock's root keeps the walk's body wherever its world holds a form the records do not lay out yet.
 		if let refusal = NodeRecords.publicMockRootRefusal(in: world) {
 			report(refusal: refusal, everyRefusal: { [refusal] }, isLaidOut: false, recordCount: 0)
@@ -191,5 +182,27 @@ extension ScopeGenerator {
 		MockOneCallObservation.observed(callsOwnHome: homeCall != nil, root: instantiable.concreteInstantiable)
 		guard let homeCall, let layout else { return layout }
 		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
+	}
+}
+
+extension MockLowering {
+	/// What a mock root's records lay out (`ScopeGenerator.nodeRecordsMockStatements`): its statements, its surface, what it
+	/// binds beside its nodes, the rows of the homes it calls, its home claims, whether it calls its own type's home, and its
+	/// use of the module's entered places.
+	typealias RootStatements = (statements: String, surface: RootSurface, bindings: RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)
+
+	/// The statements of a root that is one call of its own type's home, `ownHome`, or `nil` where it is none: it binds
+	/// nothing before its nodes but what its signature binds (`bindings`, `bindsOnlyNodes`), the home captures no node of its
+	/// level, no type beneath an actor's argument in its world reads a field of a `Sendable` configuration, and the home's row
+	/// has a surface in `homeWorld`'s records. Its overrides and the walk of its configured nodes are the home's row's
+	/// (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`), so no records of its world are made and no top graph is
+	/// read. The row enters no cycle, since the rows share nothing a cycle reaches, so the root declares no entered places
+	/// and hands none.
+	static func ownHomeCallStatements(ownHome: MockHomes.OneCall, bindings: RootBindings, bindsOnlyNodes: Bool, homeWorld: MockWorldsSharing.OwnHomeCallWorld) -> RootStatements? {
+		guard ownHome.promotedCaptures.isEmpty, bindsOnlyNodes, !homeWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = homeWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) else { return nil }
+		// A test that observes the homes a `mock()` calls is told it calls its own, whose body a review writes out as the
+		// `mock()`'s.
+		let homeClaims = MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
+		return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: homeClaims, callsOwnHome: true, moduleEnteredPlacesUse: nil)
 	}
 }

@@ -256,7 +256,7 @@ public struct GenerationWork: Sendable {
 		/// its world is laid out (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`), so
 		/// the roots named are the worlds laid out.
 		case namingMockRoots
-		/// Naming a mock root whose world takes no rows (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:prelaidRows:context:oracle:)`):
+		/// Naming a mock root whose world takes no rows (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:enteredSlots:context:oracle:)`):
 		/// each root named. Only the oracle names one, uncounted, so generation's count is 0.
 		case namingMockRootsLeftOutOfRows
 		/// Folding what a root's tree names read beneath each declaration of the mock worlds' rows graph, once per module,

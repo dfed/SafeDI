@@ -232,6 +232,11 @@ struct MockWorldsSharing: Sendable {
 			self.isLeftOutOfRows = isLeftOutOfRows
 		}
 
+		/// What a call of the root's own type's home reads of this world (`OwnHomeCallWorld`).
+		var ownHomeCallWorld: OwnHomeCallWorld {
+			OwnHomeCallWorld(configurations: configurations, readsSendableFieldBeneathActor: readsSendableFieldBeneathActor)
+		}
+
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
 			var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
@@ -250,6 +255,32 @@ struct MockWorldsSharing: Sendable {
 	func cleanWorld(ofMockedType mockedType: TypeDescription, homes: MockHomes? = nil) -> CleanWorld? {
 		guard let index = indexByMockedType[mockedType], isLaidOut[index] || homes?.homeByType[mockedType] != nil, reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
 		return CleanWorld(topGraph: shared.standInWorld(ofWorld: index).topGraph, frontierCalls: shared.standInWorld(ofWorld: index).frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], expandedRows: expandedRows, configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: worlds[index].root), isLeftOutOfRows: !isLaidOut[index])
+	}
+
+	/// What the lowering of a root as one call of its own type's home reads of the pre-pass
+	/// (`MockLowering.ownHomeCallStatements(of:ownHome:bindings:bindsOnlyNodes:homeWorld:)`): the module's configuration
+	/// records, whose surface of the home's row is the root's overrides, and whether a type built beneath an actor's argument
+	/// in the world reads a field of a configuration of the `Sendable` form, read from the bits of the world's root
+	/// (`TypeFactsActorFold`). It reads no top graph. A class, as `CleanWorld` is, so that a copy is a reference; it refers to
+	/// the module's records, for as long as the root's lowering keeps it.
+	final class OwnHomeCallWorld: Sendable {
+		let configurations: MockWorldsConfigurationRecords
+		let readsSendableFieldBeneathActor: Bool
+
+		init(configurations: MockWorldsConfigurationRecords, readsSendableFieldBeneathActor: Bool) {
+			self.configurations = configurations
+			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
+		}
+	}
+
+	/// What the root of `mockedType` reads to be lowered with no names as one call of its own type's home, which `homes`
+	/// gives it, or `nil` where it is no such root. A world left out of the rows is a candidate's, whose type's declaration
+	/// in the rows graph a hole or a cycle through its root never reaches (`MockWorldsCandidacy.Reason.ownGraphBuiltWhole`),
+	/// and no round seeds it, so nothing makes it built whole: it is read with no top graph. A world laid out is read as its
+	/// clean world is (`cleanWorld(ofMockedType:homes:)`), from its slot.
+	func ownHomeCallWorld(ofMockedType mockedType: TypeDescription, homes: MockHomes?) -> OwnHomeCallWorld? {
+		guard let index = indexByMockedType[mockedType], homes?.homeByType[mockedType] != nil, worlds[index].level != nil, !isLaidOut[index] || reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
+		return OwnHomeCallWorld(configurations: configurations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: worlds[index].root))
 	}
 
 	/// What the root of `mockedType`'s file needs imported for the types its own text builds where the pre-pass decides its
