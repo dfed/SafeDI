@@ -444,9 +444,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations that differ otherwise.
 	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) throws(NodeRecordRefusal) -> [Binding] {
 		if isMockWorld, isHidden(existing) != isHidden(other) {
-			return isHidden(existing) ? other : existing
+			isHidden(existing) ? other : existing
 		} else {
-			return try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
+			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
 		}
 	}
 
