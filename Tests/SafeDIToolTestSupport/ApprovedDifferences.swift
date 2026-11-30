@@ -531,12 +531,33 @@ enum RenameByTypeRewrite {
 		// Flattening empties every call's arguments, so each call must hand what the tree's nested copy reads in its place:
 		// each parameter, in order, under its own name, the declaration nearest the call.
 		guard handsEachParameterItsOwnName(nodeRecordsNamedApart, besideText: treeText), handsEachParameterItsOwnName(treeNamedApart, orNil: true, besideText: nodeRecordsText) else { return false }
+		// A call both texts make passing `nil` is made a call of a copy in both, so a function both share stays alike.
 		let nodeRecordsFunctions = FlattenedFunctionText(nodeRecordsNamedApart)
-		let treeFunctions = FlattenedFunctionText(treeNamedApart)
+		let treeFunctions = FlattenedFunctionText(withNilSpecialized(treeNamedApart))
 		// One round for each function a call can stand on, the same for both texts: a name stands for a body, its calls' names
 		// among it, once every function it calls was named.
 		let rounds = max(nodeRecordsFunctions.functions.count, treeFunctions.functions.count) + 1
-		return namedByContent(nodeRecordsFunctions, rounds: rounds) == namedByContent(treeFunctions, rounds: rounds)
+		return areNamedAlikeByContent(nodeRecordsFunctions, treeFunctions, rounds: rounds)
+	}
+
+	/// Whether `lhs` and `rhs`, their distinct functions and remainder, are equal once each function is named for what it
+	/// declares (`namingRound(functions:remainder:)`), so that functions of one body are one, as properties of one type share
+	/// the first property's function (entry 28) where the type key lays the root out: names are given in `rounds` rounds,
+	/// each from the bodies as the last round named them. The rounds end at the first after which the two are equal: each
+	/// round is a function of the text alone, so two texts equal after one round are equal after every later one.
+	static func areNamedAlikeByContent(_ lhs: FlattenedFunctionText, _ rhs: FlattenedFunctionText, rounds: Int) -> Bool {
+		var left = (functions: lhs.functions, remainder: lhs.remainder)
+		var right = (functions: rhs.functions, remainder: rhs.remainder)
+		for _ in 0..<rounds {
+			guard left.functions != right.functions || left.remainder != right.remainder else { return true }
+			let nextLeft = namingRound(functions: left.functions, remainder: left.remainder)
+			let nextRight = namingRound(functions: right.functions, remainder: right.remainder)
+			// A text whose round names nothing keeps its names in every later round.
+			guard nextLeft != nil || nextRight != nil else { break }
+			left = nextLeft ?? left
+			right = nextRight ?? right
+		}
+		return left.functions == right.functions && left.remainder == right.remainder
 	}
 
 	/// Whether each call in `text`, whose functions are named apart, of a function `text` declares hands exactly the
@@ -549,6 +570,8 @@ enum RenameByTypeRewrite {
 	/// which empties every argument list, would not see.
 	static func handsEachParameterItsOwnName(_ text: String, orNil: Bool = false, besideText otherText: String) -> Bool {
 		let lines = text.components(separatedBy: "\n")
+		// The calls `otherText` makes: a declaration spells its parameters, never what a call hands.
+		let otherCalls = otherText.components(separatedBy: "\n").filter { FlattenedFunctionText.declaredName(in: $0) == nil }.joined(separator: "\n")
 		var labelsByName = [String: [String]]()
 		for line in lines {
 			guard let name = FlattenedFunctionText.declaredName(in: line), let arguments = argumentList(following: name, in: line) else { continue }
@@ -564,10 +587,10 @@ enum RenameByTypeRewrite {
 					let before: Character? = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
 					guard before.map(isIdentifierCharacter) != true else { continue }
 					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])) else { return false }
+					guard arguments.count == labels.count else { return false }
 					// A call `otherText` makes too, with the same arguments, hands the same values on both sides.
 					let spelledName = name.replacingOccurrences(of: "__declaration[0-9]+(__nil[0-9]+)?$", with: "", options: .regularExpression)
-					guard !otherText.contains(spelledName + "(" + arguments.joined(separator: ", ") + ")") else { continue }
-					guard arguments.count == labels.count else { return false }
+					guard !otherCalls.contains(spelledName + "(" + arguments.joined(separator: ", ") + ")") else { continue }
 					for (argument, label) in zip(arguments, labels) where !isHanded(argument.replacingOccurrences(of: "`", with: ""), itsOwnName: label, orNil: orNil, besideText: otherText) {
 						return false
 					}
@@ -626,42 +649,45 @@ enum RenameByTypeRewrite {
 		return nil
 	}
 
-	/// `text`'s distinct functions and remainder with each function named for what it declares, so that functions of one
-	/// body are one, as properties of one type share the first property's function (entry 28) where the type key lays the
-	/// root out: names are given in `rounds` rounds, each from the bodies as the last round named them.
-	static func namedByContent(_ text: FlattenedFunctionText, rounds: Int) -> (functions: [[String]], remainder: [String]) {
-		var functions = text.functions
-		var remainder = text.remainder
-		for _ in 0..<rounds {
-			let names = functions.compactMap { $0.first.flatMap(FlattenedFunctionText.declaredName(in:)) }
-			guard names.count == functions.count else { break }
-			// A name declared again in another scope, or as the `@Sendable` copy, is named for every body it declares.
-			var keysByName = [String: Set<[String]>]()
-			for index in functions.indices {
-				let declaration = functions[index][0].replacingOccurrences(of: "@Sendable nonisolated ", with: "").replacingOccurrences(of: "func " + names[index] + "(", with: "func (")
-				keysByName[names[index], default: []].insert([declaration] + functions[index].dropFirst())
-			}
-			var nameByOld = [String: String]()
-			for (name, keys) in keysByName {
-				var hash: UInt64 = 14_695_981_039_346_656_037
-				for byte in keys.sorted(by: { $0.lexicographicallyPrecedes($1) }).joined().joined(separator: "\n").utf8 {
-					hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
-				}
-				nameByOld[name] = "__content" + String(hash, radix: 16)
-			}
-			func renamed(_ line: String) -> String {
-				nameByOld.sorted { $0.key.count > $1.key.count }.reduce(line) { line, renaming in
-					line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + renaming.key + "(?![A-Za-z0-9_])", with: renaming.value, options: .regularExpression)
-				}
-			}
-			var next = [[String]]()
-			for function in functions.map({ $0.map(renamed) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where next.last != function {
-				next.append(function)
-			}
-			functions = next
-			remainder = remainder.map(renamed)
+	/// One round of naming by content: each function named for its body, its calls' names among it, and every
+	/// use of a name spelled with the new one; `nil` where a function declares no name.
+	static func namingRound(functions: [[String]], remainder: [String]) -> (functions: [[String]], remainder: [String])? {
+		let names = functions.compactMap { $0.first.flatMap(FlattenedFunctionText.declaredName(in:)) }
+		guard names.count == functions.count else { return nil }
+		// A name declared again in another scope, or as the `@Sendable` copy, is named for every body it declares.
+		var keysByName = [String: Set<[String]>]()
+		for index in functions.indices {
+			let declaration = functions[index][0].replacingOccurrences(of: "@Sendable nonisolated ", with: "").replacingOccurrences(of: "func " + names[index] + "(", with: "func (")
+			keysByName[names[index], default: []].insert([declaration] + functions[index].dropFirst())
 		}
-		return (functions, remainder)
+		var nameByOld = [String: String]()
+		for (name, keys) in keysByName {
+			var hash: UInt64 = 14_695_981_039_346_656_037
+			for byte in keys.sorted(by: { $0.lexicographicallyPrecedes($1) }).joined().joined(separator: "\n").utf8 {
+				hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+			}
+			nameByOld[name] = "__content" + String(hash, radix: 16)
+		}
+		// Each identifier is looked up once, so a new name is never renamed again within the round.
+		func renamed(_ line: String) -> String {
+			var result = ""
+			var identifier = ""
+			for character in line {
+				if character.isASCII, character.isLetter || character.isNumber || character == "_" {
+					identifier.append(character)
+				} else {
+					result += nameByOld[identifier] ?? identifier
+					identifier = ""
+					result.append(character)
+				}
+			}
+			return result + (nameByOld[identifier] ?? identifier)
+		}
+		var next = [[String]]()
+		for function in functions.map({ $0.map(renamed) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where next.last != function {
+			next.append(function)
+		}
+		return (next, remainder.map(renamed))
 	}
 
 	/// `text` with each function declaration given a name of its own, and each use of a name spelled as the declaration

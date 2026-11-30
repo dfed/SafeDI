@@ -188,6 +188,41 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_returnsNil_whenCallDropsItsArgumentWhereTheTreeDeclaresTheFunctionWithNone() {
+		// The tree's nested copy declares `__safeDI_r0Builder()`, the text the dropped call spells.
+		let dropped = Self.sharedFunctionHandedItsRead.replacingOccurrences(of: "Instantiator<R0> {\n                __safeDI_r0Builder(x0: x0)", with: "Instantiator<R0> {\n                __safeDI_r0Builder()")
+		#expect(dropped != Self.sharedFunctionHandedItsRead)
+		#expect(RenameByTypeRewrite.rewritten(dropped, treeText: Self.functionForEachPropertyNested) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallDropsItsArgumentWhereTheTreeCallsTheFunctionWithNone() {
+		// The tree calls `__safeDI_m0()`, which takes nothing there.
+		let dropped = Self.sharedFunctionHandedItsRead.replacingOccurrences(of: "let m0: M0 = __safeDI_m0(x0: x0)", with: "let m0: M0 = __safeDI_m0()")
+		#expect(dropped != Self.sharedFunctionHandedItsRead)
+		#expect(RenameByTypeRewrite.rewritten(dropped, treeText: Self.functionForEachPropertyNested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenBothTextsCallAFunctionOfTheirsPassingNil() {
+		func addingSharedNilCall(_ text: String) -> String {
+			text.replacingOccurrences(of: "        let detail: Detail = __safeDI_detail()\n", with: """
+			        func __safeDI_extra(token: Secret?) -> Extra {
+			            Extra(token: token)
+			        }
+			        let extra: Extra = __safeDI_extra(token: nil)
+			        let detail: Detail = __safeDI_detail()
+
+			""")
+			.replacingOccurrences(of: "self.init(reader: reader, detail: detail)", with: "self.init(reader: reader, extra: extra, detail: detail)")
+		}
+		let records = addingSharedNilCall(Self.renameHandedItsRead)
+		let tree = addingSharedNilCall(Self.renameNestedBesideItsRead)
+		#expect(records.contains("__safeDI_extra(token: nil)") && tree.contains("__safeDI_extra(token: nil)"))
+		#expect(RenameByTypeRewrite.rewritten(records, treeText: tree) == tree)
+	}
+
+	@Test
 	func rewrite_writesTheTreesText_whenLazyWrapperAndBuilderOfARenameShareOneFunction() {
 		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: Self.functionForEachPropertyNested) == Self.functionForEachPropertyNested)
 	}
