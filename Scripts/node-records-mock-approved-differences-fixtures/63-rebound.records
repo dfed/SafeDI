@@ -3,35 +3,36 @@
 // Please refrain from editing this file directly.
 
 #if DEBUG
-extension Root {
+extension S1147_T7 {
     /// Overrides for the mock dependency tree.
     struct SafeDIOverrides {
         init(
-            renamed: X.SafeDIMockConfiguration = .init()
+            t8Builder: S1147_T8.SafeDIMockConfiguration = .init()
         ) {
             __safeDI_storage = __safeDI_Storage(
-                renamed: renamed
+                t8Builder: t8Builder
             )
         }
 
-        var renamed: X.SafeDIMockConfiguration { __safeDI_storage.renamed }
+        var t8Builder: S1147_T8.SafeDIMockConfiguration { __safeDI_storage.t8Builder }
 
         private let __safeDI_storage: __safeDI_Storage
 
         private final class __safeDI_Storage {
             init(
-                renamed: X.SafeDIMockConfiguration
+                t8Builder: S1147_T8.SafeDIMockConfiguration
             ) {
-                self.renamed = renamed
+                self.t8Builder = t8Builder
             }
 
-            let renamed: X.SafeDIMockConfiguration
+            let t8Builder: S1147_T8.SafeDIMockConfiguration
         }
     }
 
     static func mock(
+        t2_S1147_Unbuildable1: S1147_Unbuildable1,
         safeDIOverrides: SafeDIOverrides = .init()
-    ) -> Root {
+    ) -> S1147_T7 {
         struct __safeDI_Configured<Configuration> {
             let configuration: Configuration
         }
@@ -105,32 +106,59 @@ extension Root {
                 let configuration = handed()
                 return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
             }
-            func enteringNearest<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
-            }
         }
         let __safeDI_entered = __safeDI_Entered(configuration: ())
-        func __safeDI_renamed(__safeDI_entered: __safeDI_Entered<X.SafeDIMockConfiguration>) -> X {
-            let aBuilder = Instantiator<A> {
-                __safeDI_aBuilder(renamed: nil, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+        func __safeDI_t8Builder(__safeDI_entered: __safeDI_Entered<S1147_T8.SafeDIMockConfiguration>) -> S1147_T8 {
+            let t2: S1147_Unbuildable1? = t2_S1147_Unbuildable1
+            let t7Builder = Instantiator<S1147_T7> { __safeDI_t7Builder(t2: t2, __safeDI_entered: __safeDI_entered.entering(1, S1147_T7.SafeDIMockConfiguration())) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, t2) } else { S1147_T8(t7Builder: t7Builder, t2: t2) }
+        }
+        func __safeDI_t7Builder(t2: S1147_Unbuildable1?, __safeDI_entered: __safeDI_Entered<S1147_T7.SafeDIMockConfiguration>) -> S1147_T7 {
+            let t8Builder = Instantiator<S1147_T8> {
+                __safeDI_t8Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t8Builder))
             }
-            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { X(aBuilder: aBuilder) }
+            return S1147_T7(t8Builder: t8Builder, t2: t2_S1147_Unbuildable1)
         }
-        func __safeDI_aBuilder(renamed: X?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-            let leaf = Leaf(renamed: renamed)
-            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
-            return A(renamed: renamed, leaf: leaf, midBuilder: midBuilder)
+        let t8Builder = Instantiator<S1147_T8> {
+            __safeDI_t8Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t8Builder))
         }
-        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
-            let source: X = __safeDI_renamed(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.source, nearestOfType: true))
-            let renamed: X? = source // Declared as Mid.renamed
-            let aBuilder = Instantiator<A> {
-                __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+        return S1147_T7(t8Builder: t8Builder, t2: t2_S1147_Unbuildable1)
+    }
+}
+#endif
+
+#if DEBUG
+extension S1147_T7 {
+    /// Configuration for how this type is constructed within a mock tree.
+    struct SafeDIMockConfiguration {
+        init(
+            t8Builder: S1147_T8.SafeDIMockConfiguration = .init(),
+            _ safeDIBuilder: ((Instantiator<S1147_T8>, S1147_Unbuildable1) -> S1147_T7)? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t8Builder: t8Builder,
+                safeDIBuilder: safeDIBuilder
+            )
+        }
+
+        var t8Builder: S1147_T8.SafeDIMockConfiguration { __safeDI_storage.t8Builder }
+        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+        var safeDIBuilder: ((Instantiator<S1147_T8>, S1147_Unbuildable1) -> S1147_T7)? { __safeDI_storage.safeDIBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t8Builder: S1147_T8.SafeDIMockConfiguration,
+                safeDIBuilder: ((Instantiator<S1147_T8>, S1147_Unbuildable1) -> S1147_T7)?
+            ) {
+                self.t8Builder = t8Builder
+                self.safeDIBuilder = safeDIBuilder
             }
-            return Mid(source: source, renamed: renamed, aBuilder: aBuilder)
+
+            let t8Builder: S1147_T8.SafeDIMockConfiguration
+            let safeDIBuilder: ((Instantiator<S1147_T8>, S1147_Unbuildable1) -> S1147_T7)?
         }
-        let renamed: X = __safeDI_renamed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.renamed))
-        return Root(renamed: renamed)
     }
 }
 #endif
