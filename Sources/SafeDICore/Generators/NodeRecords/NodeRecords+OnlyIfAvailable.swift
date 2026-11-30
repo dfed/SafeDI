@@ -77,12 +77,8 @@ extension NodeRecords {
 /// a production cycle does so only where its function takes each such label as a parameter (`TypeFactsOutcome.parameter`);
 /// a mock's, like any other, whose calls around the cycle hand the parameter on. So does a variant one call of which
 /// sees a declaration and another that declaration's optional form, as beneath a mock root's override of a receive only
-/// if available and beneath a type that instantiates the label. Two calls see a label alike where every read of the
-/// variant's tree from above answers it as `nil` or by a key of the variant (`TypeFactsOutcome.none`, `.keysVariant`)
-/// and every receive only if available of it finds the same declaration at both calls, whatever else each call
-/// declares of it, and where their declarations differ only in that one call's children hide a
-/// declaration above (`Binding.State.hiddenAvailable`), which no read is given. A world in which two calls of one variant
-/// see declarations of one label that differ otherwise is refused (`onlyIfAvailableAnsweredApart`). Only the labels some
+/// if available and beneath a type that instantiates the label. A world in which two calls of one variant see
+/// declarations of one label that differ otherwise is refused (`onlyIfAvailableAnsweredApart`). Only the labels some
 /// receive only if available reads are followed, so a world without one costs nothing.
 ///
 /// Holds, per variant, the set of the properties it is passed `nil` for, for as long as the world's records are made.
@@ -107,9 +103,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
 	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
-		// By label, the properties receives only if available read, which the facts' reads do not list: each call hands
-		// such a receive the declaration it finds, so calls that differ there are compared whatever the outcomes say.
-		var receivesOnlyIfAvailableByLabel = [String: Set<Property>]()
+		// The labels a rename only if available is fulfilled by.
+		var renamedLabels = Set<String>()
 		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
@@ -118,9 +113,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 				switch dependency.source {
 				case .received(onlyIfAvailable: true):
 					labels.insert(dependency.property.label)
-					receivesOnlyIfAvailableByLabel[dependency.property.label, default: []].insert(dependency.property)
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable: true):
 					labels.insert(fulfillingProperty.label)
+					renamedLabels.insert(fulfillingProperty.label)
 				case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
 					break
 				}
@@ -167,9 +162,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
-		// By variant, the followed labels some read of its tree from above takes a value of: every call hands the others alike.
-		// Built once from the facts' outcomes, read for each call of the variant after its first.
-		let labelsReadByValueByVariant = (0..<Int32(world.variantCount)).map { Self.labelsReadByValue(of: $0, among: labels, in: world) }
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -281,22 +273,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
-					// The labels the calls hand the variant apart: those some read takes a value of, and those a receive only if
-					// available finds another declaration of at one call than at the other.
-					let labelsCompared = labelsReadByValueByVariant[Int(callee)].union(Self.labelsReceivedApart(by: existingContext, and: calleeContext, receivesOnlyIfAvailableByLabel: receivesOnlyIfAvailableByLabel))
-					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys).intersection(labelsCompared)
-					// A rename only if available reads its label on a channel of its own, whose key tells `nil` from a
-					// declaration, so calls that bind it apart are calls of two variants, as the tree writes two statements.
+					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
+					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
+					// statement for every call, so a label one fulfills is not taken as a parameter.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels) else {
+					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && renamedLabels.isDisjoint(with: labelsOneCallAnswers)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, comparing: labelsCompared)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -413,54 +402,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return nearest.isEmpty ? nil : nearest
 	}
 
-	/// The labels of `labels` that some read of `variant`'s tree from above takes a value of: by capture, before a
-	/// `@Sendable` function or as a parameter. Every other read of a label is `nil` at every call, or keys the variant,
-	/// whose calls all give it one answer.
-	private static func labelsReadByValue(of variant: VariantID, among labels: Set<String>, in world: some NodeRecordVariantFacts) -> Set<String> {
-		var labelsReadByValue = Set<String>()
-		for (read, outcome) in zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)) where world.read(read).channel.asksAboutLabel {
-			switch outcome {
-			case .none, .keysVariant:
-				break
-			case .captured, .readBeforeSendableFunction, .parameter:
-				let label = world.text(ofLabel: world.read(read).label)
-				if labels.contains(label) {
-					labelsReadByValue.insert(label)
-				}
-			}
-		}
-		return labelsReadByValue
-	}
-
-	/// The labels a receive only if available finds another declaration of in `existing` than in `other`, or a
-	/// declaration in one and none in the other: the tree writes the variant once per answer, unless one optional
-	/// parameter carries both (`context(merging:with:comparing:)`).
-	private static func labelsReceivedApart(by existing: [String: [Binding]], and other: [String: [Binding]], receivesOnlyIfAvailableByLabel: [String: Set<Property>]) -> Set<String> {
-		var labelsReceivedApart = Set<String>()
-		for (label, receives) in receivesOnlyIfAvailableByLabel where existing[label] != other[label] {
-			if receives.contains(where: { Self.declaration(reading: $0, in: existing) != Self.declaration(reading: $0, in: other) }) {
-				labelsReceivedApart.insert(label)
-			}
-		}
-		return labelsReceivedApart
-	}
-
 	/// What a variant sees of each followed label, where one call of it sees `existing` and another `other`. A label one
 	/// call sees no declaration of takes what the other call sees: the variant's function takes the label as one optional
 	/// parameter, which the call that sees nothing passes `nil` (the engine's `TypeKeyBody.spelledArgument`), so one
 	/// variant serves a call that answers a read only if available and a call that does not. Where the calls see
 	/// declarations that differ only in that one's is the optional form of the other's, the variant sees the optional
 	/// ones, which the same parameter carries. Each merge only adds a label or makes a declaration optional, so the
-	/// result does not depend on the order the calls are met in. Only `labelsCompared` are compared: no read of the
-	/// variant's tree takes a value of another label, and every receive only if available of it finds the same
-	/// declaration at both calls, so the calls hand it alike.
+	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], comparing labelsCompared: Set<String>) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]]) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
-		for (label, bindings) in other where labelsCompared.contains(label) {
-			if let existingBindings = existing[label], let bindingsSeenAlike = Self.bindings(seenAlikeBy: existingBindings, and: bindings) {
-				merged[label] = bindingsSeenAlike
-			} else if let existingBindings = existing[label] {
+		for (label, bindings) in other {
+			if let existingBindings = existing[label] {
 				guard existingBindings.map(\.unwrapped) == bindings.map(\.unwrapped) else { throw .onlyIfAvailableAnsweredApart }
 				merged[label] = zip(existingBindings, bindings).map { $0.property.typeDescription.isOptional ? $0 : $1 }
 			} else {
@@ -468,16 +421,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		return merged
-	}
-
-	/// What a variant sees of one label where one call sees `existing` and another `other`, which differ only in that one
-	/// call's children of the label hide a declaration above (`Binding.State.hiddenAvailable`): the children hide it from
-	/// every read at both calls, so the calls see alike, and the variant keeps the mark, `existing`'s first. `nil` where the
-	/// two are equal, where a call sees no child of the label, or where they differ otherwise.
-	private static func bindings(seenAlikeBy existing: [Binding], and other: [Binding]) -> [Binding]? {
-		let existingChildren = existing.filter { $0.state != .hiddenAvailable }
-		guard existing != other, !existingChildren.isEmpty, existingChildren == other.filter({ $0.state != .hiddenAvailable }) else { return nil }
-		return existingChildren + (existing + other).filter { $0.state == .hiddenAvailable }.prefix(1)
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.

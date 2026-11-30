@@ -42,7 +42,7 @@ extension NodeRecords {
 				valueKeyByLabel[world.text(ofLabel: read.label)] = key
 			case .optionalValue:
 				optionalValueKeyByLabel[world.text(ofLabel: read.label)] = key
-			case .optional, .alias, .madeAgain, .mock, .optionalRename, .carrier, .fill, .family, .override:
+			case .optional, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
 				break
 			}
 		}
