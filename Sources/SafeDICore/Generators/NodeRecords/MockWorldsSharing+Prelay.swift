@@ -20,12 +20,12 @@
 
 extension MockWorldsSharing {
 	/// The rows the clean worlds call at their frontiers, in the order of `worlds` and each world's frontier calls, each
-	/// the first time a world calls it: its record with the rows it calls placed, as the module expanded it once
-	/// (`MockWorldsExpandedRows`), resolved with the overrides its first parent hands its children as that world's walk
-	/// resolves it, and what the row reads from above (`MockWorldsRows.Row`). The module's pass of rows lays them out
-	/// (`TypeKeyBody.modulePassOfRows(_:)`) before any root is lowered.
+	/// the first time a world calls it, but for one a row among them calls beneath it: its record with the rows it calls
+	/// placed, as the module expanded it once (`MockWorldsExpandedRows`), resolved with the overrides its first parent hands
+	/// its children as that world's walk resolves it, and what the row reads from above (`MockWorldsRows.Row`). The
+	/// module's pass of rows lays them out (`TypeKeyBody.modulePassOfRows(_:)`) before any root is lowered.
 	func prelaidRowInputs() -> [RowPrelayInput] {
-		var inputs = [RowPrelayInput]()
+		var candidates = [RowPrelayInput]()
 		var isTaken = [Bool](repeating: false, count: rows.rows.count)
 		for (index, world) in worlds.enumerated() {
 			guard let names = world.names?.names else { continue }
@@ -39,9 +39,23 @@ extension MockWorldsSharing {
 				let declaration = topGraph.declaration(of: call.frontierVariant)
 				let overrides = NodeRecords.mockOverridesOfChildren(of: topGraph.parents(of: declaration).first?.parent ?? topGraph.rootDeclaration, in: topGraph, slots: nil)
 				let facts = rows.rows[Int(row)]
-				inputs.append(RowPrelayInput(row: row, record: built.resolvingHandedToChildrenByPlacingBody(to: overrides), isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
+				candidates.append(RowPrelayInput(row: row, record: built.resolvingHandedToChildrenByPlacingBody(to: overrides), isInSendableFamily: facts.isInSendableFamily, reads: facts.reads))
 			}
 		}
-		return inputs
+		// A row one world calls at its frontier that another's frontier row calls beneath it is laid out beneath that row
+		// alone, never as a row of its own as well: whether the pass met it as its own row first or beneath the other would
+		// follow the order of the worlds, which is their mocked types' names, and the pass lays the rows out otherwise for
+		// each (`generate_laysOutRowsAlike_whenWorldsOrderedEitherWayCallRowAndRowBeneathIt`).
+		var isBeneathCandidate = [Bool](repeating: false, count: rows.rows.count)
+		for candidate in candidates {
+			var pending = rows.rows[Int(candidate.row)].callees
+			// A row with no record places none of its callees (`MockWorldsExpandedRows`), so the walk stops there.
+			while let callee = pending.popLast() {
+				guard !isBeneathCandidate[Int(callee)], case .success = rows.rows[Int(callee)].content else { continue }
+				isBeneathCandidate[Int(callee)] = true
+				pending += rows.rows[Int(callee)].callees
+			}
+		}
+		return candidates.filter { !isBeneathCandidate[Int($0.row)] }
 	}
 }

@@ -2325,6 +2325,12 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// Whether the two runs' mocks may differ by a row's function one of them copies for a second call, which approved
+	/// difference 43's rewrite removes (`RowCopyRewrite`): where the run shares its mock worlds, whose clean layouts can
+	/// copy a row under one set of mocked roots and share it under another (base corpus seed 1544, whose value-oracle
+	/// fixture also mocks every root). Without sharing no layout copies a row, and the comparison stays exact.
+	var approvesRowCopies = NodeRecordsObservation.sharesMockWorlds
+
 	/// The claims of each `mock()` that calls homes, by the mocked type's spelling, that the corpus run recorded
 	/// (`MockHomeClaimsObservation`), which put its homes back for R6 (`GraphFuzzerRestoredHomes`).
 	var drawnHomeClaims: [String: MockHomeClaims] = [:]
@@ -2399,7 +2405,13 @@ struct GraphFuzzerValueOracleRun {
 		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
 		return drawnMockFiles.keys.sorted().filter { fileName in
 			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
-			return GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) != GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+			guard comparableValueOracleFile != comparableDrawnFile else { return false }
+			guard approvesRowCopies else { return true }
+			// Either run can be the one that copies: the rewrite of the copying run's text must give the other's byte for byte.
+			return RowCopyRewrite.rewritten(comparableValueOracleFile, treeText: comparableDrawnFile) != comparableDrawnFile
+				&& RowCopyRewrite.rewritten(comparableDrawnFile, treeText: comparableValueOracleFile) != comparableValueOracleFile
 		}
 	}
 

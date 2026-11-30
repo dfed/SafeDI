@@ -2468,6 +2468,28 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		""",
 	]
 
+	/// Binds the rows' switches and `observer` around `body`. Swift 6.2.4's release builds on Linux abort in
+	/// `swift_task_dealloc` ("freed pointer was not the last allocation") when these nested async `withValue` calls are
+	/// inlined into a test's frame (verify.yml run 46293603730, in
+	/// `generate_readsNothingOfRenamedLabel_whenSharedRenameOnlyIfAvailableIsBoundToNil`), so they stay out of line and
+	/// unoptimized here, as the graph fuzzer's long run binds its switches.
+	@inline(never) @_optimize(none)
+	private static func bindingRowsSwitches(
+		sharesMockWorlds: Bool,
+		observer: TaskLocalFunction<@Sendable (MockWorldsRowsReport) -> Void>,
+		_ body: () async throws -> Void,
+	) async throws {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await MockWorldsRowsObservation.$observer.withValue(observer) {
+						try await body()
+					}
+				}
+			}
+		}
+	}
+
 	/// The one rows' report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records, which the rows are compared with.
 	///
@@ -2483,14 +2505,8 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsRowsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
-					try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await body(&filesMade)
-					}
-				}
-			}
+		try await bindingRowsSwitches(sharesMockWorlds: sharesMockWorlds, observer: TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [MockWorldsRowsReport]()

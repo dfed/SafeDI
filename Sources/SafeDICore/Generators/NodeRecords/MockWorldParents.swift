@@ -183,6 +183,82 @@ final class MockWorldParents {
 	/// a read only if available, per property read, of the reads its rows asked. Read only by a test (`MockWorldsRowsReport`).
 	private(set) var walkStepCount = 0
 
+	/// Whether the calls by which the world reaches some shared declaration see declarations of a label the world reads
+	/// only if available that the world built whole cannot pass one variant together: the world built whole follows every
+	/// such label of the world through every variant's calls (`OnlyIfAvailableAnswers`), so it refuses at a variant whose
+	/// calls answer the label apart even where no read beneath it asks (a declaration between them declares the label
+	/// again), which `answersAbove(_:reading:)` asks only of the declaration that reads. The world is then built whole
+	/// (`MockWorldSharingReport.BuiltWholeReason.answersOnlyIfAvailableLabelApart`).
+	///
+	/// Asked once per world, after its rows are made. Where no declaration of the shared graph and none of the world's top
+	/// graph reads a label only if available, a constant of the fold (`MockWorldsSharedParentsFold.readsALabelOnlyIfAvailable`)
+	/// answers and nothing beneath the world's level is walked. Listed debt otherwise: the world's whole reach is walked
+	/// (`MockWorldSharedParents.reachedSharedDeclarations()`, counted by `GenerationWork.Step.answeringWorldParents`), which
+	/// a fold per shared declaration and label would make level-sized.
+	func answersALabelApart() -> Bool {
+		guard fold.readsALabelOnlyIfAvailable || topGraphReadsALabelOnlyIfAvailable else { return false }
+		return callsAnswerALabelApart(atAnyOf: sharedParents.reachedSharedDeclarations())
+	}
+
+	/// Whether a declaration of the world's top graph reads a label only if available, as a receive or a rename.
+	private var topGraphReadsALabelOnlyIfAvailable: Bool {
+		(0..<Int32(topGraph.declarationCount)).contains { MockWorldsSharedParentsFold.readsALabelOnlyIfAvailable($0, in: topGraph) }
+	}
+
+	/// Whether, at any of `declarations`, shared declarations the world reaches, or at a declaration it keeps top that one
+	/// of them builds, the world's calls answer a label apart (`answersALabelApart`): each label read only if available by
+	/// a declaration of the world, its top graph's or one of `declarations`, folded as `isAnsweredApart(_:label:table:)`
+	/// folds it; and for a label a rename only if available is fulfilled by, also one call that sees a declaration of it
+	/// beside one that sees none, which the world built whole refuses too. Each label's walk is kept in one table, so each
+	/// node is walked once per label.
+	private func callsAnswerALabelApart(atAnyOf declarations: [DeclarationID]) -> Bool {
+		var labels = Set<String>()
+		var renamedLabels = Set<String>()
+		func collectLabels(of declaration: DeclarationID, in graph: TypeFactsGraph) {
+			guard graph.kind(of: declaration) != .alias, graph.kind(of: declaration) != .hole else { return }
+			for dependency in graph.scope(of: declaration).instantiable.dependencies {
+				switch dependency.source {
+				case .received(onlyIfAvailable: true):
+					labels.insert(dependency.property.label)
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable: true):
+					labels.insert(fulfillingProperty.label)
+					renamedLabels.insert(fulfillingProperty.label)
+				case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
+					break
+				}
+			}
+		}
+		for declaration in 0..<Int32(topGraph.declarationCount) {
+			collectLabels(of: declaration, in: topGraph)
+		}
+		for declaration in declarations {
+			collectLabels(of: declaration, in: shared)
+		}
+		// A declaration the world keeps top that a shared one builds is reached by the world's calls through both graphs,
+		// which the world built whole folds into one variant, as it folds a shared declaration's.
+		var nodes = declarations.map(WalkNode.shared)
+		for declaration in 0..<Int32(topGraph.declarationCount) {
+			if sharedParents.parents(ofTopDeclaration: declaration) != nil {
+				nodes.append(.top(declaration))
+			}
+		}
+		var table = [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]()
+		for label in labels.sorted() {
+			for node in nodes {
+				if isAnsweredApart(node, label: label, table: &table) {
+					return true
+				}
+				if renamedLabels.contains(label) {
+					let seen = seenByCalls(of: node, label: label, table: &table)
+					if seen.contains(where: \.isEmpty), seen.contains(where: { !$0.isEmpty }) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+
 	/// A read only if available of a shared declaration: the declaration, the property it reads, and whether it is a
 	/// rename's, which its scope binds from what it creates first.
 	private struct ReadOnlyIfAvailable: Hashable {

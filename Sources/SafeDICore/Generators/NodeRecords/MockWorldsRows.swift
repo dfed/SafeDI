@@ -128,10 +128,11 @@ struct MockWorldsRows: Sendable {
 		self = builder.finished()
 	}
 
-	private init(rows: [Row], rowOfVariantByWorld: [WorldRows], walkStepCountByWorld: [Int], shared: MockWorldsSharedGraph) {
+	private init(rows: [Row], rowOfVariantByWorld: [WorldRows], walkStepCountByWorld: [Int], answersALabelApartByWorld: [Bool], shared: MockWorldsSharedGraph) {
 		self.rows = rows
 		self.rowOfVariantByWorld = rowOfVariantByWorld
 		self.walkStepCountByWorld = walkStepCountByWorld
+		self.answersALabelApartByWorld = answersALabelApartByWorld
 		self.shared = shared
 	}
 
@@ -156,6 +157,7 @@ struct MockWorldsRows: Sendable {
 			rowsByVariant = []
 			rowOfVariantByWorld = [WorldRows?](repeating: nil, count: shared.table.worldCount)
 			walkStepCountByWorld = [Int](repeating: 0, count: shared.table.worldCount)
+			answersALabelApartByWorld = [Bool](repeating: false, count: shared.table.worldCount)
 			extendVariantColumns()
 		}
 
@@ -209,6 +211,7 @@ struct MockWorldsRows: Sendable {
 				let parents = MockWorldParents(world: world, shared: shared, rootBindings: rootBindingsByWorld[worldIndex])
 				// The world's answers are found as its rows ask them, so what they read is counted once its rows are made.
 				defer {
+					answersALabelApartByWorld[worldIndex] = parents.answersALabelApart()
 					walkStepCountByWorld[worldIndex] = parents.walkStepCount
 					GenerationWork.record(parents.parentVisits, by: .answeringWorldParents)
 				}
@@ -353,6 +356,7 @@ struct MockWorldsRows: Sendable {
 				rows: ordered,
 				rowOfVariantByWorld: rowOfVariantByWorld.map { $0?.renumbered(by: renumbered) ?? WorldRows() },
 				walkStepCountByWorld: walkStepCountByWorld,
+				answersALabelApartByWorld: answersALabelApartByWorld,
 				shared: shared,
 			)
 		}
@@ -369,6 +373,9 @@ struct MockWorldsRows: Sendable {
 		/// The rows each world added takes; `nil` for a world not added.
 		private var rowOfVariantByWorld: [WorldRows?]
 		private var walkStepCountByWorld: [Int]
+		/// Whether each world added answers a label apart (`MockWorldParents.answersALabelApart()`), asked once per world as it
+		/// is added; `false` for a world not added, which takes no row and is never asked for a refusal.
+		private var answersALabelApartByWorld: [Bool]
 	}
 
 	/// Every row, by row ID.
@@ -380,6 +387,10 @@ struct MockWorldsRows: Sendable {
 	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
 	/// order of the table's worlds; 0 for a world that takes no row. Read only by a test's report.
 	let walkStepCountByWorld: [Int]
+	/// Whether each world's calls answer a label it reads only if available apart at a shared declaration
+	/// (`MockWorldParents.answersALabelApart`), in the order of the table's worlds; `false` for a world that takes no row,
+	/// a world never added among them.
+	let answersALabelApartByWorld: [Bool]
 
 	/// The rows one world takes, by the shared variant each is of: only the variants the world reaches, each with its row,
 	/// in the order the world's walk gives each its row, and a dictionary from a variant to its position there, built as

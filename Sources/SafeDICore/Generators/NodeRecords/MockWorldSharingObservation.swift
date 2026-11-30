@@ -72,6 +72,14 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootKeepsTree
 		/// The world reaches a variant of the shared graph that is no row.
 		case reachesSharedVariantThatIsNoRow
+		/// The world's calls of a shared declaration see declarations of a label the world reads only if available that
+		/// one variant cannot be passed together (`MockWorldParents.answersALabelApart`), which the world built whole
+		/// refuses (`NodeRecordRefusal.onlyIfAvailableAnsweredApart`) at that variant, though no row's record reads there.
+		case answersOnlyIfAvailableLabelApart
+		/// A node of the world's top graph built in a `@Sendable` function of its own builds a declaration of the shared
+		/// graph, whose own children and parents the top graph does not hold, so its records cannot refuse what the world
+		/// built whole refuses of such a node (`NodeRecordRefusal.sendable`).
+		case sendableFunctionBuildsSharedSubtree
 		/// The world reaches two variants of one shared declaration that differ only in the class a read is offered (a
 		/// root statement, a parameter, or nothing): built whole, the world joins their calls into one variant, whose
 		/// outcome neither shared variant has.

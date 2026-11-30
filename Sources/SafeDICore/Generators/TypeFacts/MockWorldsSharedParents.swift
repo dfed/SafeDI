@@ -44,6 +44,7 @@ struct MockWorldsSharedParentsFold: Sendable {
 	///   - topByWorld: The declarations each world keeps in its own graph, by the table's IDs, in the table's order.
 	init(rows: TypeFactsGraph, table: MockWorldsTable, topByWorld: [Set<Int32>]) {
 		let nodes = rows.graph.nodes
+		readsALabelOnlyIfAvailable = (0..<Int32(nodes.count)).contains { Self.readsALabelOnlyIfAvailable($0, in: rows) }
 		var tableIDByNode = [Int32]()
 		tableIDByNode.reserveCapacity(nodes.count)
 		var nodeByTableID = [Int32: Int32]()
@@ -235,6 +236,22 @@ struct MockWorldsSharedParentsFold: Sendable {
 	}
 
 	let actorParents: [ActorParents]
+	/// Whether `declaration` of `graph` reads a label only if available, as a receive or as a rename.
+	static func readsALabelOnlyIfAvailable(_ declaration: DeclarationID, in graph: TypeFactsGraph) -> Bool {
+		guard graph.kind(of: declaration) != .alias, graph.kind(of: declaration) != .hole else { return false }
+		return graph.scope(of: declaration).instantiable.dependencies.contains { dependency in
+			switch dependency.source {
+			case .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true):
+				true
+			case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
+				false
+			}
+		}
+	}
+
+	/// Whether some declaration of the shared graph reads a label only if available: where none does, and none of a
+	/// world's top graph does, no call of the world answers a label apart (`MockWorldParents.answersALabelApart()`).
+	let readsALabelOnlyIfAvailable: Bool
 	private let mayBeChildOfSendableNode: [Bool]
 	private let mayBeBeneathChildOfSendableNode: [Bool]
 	private let tableIDByNode: [Int32]
@@ -650,6 +667,11 @@ final class MockWorldSharedParents {
 			}
 		}
 		return isReached[node] ?? false
+	}
+
+	/// Every shared declaration the world reaches, in the order of its walk: the whole reach, walked once for the world.
+	func reachedSharedDeclarations() -> [DeclarationID] {
+		walkOrder().shared.map(\.declaration)
 	}
 
 	/// The world's walk across its top graph and the shared graph, made once where an answer needs the order of parents.
