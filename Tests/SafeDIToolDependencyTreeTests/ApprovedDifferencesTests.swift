@@ -231,6 +231,34 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(RenameByTypeRewrite.rewritten(crossed, treeText: Self.nilReadNestedBesideARename) == nil)
 	}
 
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionsOfARenameAreSendableWhereTheTreeNestsThemInAnInlineNeverSendableFunction() {
+		#expect(RenameByTypeRewrite.rewritten(Self.renameReadBySendableFunctions, treeText: Self.renameReadNestedInASendableFunction) == Self.renameReadNestedInASendableFunction)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenFunctionsOfARenameAreSendableWhereTheTreeNestsThemInAFunctionThatIsNot() {
+		let nested = Self.renameReadNestedInASendableFunction.replacingOccurrences(of: "@inline(never) @Sendable nonisolated func __safeDI_d0Builder", with: "@inline(never) func __safeDI_d0Builder")
+		#expect(nested != Self.renameReadNestedInASendableFunction)
+		#expect(RenameByTypeRewrite.rewritten(Self.renameReadBySendableFunctions, treeText: nested) == nil)
+	}
+
+	// MARK: Tests – entry 58, a function the tree names apart, under its own name
+
+	@Test
+	func normalized_explainsEntry58_whenRootLevelFunctionTakesTheNameAFunctionNestedInAnotherBodyHas() {
+		#expect(OwnNameRewrite.rewritten(Self.ownNameBesideANestedFunctionOfIt, treeText: Self.nameApartBesideANestedFunctionOfIt) == Self.nameApartBesideANestedFunctionOfIt)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.ownNameBesideANestedFunctionOfIt, treeText: Self.nameApartBesideANestedFunctionOfIt)?.entries == [58])
+	}
+
+	@Test
+	func normalized_returnsNil_whenTreeReadsTheFunctionNamedApartWhereTheRecordsReferenceReadsTheNestedOne() {
+		// Under its own name, the reference inside `T1`'s function reads the function nested there, not the root's.
+		let crossed = Self.nameApartBesideANestedFunctionOfIt.replacingOccurrences(of: "Instantiator<T2>(__safeDI_t2Builder)", with: "Instantiator<T2>(__safeDI_t2Builder_)")
+		#expect(crossed != Self.nameApartBesideANestedFunctionOfIt)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.ownNameBesideANestedFunctionOfIt, treeText: crossed) == nil)
+	}
+
 	// MARK: Tests – entry 28, one function for properties of one type
 
 	@Test(arguments: [Self.shuffledLabels, Self.shuffledLabels.reversed()], [true, false])
@@ -1204,6 +1232,83 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        self.init(p0: p0, p1: p1)
 	    }
 	"""
+
+	/// `T0`'s `@Sendable` builder of `D0` binds `a0` to `nil`, and `D0`'s `M0` builds `R0`, which reads `a0` renamed
+	/// `any Q0`: the type key declares `M0`'s and `R0`'s functions beside the builder's, `@Sendable` as it is, and hands
+	/// them `a0`.
+	private static let renameReadBySendableFunctions = """
+	    public init() {
+	        @inline(never) func __safeDI_t0() -> T0 {
+	            let d0Builder = SendableInstantiator<D0>(__safeDI_d0Builder)
+	            return T0(d0Builder: d0Builder)
+	        }
+	        @inline(never) @Sendable nonisolated func __safeDI_d0Builder() -> D0 {
+	            let a0: T0? = nil // Declared as D0.a0
+	            let m0: M0 = __safeDI_m0(a0: a0)
+	            return D0(a0: a0, m0: m0)
+	        }
+	        @inline(never) @Sendable nonisolated func __safeDI_m0(a0: T0?) -> M0 {
+	            let r0: R0 = __safeDI_r0(a0: a0)
+	            return M0(r0: r0)
+	        }
+	        @inline(never) @Sendable nonisolated func __safeDI_r0(a0: T0?) -> R0 {
+	            let a0: (any Q0)? = a0 // Declared as R0.a0
+	            return R0(a0: a0)
+	        }
+	        let t0: T0 = __safeDI_t0()
+	        self.init(t0: t0)
+	    }
+	"""
+
+	/// `renameReadBySendableFunctions` as the tree writes it: `M0`'s and `R0`'s functions nested, unmarked, in the
+	/// builder's `@inline(never) @Sendable` function, whose `a0` they capture.
+	private static let renameReadNestedInASendableFunction = """
+	    public init() {
+	        @inline(never) func __safeDI_t0() -> T0 {
+	            @inline(never) @Sendable nonisolated func __safeDI_d0Builder() -> D0 {
+	                let a0: T0? = nil // Declared as D0.a0
+	                @inline(never) func __safeDI_m0() -> M0 {
+	                    @inline(never) func __safeDI_r0() -> R0 {
+	                        let a0: (any Q0)? = a0 // Declared as R0.a0
+	                        return R0(a0: a0)
+	                    }
+	                    let r0: R0 = __safeDI_r0()
+	                    return M0(r0: r0)
+	                }
+	                let m0: M0 = __safeDI_m0()
+	                return D0(a0: a0, m0: m0)
+	            }
+	            let d0Builder = SendableInstantiator<D0>(__safeDI_d0Builder)
+	            return T0(d0Builder: d0Builder)
+	        }
+	        let t0: T0 = __safeDI_t0()
+	        self.init(t0: t0)
+	    }
+	"""
+
+	/// `T1`'s function nests `T2`'s, `__safeDI_t2Builder`, and the root declares its own builder of `T0` under that name.
+	private static let ownNameBesideANestedFunctionOfIt = """
+	    public init() {
+	        func __safeDI_t1Builder() -> T1 {
+	            func __safeDI_t2Builder() -> T2 {
+	                T2()
+	            }
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	            return T1(t2Builder: t2Builder)
+	        }
+	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	        func __safeDI_t2Builder() -> T0 {
+	            T0()
+	        }
+	        let t2Builder = Instantiator<T0>(__safeDI_t2Builder)
+	        self.init(t1Builder: t1Builder, t2Builder: t2Builder)
+	    }
+	"""
+
+	/// `ownNameBesideANestedFunctionOfIt` as the tree writes it: the root's builder of `T0` named apart, `__safeDI_t2Builder_`.
+	private static let nameApartBesideANestedFunctionOfIt = ownNameBesideANestedFunctionOfIt
+		.replacingOccurrences(of: "func __safeDI_t2Builder() -> T0", with: "func __safeDI_t2Builder_() -> T0")
+		.replacingOccurrences(of: "Instantiator<T0>(__safeDI_t2Builder)", with: "Instantiator<T0>(__safeDI_t2Builder_)")
 
 	private static let generatedFilePreamble = generatedFileHeader + """
 	#if canImport(SafeDI)
