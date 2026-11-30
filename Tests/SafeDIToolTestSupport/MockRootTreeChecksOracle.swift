@@ -45,7 +45,11 @@ enum MockRootTreeChecksOracle {
 				continuation.yield(comparison)
 				enclosingObserver?(comparison)
 			}) {
-				try await operation()
+				// Every root's fill findings are compared in the same run (`FillFindingsOracle`), which both test executors reach
+				// through this call.
+				try await FillFindingsOracle.comparing(handingOn: FillFindingsObservation.observer) {
+					try await operation()
+				}
 			})
 		} catch {
 			result = .failure(error)

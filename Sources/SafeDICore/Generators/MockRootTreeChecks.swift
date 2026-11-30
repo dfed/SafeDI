@@ -174,6 +174,9 @@ struct MockRootWorldAnswers: Sendable {
 	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`); `nil` where the tree holds a call or a fill, whose receives the
 	/// world's rows do not hold.
 	let mayHoldUnpassableCycleLabel: Bool?
+	/// The world, kept only where a test compares the fill findings it answers with the tree's
+	/// (`FillFindingsObservation`); `nil` otherwise.
+	let worldComparedForFillFindings: TypeFactsGraph?
 }
 
 /// What the tree checks of a mock root found in its generator tree beside what its scopes said needed the tree
