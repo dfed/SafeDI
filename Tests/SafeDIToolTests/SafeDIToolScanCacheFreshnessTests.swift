@@ -26,10 +26,8 @@ import Testing
 
 /// When `generate` reuses the module `scan` cached, verified through the two commands.
 ///
-/// The input CSV lists absolute paths while scan records paths relative to the project root,
-/// so a fresh parse in `generate` names the root differently from the manifest and fails with
-/// `rootNotInManifest`. Success therefore shows `generate` reused scan's cache, and that error shows
-/// it parsed afresh.
+/// A fresh parse and scan's cache give `generate` the same module, so each test reads which one the run took from
+/// `Generate.Output.readsScanCache`.
 struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 	// MARK: Initialization
 
@@ -50,7 +48,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 	mutating func generate_reusesCache_whenNoInputChanged() async throws {
 		let project = try await scannedProject()
 
-		try await project.generate()
+		#expect(try await project.generate().readsScanCache)
 	}
 
 	@Test
@@ -60,9 +58,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		try Self.rootContent.appending("\n// Edited.\n").write(to: project.rootFile, atomically: true, encoding: .utf8)
 		try FileModificationTime(seconds: 4_000_000_000, nanoseconds: 0).apply(toItemAtPath: project.rootFile.path)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -72,9 +68,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		let project = try await scannedProject()
 		try FileModificationTime(seconds: 0, nanoseconds: 0).apply(toItemAtPath: project.rootFile.path)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -87,9 +81,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			nanoseconds: scannedTime.nanoseconds == 0 ? 1 : scannedTime.nanoseconds - 1,
 		).apply(toItemAtPath: project.rootFile.path)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -101,7 +93,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		try Self.rootContent.appending("\n// Edited.\n").write(to: project.rootFile, atomically: true, encoding: .utf8)
 		try scannedTime.apply(toItemAtPath: project.rootFile.path)
 
-		try await project.generate()
+		#expect(try await project.generate().readsScanCache)
 	}
 
 	@Test
@@ -109,7 +101,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 	mutating func generate_reusesCache_whenSymbolicLinkAndTargetAreUnchanged() async throws {
 		let project = try await scannedProject(throughSymbolicLink: true)
 
-		try await project.generate()
+		#expect(try await project.generate().readsScanCache)
 	}
 
 	@Test
@@ -118,9 +110,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		let project = try await scannedProject(throughSymbolicLink: true)
 		try FileModificationTime(seconds: 0, nanoseconds: 0).apply(toItemAtPath: project.targetFile.path)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -136,9 +126,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		// Only the link itself changed, and a link's own time is what reveals that.
 		#expect(try FileModificationTime(ofItemAtPath: project.rootFile.path) != linkTime)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -149,7 +137,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 
 		// The fresh parse cannot read the dangling link.
 		await assertThrowsError(containing: "Root.swift") {
-			try await project.generate()
+			_ = try await project.generate()
 		}
 	}
 
@@ -162,9 +150,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			try JSONEncoder().encode(CachedScannedModuleInfo(scanCacheData: cache))
 		}
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -173,9 +159,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		let project = try await scannedProject()
 		try project.rewriteCache { _ in Data() }
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -185,9 +169,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		let project = try await scannedProject()
 		try project.rewriteCache { cache in cache.dropLast() }
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -200,9 +182,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			return cache
 		}
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -215,9 +195,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			return cache
 		}
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -230,9 +208,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			return cache
 		}
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -246,9 +222,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			return cache
 		}
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -268,9 +242,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		let project = try await scannedProject(alongside: Self.namespaceFiles)
 		try FileModificationTime(seconds: 0, nanoseconds: 0).apply(toItemAtPath: project.directory.appendingPathComponent("Space.swift").path)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -290,9 +262,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 		let project = try await scannedProject(alongside: Self.mentionedProtocolFiles)
 		try FileModificationTime(seconds: 0, nanoseconds: 0).apply(toItemAtPath: project.directory.appendingPathComponent("Theme.swift").path)
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate()
-		}
+		#expect(try await project.generate().readsScanCache == false)
 	}
 
 	@Test
@@ -318,9 +288,7 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			""",
 		])
 
-		await assertThrowsError(project.rootNotInManifestMessage) {
-			try await project.generate(activeCompilationConditions: ["STAGING"])
-		}
+		#expect(try await project.generate(activeCompilationConditions: ["STAGING"]).readsScanCache == false)
 	}
 
 	@Test
@@ -748,16 +716,11 @@ struct SafeDIToolScanCacheFreshnessTests: ~Copyable {
 			try rewrite(Data(contentsOf: cacheURL)).write(to: cacheURL)
 		}
 
-		/// The error a fresh parse in `generate` throws, naming the root as the CSV does.
-		var rootNotInManifestMessage: String {
-			"Found @Instantiable(isRoot: true) in '\(rootFile.path)', but this file is not listed in the manifest’s dependencyTreeGeneration. SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #SafeDIConfiguration in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it. A hand-written manifest must list the file, or the type must not be a root."
-		}
-
-		func generate(activeCompilationConditions: [String] = []) async throws {
+		func generate(activeCompilationConditions: [String] = []) async throws -> Generate.Output {
 			try await Generate.parse([
 				swiftFileCSV.path,
 				"--swift-manifest", manifestFile.path,
-			] + (activeCompilationConditions.isEmpty ? [] : ["--active-compilation-conditions"] + activeCompilationConditions)).run()
+			] + (activeCompilationConditions.isEmpty ? [] : ["--active-compilation-conditions"] + activeCompilationConditions)).generate()
 		}
 	}
 

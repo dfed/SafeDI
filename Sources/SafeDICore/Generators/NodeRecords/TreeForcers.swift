@@ -99,13 +99,16 @@ public struct TreeForcerReport: Sendable {
 struct NodeRecordsLayout: Sendable {
 	/// The extension that declares the root's generated initializer.
 	let code: GeneratedCode
-	/// The root's body as node records make it, which a test compares with the tree's.
+	/// The root's body as node records make it, which a test compares with the tree's: empty where no test observes node
+	/// records, since nothing else reads it, and every root's layout lives until every root is planned.
 	let rootBody: [GeneratedCode]
 	/// How many records node records made.
 	let recordCount: Int
 	/// Whether the root is laid out from the per-type plan of its cycles (`NodeRecords.cycleVariants`), whose call places
 	/// stand where the tree builds a place or closes on one, so that only the code compares with the tree's.
 	let isLaidOutFromCyclePlan: Bool
+	/// Whether node records write a shared place once where today's tree builds it again (`NodeRecords.writesSharedPlaceOnce`).
+	let writesSharedPlaceOnce: Bool
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -119,8 +122,9 @@ struct NodeRecordsLayout: Sendable {
 	/// The layout `code` writes, of a root whose records are `nodeRecords`.
 	init(code: GeneratedCode, nodeRecords: NodeRecords) {
 		self.code = code
-		rootBody = nodeRecords.rootBody
+		rootBody = NodeRecordsObservation.observer == nil ? [] : nodeRecords.rootBody
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
+		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
 	}
 }

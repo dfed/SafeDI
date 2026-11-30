@@ -48,28 +48,6 @@ extension NodeRecords {
 		)
 	}
 
-	/// Refuses `world`, which holds a cycle, where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated
-	/// wrapper and otherwise: a twin. A read only if available of a member of a cycle is one body in the tree as in the
-	/// records, whose function takes the label where a place between it and a call that closes on it declares the label,
-	/// and each call passes it what that call sees: `nil` where nothing above answers it in a form it reads or the answer
-	/// is still being built (`cycleArguments(of:holding:at:inBodyOf:)`). A label today's function takes that the facts do
-	/// not keeps the world's tree (`NodeRecords.init`).
-	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & TypeFactsWorld) throws(NodeRecordRefusal) {
-		var isLazyByIdentity = [CycleID: Bool]()
-		// A mock's function on a cycle reads its configuration from the place it is handed, whatever form built that place
-		// (`mockPlace`), so one cycle identity built lazily and by value lays out alike there.
-		for declaration in 0..<Int32(world.declarationCount) where !world.isMockWorld && world.isOnCycle(declaration) {
-			let isLazy = switch world.kind(of: declaration) {
-			case .lazy, .sendableLazy:
-				true
-			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
-				false
-			}
-			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { throw .cycleVariantsPartitionApart }
-			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
-		}
-	}
-
 	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
 	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		var isLazyByIdentity = [CycleID: Bool]()
@@ -212,6 +190,11 @@ extension NodeRecords {
 			return twin.key == otherTwin.key && twin.form != otherTwin.form
 		}
 
+		/// Whether a place of `declaration` itself is on the path.
+		func holdsPlace(of declaration: DeclarationID) -> Bool {
+			placesOnPath[Int(declaration), default: 0] != 0
+		}
+
 		/// Whether a place of `declaration`, or of its twin (another form of its label and type), is on the path.
 		func holdsPlaceOfItOrItsTwin(_ declaration: DeclarationID) -> Bool {
 			guard placesOnPath[Int(declaration), default: 0] == 0 else { return true }
@@ -260,7 +243,7 @@ extension NodeRecords {
 
 	/// What a place's body holds, in the order it builds it: the place of a variant it calls, or a call that closes a cycle
 	/// on a variant whose place is being built above it.
-	enum BodyEntry {
+	enum BodyEntry: Equatable {
 		case place(VariantID)
 		/// A call that closes a cycle on `closingOn`'s place, building `building`: the closed-on variant's declaration, or,
 		/// in a mock's world, its twin (`TwinsOnPath.isTwin(_:of:)`), whose call hands its own wrapper the function of the

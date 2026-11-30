@@ -1,0 +1,74 @@
+#if DEBUG
+extension S77_Root0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            service: (() -> S77_Service)? = nil,
+            t1Builder: ((S77_Service) -> S77_T1)? = nil,
+            t0: S77_T0.SafeDIMockConfiguration = .init(),
+            t0Builder: S77_T0.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                service: service,
+                t1Builder: t1Builder,
+                t0: t0,
+                t0Builder: t0Builder
+            )
+        }
+
+        var service: (() -> S77_Service)? { __safeDI_storage.service }
+        var t1Builder: ((S77_Service) -> S77_T1)? { __safeDI_storage.t1Builder }
+        var t0: S77_T0.SafeDIMockConfiguration { __safeDI_storage.t0 }
+        var t0Builder: S77_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                service: (() -> S77_Service)?,
+                t1Builder: ((S77_Service) -> S77_T1)?,
+                t0: S77_T0.SafeDIMockConfiguration,
+                t0Builder: S77_T0.SafeDIMockConfiguration
+            ) {
+                self.service = service
+                self.t1Builder = t1Builder
+                self.t0 = t0
+                self.t0Builder = t0Builder
+            }
+
+            let service: (() -> S77_Service)?
+            let t1Builder: ((S77_Service) -> S77_T1)?
+            let t0: S77_T0.SafeDIMockConfiguration
+            let t0Builder: S77_T0.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S77_Root0 {
+        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S77_Service.preview() }
+        func __safeDI_t1Builder() -> S77_T1 {
+            if let safeDIBuilder = safeDIOverrides.t1Builder { safeDIBuilder(service) } else { S77_T1(service: service) }
+        }
+        let t1Builder = Instantiator<S77_T1>(__safeDI_t1Builder)
+        func __safeDI_t0() -> S77_T0 {
+            let t1 = if let safeDIBuilder = safeDIOverrides.t0.t1 { safeDIBuilder(service) } else { S77_T1(service: service) }
+            func __safeDI_t0Builder() -> S77_T0 {
+                let t1 = if let safeDIBuilder = safeDIOverrides.t0.t1 { safeDIBuilder(service) } else { S77_T1(service: service) }
+                let t0Builder = Instantiator<S77_T0>(__safeDI_t0Builder)
+                return if let safeDIBuilder = safeDIOverrides.t0.safeDIBuilder { safeDIBuilder(t1, t0Builder, nil, t1Builder, service) } else { S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: nil, t1Builder: t1Builder, service: service) }
+            }
+            let t0Builder = Instantiator<S77_T0>(__safeDI_t0Builder)
+            return if let safeDIBuilder = safeDIOverrides.t0.safeDIBuilder { safeDIBuilder(t1, t0Builder, nil, t1Builder, service) } else { S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: nil, t1Builder: t1Builder, service: service) }
+        }
+        let t0: S77_T0 = __safeDI_t0()
+        func __safeDI_t0Builder() -> S77_T0 {
+            let t1 = if let safeDIBuilder = safeDIOverrides.t0Builder.t1 { safeDIBuilder(service) } else { S77_T1(service: service) }
+            let t0Builder = Instantiator<S77_T0>(__safeDI_t0Builder)
+            return if let safeDIBuilder = safeDIOverrides.t0Builder.safeDIBuilder { safeDIBuilder(t1, t0Builder, t0, t1Builder, service) } else { S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: t0, t1Builder: t1Builder, service: service) }
+        }
+        let t0Builder = Instantiator<S77_T0>(__safeDI_t0Builder)
+        return S77_Root0(t1Builder: t1Builder, t0: t0, t0Builder: t0Builder, service: service)
+    }
+}
+#endif
