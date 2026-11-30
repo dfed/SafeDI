@@ -2856,12 +2856,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		#expect(choices == [:])
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches() async throws {
+	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches(drawingTrees: Bool) async throws {
 		// A root of 4,000 services beside one screen that opens itself: its tree passes the limit the tool ships with
 		// and reaches a cycle, but holds each type once or twice, so it does not grow with its paths. No plan is asked
-		// for, so none is reported.
+		// for, so none is reported. Node records lay the root out without a tree, so only a run that draws the trees,
+		// which builds every root's tree whatever its records accept, asks the limit again past the places it held.
 		let services = 0..<4_000
 		let properties = services.map { "    @Instantiated let service\($0): Service\($0)" }.joined(separator: "\n")
 		let parameters = services.map { "service\($0): Service\($0)" }.joined(separator: ", ")
@@ -2880,7 +2881,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		\(declarations)
-		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true)
+		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true, drawingTrees: drawingTrees)
 
 		// The generated initializer takes 4,000 arguments, which the compiler takes minutes over; the code is compared
 		// with the code of a run that keeps every tree.
