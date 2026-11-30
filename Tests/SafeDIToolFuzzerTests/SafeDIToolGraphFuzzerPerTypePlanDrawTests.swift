@@ -101,8 +101,8 @@ struct SafeDIToolGraphFuzzerPerTypePlanDrawTests {
 			}
 		}
 		#expect(acceptedSeeds.count >= SafeDIToolGraphFuzzerTests.gatingDrawJudgedGraphFloor, "accepted seeds: \(acceptedSeeds)")
-		#expect(seedsLaidOutFromNodeRecords == 11)
-		#expect(seedsLaidOutFromPlan == 2)
+		#expect(seedsLaidOutFromNodeRecords == 12)
+		#expect(seedsLaidOutFromPlan == 1)
 	}
 
 	// MARK: Private

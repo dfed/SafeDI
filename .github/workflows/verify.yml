@@ -494,6 +494,15 @@ jobs:
           else
             swift test $SWIFT_TEST_ARGUMENTS
           fi
+      # As in "Build and Test on Xcode 26": a test step stopped at its limit
+      # leaves its processes writing the directory the next steps save
+      # (.github/scripts/stop-test-processes.sh names the run that lost its
+      # checks to that). Three minutes is about twice the longest it can take.
+      - name: Stop What the Tests Left Running
+        if: ${{ always() && steps.tests.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
       # since the restore adds other runs' outputs to the directory, and keeps
@@ -670,6 +679,15 @@ jobs:
           retention-days: 1
           # A re-run of the job replaces what an earlier attempt uploaded.
           overwrite: true
+      # As in "Build and Test on Xcode 26": a test step stopped at its limit
+      # leaves its processes writing the directory the next steps save
+      # (.github/scripts/stop-test-processes.sh names the run that lost its
+      # checks to that). Three minutes is about twice the longest it can take.
+      - name: Stop What the Tests Left Running
+        if: ${{ always() && steps.tests.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # As in a job that saves its own cache: the group hands on only the
       # value comparison outputs it read or printed and those the newest
       # artifacts hold, or all of them when its tests did not run to their end.

@@ -5341,6 +5341,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 		/// No signature, call or guard reads it, so no caller depends on another module's setting.
 		var generatesPlainInitializers = false
+		/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
+		/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
+		/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
+		var sitePathsInWalkOrder = [[Property]]()
 
 		/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 		/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it

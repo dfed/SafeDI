@@ -24,7 +24,7 @@ extension TypeKeyLayout {
 	mutating func computeDecoratorsAndNames() {
 		let classCount = membersByClass.count
 		isDecorated = membersByClass.indices.map { owner in
-			owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true }
+			owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true || bodies[$0].callingFunction?.isSendable == true }
 		}
 		// A function a `@Sendable` function declared beneath it calls is captured by that function, so it is `@Sendable` too.
 		var changed = true
@@ -61,10 +61,20 @@ extension TypeKeyLayout {
 		// it reserve its name; a body's functions claim in class order. Every function is declared in the root's body but
 		// where the layout nests a loop's functions as the path key does (`computePlacement()`), so only that nesting walks
 		// a call's site up to the body declaring its callee.
+		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper.
+		for owner in membersByClass.indices {
+			if let function = callingFunction(ofClass: owner) {
+				namesEveryBodyAvoids.insert(function.name)
+			}
+		}
 		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
 		var classesByDeclaringBody = [Int: [Int]]()
 		for owner in membersByClass.indices.dropFirst() {
-			classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
+			if let function = callingFunction(ofClass: owner) {
+				claimedFunctionNames[owner] = function.name
+			} else {
+				classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
+			}
 		}
 		var namesHiddenInBody = [Int: Set<String>]()
 		for body in classesByDeclaringBody.keys.sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) {
@@ -96,7 +106,8 @@ extension TypeKeyLayout {
 				case let .closer(_, target):
 					callee = classByBody[target]
 				case .inline,
-				     .alias:
+				     .alias,
+				     .function:
 					continue
 				}
 				for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) where argument.bindsBeforeCall {
@@ -112,6 +123,11 @@ extension TypeKeyLayout {
 		var functionCode = [GeneratedCode](repeating: .empty, count: membersByClass.count)
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		for owner in classesByDepth {
+			if let function = callingFunction(ofClass: owner) {
+				guard let code = spelledCallingFunction(function, ofClass: owner, functionCode: functionCode) else { return nil }
+				functionCode[owner] = code
+				continue
+			}
 			guard let representative = representative(of: owner),
 			      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 			      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
@@ -164,9 +180,9 @@ extension TypeKeyLayout {
 	}
 
 	/// The statements of `owner`'s body, each with the functions declared before it, each indented by `indentation`.
-	func spelledStatements(ofClass owner: Int, indentation: String, functionCode: [GeneratedCode]) -> [GeneratedCode]? {
+	func spelledStatements(ofClass owner: Int, upTo end: Int? = nil, indentation: String, functionCode: [GeneratedCode]) -> [GeneratedCode]? {
 		var code = [GeneratedCode]()
-		for (index, statement) in statements(ofClass: owner).enumerated() where owner != 0 || index >= outerDeclarationCount {
+		for (index, statement) in statements(ofClass: owner).prefix(end ?? .max).enumerated() where owner != 0 || index >= outerDeclarationCount {
 			let site = CallSite(owner: owner, index: index)
 			for function in hoistedFunctions[site] ?? [] {
 				code.append(.indented(functionCode[function], by: indentation))
@@ -174,11 +190,15 @@ extension TypeKeyLayout {
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))
 			}
+			if case let .function(_, function) = statement {
+				// The function is spelled at each statement that declares it, before the text's binding of its wrapper.
+				code.append(.indented(functionCode[classByBody[function]], by: indentation))
+			}
+			guard let text = spelledStatement(statement, inClass: owner, at: index) else { return nil }
 			// A place that declares only its function binds nothing.
 			if case let .built(child) = statement, bodies[child].record?.declaresOnlyItsFunction == true {
 				continue
 			}
-			guard let text = spelledStatement(statement, inClass: owner, at: index) else { return nil }
 			code.append(.indented(.text(text), by: indentation))
 		}
 		return code
@@ -209,6 +229,8 @@ extension TypeKeyLayout {
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }
+			// A place that declares only its function binds nothing: a later statement hands its wrapper the function.
+			guard !record.declaresOnlyItsFunction else { return "" }
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
@@ -218,7 +240,17 @@ extension TypeKeyLayout {
 		case let .alias(record):
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
+		case let .function(record, _):
+			// `spelledStatements` writes the function before its binding.
+			return Self.spelledBinding(ofFunctionOf: record)
 		}
+	}
+
+	/// The binding of the wrapper of a place written as text around the function it declares (`AliasPlaceRecord.function`),
+	/// handed what the wrapper forwards.
+	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord) -> String {
+		guard let function = record.function else { return record.text }
+		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
 	}
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
@@ -226,6 +258,36 @@ extension TypeKeyLayout {
 	/// cycle on it.
 	func callErases(_ isErased: Bool, theFunctionOf body: Int) -> Bool {
 		isErased && !(bodies[body].record?.returnsPropertyType ?? false)
+	}
+
+	/// The function of `owner`'s class if it is the class of a function a place written as text declares.
+	func callingFunction(ofClass owner: Int) -> CallingFunction? {
+		owner == 0 ? nil : bodies[membersByClass[owner][0]].callingFunction
+	}
+
+	/// The function a place written as text declares, spelled from its class: its statements, then the call its last
+	/// statement makes of another function, which the function returns.
+	func spelledCallingFunction(_ function: CallingFunction, ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
+		let statements = statements(ofClass: owner)
+		guard case let .closer(returnedCall, target) = statements.last,
+		      let body = spelledStatements(ofClass: owner, upTo: statements.count - 1, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      let call = spelledArguments(toCallOf: classByBody[target], inClass: owner, at: statements.count - 1),
+		      // Refused, though no call reaches this: a returned call passes no arguments that need bindings of their own, since
+		      // `CallingFunction.returnedCall` is made with no passed arguments (`ScopeGenerator`'s `_received` record and its
+		      // node records twin).
+		      call.bindings.isEmpty
+		else { return nil }
+		let forwardedArguments = returnedCall.forwardedProperties.map { CallArgument(label: $0.label, source: .binding(label: $0.label)).spelled }
+		return BuilderNode(
+			name: function.name,
+			isSendable: isDecorated[owner],
+			parameters: function.parameters,
+			typesDeclaredEscaping: function.typesDeclaredEscaping,
+			returnType: function.returnType,
+			body: BuilderBody(statements: body),
+			value: .call(function: functionNames[classByBody[target]], arguments: (forwardedArguments + call.arguments).joined(separator: ", ")),
+			lineEnd: "",
+		).spelled()
 	}
 
 	/// The text of a call written where its place is, at `index` of `owner`'s body: its builder function, then the binding
@@ -295,9 +357,18 @@ extension TypeKeyLayout {
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
 	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
-		guard let representative = representative(of: callee) else { return nil }
+		guard let representative = representative(of: callee),
+		      let call = spelledArguments(toCallOf: callee, inClass: owner, at: index)
+		else { return nil }
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
+		let forwardedProperties = representative.forwardedProperties
+		return call.bindings + spelledCall(of: callee, binding: property, rebindingRenameAs: rename, isErased: isErased, isExtension: isExtension, handing: call.arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
+	}
+
+	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
+	/// each read the function takes as a parameter, with the bindings of the values it binds before the call.
+	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> (bindings: String, arguments: [String])? {
 		var arguments = [String]()
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			guard let parameterType = parameterTypes[callee][label],
@@ -317,7 +388,7 @@ extension TypeKeyLayout {
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
 		}
-		return bindings + spelledCall(of: callee, binding: property, rebindingRenameAs: rename, isErased: isErased, isExtension: isExtension, handing: arguments, representative: representative)
+		return (bindings, arguments)
 	}
 
 	/// The return of a place that returns what its wrapper would wrap (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`),
@@ -353,22 +424,22 @@ extension TypeKeyLayout {
 	}
 
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
-	/// `arguments`.
-	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, isErased: Bool, isExtension: Bool, handing arguments: [String], representative: BuiltPlaceRecord) -> String {
+	/// `arguments` after what it is forwarded, `forwardedProperties`.
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
-			let forwardedArguments = Self.spreadForwardedArguments(of: representative.forwardedProperties)
+			let forwardedArguments = Self.spreadForwardedArguments(of: forwardedProperties)
 			return ScopeGenerator.instantiatorDeclaration(
 				of: property,
 				isExtension: isExtension,
 				isErased: isErased,
 				handing: functionName,
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
-				onOneLine: representative.wrapsCallOnOneLine,
+				onOneLine: onOneLine,
 				declaringRename: rename,
 			)
 		case .lazilyInstantiated,
@@ -376,7 +447,7 @@ extension TypeKeyLayout {
 			// `rename` is always `nil` here: the tree makes a rename closer only for a loop of builders, whose members are
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: representative.wrapsCallOnOneLine))"
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine))"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
