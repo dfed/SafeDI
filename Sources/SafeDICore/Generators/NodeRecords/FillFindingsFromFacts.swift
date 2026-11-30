@@ -313,14 +313,13 @@ enum FillFindingsFromFacts {
 		}
 		// A scope beneath the fill closes a cycle on the path where it builds a declaration of it, as cycle validation sees
 		// it, for the path's type (`ScopeRecord`'s `closesCycleOnFillPath`); a call place closes on nothing.
-		func closedOnDeclaration(of declaration: DeclarationID) -> ScopeGenerator.BuiltDeclaration? {
-			guard let property = world.property(of: declaration) else { return nil }
+		func closedOnDeclaration(of declaration: DeclarationID, building property: Property) -> ScopeGenerator.BuiltDeclaration? {
 			let scope = world.scope(of: declaration)
 			guard !scope.isCallPlace else { return nil }
 			return pathDeclarationByIdentity[ScopeGenerator.BuiltDeclaration(property: property.asValidatedForDependencyCycles, concreteType: scope.instantiable.concreteInstantiable)]
 		}
 		let own: TreeReads
-		switch treeReads(beneath: fill, closedOnDeclaration: pathDeclarationByIdentity.isEmpty ? { _ in nil } : closedOnDeclaration, labelsBuiltOnRoutes: labelsBuiltOnRoutes, in: world, work: &work) {
+		switch treeReads(beneath: fill, closedOnDeclaration: pathDeclarationByIdentity.isEmpty ? { _, _ in nil } : closedOnDeclaration, labelsBuiltOnRoutes: labelsBuiltOnRoutes, in: world, work: &work) {
 		case let .reads(made):
 			own = made
 		case let .declined(decline):
@@ -328,7 +327,7 @@ enum FillFindingsFromFacts {
 		}
 		let judged: TreeReads
 		if emitsCode, own.closesCycleOnPath {
-			switch treeReads(beneath: fill, closedOnDeclaration: { _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, in: world, work: &work) {
+			switch treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, in: world, work: &work) {
 			case let .reads(made):
 				judged = made
 			case let .declined(decline):
@@ -381,7 +380,7 @@ enum FillFindingsFromFacts {
 	/// world declines a cycle entered at two scopes, and a call's fill, whose closers are its own fill's to judge.
 	private static func treeReads(
 		beneath fill: DeclarationID,
-		closedOnDeclaration: (DeclarationID) -> ScopeGenerator.BuiltDeclaration?,
+		closedOnDeclaration: (DeclarationID, Property) -> ScopeGenerator.BuiltDeclaration?,
 		labelsBuiltOnRoutes: Set<String>,
 		in world: TypeFactsGraph,
 		work: inout Int,
@@ -390,9 +389,8 @@ enum FillFindingsFromFacts {
 		func type(of declaration: DeclarationID) -> TypeDescription {
 			world.scope(of: declaration).instantiable.concreteInstantiable
 		}
-		func declarationLocation(of declaration: DeclarationID, declaredBy source: DeclarationID) -> Dependency.DeclarationLocation? {
-			let property = world.property(of: declaration)
-			return world.scope(of: source).instantiable.dependencies.first { $0.property == property }?.declarationLocation
+		func declarationLocation(of property: Property, declaredBy source: DeclarationID) -> Dependency.DeclarationLocation? {
+			world.scope(of: source).instantiable.dependencies.first { $0.property == property }?.declarationLocation
 		}
 		// The declarations beneath the fill that build a scope, in the order a walk first meets them, each with the scopes
 		// that declare it, with what each fill of a call among them declares, and the scopes that close a cycle on the path,
@@ -400,7 +398,7 @@ enum FillFindingsFromFacts {
 		var scopes = [DeclarationID]()
 		var sourcesByScope = [DeclarationID: [DeclarationID]]()
 		var declaredByFillNode = [DeclarationID: Set<Property>]()
-		var closers = [(closer: DeclarationID, source: DeclarationID, closedOn: ScopeGenerator.BuiltDeclaration)]()
+		var closers = [(property: Property, source: DeclarationID, closedOn: ScopeGenerator.BuiltDeclaration)]()
 		var pending = [fill]
 		var visited: Set = [fill]
 		while let declaration = pending.popLast() {
@@ -417,9 +415,9 @@ enum FillFindingsFromFacts {
 				}
 			}
 			for target in targets.reversed() {
-				if isScope(target, in: world), let closedOn = closedOnDeclaration(target) {
+				if isScope(target, in: world), let property = world.property(of: target), let closedOn = closedOnDeclaration(target, property) {
 					if visited.insert(target).inserted {
-						closers.append((target, declaration, closedOn))
+						closers.append((property, declaration, closedOn))
 					}
 					continue
 				}
@@ -591,13 +589,11 @@ enum FillFindingsFromFacts {
 			guard source != fill, let property = world.property(of: source) else { return fillAncestors(of: set) }
 			return fillAncestors(of: set) + [FillAncestor(property: property, builtType: type(of: source))]
 		}
-		for (closer, source, closedOn) in closers {
-			// A closer builds a property's scope (`closedOnDeclaration`), so the property is always there.
-			guard let property = world.property(of: closer) else { continue }
+		for (property, source, closedOn) in closers {
 			reads.append(.closer(.init(
 				property: property,
 				closingType: type(of: source),
-				declarationLocation: declarationLocation(of: closer, declaredBy: source),
+				declarationLocation: declarationLocation(of: property, declaredBy: source),
 				fillAncestors: ancestorsAbove(declaredBy: source, set: []),
 				closedOnDeclaration: closedOn,
 			)))
@@ -606,15 +602,15 @@ enum FillFindingsFromFacts {
 		var openScopes = [DependencyTreeGenerator.FillTreeReads.OpenScope]()
 		if tracksRouteBuiltScopes {
 			let setsByScope = routeBuiltScopesAbove(passingOnFrom: { _ in true }, into: { _ in true })
-			for scope in scopes where scope != fill {
-				guard let property = world.property(of: scope) else { continue }
+			// Every scope but the fill's own is a dependency of the scope that declares it, so it has a property.
+			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill {
 				for source in sourcesByScope[scope] ?? [] where builds(scope, beneath: source) {
 					for set in (setsByScope[source] ?? []).sorted(by: { $0.lexicographicallyPrecedes($1) }) {
 						openScopes.append(.init(
 							property: property,
 							builtType: type(of: scope),
 							closingType: type(of: source),
-							declarationLocation: declarationLocation(of: scope, declaredBy: source),
+							declarationLocation: declarationLocation(of: property, declaredBy: source),
 							fillAncestors: ancestorsAbove(declaredBy: source, set: set),
 						))
 					}
