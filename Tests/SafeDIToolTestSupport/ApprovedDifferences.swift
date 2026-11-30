@@ -620,12 +620,83 @@ enum RenameByTypeRewrite {
 	/// body that declares it, each call passing `nil` made a call of a copy that reads it, flattened, and named for what it
 	/// declares, the two texts are equal.
 	static func declaresTheTreesFunctions(_ nodeRecordsText: String, treeText: String) -> Bool {
-		let nodeRecordsFunctions = FlattenedFunctionText(withNilSpecialized(withEachDeclarationNamedApart(nodeRecordsText)))
-		let treeFunctions = FlattenedFunctionText(withEachDeclarationNamedApart(treeText))
+		let nodeRecordsNamedApart = withNilSpecialized(withEachDeclarationNamedApart(nodeRecordsText))
+		let treeNamedApart = withEachDeclarationNamedApart(treeText)
+		// Flattening empties every call's arguments, so each call must hand what the tree's nested copy reads in its place:
+		// each parameter, in order, under its own name, the declaration nearest the call.
+		guard handsEachParameterItsOwnName(nodeRecordsNamedApart, besideText: treeText), handsEachParameterItsOwnName(treeNamedApart, orNil: true, besideText: nodeRecordsText) else { return false }
+		let nodeRecordsFunctions = FlattenedFunctionText(nodeRecordsNamedApart)
+		let treeFunctions = FlattenedFunctionText(treeNamedApart)
 		// One round for each function a call can stand on, the same for both texts: a name stands for a body, its calls' names
 		// among it, once every function it calls was named.
 		let rounds = max(nodeRecordsFunctions.functions.count, treeFunctions.functions.count) + 1
 		return namedByContent(nodeRecordsFunctions, rounds: rounds) == namedByContent(treeFunctions, rounds: rounds)
+	}
+
+	/// Whether each call in `text`, whose functions are named apart, of a function `text` declares hands exactly the
+	/// function's parameters, in order, each as `label: label`: the value a copy nested at the call would read under that
+	/// label, the declaration nearest the call. With `orNil`, a parameter may be handed `nil` instead, as the tree hands an
+	/// optional channel's function (entry 13). A builder's closure may hand a forwarded value as its parameter's member
+	/// of the label (`x: $0.x`), or as the parameter itself (`x: $0`) where `otherText` hands it so too. A dropped, extra, swapped or other value is a call whose value the flattened comparison,
+	/// which empties every argument list, would not see.
+	static func handsEachParameterItsOwnName(_ text: String, orNil: Bool = false, besideText otherText: String) -> Bool {
+		let lines = text.components(separatedBy: "\n")
+		var labelsByName = [String: [String]]()
+		for line in lines {
+			guard let name = FlattenedFunctionText.declaredName(in: line), let arguments = argumentList(following: name, in: line) else { continue }
+			labelsByName[name] = arguments.map { String($0.prefix { $0 != ":" }) }
+		}
+		for line in lines {
+			let declared = FlattenedFunctionText.declaredName(in: line)
+			for (name, labels) in labelsByName where name != declared && line.contains(name + "(") {
+				var searchStart = line.startIndex
+				while let range = line.range(of: name + "(", range: searchStart..<line.endIndex) {
+					searchStart = range.upperBound
+					guard range.lowerBound == line.startIndex || !line[line.index(before: range.lowerBound)].isLetter && !line[line.index(before: range.lowerBound)].isNumber && line[line.index(before: range.lowerBound)] != "_" else { continue }
+					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])),
+					      arguments.count == labels.count,
+					      zip(arguments, labels).allSatisfy({ argument, label in
+					      	argument == "\(label): \(label)" || (orNil && argument == "\(label): nil")
+					      		|| argument == "\(label): $0.\(label)" || (argument == "\(label): $0" && otherText.contains(argument))
+					      })
+					else { return false }
+				}
+			}
+		}
+		return true
+	}
+
+	/// The arguments, or parameters, of the first `name(` in `line`, split at its top-level commas.
+	private static func argumentList(following name: String, in line: String) -> [String]? {
+		guard let range = line.range(of: name + "(") else { return nil }
+		var arguments = [String]()
+		var depth = 0
+		var current = ""
+		for character in line[range.upperBound...] {
+			switch character {
+			case "(", "<", "[":
+				depth += 1
+				current.append(character)
+			case ")" where depth == 0:
+				let last = current.trimmingCharacters(in: .whitespaces)
+				if !last.isEmpty {
+					arguments.append(last)
+				}
+				return arguments
+			case ">" where current.last == "-":
+				// An arrow of a function type closes nothing.
+				current.append(character)
+			case ")", ">", "]":
+				depth -= 1
+				current.append(character)
+			case "," where depth == 0:
+				arguments.append(current.trimmingCharacters(in: .whitespaces))
+				current = ""
+			default:
+				current.append(character)
+			}
+		}
+		return nil
 	}
 
 	/// `text`'s distinct functions and remainder with each function named for what it declares, so that functions of one
@@ -714,6 +785,11 @@ enum RenameByTypeRewrite {
 			let copyName = call.call.name + "__nil\(copies)"
 			var copy = Array(lines[declaration...end])
 			copy[0] = copy[0].replacingOccurrences(of: "func " + call.call.name + "(", with: "func " + copyName + "(")
+			// The copy reads `nil` for each label it was handed `nil` for, so it takes no parameter of it.
+			if let parameters = argumentList(following: copyName, in: copy[0]) {
+				let kept = parameters.filter { !call.call.nilLabels.contains(String($0.prefix { $0 != ":" })) }
+				copy[0] = copy[0].replacingOccurrences(of: copyName + "(" + parameters.joined(separator: ", ") + ")", with: copyName + "(" + kept.joined(separator: ", ") + ")")
+			}
 			for label in call.call.nilLabels {
 				for index in copy.indices.dropFirst() {
 					let isRebinding = copy[index].contains("let \(label):") || copy[index].contains("let \(label) =")

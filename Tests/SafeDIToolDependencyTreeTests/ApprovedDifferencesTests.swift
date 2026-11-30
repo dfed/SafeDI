@@ -186,6 +186,41 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameDropsItsArgument() {
+		let dropped = Self.renameHandedItsRead.replacingOccurrences(of: "__safeDI_reader_(token: token)", with: "__safeDI_reader_()")
+		#expect(dropped != Self.renameHandedItsRead)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: dropped, treeText: Self.renameNestedBesideItsRead) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameHandsAnExtraArgument() {
+		let extra = Self.renameHandedItsRead.replacingOccurrences(of: "__safeDI_reader_(token: token)", with: "__safeDI_reader_(token: token, reader: reader)")
+		#expect(extra != Self.renameHandedItsRead)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: extra, treeText: Self.renameNestedBesideItsRead) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenCallOfAFunctionOfARenameHandsTheReadBesideAnotherValueOfItsType() {
+		let (records, tree) = Self.renameBesideABackup(handing: "token: token")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)?.entries == [52])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameHandsAnotherValueOfItsType() {
+		// The tree's copy reads `nil`, `Detail`'s `token`; the records would hand it `backup`, which is not `nil`.
+		let (records, tree) = Self.renameBesideABackup(handing: "token: backup")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameSwapsTwoArguments() {
+		let (records, tree) = Self.renameBesideABackup(handing: "token: token, backup: backup", declaring: "token: Secret?, backup: Secret?")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)?.entries == [52])
+		let (swapped, _) = Self.renameBesideABackup(handing: "token: backup, backup: token", declaring: "token: Secret?, backup: Secret?")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: swapped, treeText: tree) == nil)
+	}
+
+	@Test
 	func rewrite_writesTheTreesText_whenLazyWrapperAndBuilderOfARenameShareOneFunction() {
 		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: Self.functionForEachPropertyNested) == Self.functionForEachPropertyNested)
 	}
@@ -935,6 +970,19 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        self.init(reader: reader, detail: detail)
 	    }
 	"""
+
+	/// `renameHandedItsRead` and `renameNestedBesideItsRead` where `Detail`'s body also binds `backup`, another `Secret?`,
+	/// which is not `nil`, and the records' call of `Reader`'s function hands `arguments` to one declaring `parameters`.
+	private static func renameBesideABackup(handing arguments: String, declaring parameters: String = "token: Secret?") -> (records: String, tree: String) {
+		func addingBackup(_ text: String) -> String {
+			text.replacingOccurrences(of: "let token: Secret? = nil // Declared as Detail.token\n", with: "let token: Secret? = nil // Declared as Detail.token\n            let backup: Secret? = Secret()\n")
+				.replacingOccurrences(of: "return Detail(token: token, reader: reader)", with: "return Detail(token: token, backup: backup, reader: reader)")
+		}
+		let records = addingBackup(renameHandedItsRead)
+			.replacingOccurrences(of: "__safeDI_reader_(token: token)", with: "__safeDI_reader_(\(arguments))")
+			.replacingOccurrences(of: "func __safeDI_reader_(token: Secret?)", with: "func __safeDI_reader_(\(parameters))")
+		return (records, addingBackup(renameNestedBesideItsRead))
+	}
 
 	/// `renameHandedItsRead` as the tree writes it: the function of `Reader` beneath `Detail` is nested in `Detail`'s and
 	/// captures its `token`.
