@@ -667,10 +667,12 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let reads = reads(of: declaration)
 		let keys = keys(of: variant)
 		let outcomes = outcomes(of: variant)
-		// One pass over the reads: for each label, its first read that comes to a parameter, or the first of those a
-		// wrapper answers, since a function takes one parameter per label and the wrapper serves every read of it.
+		// One pass over the reads: for each label, its first read of the label's value that comes to a parameter, or the
+		// first of those a wrapper answers, since a function takes one parameter per label and the wrapper serves every
+		// read of it. A read of another channel types no parameter (`parameterType(of:_:arrivals:)`), so choosing one
+		// would drop the label's parameter wherever the graph's walk meets that read first.
 		var readByLabel = [WorldLabelID: (read: ReadID, isAnsweredByWrapper: Bool)]()
-		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter {
+		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter && readTable[Int(reads[reads.startIndex + offset])].channel.readsValueOfLabel {
 			let read = reads[reads.startIndex + offset]
 			let isAnsweredByWrapper = switch answer(keys[keys.startIndex + offset]).form {
 			case .optionalLazilyInstantiatedParameter, .optionalSendableLazilyInstantiatedParameter:

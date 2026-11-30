@@ -49,8 +49,10 @@ extension MockWorldsSharing {
 	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
-		for world in shared.worlds {
-			for (declaration, _) in world.parentsByDeclaration where declarationNumbers[declaration] == nil {
+		// The worlds' walks, which the report alone reads of their whole reach.
+		let parentsInWalkOrder = shared.worlds.map { $0.parentsInWalkOrder(in: shared).shared }
+		for parents in parentsInWalkOrder {
+			for (declaration, _) in parents where declarationNumbers[declaration] == nil {
 				declarationNumbers[declaration] = declarationNumbers.count
 			}
 		}
@@ -122,7 +124,7 @@ extension MockWorldsSharing {
 			let property = graph.property(of: declaration)
 			// Every world that takes the row reaches its declaration only through the world's root.
 			let isEveryParentTheRoot = rows.rowOfVariantByWorld.indices.allSatisfy { world in
-				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
+				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || parentsInWalkOrder[world].first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
 			}
 			return MockWorldSharingReport.Row(
 				declaration: declarationNumbers[declaration] ?? Int(declaration),

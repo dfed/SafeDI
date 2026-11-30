@@ -375,7 +375,7 @@ struct MockWorldsTable: Sendable {
 					topDeclarationCount: top.count,
 					frontierDeclarationCount: frontier.count,
 					sharedVariantsCalled: shared.worlds[world].frontierCalls.map { Int($0.sharedVariant) },
-					sharedDeclarationParents: shared.worlds[world].parentsByDeclaration.map { declaration, parents in
+					sharedDeclarationParents: shared.worlds[world].parentsInWalkOrder(in: shared).shared.map { declaration, parents in
 						let parentTexts = parents.map { parent in
 							switch parent {
 							case let .top(id):

@@ -617,10 +617,17 @@ extension DependencyTreeGenerator {
 				recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 			}
 			let table = MockWorldsTable(worlds: worlds)
-			let shared = MockWorldsSharedGraph(table: table)
-			// The oracle: each world's facts taken from the shared graph against the world built whole.
+			let shared = MockWorldsSharedGraph(everyWorldOf: table)
+			// The oracle: each world's facts taken from the shared graph against the world built whole, and the shared graph
+			// against the one its worlds make added one per round.
 			let worldsBuiltWhole = worlds.map { UnbuiltMockRoot.worldBuiltWhole(of: $0.root) }
-			observer(table.report(shared: shared, differences: shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole)))
+			// The rounds in the table's order and in its reverse, whose parents answer as one round's: no world added later
+			// changes what a world added before answers of its parents.
+			let rounds = MockWorldsSharedGraph(addingOneWorldPerRoundOf: table)
+			var differences = shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole) + shared.differences(fromWorldsAddedInRounds: rounds)
+			differences += shared.parentDifferences(fromWorldsAddedInRounds: rounds)
+			differences += shared.parentDifferences(fromWorldsAddedInRounds: MockWorldsSharedGraph(addingOneWorldPerRoundOf: table, isReversed: true))
+			observer(table.report(shared: shared, differences: differences))
 		}
 		let worldRoots = recordedWorldRoots
 		var recordedPromotions = [TypeDescription: MockRootPromotion]()
@@ -694,7 +701,7 @@ extension DependencyTreeGenerator {
 				}
 				mockedTypes = worlds.map(\.mockedType)
 				rows = MockWorldsRows(
-					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds)),
+					shared: MockWorldsSharedGraph(everyWorldOf: MockWorldsTable(worlds: worlds)),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
 					rootBindingsByWorld: mockedTypes.map { mockedType in
 						builtWholeByType[mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? []

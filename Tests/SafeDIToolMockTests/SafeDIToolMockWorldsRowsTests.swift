@@ -121,14 +121,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		1: v1 session: LazilyInstantiated<Session>, record, calls []
-		  isSentToActor(d1): false
-		  firstParentCapturesOverridesLocal(d1): false
 		  sendableConfigurationTypeNames(): []
 		2: v2 tileBuilder: SendableInstantiator<Tile>, record, calls []
-		  hasExactlyOneParent(d2): true
 		  sendableConfigurationTypeNames(): []
 		3: v3 leaf: Leaf, record, calls []
-		  firstParentCapturesOverridesLocal(d3): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		4: v4 ticker: Ticker, record, calls []
@@ -731,7 +727,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 session: LazilyInstantiated<Session>, record, calls []
-		  isSentToActor(d0): false
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
 		1: v1 tileBuilder: SendableInstantiator<Tile>, record, calls []
@@ -821,8 +816,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		1: v1 clock: Clock, record, calls []
 		  sendableConfigurationTypeNames(): []
 		2: v2 session: LazilyInstantiated<Session>, record, calls []
-		  isSentToActor(d2): false
-		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [1, 1, 1]
 		worlds:
@@ -988,7 +981,8 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	}
 
 	/// Two worlds that each build the shared wrapper beneath an actor answer whether an actor is sent it alike, so they
-	/// take one row.
+	/// take one row. Its every parent is that actor, so the answer is a constant of the declaration
+	/// (`MockWorldsSharedParentsFold`), which the row does not log.
 	@Test(arguments: [
 		"Instantiator<Leaf>",
 		"ErasedInstantiator<(), AnyLeaf>",
@@ -1050,7 +1044,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 leafBuilder: \(wrapperType), record, calls []
-		  isSentToActor(d0): true
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [1]
 		worlds:
@@ -1201,11 +1194,9 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 leafBuilder: Instantiator<Leaf>, record, calls []
-		  isSentToActor(d0): false
 		  firstParentCapturesOverridesLocal(d0): true
 		  sendableConfigurationTypeNames(): [Tile]
 		1: v1 leafBuilder: Instantiator<Leaf>, record, calls []
-		  isSentToActor(d0): false
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): [Tile]
 		rows per variant: [1, 1]
@@ -1476,7 +1467,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d3 logger: Logger): [value logger: Logger, value logger: Logger?]
-		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
 		3: v3 tickerLogger: AnyLogger?, record, calls []
 		  namesBoundAgain(): []
@@ -1893,7 +1883,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d2 name: Name): [nothing]
-		  firstParentCapturesOverridesLocal(d1): false
 		  sendableConfigurationTypeNames(): []
 		2: v2 label: Name?, record, calls []
 		  namesBoundAgain(): []

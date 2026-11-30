@@ -246,10 +246,7 @@ struct MockWorldsSharing: Sendable {
 	func imports(ofCleanMockedType mockedType: TypeDescription, calledHomeRows: [Int32], homes: MockHomes?, rowsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
 		let sharedWorld = shared.worlds[index]
-		var isFrontier = [Bool](repeating: false, count: sharedWorld.topGraph.graph.nodes.count)
-		for frontier in sharedWorld.frontierNodes {
-			isFrontier[Int(frontier.topNode)] = true
-		}
+		let isFrontier = sharedWorld.isFrontier
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() where !isFrontier[node] {
 			fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
@@ -313,17 +310,14 @@ struct MockWorldsSharing: Sendable {
 	func importsBeneathFrontiers(ofCleanMockedType mockedType: TypeDescription) -> Set<FulfillerImports.Fulfiller>? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
 		let sharedWorld = shared.worlds[index]
-		var isFrontier = [Bool](repeating: false, count: sharedWorld.topGraph.graph.nodes.count)
-		for frontier in sharedWorld.frontierNodes {
-			isFrontier[Int(frontier.topNode)] = true
-		}
+		let isFrontier = sharedWorld.isFrontier
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() where !isFrontier[node] {
 			fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
 		}
 		let graph = shared.graph.graph
 		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
-		var pending = sharedWorld.frontierNodes.map(\.sharedNode)
+		var pending = sharedWorld.frontiers.map(\.sharedNode)
 		while let node = pending.popLast() {
 			guard !isVisited[Int(node)] else { continue }
 			isVisited[Int(node)] = true
@@ -572,7 +566,7 @@ struct MockWorldsGraph: Sendable {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
-		let shared = MockWorldsSharedGraph(table: table)
+		let shared = MockWorldsSharedGraph(everyWorldOf: table)
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared

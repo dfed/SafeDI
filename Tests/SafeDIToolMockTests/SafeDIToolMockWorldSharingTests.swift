@@ -202,6 +202,42 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	@Test(arguments: [1, 16, 150])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSharedGraphOncePerModule_whenMockRootsShareSubtree(rootCount: Int) async throws {
+		var fixture = (0..<rootCount).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]))
+		fixture.append(seamFixtureType(named: "Leaf", declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var sharedGraphsBuilt = 0
+		var roundsAdded = 0
+		for await counted in stream {
+			if counted.step == .buildingMockWorldsSharedGraph {
+				sharedGraphsBuilt += counted.elementCount
+			} else if counted.step == .addingRoundToSharedGraph {
+				roundsAdded += 1
+			}
+		}
+		// A module shares its mock worlds only where it has two mock roots or more. Where it does, generation builds one
+		// shared graph for the module, which naming, rows and lowering all read, and adds every world to it in one round,
+		// however many roots there are.
+		#expect(sharedGraphsBuilt == (rootCount >= 2 ? 1 : 0))
+		#expect(roundsAdded == (rootCount >= 2 ? 1 : 0))
+	}
+
 	@Test(arguments: [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded(chainLength: Int) async throws {
@@ -241,10 +277,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			let work = try #require(work[k])
 			// Every world is decided clean before it is named, so its root is named from its top graph: no world is built
 			// whole, and the facts graphs built are each world's top graph (its root, `shared`, which is the root's own child,
-			// and the frontier `link1`) and the shared graph over the links, built twice (its rows' graph and the graph the
-			// worlds call into): linear in the roots.
+			// and the frontier `link1`) and the shared graph over the links, built once (the worlds' calls seed a copy of it,
+			// which builds no graph again): linear in the roots.
 			#expect(work.worldsBuiltWholeForNames == 0)
-			#expect(work.graphDeclarationsBuilt == 3 * k + 2 * k)
+			#expect(work.graphDeclarationsBuilt == 3 * k + k)
 			// Each root's tree names visit its own top graph's declarations, a constant per root.
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
 			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
@@ -254,7 +290,76 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			// (`generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks`).
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
 			#expect(work.sharedDeclarationsVisitedForImports == k * k)
+			// Generation adds every world in one round, so the shared graph's outcomes are folded once for each of its
+			// variants, one per link.
+			#expect(work.roundsAdded == 1)
+			#expect(work.sharedOutcomeVariants == k)
+			// Added one world per round, as the rounds' oracle adds them, in the table's order and again in reverse, each round
+			// folds only the variants no round before reached: the first world reaches every link, so each order's k rounds
+			// fold k variants in all, as one round does, never the rounds times the variants (k * k before the fold kept its
+			// cells between rounds).
+			#expect(work.roundsAddedOnePerWorld == 2 * k)
+			#expect(work.sharedOutcomeVariantsOnePerWorld == 2 * k)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersSharedParentsInWorkGrowingWithTheFrontierCalls_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var workByK = [Int: [GenerationWork.Step: Int]]()
+		for k in [4, 8, 16] {
+			workByK[k] = try await work(of: [.foldingSharedDeclarationParents, .answeringWorldParents], swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(workByK[k])
+			// The parents of the shared declarations are folded once per module over the rows graph's edges and every world's
+			// frontier: the chain's k - 1 edges between links and each world's edge from `shared`, its top declaration, to its
+			// frontier `link1`.
+			#expect(work[.foldingSharedDeclarationParents] == (k - 1) + k)
+			// Each link beneath `link1` has one parent, the link above, which is top of no world, and no world enters it at its
+			// frontier, so its answers are constant and asked of no world. Only `link1`, a frontier of every world, is
+			// answered per world, from that world's top declaration `shared`: as the shared graph answers the world's top
+			// graph, `link1` and its one parent (2) and each of the top graph's other two declarations (1 each), and as the
+			// rows ask of it, `link1` and its parent again (2), six visits per world at every chain length, where the walk this
+			// replaced visited the whole chain for each world, k * k.
+			#expect(work[.answeringWorldParents] == 6 * k)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRowsOnlyToFrontierCallsAndRowsMade_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var workByK = [Int: [GenerationWork.Step: Int]]()
+		for k in [4, 8, 16] {
+			workByK[k] = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(workByK[k])
+			// The first world calls its frontier `link1` and makes a row of each of the k links; every later world calls
+			// `link1`, whose one row matches it, and walks nothing beneath: k + 1 for the first, 1 for each other, 2k in all,
+			// level-sized.
+			#expect(work[.walkingMockWorldsRows] == 2 * k)
+			// Each later world checks the row it takes and every row that row calls once, the k links beneath its frontier:
+			// k * (k - 1), reach-sized. A row carrying a digest of its whole subtree’s answers, which a world could look up,
+			// would make it level-sized.
+			#expect(work[.matchingMockWorldsRows] == k * (k - 1))
+			// Each link’s row logs two questions of the world’s names, each asked once per world that checks the row.
+			#expect(work[.askingMockWorldsRowQuestions] == 2 * k * (k - 1))
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_checksEachRowOncePerWorld_whenTwoRootsTakeTwoRowsOfEachVariantAboveUnavailableDependency() async throws {
+		let work = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.twoRootsNamingUnavailableDependencyOtherwise)
+		// Each world walks its one frontier call and makes the three rows beneath it its own: the worlds name the override
+		// otherwise, so no row of the first matches the second.
+		#expect(work[.walkingMockWorldsRows] == 8)
+		// The second world checks each of the first world’s three rows once, down to the row that logs the override’s name,
+		// whose failure fails the rows above it: making its own rows beneath, it asks no candidate again, so the checks never
+		// grow with the candidates of a variant times the depth beneath it.
+		#expect(work[.matchingMockWorldsRows] == 3)
+		#expect(work[.askingMockWorldsRowQuestions] == 5)
 	}
 
 	@Test
@@ -418,7 +523,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// records made without sharing grow with the roots and the rows made with it do not.
 		#expect(report.rows.map(\.printed) == [
 			"0: first: First, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
-			"1: second: Second, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
+			"1: second: Second, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
 			"2: third: Third, reading sendableConfigurationTypeNames(): []",
 		])
 		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
@@ -470,7 +575,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `session` is the row.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: session: LazilyInstantiated<Session>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -862,7 +967,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// is never shared.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: session: LazilyInstantiated<Session>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 2, shared 1, built whole 3
 		BetaScreen: clean, own 2, shared 1, built whole 3
@@ -1219,10 +1324,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
@@ -1310,7 +1415,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// beneath it building its children for that argument and beneath `BetaScreen` not; `dial` and `label` read neither.
 		#expect(report.rows.map(\.printed) == [
 			"0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
-			"1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
+			"1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
 			"2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
 		])
 		#expect(report.rows.map(\.configurationEntryCount) == [2, 1, 1])
@@ -1419,10 +1524,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: card: Card, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: card: Card, reading sendableConfigurationTypeNames(): []
 		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: card: Card, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: card: Card, reading sendableConfigurationTypeNames(): []
 		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket_Ticket
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
@@ -2299,7 +2404,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// they are no twins, and the internal worlds share `clock`'s row.
 		#expect(report.printed == """
 		rows:
-		0: clock: LazilyInstantiated<Clock>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: clock: LazilyInstantiated<Clock>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -2369,7 +2474,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: clock: Clock, reading sendableConfigurationTypeNames(): []
-		1: timer: LazilyInstantiated<Clock>, reading isSentToActor(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: timer: LazilyInstantiated<Clock>, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 2, shared 2, built whole 4
@@ -2395,7 +2500,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: leaf: Leaf, reading sendableConfigurationTypeNames(): [Worker]
 		2: lazyLeaf: LazilyInstantiated<Leaf>, reading isSentToActor(d2): true, sendableConfigurationTypeNames(): [Worker]
 		3: serviceBuilder: ErasedInstantiator<(), AnyService>, reading isSentToActor(d3): true, sendableConfigurationTypeNames(): [Worker]
-		4: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d4): false, firstParentCapturesOverridesLocal(d4): false, sendableConfigurationTypeNames(): [Worker]
+		4: leafBuilder: Instantiator<Leaf>, reading firstParentCapturesOverridesLocal(d4): false, sendableConfigurationTypeNames(): [Worker]
 		worlds:
 		Root: clean, own 2, shared 4, built whole 7
 		Store: clean, own 3, shared 1, built whole 4
@@ -2477,7 +2582,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		#expect(report.printed == """
 		rows:
-		0: sharedBuilder: SendableInstantiator<Shared>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], hasExactlyOneParent(d0): true, hasExactlyOneParent(d1): true, sendableConfigurationTypeNames(): [Shared], edgesConfigurationsLeaveOut(): []
+		0: sharedBuilder: SendableInstantiator<Shared>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], hasExactlyOneParent(d0): true, sendableConfigurationTypeNames(): [Shared], edgesConfigurationsLeaveOut(): []
 		1: first: First, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): [Shared]
 		worlds:
 		Screen0: clean, own 2, shared 1, built whole 4
@@ -2572,7 +2677,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: badge: Badge, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: badge: Badge, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		2: dot: Dot, reading sendableConfigurationTypeNames(): []
 		3: mark: Mark, reading sendableConfigurationTypeNames(): []
 		worlds:
@@ -2656,7 +2761,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): []
 		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
 		worlds:
 		Screen0: clean, own 2, shared 1, built whole 5
@@ -2747,7 +2852,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		#expect(report.printed == """
 		rows:
-		0: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		0: leafBuilder: Instantiator<Leaf>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: mark: Mark, reading sendableConfigurationTypeNames(): []
 		2: panel: Panel, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
@@ -3780,9 +3885,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var topGraphDeclarationsVisitedForNames = 0
 		var sharedDeclarationsReadForNames = 0
 		var sharedDeclarationsVisitedForImports = 0
+		var roundsAdded = 0
+		var sharedOutcomeVariants = 0
+		var roundsAddedOnePerWorld = 0
+		var sharedOutcomeVariantsOnePerWorld = 0
 
 		var description: String {
-			"graphs \(graphDeclarationsBuilt), whole \(worldsBuiltWholeForNames), top visits \(topGraphDeclarationsVisitedForNames), shared reads \(sharedDeclarationsReadForNames), imports \(sharedDeclarationsVisitedForImports)"
+			"graphs \(graphDeclarationsBuilt), whole \(worldsBuiltWholeForNames), top visits \(topGraphDeclarationsVisitedForNames), shared reads \(sharedDeclarationsReadForNames), imports \(sharedDeclarationsVisitedForImports), rounds \(roundsAdded), outcomes \(sharedOutcomeVariants), rounds one per world \(roundsAddedOnePerWorld), outcomes one per world \(sharedOutcomeVariantsOnePerWorld)"
 		}
 	}
 
@@ -3800,9 +3909,37 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			}
 		}
 		continuation.finish()
-		for await counted in stream where counted.step == .buildingTypeFactsGraphs {
-			work.graphDeclarationsBuilt += counted.elementCount
+		for await counted in stream {
+			if counted.step == .buildingTypeFactsGraphs {
+				work.graphDeclarationsBuilt += counted.elementCount
+			} else if counted.step == .addingRoundToSharedGraph {
+				work.roundsAdded += 1
+			} else if counted.step == .findingSharedGraphOutcomes {
+				work.sharedOutcomeVariants += counted.elementCount
+			}
 		}
+		// The table's observer adds the rounds' oracle, whose graph adds one world per round, beside generation's.
+		let (oracleStream, oracleContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+					}
+				}
+			}
+		}
+		oracleContinuation.finish()
+		for await counted in oracleStream {
+			if counted.step == .addingRoundToSharedGraph {
+				work.roundsAddedOnePerWorld += 1
+			} else if counted.step == .findingSharedGraphOutcomes {
+				work.sharedOutcomeVariantsOnePerWorld += counted.elementCount
+			}
+		}
+		// That run also builds generation's graph and the table's own, each of one round as the first run's is.
+		work.roundsAddedOnePerWorld -= 2 * work.roundsAdded
+		work.sharedOutcomeVariantsOnePerWorld -= 2 * work.sharedOutcomeVariants
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		}
@@ -3810,6 +3947,28 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		work.topGraphDeclarationsVisitedForNames = report.topGraphDeclarationsVisitedForNames
 		work.sharedDeclarationsReadForNames = report.sharedDeclarationsReadForNames
 		work.sharedDeclarationsVisitedForImports = report.sharedDeclarationsVisitedForImports
+		return work
+	}
+
+	/// The work each of `steps` counts generating the mocks of `swiftFileContent` with mock roots laid out from their
+	/// records and sharing on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func work(of steps: Set<GenerationWork.Step>, swiftFileContent: [String]) async throws -> [GenerationWork.Step: Int] {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var work = [GenerationWork.Step: Int]()
+		for await counted in stream where steps.contains(counted.step) {
+			work[counted.step, default: 0] += counted.elementCount
+		}
 		return work
 	}
 
@@ -3931,6 +4090,67 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each building `shared: Shared`, whose chain of `k` links, `Link1` to
 	/// `Link<k>`, every world shares.
+	/// `AlphaScreen` and `BetaScreen` each build `shell`, which builds `panel`, which builds `card`, which instantiates
+	/// `ticket: Ticket?` only if available, which nothing fulfills; `BetaScreen` forwards a `ticket` of its own, so its
+	/// mock names the override apart and the two worlds take two rows of `ticket`, `card` and `panel` each.
+	private static let twoRootsNamingUnavailableDependencyOtherwise = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(shell: Shell) {
+		        self.shell = shell
+		    }
+
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ticket: String, shell: Shell) {
+		        self.ticket = ticket
+		        self.shell = shell
+		    }
+
+		    @Forwarded let ticket: String
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Shell: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(card: Card) {
+		        self.card = card
+		    }
+
+		    @Instantiated let card: Card
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Card: Instantiable {
+		    public init(ticket: Ticket?) {
+		        self.ticket = ticket
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let ticket: Ticket?
+		}
+		""",
+		"""
+		public struct Ticket {}
+		""",
+	]
+
 	private static func chainOfSharedLinks(k: Int) -> [String] {
 		var fixture = (0..<k).map { root in
 			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
