@@ -232,6 +232,9 @@ extension TypeKeyLayout {
 
 	mutating func declareChildren(_ records: [PlaceRecord?], ofBody body: Int) {
 		let first = bodies[body].statements.count
+		// The walk appends one statement per record, and a statement is large: room for exactly that many leaves no
+		// doubling's spare room or freed buffers behind.
+		bodies[body].statements.reserveCapacity(first + records.count)
 		var functions = [String: DeclaredFunction]()
 		for (offset, record) in records.enumerated() {
 			switch record {
