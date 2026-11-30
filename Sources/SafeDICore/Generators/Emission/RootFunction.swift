@@ -209,9 +209,6 @@ public enum RootFunctionHoisting {
 
 	/// The root functions a root's body reaches, read once, and the body with those the root declares at its top.
 	struct Hoisting {
-		/// Every root function the body reaches, once per name, in the order the walk reaches them, as `records(in:)` lists
-		/// them, so a reader of the body's records reads them here rather than walking the body again.
-		let reachedRecords: [RootFunctionRecord]
 		/// Every root function the body reaches, by name.
 		let rootFunctionNames: Set<String>
 		/// The root functions the root declares at its top, by name.
@@ -220,6 +217,9 @@ public enum RootFunctionHoisting {
 		let declarations: [GeneratedCode]
 		/// The body, without the root functions the root declares at its top.
 		let body: [GeneratedCode]
+		/// The root functions the body reaches, once per name, as the walk that found them reached them; empty where the
+		/// hoisting was not found by walking the body (`TypeKeyBody.statements(ofFunctionBody:…)`).
+		var reachedRecords: [RootFunctionRecord] = []
 
 		/// The body preceded by the root functions it declares once.
 		var hoistedStatements: [GeneratedCode] {
@@ -279,29 +279,29 @@ public enum RootFunctionHoisting {
 		// A body written in its fill declares no function, so its name is in scope nowhere.
 		let rootFunctionNames = Set(records.map(\.name))
 		guard !declared.isEmpty else {
-			return Hoisting(reachedRecords: found.records, rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
+			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements, reachedRecords: found.records)
 		}
 		let declaredNames = Set(declared.map(\.name))
 		// A fill the root declares holds the root functions its tree declares, which the root declares beside it.
 		return Hoisting(
-			reachedRecords: found.records,
 			rootFunctionNames: rootFunctionNames,
 			declaredNames: declaredNames,
 			declarations: declared.map { record in
 				.omittingRootFunctions(record.hoisted(atIndentation: indentation, isSendable: sendable.contains(record.name), omittingRootFunctionsNamed: declaredNames), named: declaredNames)
 			},
 			body: [.omittingRootFunctions(.lines(statements), named: declaredNames)],
+			reachedRecords: found.records,
 		)
 	}
 
-	/// Whether two fills among `records`, the root functions a root's body reaches (`Hoisting.reachedRecords`, read by the
-	/// walk the hoisting made, so the body is not walked twice), that the root declares once each
-	/// (`RootFunctionRecord.sharedFill`) write one body after their declarations' first lines, apart from binding what they
-	/// are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in the
-	/// path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names.
-	static func holdsFillsWritingOneBody(_ records: [RootFunctionRecord]) -> Bool {
+	/// Whether two fills that the body `hoisting` was found in holds, and that the root declares once each
+	/// (`RootFunctionRecord.sharedFill`), write one body after their declarations' first lines, apart from binding what
+	/// they are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in
+	/// the path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names. It reads the records the
+	/// hoisting's walk found, so the body is walked once.
+	static func holdsFillsWritingOneBody(_ hoisting: Hoisting) -> Bool {
 		var bodies = Set<String>()
-		for record in records where record.key.calledSeam != nil {
+		for record in hoisting.reachedRecords where record.key.calledSeam != nil {
 			guard let text = record.key.text else { continue }
 			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
 			let body = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().filter { line in
@@ -340,13 +340,42 @@ public enum RootFunctionHoisting {
 		return names
 	}
 
-	/// The root functions `codes` hold, once per name, in the order they are reached, each keyed with the family a
-	/// `@Sendable` function around it gives it.
-	static func records(in codes: [GeneratedCode]) -> [RootFunctionRecord] {
-		recordsAndConflicts(in: codes).records
+	/// The names of the root functions `codes` hold, once each, in the order they are reached, as `recordsAndConflicts(in:)`
+	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no record or key per root function.
+	static func names(in codes: [GeneratedCode]) -> [String] {
+		var names = [String]()
+		var seenNames = Set<String>()
+		var work = Array(codes.reversed())
+		var levelsRead = 0
+		while let code = work.popLast() {
+			levelsRead += 1
+			switch code.node {
+			case .text:
+				break
+			case let .sequence(pieces), let .lines(pieces):
+				work.append(contentsOf: pieces.reversed())
+			case let .indented(inner, _),
+			     let .omittingRootFunctions(inner, _),
+			     let .sendableFunction(inner):
+				work.append(inner)
+			case let .place(plan) where plan.code.holdsRootFunction:
+				work.append(plan.code)
+			case .place:
+				break
+			case let .rootFunction(record, inPlace):
+				if seenNames.insert(record.name).inserted {
+					names.append(record.name)
+				}
+				if record.declaresCode, inPlace.holdsRootFunction {
+					work.append(inPlace)
+				}
+			}
+		}
+		GenerationWork.record(levelsRead, by: .findingRootFunctions)
+		return names
 	}
 
-	/// The root functions `codes` hold that can be declared once wherever they are reached, as `records(in:)` lists them:
+	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:
 	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
 	/// declaration was written for code that is not `@Sendable`.
 	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> (records: [RootFunctionRecord], occurrenceCountByName: [String: Int]) {
