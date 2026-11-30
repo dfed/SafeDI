@@ -574,6 +574,60 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockFillsBuilderWithConstant() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+				}
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		// `Root`'s call fills `Screen`'s builder of `Service` with a constant its own module builds, which its world holds and
+		// its records write, so nothing reads its tree.
+		#expect(reports == [
+			MockRootTreeSkipReport(root: "Screen", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
+		])
+		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
+		#expect(mockFiles == mockFilesWithTrees)
+	}
+
+	@Test
 	mutating func mock_keepsTree_whenCalledPublicMockReceivesValueOnlyIfAvailable() async throws {
 		// `Screen`'s mock takes `session: Session? = nil`, which `Root`'s call passes where its tree holds one and for which
 		// `Root`'s mock takes an override, named from its tree: the root keeps it.

@@ -242,7 +242,7 @@ extension DependencyTreeGenerator {
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
-						worldAnswers: Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
+						worldAnswers: Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
@@ -1144,12 +1144,12 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`, counting each question the root's
+	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:callerModule:compilesGeneratedMocks:)`, counting each question the root's
 	/// scopes leave to its world (`GenerationWork.Step.askingMockRootWorld`).
-	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold) -> MockRootWorldAnswers? {
+	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
-		GenerationWork.record((checks.asksWorldForSendableCaptures ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0), by: .askingMockRootWorld)
-		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold)
+		GenerationWork.record((checks.asksWorldForSendableCaptures ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0) + (checks.asksWorldForFills ? 1 : 0), by: .askingMockRootWorld)
+		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 	}
 
 	/// The facts the fold of received properties reads of `typeDescriptionToScopeMap`'s scopes, folded once for every mock
@@ -1382,7 +1382,9 @@ extension DependencyTreeGenerator {
 			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
 			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
 				(.cycleLabels, reportsUnpassableCycleLabel),
-				(.fills, mockRoot.treeHoldsFillOrPlace),
+				// Where the root's world answers for its filled calls, it finds no finding of a fill, which the tree's findings are
+				// compared with apart (`FillFindingsObservation`).
+				(.fills, mockRoot.treeHoldsFillOrPlace && worldAnswers?.filledCallsNeedNoTree != true),
 				(.sendableCaptures, capturesWrapper),
 			]
 			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))

@@ -844,3 +844,27 @@ public enum FillFindingsObservation {
 		}
 	}
 }
+
+extension TypeFactsGraph {
+	/// Whether no check of the tree of this world's root needs it for the calls of other modules' public mocks that fill
+	/// builders (`MockRootTreeChecks.asksWorldForFills`): the world answers its fills' findings and finds none
+	/// (`FillFindingsFromFacts.answer(in:callerModule:compilesGeneratedMocks:)`); no declaration of it is on a cycle, so
+	/// no cycle's function takes a label a fill's receives could make unpassable; and no declaration of it, a fill's tree's
+	/// included, is held in or receives a `Sendable` wrapper, and no call takes a `@Sendable` builder, so no function of
+	/// the tree is `@Sendable` and none captures. A world that declines its findings, or holds any of these, keeps its tree.
+	func filledCallsNeedNoTree(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+		for declaration in 0..<Int32(declarationCount) {
+			guard !graph.isOnCycle(Int(declaration)), property(of: declaration)?.propertyType.isSendable != true else { return false }
+			let scope = scope(of: declaration)
+			guard !scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable),
+			      scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) != true
+			else { return false }
+		}
+		switch FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
+		case let .findings(findings, _):
+			return findings.isEmpty
+		case .declined:
+			return false
+		}
+	}
+}
