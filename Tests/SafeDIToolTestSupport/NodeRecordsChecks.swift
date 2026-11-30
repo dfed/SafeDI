@@ -44,7 +44,7 @@ enum NodeRecordsChecks {
 	/// Whether a run lays out from node records every internal mock root they accept, as `laysOutRoots` says of
 	/// production roots.
 	static var laysOutMockRoots: Bool {
-		NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1"
+		pinnedLaysOutMockRoots ?? (NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1")
 	}
 
 	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
@@ -59,7 +59,8 @@ enum NodeRecordsChecks {
 	@TaskLocal static var pinnedRecordsFilledCalls: Bool?
 
 	/// Whether the runs inside lay out every internal mock root from node records, whatever the sweep's switch says: set
-	/// by a test whose subject is one mode, such as a walk it compares with the records' layout. `nil` leaves the mode to
+	/// by a test whose subject is one mode, such as a walk it compares with the records' layout, and by the base corpus's
+	/// value oracle, which generates its fixture again with the tree's mocks. `nil` leaves the mode to
 	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
 	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
 
