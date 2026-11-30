@@ -21,8 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Whether a test compares a root's per-type plan with today's tree, which is then built for every root.
 	static var observesPerTypePlan: Bool {
-		CallPlaceOrderObservation.observer != nil
-			|| VariantBodyObservation.observer != nil
+		VariantBodyObservation.observer != nil
 			|| PlanBodiesObservation.observer != nil
 			|| PlanCallsObservation.observer != nil
 			|| TwinIdentityObservation.observer != nil

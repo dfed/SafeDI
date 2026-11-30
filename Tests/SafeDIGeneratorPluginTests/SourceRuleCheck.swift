@@ -250,7 +250,7 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 8, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamTreeReads.swift": PendingRootedSites(count: 1, growsWith: "seams of the module, where a test observes their reads", lane: "facts core"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 3, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots", lane: "facts core with the node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockLowering+Walk.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),

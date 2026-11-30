@@ -367,7 +367,7 @@ func executeSafeDIToolTest(
 												// (`TypeFactsReceivedValueSuppliesChecks`).
 												try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
 													try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
-														try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
+														try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
 															try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
 																try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
 																	try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {

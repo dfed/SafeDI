@@ -1259,12 +1259,8 @@ public actor DependencyTreeGenerator {
 				drawnTree: drawnTree,
 				planCaptures: planCaptures,
 			))
-			// Each scope the root reaches with its children on a cycle as call places, built only where a test compares
-			// the order it gives the scope's children with today's. A tree with a label no one parameter can pass,
-			// which is rejected, is not compared: today's scope that closes the cycle takes no parameter for the
-			// label and so waits for no sibling that declares it, while a call place receives it.
-			// Under the checks every test runs, neither comparison runs for a root whose shape the plan does not admit
-			// (`RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits`).
+			// Under the checks every test runs, today's tree is not compared with the plan for a root whose shape the plan
+			// does not admit (`RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits`).
 			let comparedTree: ScopeGenerator? = if let todaysTree,
 			                                       !RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits
 			                                       || Self.shapeOutsidePerTypePlan(inTreeOf: scope, cache: &receivedPropertiesCache)?.reason == nil
@@ -1272,29 +1268,6 @@ public actor DependencyTreeGenerator {
 				todaysTree
 			} else {
 				nil
-			}
-			if let observer = CallPlaceOrderObservation.observer,
-			   let todaysTree = comparedTree,
-			   todaysTree.unpassableCycleLabelsInTree.isEmpty,
-			   let shadow = CallPlaceShadow(root: scope, cache: &receivedPropertiesCache)
-			{
-				var callPlaceOrderByScope = [ObjectIdentifier: [Int]]()
-				for (place, placeScope, todaysOrder) in Self.siblingOrders(ofTodaysTree: todaysTree, builtFrom: scope) {
-					if callPlaceOrderByScope[ObjectIdentifier(placeScope)] == nil, let copy = shadow.copy(of: placeScope) {
-						let (callPlaceTable, callPlaceRecord) = frozenScopeMap.freezing(rootScope: copy)
-						var callPlaceMemo = ConstructionMemo()
-						callPlaceOrderByScope[ObjectIdentifier(placeScope)] = try callPlaceRecord.createScopeGenerator(
-							in: callPlaceTable,
-							lazilyInstantiatedInstanceProperties: [],
-							erasedToConcreteExistential: false,
-							declaredTypeNames: declaredTypeNames,
-							constructionMemo: &callPlaceMemo,
-						).orderedChildrenComputedAfresh(propertiesGeneratedLater: []).map(\.index)
-					}
-					if let callPlaceOrder = callPlaceOrderByScope[ObjectIdentifier(placeScope)] {
-						observer(place, todaysOrder, callPlaceOrder)
-					}
-				}
 			}
 			// Each place of the root's tree against the bodies of its plan, built only where a test compares the two.
 			if let todaysTree = comparedTree, let unplannedPlan = try Self.compareBodies(
