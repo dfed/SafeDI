@@ -19,19 +19,22 @@
 // SOFTWARE.
 
 extension NodeRecords {
-	/// The variant of a production world's cycle that is laid out as one `@Sendable` function, where a place the root builds
-	/// in a `@Sendable` function and one it builds in plain code each hold a place of it (approved difference 24). Today's
-	/// tree writes a function per path, each closing its cycle on its own; the per-type plan writes one `@Sendable`
-	/// function, which the `@Sendable` place hands its wrapper and every call that closes the cycle makes, the plain place's
-	/// included, since a plain caller can call a `@Sendable` function. The records write what the plan writes: each place
-	/// of the variant, each call that closes the cycle on it, and the `@Sendable` place are calls of the variant by index
-	/// (`ClosingPlaceRecord.targetVariant`), whose function the layout declares and names; the plain place keeps its own.
+	/// The variant of a production world's cycle that is laid out as one `@Sendable` function, where a place built in a
+	/// `@Sendable` function and one built in plain code each hold a place of it (approved difference 24). Today's tree
+	/// writes a set of the cycle's functions per family, each closing its cycle on its own; the per-type plan writes one
+	/// `@Sendable` set, which every call that closes the cycle makes, the plain family's included, since a plain caller
+	/// can call a `@Sendable` function. The records write what the plan writes: each place of the variant and each call
+	/// that closes the cycle on it are calls of the variant by index (`ClosingPlaceRecord.targetVariant`), whose function
+	/// the layout declares and names. Where the places holding the variant are of its own type (a type holds a plain and a
+	/// `@Sendable` builder of the cycle's entry), the `@Sendable` one is a call of the variant too, and the plain one keeps
+	/// its own function, which calls the shared one; where they are of other types (each family reaches the cycle through
+	/// another type), each calls the shared function.
 	struct VariantSharedAcrossFamilies {
 		/// The variant whose record is the one function's body.
 		let sharedVariant: VariantID
-		/// The place the root builds in a `@Sendable` function, which builds the shared variant's type as the shared
-		/// variant does and so calls its function.
-		let sendablePlace: VariantID
+		/// The place built in a `@Sendable` function, which builds the shared variant's type as the shared variant does and
+		/// so calls its function; `nil` where the places holding the shared variant are of other types.
+		let sendablePlace: VariantID?
 		/// The first of the places that call the function in the order the root's walk reaches them, whose record the
 		/// function is laid out from, so that the layout names it after that place, as the plan does: the `@Sendable` place
 		/// where the root builds it before every plain place, else the shared variant's place in the first plain place.
@@ -39,9 +42,9 @@ extension NodeRecords {
 
 		/// The shared variant of the world whose bodies hold `entries`, or `nil` where no variant a call closes a cycle on
 		/// has its place held both in a `@Sendable` function and outside every one.
-		/// - Throws: `cycleSharedAcrossFamilies` where one has, in a shape other than the one this lays out: one such variant,
-		///   outside a seam's tree, whose function takes no cycle parameter, held by places the root builds itself of its
-		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
+		/// - Throws: `cycleSharedAcrossFamilies` where one has, in a shape other than those this lays out: one such
+		///   variant, outside a seam's tree, whose function takes no cycle parameter, held either by places of its concrete
+		///   type, one of them built in a `@Sendable` function whose body is the variant's own, or by places of other types.
 		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
 			var closedOn = Set<VariantID>()
 			for case let .closer(closingOn: callee, building: _) in entries.joined() {
@@ -62,10 +65,6 @@ extension NodeRecords {
 					}
 				}
 			}
-			var placesOfRoot = Set<VariantID>()
-			for case let .place(callee) in entries[Int(world.rootVariant)] {
-				placesOfRoot.insert(callee)
-			}
 			let sharedVariants = (0..<VariantID(entries.count)).filter { closedOn.contains($0) && isHeldInFamily[Int($0)] == [true, true] }
 			guard let sharedVariant = sharedVariants.first else { return nil }
 			let concreteType = world.scope(of: world.declaration(of: sharedVariant)).instantiable.concreteInstantiable
@@ -80,21 +79,24 @@ extension NodeRecords {
 					entry
 				}
 			}
+			// Either every place holding the shared variant is of its type, so the shared variant is the cycle's entry and the
+			// `@Sendable` place's body is its own, or none is, so each family reaches the cycle from another type and calls
+			// the one function.
+			let holdersAreOfItsType = holders[Int(sharedVariant)].allSatisfy { world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }
+			let holdersAreOfOtherTypes = holders[Int(sharedVariant)].allSatisfy { world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable != concreteType }
 			guard !isInSeamTree,
 			      sharedVariants.count == 1,
-			      bodiesAgree,
 			      // A world that holds no cycle takes no parameter (`cycleFacts`).
 			      world.cycleFacts.map({ world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty }) != false,
-			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }),
-			      let sendableHolder
+			      holdersAreOfItsType && bodiesAgree || holdersAreOfOtherTypes
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant
-			sendablePlace = sendableHolder
+			sendablePlace = holdersAreOfItsType ? sendableHolder : nil
 			var firstHolder: VariantID?
 			for case let .place(callee) in entries[Int(world.rootVariant)] where firstHolder == nil && holders[Int(sharedVariant)].contains(callee) {
 				firstHolder = callee
 			}
-			variantNamingFunction = firstHolder == sendablePlace ? sendablePlace : sharedVariant
+			variantNamingFunction = sendablePlace.map { firstHolder == $0 ? $0 : sharedVariant } ?? sharedVariant
 		}
 
 		/// Whether the place of `variant` is a call of the shared variant's function.

@@ -103,9 +103,11 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_marksBodySendable_whenOneCallOfItIsMadeInsideSendableFunction() async throws {
 		// `A` is built in the `@Sendable` function of a `SendableInstantiator` and `B` in a plain one; each builds
-		// `cBuilder`, on a cycle through `D`. As today's tree writes one `@Sendable` function for both, the plan builds one
-		// body of `C`, `@Sendable` since `A`'s call of it is made inside a `@Sendable` function, and one of `D`, which that
-		// body calls.
+		// `cBuilder`, on a cycle through `D`, and each declares the `token` the cycle receives, so the cycle's functions take
+		// it and node records leave the root to the plan (without `token`, the records lay it out, as
+		// `SafeDIToolPerTypePlanShapesTests`' `…_whenPlainAndSendableBuildersReachOneCycleThroughOtherTypes` pins). The plan
+		// builds one body of `C`, `@Sendable` since `A`'s call of it is made inside a `@Sendable` function, and one of `D`,
+		// which that body calls.
 		let plans = try await plans(of:
 			"""
 			@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -115,18 +117,25 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 			}
 
 			@Instantiable public final class A: Instantiable {
+			    @Instantiated let token: Token
 			    @Instantiated let cBuilder: Instantiator<C>
-			    public init(cBuilder: Instantiator<C>) { self.cBuilder = cBuilder }
+			    public init(token: Token, cBuilder: Instantiator<C>) { self.token = token; self.cBuilder = cBuilder }
 			}
 
 			@Instantiable public final class B: Instantiable {
+			    @Instantiated let token: Token
 			    @Instantiated let cBuilder: Instantiator<C>
-			    public init(cBuilder: Instantiator<C>) { self.cBuilder = cBuilder }
+			    public init(token: Token, cBuilder: Instantiator<C>) { self.token = token; self.cBuilder = cBuilder }
 			}
 
 			@Instantiable public final class C: Instantiable {
+			    @Received let token: Token
 			    @Instantiated let dBuilder: Instantiator<D>
-			    public init(dBuilder: Instantiator<D>) { self.dBuilder = dBuilder }
+			    public init(token: Token, dBuilder: Instantiator<D>) { self.token = token; self.dBuilder = dBuilder }
+			}
+
+			@Instantiable public final class Token: Instantiable, Sendable {
+			    public init() {}
 			}
 
 			@Instantiable public final class D: Instantiable {
@@ -139,8 +148,8 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 			Plan(
 				root: "Root",
 				bodiesOfPlan: [
-					"C as cBuilder: Instantiator<C> [cBuilder = cBuilder: Instantiator<C>, being built] [@Sendable]",
-					"D as dBuilder: Instantiator<D> [dBuilder = dBuilder: Instantiator<D>, being built] [@Sendable]",
+					"C as cBuilder: Instantiator<C> [cBuilder = cBuilder: Instantiator<C>, being built] [token = token: Token] [@Sendable]",
+					"D as dBuilder: Instantiator<D> [dBuilder = dBuilder: Instantiator<D>, being built] [token = token: Token] [@Sendable]",
 				],
 				todaysBodiesPlanLacks: [],
 			),

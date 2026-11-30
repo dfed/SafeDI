@@ -176,9 +176,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorld_whenTypeBelowTheRootOpensOneCycleInBothFamilies() async throws {
-		// `Mid`'s plain and `@Sendable` builders each build `T3`, whose builder closes its cycle in both families. Node
-		// records write the one function both families call only where the root holds the places itself.
+	mutating func generate_refusesWorld_whenCycleBothFamiliesOpenBelowTheRootTakesAValue() async throws {
+		// `Mid`'s plain and `@Sendable` builders each build `T3`, whose builder closes its cycle in both families and
+		// receives `Mid`'s `token`, so the cycle's function takes it as a parameter. Node records write one function both
+		// families call only where that function takes no parameter, so the root keeps its tree.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				"""
@@ -191,9 +192,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				"""
 				@Instantiable
 				public final class Mid: Instantiable {
+				    @Instantiated let token: Token
 				    @Instantiated let plainBuilder: Instantiator<T3>
 				    @Instantiated let sendableBuilder: SendableInstantiator<T3>
-				    public init(plainBuilder: Instantiator<T3>, sendableBuilder: SendableInstantiator<T3>) {
+				    public init(token: Token, plainBuilder: Instantiator<T3>, sendableBuilder: SendableInstantiator<T3>) {
+				        self.token = token
 				        self.plainBuilder = plainBuilder
 				        self.sendableBuilder = sendableBuilder
 				    }
@@ -201,9 +204,16 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				""",
 				"""
 				@Instantiable
-				public final class T3: Instantiable {
+				public final class T3: Instantiable, @unchecked Sendable {
+				    @Received let token: Token
 				    @Instantiated let againBuilder: Instantiator<T3>
-				    public init(againBuilder: Instantiator<T3>) { self.againBuilder = againBuilder }
+				    public init(token: Token, againBuilder: Instantiator<T3>) { self.token = token; self.againBuilder = againBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable, Sendable {
+				    public init() {}
 				}
 				""",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -217,18 +227,27 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_plainBuilder() -> T3 {
-		            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
-		            return T3(againBuilder: againBuilder)
+		        func __safeDI_plainBuilder(token: Token) -> T3 {
+		            let againBuilder = Instantiator<T3> {
+		                __safeDI_plainBuilder(token: token)
+		            }
+		            return T3(token: token, againBuilder: againBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
-		            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
-		            return T3(againBuilder: againBuilder)
+		        @Sendable nonisolated func __safeDI_sendableBuilder(token: Token) -> T3 {
+		            let againBuilder = Instantiator<T3> {
+		                __safeDI_sendableBuilder(token: token)
+		            }
+		            return T3(token: token, againBuilder: againBuilder)
 		        }
 		        func __safeDI_mid() -> Mid {
-		            let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
-		            let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
-		            return Mid(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+		            let token = Token()
+		            let plainBuilder = Instantiator<T3> {
+		                __safeDI_plainBuilder(token: token)
+		            }
+		            let sendableBuilder = SendableInstantiator<T3> {
+		                __safeDI_sendableBuilder(token: token)
+		            }
+		            return Mid(token: token, plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)

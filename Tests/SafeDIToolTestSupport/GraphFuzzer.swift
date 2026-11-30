@@ -3064,6 +3064,7 @@ enum GraphFuzzerGenerator {
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
+			sharedFamiliesRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.sharedFamiliesRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
@@ -3164,6 +3165,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRenameFulfilledByValueAndWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingCycleBothFamiliesReach(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3677,6 +3680,8 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingCycleBothFamiliesReach`'s choices: whether a graph gains `FamilyRoot`'s tree, and its shape.
+		private var sharedFamiliesRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -8710,6 +8715,69 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let actorClassWrapperRandomSeedMask: UInt64 = 0x6163744373577270
+
+		// MARK: A cycle both families reach
+
+		/// Adds, to one base corpus graph in twenty whose wrappers need not all be `Sendable`, `FamilyRoot`'s tree: a cycle
+		/// that a plain builder and a `Sendable` one both reach, which node records lay out as one `@Sendable` set of the
+		/// cycle's functions that the plain family calls too (approved difference 24 across families), where the tree
+		/// writes a set per family. One of four shapes (`GraphFuzzerSharedFamiliesShape`): `FamilyHolder`, which the root
+		/// builds, or the root itself, holds an `Instantiator` and a `SendableInstantiator` of `FamilyLoop`, which opens
+		/// itself again (`holderOpensSelfCycle`, `rootOpensSelfCycle`) or opens `FamilyPeer`, which opens it again
+		/// (`holderOpensTwoTypeCycle`, `rootOpensTwoTypeCycle`); or the root holds a `SendableInstantiator` of
+		/// `FamilySendableOpener` and an `Instantiator` of `FamilyPlainOpener`, each of which opens `FamilyLoop`, which opens
+		/// `FamilyPeer`, which opens it again (`openersOfOtherTypes`). Each type's properties are in an order of their own.
+		/// `sharedFamiliesRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingCycleBothFamiliesReach(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability != .sendable, sharedFamiliesRandom.percentChance(5) else { return declarations }
+			var declarations = declarations
+			let shape = GraphFuzzerSharedFamiliesShape.allCases[sharedFamiliesRandom.integer(in: 0...(GraphFuzzerSharedFamiliesShape.allCases.count - 1))]
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, isRoot: Bool = false, _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, sharedFamiliesRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			func builder(_ label: String, of name: String, isSendable: Bool = false) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: label, type: "\(isSendable ? "SendableInstantiator" : "Instantiator")<\(prefix)\(name)>")
+			}
+			let familyBuilders = [
+				builder("familyPlainBuilder", of: "FamilyLoop"),
+				builder("familySendableBuilder", of: "FamilyLoop", isSendable: true),
+			]
+			switch shape {
+			case .holderOpensSelfCycle, .rootOpensSelfCycle:
+				append("FamilyLoop", [builder("familyAgainBuilder", of: "FamilyLoop")])
+			case .holderOpensTwoTypeCycle, .rootOpensTwoTypeCycle, .openersOfOtherTypes:
+				append("FamilyLoop", [builder("familyPeerBuilder", of: "FamilyPeer")])
+				append("FamilyPeer", [builder("familyLoopBuilder", of: "FamilyLoop")])
+			}
+			switch shape {
+			case .holderOpensSelfCycle, .holderOpensTwoTypeCycle:
+				append("FamilyHolder", familyBuilders)
+				append("FamilyRoot", isRoot: true, [PropertyDeclaration(attribute: "@Instantiated", label: "familyHolder", type: "\(prefix)FamilyHolder")])
+			case .rootOpensSelfCycle, .rootOpensTwoTypeCycle:
+				append("FamilyRoot", isRoot: true, familyBuilders)
+			case .openersOfOtherTypes:
+				append("FamilySendableOpener", [builder("familyLoopBuilder", of: "FamilyLoop")])
+				append("FamilyPlainOpener", [builder("familyLoopBuilder", of: "FamilyLoop")])
+				append("FamilyRoot", isRoot: true, [
+					builder("familySendableOpenerBuilder", of: "FamilySendableOpener", isSendable: true),
+					builder("familyPlainOpenerBuilder", of: "FamilyPlainOpener"),
+				])
+			}
+			return declarations
+		}
+
+		private static let sharedFamiliesRandomSeedMask: UInt64 = 0x46616D696C696573
 
 		// MARK: A dependency instantiated only if available
 
@@ -19645,4 +19713,19 @@ enum GeneratedTextDelimiters {
 		}
 		return end
 	}
+}
+
+/// The shapes of `addingCycleBothFamiliesReach`'s tree, one per graph that draws it.
+enum GraphFuzzerSharedFamiliesShape: String, CaseIterable, Sendable {
+	/// `FamilyHolder` holds both builders of `FamilyLoop`, which opens itself again.
+	case holderOpensSelfCycle
+	/// `FamilyHolder` holds both builders of `FamilyLoop`, which opens `FamilyPeer`, which opens it again.
+	case holderOpensTwoTypeCycle
+	/// The root holds both builders of `FamilyLoop`, which opens itself again.
+	case rootOpensSelfCycle
+	/// The root holds both builders of `FamilyLoop`, which opens `FamilyPeer`, which opens it again.
+	case rootOpensTwoTypeCycle
+	/// The root holds a `Sendable` builder of `FamilySendableOpener` and a plain one of `FamilyPlainOpener`, each of which
+	/// opens `FamilyLoop`, which opens `FamilyPeer`, which opens it again.
+	case openersOfOtherTypes
 }

@@ -38,6 +38,7 @@ struct ApprovedDifference: Sendable {
 enum ApprovedDifferences {
 	/// Every approved difference the check of node records knows, in the order it applies them.
 	static let all: [ApprovedDifference] = [
+		ApprovedDifference(entry: 24, name: "one @Sendable set of a cycle's functions both families call", rewrite: SharedCycleFunctionsAcrossFamiliesRewrite.rewritten),
 		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "a filled call’s root laid out by the type key", rewrite: FilledCallFunctionsRewrite.rewritten),
@@ -1041,5 +1042,186 @@ enum SharedCycleFunctionRewrite {
 
 	private static func isIdentifierCharacter(_ character: Character) -> Bool {
 		character.isLetter || character.isNumber || character == "_"
+	}
+}
+
+/// Entry 24 across families (lead, 11-30): where a type a root builds holds a plain builder and a `@Sendable` builder
+/// of one type on a cycle (or the plain and `@Sendable` families each reach the cycle), node records write one
+/// `@Sendable` set of the cycle's functions, which the plain family calls too; the tree writes a set per family, the
+/// plain one closing its cycle on itself. The rewrite returns the tree's text where the two texts build the same values:
+/// each text is read as functions in lexical scopes, every `__safeDI_` name a line spells resolved to the function
+/// nearest it, as Swift resolves it, and the texts are equal where their lines outside functions are equal token for
+/// token, a function name of one text standing for the function the other text's line names at that token, and each
+/// pair of functions so met has equal parameters and result, and equal bodies by the same rule, read coinductively. So a
+/// call whose argument is another value, a value of another name, a swapped, dropped or added argument, or a function
+/// that takes another parameter, is no pair, and the text is not rewritten. A function the tree writes `@Sendable` is
+/// one the records write `@Sendable`, and some function of the records stands for a plain and a `@Sendable` function of
+/// the tree, which is the entry's difference; a text without it is not this entry's.
+enum SharedCycleFunctionsAcrossFamiliesRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard nodeRecordsText != treeText else { return nil }
+		let records = Scope(lines: nodeRecordsText.components(separatedBy: "\n"))
+		let tree = Scope(lines: treeText.components(separatedBy: "\n"))
+		var comparison = Comparison()
+		guard comparison.statementsAgree(records.statements, in: [records], tree.statements, in: [tree]) else { return nil }
+		var pairsChecked = Set<PairKey>()
+		while let pair = comparison.pending.popLast() {
+			guard pairsChecked.insert(PairKey(records: pair.records.identity, tree: pair.tree.identity)).inserted else { continue }
+			guard comparison.functionsAgree(pair.records, pair.tree) else { return nil }
+		}
+		let sharesAcrossFamilies = comparison.treeFunctionsByRecordsFunction.values.contains { functions in
+			functions.contains { $0.isSendable } && functions.contains { !$0.isSendable }
+		}
+		return sharesAcrossFamilies ? treeText : nil
+	}
+
+	/// A function a text declares: its name, its declaration without attributes and name, whether it is `@Sendable`,
+	/// and the scope of its body.
+	private final class Function {
+		let name: String
+		let signature: String
+		let isSendable: Bool
+		let body: Scope
+		let identity: Int
+
+		init(name: String, signature: String, isSendable: Bool, body: Scope, identity: Int) {
+			self.name = name
+			self.signature = signature
+			self.isSendable = isSendable
+			self.body = body
+			self.identity = identity
+		}
+	}
+
+	/// The lines of a block, the functions it declares taken out of its statements.
+	private final class Scope {
+		var statements = [String]()
+		var functions = [String: Function]()
+
+		convenience init(lines: [String]) {
+			var nextIdentity = 0
+			self.init(lines: lines[...], nextIdentity: &nextIdentity)
+		}
+
+		init(lines: ArraySlice<String>, nextIdentity: inout Int) {
+			var index = lines.startIndex
+			while index < lines.endIndex {
+				let line = lines[index]
+				let indentation = line.prefix { $0 == " " || $0 == "\t" }
+				guard let declaration = Scope.declaration(in: line),
+				      let end = lines[(index + 1)...].firstIndex(of: indentation + "}")
+				else {
+					statements.append(line.trimmingCharacters(in: .whitespaces))
+					index += 1
+					continue
+				}
+				let body = Scope(lines: lines[(index + 1)..<end], nextIdentity: &nextIdentity)
+				nextIdentity += 1
+				functions[declaration.name] = Function(name: declaration.name, signature: declaration.signature, isSendable: declaration.isSendable, body: body, identity: nextIdentity)
+				index = end + 1
+			}
+		}
+
+		/// The function `line` declares: its name, what follows the name, and whether an attribute makes it `@Sendable`.
+		private static func declaration(in line: String) -> (name: String, signature: String, isSendable: Bool)? {
+			var declaration = line.drop { $0 == " " || $0 == "\t" }
+			var isSendable = false
+			while declaration.hasPrefix("@") || declaration.hasPrefix("nonisolated ") {
+				guard let space = declaration.firstIndex(of: " ") else { return nil }
+				if declaration[..<space] == "@Sendable" {
+					isSendable = true
+				}
+				declaration = declaration[declaration.index(after: space)...]
+			}
+			guard declaration.hasPrefix("func "), declaration.hasSuffix(" {"), let open = declaration.firstIndex(of: "(") else { return nil }
+			let name = String(declaration[declaration.index(declaration.startIndex, offsetBy: "func ".count)..<open])
+			return (name, String(declaration[open...]), isSendable)
+		}
+	}
+
+	private struct PairKey: Hashable {
+		let records: Int
+		let tree: Int
+	}
+
+	private struct Comparison {
+		var pending = [(records: Function, tree: Function)]()
+		var treeFunctionsByRecordsFunction = [Int: [Function]]()
+
+		mutating func functionsAgree(_ records: Function, _ tree: Function) -> Bool {
+			guard records.signature == tree.signature, records.isSendable || !tree.isSendable else { return false }
+			return statementsAgree(records.body.statements, in: [records.body] + recordsChain(of: records), tree.body.statements, in: [tree.body] + treeChain(of: tree))
+		}
+
+		/// The scopes enclosing each function's body, recorded as each pair is met.
+		private var recordsChains = [Int: [Scope]]()
+		private var treeChains = [Int: [Scope]]()
+
+		private func recordsChain(of function: Function) -> [Scope] {
+			recordsChains[function.identity] ?? []
+		}
+
+		private func treeChain(of function: Function) -> [Scope] {
+			treeChains[function.identity] ?? []
+		}
+
+		mutating func statementsAgree(_ recordsStatements: [String], in recordsScopes: [Scope], _ treeStatements: [String], in treeScopes: [Scope]) -> Bool {
+			guard recordsStatements.count == treeStatements.count else { return false }
+			for (recordsStatement, treeStatement) in zip(recordsStatements, treeStatements) {
+				let recordsTokens = Self.tokens(of: recordsStatement)
+				let treeTokens = Self.tokens(of: treeStatement)
+				guard recordsTokens.count == treeTokens.count else { return false }
+				for (recordsToken, treeToken) in zip(recordsTokens, treeTokens) {
+					let recordsFunction = Self.resolved(recordsToken, in: recordsScopes)
+					let treeFunction = Self.resolved(treeToken, in: treeScopes)
+					switch (recordsFunction, treeFunction) {
+					case let (.some(recordsFunction), .some(treeFunction)):
+						recordsChains[recordsFunction.function.identity] = recordsFunction.chain
+						treeChains[treeFunction.function.identity] = treeFunction.chain
+						if !(treeFunctionsByRecordsFunction[recordsFunction.function.identity] ?? []).contains(where: { $0 === treeFunction.function }) {
+							treeFunctionsByRecordsFunction[recordsFunction.function.identity, default: []].append(treeFunction.function)
+						}
+						pending.append((recordsFunction.function, treeFunction.function))
+					case (.none, .none):
+						guard recordsToken == treeToken else { return false }
+					case (.some, .none), (.none, .some):
+						return false
+					}
+				}
+			}
+			return true
+		}
+
+		/// The function `token` names, nearest scope first, with the scopes enclosing its declaration.
+		private static func resolved(_ token: String, in scopes: [Scope]) -> (function: Function, chain: [Scope])? {
+			guard token.hasPrefix("__safeDI_") else { return nil }
+			for index in scopes.indices {
+				if let function = scopes[index].functions[token] {
+					return (function, Array(scopes[index...]))
+				}
+			}
+			return nil
+		}
+
+		/// `statement`'s identifiers, each whole, and each other character on its own.
+		private static func tokens(of statement: String) -> [String] {
+			var tokens = [String]()
+			var identifier = ""
+			for character in statement {
+				if character.isLetter || character.isNumber || character == "_" {
+					identifier.append(character)
+				} else {
+					if !identifier.isEmpty {
+						tokens.append(identifier)
+						identifier = ""
+					}
+					tokens.append(String(character))
+				}
+			}
+			if !identifier.isEmpty {
+				tokens.append(identifier)
+			}
+			return tokens
+		}
 	}
 }
