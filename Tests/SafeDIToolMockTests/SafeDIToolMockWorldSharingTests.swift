@@ -1063,8 +1063,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: service: Service, reading sendableConfigurationTypeNames(): []
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
-		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 2, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
@@ -2640,8 +2640,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
-		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
 		worlds:
 		Screen0: clean, own 2, shared 1, built whole 5
 		Screen1: clean, own 2, shared 1, built whole 5
