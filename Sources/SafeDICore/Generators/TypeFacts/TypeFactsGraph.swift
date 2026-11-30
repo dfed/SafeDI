@@ -733,6 +733,7 @@ struct TypeFactsGraph: Sendable {
 					isFill: edgeIsFill[edge],
 					bindingsBefore: bindingsBefore[edge],
 					isCallEdge: graph.componentByNode[Int(target)] == graph.componentByNode[index] && graph.isOnCycle(index),
+					isCarrier: carrierEdges.contains(edge),
 				))
 			}
 		}
@@ -790,6 +791,7 @@ struct TypeFactsGraph: Sendable {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillFields = [TypeFactsFillField]()
+		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
 		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
@@ -821,6 +823,10 @@ struct TypeFactsGraph: Sendable {
 			} else {
 				nil
 			}
+			let sitePathStart = Int32(fillSitePathLabels.count)
+			for property in hole.pathBeforePropertyInItsFill {
+				fillSitePathLabels.append(ids.id(ofLabel: property.label))
+			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
 			for (label, memo) in (handedMemoByLabelByEdge[edge] ?? [:]).sorted(by: { $0.key < $1.key }) {
@@ -837,6 +843,8 @@ struct TypeFactsGraph: Sendable {
 				fieldStart: fieldStart,
 				fieldCount: Int32(fillFields.count) - fieldStart,
 				refusal: refusal,
+				sitePathStart: sitePathStart,
+				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
@@ -981,6 +989,21 @@ struct TypeFactsGraph: Sendable {
 		self.fillPathEntries = fillPathEntries
 		self.fillFields = fillFields
 		refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
+		self.fillSitePathLabels = fillSitePathLabels
+		// The holes each call passes up, which the caller's declarations hold no type to fill, each with the case of the
+		// called signature that holds it.
+		var passUpOffsets: [Int32] = [0]
+		var passUps = [TypeFactsPassUp]()
+		for node in nodes {
+			if node.key.leaf == .none, let calledBuilders = node.scope.calledBuilders {
+				for case let (index, .passUp(hole)) in node.scope.holeArguments.enumerated() {
+					passUps.append(TypeFactsPassUp(holeIndex: Int32(index), calledCaseIndex: Int32(calledBuilders.caseIndexBySite[hole.site] ?? -1)))
+				}
+			}
+			passUpOffsets.append(Int32(passUps.count))
+		}
+		self.passUpOffsets = passUpOffsets
+		self.passUps = passUps
 		self.fillHandedMemos = fillHandedMemos
 		self.propertyFacts = propertyFacts
 		owedFactsByNode = Self.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
@@ -991,36 +1014,88 @@ struct TypeFactsGraph: Sendable {
 		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 		self.reads = reads
 		// The receives only if available each node's subtree reads from above it, by label: the property each receives, or
-		// an alias only if available is fulfilled by. A node's bindings hide every property of their labels, as they hide the
+		// an alias only if available is fulfilled by. A node's bindings hide every receive of their labels, as they hide the
 		// reads, so these are the receives a declaration answering a read of the label at an edge is read by.
-		var propertiesByLabel = [[Int32]](repeating: [], count: ids.labels.values.count)
-		for (property, label) in propertyFacts.labels.enumerated() {
-			propertiesByLabel[Int(label)].append(Int32(property))
+		// Only a declaration of a receive's label answers a read of it, a binding or a child built at its edge, so a receive
+		// of a label nothing in the world declares is asked about nowhere: folding it, it climbed to the root and every row
+		// on its way held it, which grew with the world's declarations times its receives.
+		var labelIsDeclared = [Bool](repeating: false, count: ids.labels.values.count)
+		for binding in bindings {
+			labelIsDeclared[Int(binding.label)] = true
 		}
-		let onlyIfAvailableReceives = ReadsFromAbove(
-			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: propertyFacts.labels.count) { index, insert in
-				ownOnlyIfAvailable[index].forEach(insert)
-			},
-			hidden: BitRows(rowCount: nodes.count, columnCount: propertyFacts.labels.count) { index, insert in
-				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
-					propertiesByLabel[Int(binding.label)].forEach(insert)
+		for property in nodeProperties where property >= 0 {
+			labelIsDeclared[Int(propertyFacts.labels[Int(property)])] = true
+		}
+		// The fold's columns are the receives it folds alone, numbered densely, each label's in one range, so a binding hides
+		// its label's range a word at a time: hiding every property of the label made each binding insert every property
+		// the module declares under it, and hiding each of the label's columns grew with the bindings times the types whose
+		// receives share the label. A world with no such receive folds nothing.
+		var receivesByFoldedLabel = [Int32: [Int32]]()
+		var foldedLabels = [Int32]()
+		var isFolded = Set<Int32>()
+		for receives in ownOnlyIfAvailable {
+			for property in receives where !isFolded.contains(property) {
+				let label = propertyFacts.labels[Int(property)]
+				guard labelIsDeclared[Int(label)] else { continue }
+				isFolded.insert(property)
+				if receivesByFoldedLabel[label] == nil {
+					foldedLabels.append(label)
 				}
-			},
-			// A member binds each label it rebinds at the top of its body, which hides the receives beneath it from the
-			// declarations above the parent's edge whose set it makes again.
-			hiddenAtEdge: madeAgain == nil ? nil : BitRows(rowCount: graph.edgeCount, columnCount: propertyFacts.labels.count) { edge, insert in
-				for target in madeAgainByEdge[edge] {
-					propertiesByLabel[Int(target.label)].forEach(insert)
-				}
-			},
-		)
-		let onlyIfAvailableReceivesByLabel = graph.nodes.indices.map { index in
-			var receivesByLabel = [Int32: [Int32]]()
-			onlyIfAvailableReceives.rows.forEachColumn(inRow: index) { property, _ in
-				receivesByLabel[propertyFacts.labels[Int(property)], default: []].append(property)
+				receivesByFoldedLabel[label, default: []].append(property)
 			}
-			return receivesByLabel
+		}
+		var columnByReceive = [Int32: Int32]()
+		var receiveByColumn = [Int32]()
+		var columnsByLabel = [Int32: Range<Int32>]()
+		for label in foldedLabels {
+			let start = Int32(receiveByColumn.count)
+			for property in receivesByFoldedLabel[label] ?? [] {
+				columnByReceive[property] = Int32(receiveByColumn.count)
+				receiveByColumn.append(property)
+			}
+			columnsByLabel[label] = start..<Int32(receiveByColumn.count)
+		}
+		let ownColumns = ownOnlyIfAvailable.map { receives in
+			receives.compactMap { columnByReceive[$0] }
+		}
+		let onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]]
+		if receiveByColumn.isEmpty {
+			onlyIfAvailableReceivesByLabel = [[Int32: [Int32]]](repeating: [:], count: graph.nodes.count)
+		} else {
+			var hiddenWords = 0
+			let onlyIfAvailableReceives = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, columnCount: receiveByColumn.count) { index, insert in
+					ownColumns[index].forEach(insert)
+				},
+				hidden: BitRows.ofRanges(rowCount: nodes.count, columnCount: receiveByColumn.count, rangesOfRow: { index, insert in
+					for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
+						if let range = columnsByLabel[Int32(binding.label)] {
+							insert(range)
+							hiddenWords += BitRows.words(spannedBy: range).count
+						}
+					}
+				}),
+				// A member binds each label it rebinds at the top of its body, which hides the receives beneath it from the
+				// declarations above the parent's edge whose set it makes again.
+				hiddenAtEdge: madeAgain == nil ? nil : BitRows.ofRanges(rowCount: graph.edgeCount, columnCount: receiveByColumn.count, rangesOfRow: { edge, insert in
+					for target in madeAgainByEdge[edge] {
+						if let range = columnsByLabel[Int32(target.label)] {
+							insert(range)
+							hiddenWords += BitRows.words(spannedBy: range).count
+						}
+					}
+				}),
+			)
+			GenerationWork.record(hiddenWords, by: .hidingOnlyIfAvailableReceives)
+			onlyIfAvailableReceivesByLabel = graph.nodes.indices.map { index in
+				var receivesByLabel = [Int32: [Int32]]()
+				onlyIfAvailableReceives.rows.forEachColumn(inRow: index) { column, _ in
+					let property = receiveByColumn[Int(column)]
+					receivesByLabel[propertyFacts.labels[Int(property)], default: []].append(property)
+				}
+				return receivesByLabel
+			}
 		}
 		// The forms of each label each node's subtree reads only if available from above it, the reads its variants'
 		// parameters serve, folded as the reads are.
@@ -2027,6 +2102,11 @@ struct TypeFactsGraph: Sendable {
 	/// The fill declarations an edge the fill channel refuses leads to (`TypeFactsFill.refusal`), whose trees' answers stay
 	/// owed, sorted.
 	let refusedFillDeclarations: [DeclarationID]
+	/// The labels of every fill's site path before the hole's property, by label ID, each fill's in a run.
+	let fillSitePathLabels: [Int32]
+	/// Every call's passed-up holes, each node's in a run starting at its offset; the last offset is the count.
+	let passUpOffsets: [Int32]
+	let passUps: [TypeFactsPassUp]
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	let fillHandedMemos: [TypeFactsHandedMemo]
@@ -2166,6 +2246,11 @@ struct TypeFactsGraph: Sendable {
 		bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])]
 	}
 
+	/// The holes the call at the node passes up, in the order of the called signature's holes: empty for any other node.
+	func passUps(of index: Int) -> ArraySlice<TypeFactsPassUp> {
+		passUps[Int(passUpOffsets[index])..<Int(passUpOffsets[index + 1])]
+	}
+
 	/// The node's parents, in the order the walk meets their edges to it.
 	func parents(of index: Int) -> ArraySlice<TypeFactsParent> {
 		parents[Int(parentOffsets[index])..<Int(parentOffsets[index + 1])]
@@ -2219,7 +2304,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
-		count += 15 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
+		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
 		count += madeAgain?.columnElementCount ?? 0

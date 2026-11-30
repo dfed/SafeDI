@@ -31,6 +31,8 @@ import Testing
 /// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
 /// mock root: a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
+/// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
+/// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
 enum NodeRecordsChecks {
 	/// Whether a run lays out from node records every production root they accept: a test said so, or the sweep's switch
 	/// did. A run started outside `checking(_:)`, as the run over split module info files is, reads it too, so that it
@@ -46,10 +48,15 @@ enum NodeRecordsChecks {
 	}
 
 	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
-	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out.
+	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out. A mode the test pins
+	/// (`pinnedRecordsFilledCalls`) wins over the sweep's switch.
 	static var recordsFilledCalls: Bool {
-		NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1"
+		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
 	}
+
+	/// Whether the runs inside make the records of filled calls, whatever the sweep's switch says: set by a test whose
+	/// subject is the tree's work on a filled call, which a root laid out from records does not do.
+	@TaskLocal static var pinnedRecordsFilledCalls: Bool?
 
 	/// Whether the runs inside lay out every internal mock root from node records, whatever the sweep's switch says: set
 	/// by a test whose subject is one mode, such as a walk it compares with the records' layout. `nil` leaves the mode to
@@ -161,9 +168,17 @@ enum NodeRecordsChecks {
 			levelFunctions.add(records)
 			enclosingLevelFunctionObserver?(records)
 		}
+		// Where `SAFEDI_PLACES_FROM_FACTS` is `1`, each seam's place graph is the one its facts drafts assemble: the oracle of
+		// the places from facts. The switch is set only then, so a default run sets no more task-local values.
+		let assemblesPlacesFromFacts = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
 		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
 			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
-				try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+				guard assemblesPlacesFromFacts else {
+					return try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+				}
+				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+					try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+				}
 			}
 		} }
 		for mismatch in levelFunctions.mismatches() {
@@ -223,6 +238,7 @@ enum NodeRecordsChecks {
 
 	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		let recordsFilledCalls = Self.recordsFilledCalls
+		let placesDraftReportPath = ProcessInfo.processInfo.environment["SAFEDI_PLACES_DRAFT_REPORT"]
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
@@ -239,6 +255,16 @@ enum NodeRecordsChecks {
 						}
 					}) {
 						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+							// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
+							// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
+							// row's, which reads the report's lines.
+							if let placesDraftDifferences = report.placesDraftDifferences {
+								if let placesDraftReportPath {
+									append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
+								}
+								enclosingObserver?(report)
+								return
+							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
 								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
@@ -260,6 +286,23 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
+	/// text, which reads as a difference of each mock; with this, each such test fails with one line that names the cause.
+	private static let findsPython3: Bool = {
+		let process = Process()
+		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+		process.arguments = ["python3", "-c", "pass"]
+		process.standardOutput = FileHandle.nullDevice
+		process.standardError = FileHandle.nullDevice
+		do {
+			try process.run()
+		} catch {
+			return false
+		}
+		process.waitUntilExit()
+		return process.terminationStatus == 0
+	}()
+
 	/// `outcome(of:)`, with the entries named as text, except for a mock root's whole text laid out from its records
 	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or equals it once the
 	/// approved mock differences are rewritten out of it by `Scripts/node-records-mock-approved-differences.py`, whose
@@ -269,6 +312,9 @@ enum NodeRecordsChecks {
 		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
 			let outcome = outcome(of: report)
 			return (outcome.differences, outcome.approvedEntries.map(String.init))
+		}
+		guard findsPython3 else {
+			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
 		}
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "safedi-mock-text-")
 		defer { try? FileManager.default.removeItem(at: directory) }

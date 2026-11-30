@@ -211,6 +211,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:

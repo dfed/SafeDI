@@ -225,6 +225,9 @@ extension DependencyTreeGenerator {
 			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`).
 			return code
 		case let .nodeRecords(layout, comparisonTree):
+			// Before the comparison, as for a root laid out from its tree, so that a reader that keeps a root's last report
+			// keeps the comparison.
+			reportPlacesDraft(of: rootInfo)
 			if let comparisonTree, let observer = NodeRecordsObservation.observer {
 				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
 			}
@@ -250,6 +253,7 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
+			reportPlacesDraft(of: rootInfo)
 			guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
 				// A seam's own root is laid out from its node records where they accept its world, holes included: each hole
 				// they accept is reached on one route (`NodeRecords.holesReachedOnSeveralRoutes(in:)`). Its tree is still
@@ -384,6 +388,36 @@ extension DependencyTreeGenerator {
 		return (planned, differences)
 	}
 
+	/// Hands a test that observes node records the report of how the drafts of the place graph of `rootInfo`, a seam's own
+	/// root laid out from its records or its tree, differ from its stored places. A run a test observes keeps every root's
+	/// scope (`RootScopeInfo.kept(_:)`), so every seam's own root is reported.
+	private static func reportPlacesDraft(of rootInfo: RootScopeInfo) {
+		if let observer = NodeRecordsObservation.observer, let ownSeamRoot = rootInfo.ownSeamRoot, let rootScope = rootInfo.rootScope {
+			observer(placesDraftReport(of: rootInfo.instantiable, rootScope: rootScope, places: ownSeamRoot.signature.places, parameters: ownSeamRoot.signature.parameters))
+		}
+	}
+
+	/// The report, of its own, of how the drafts of `seam`'s place graph, read off the facts world of its own root,
+	/// `rootScope`, differ from `places`, its stored graph.
+	private static func placesDraftReport(of seam: Instantiable, rootScope: ConstructionScope, places: SeamSignature.Places, parameters: [SeamSignature.Parameter]) -> NodeRecordsReport {
+		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
+		report.placesDraftDifferences = GenerationWork.$observer.withValue(nil) {
+			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
+			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
+			var differences = drafts.levelAndSiteDifferences(from: places)
+			differences += drafts.passedUpCases().passedUpDifferences(from: places)
+			differences += drafts.closedOnDifferences(from: places)
+			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
+			differences += drafts.levelFieldDifferences(from: places)
+			differences += assembly.differences(from: places)
+			differences += assembly.caseDifferences(of: drafts, from: places)
+			differences += assembly.placesInTreeDifferences(of: drafts, from: places)
+			return differences
+		}
+		return report
+	}
+
 	/// The report of a root laid out from `layout`, its node records, beside `tree`, the tree a test builds for it: every
 	/// way the records differ from the tree's places, and each fact a check of the tree reads that the records' answer
 	/// for it misses (`TreeForcer`).
@@ -460,17 +494,31 @@ extension DependencyTreeGenerator {
 	/// cannot lay out every statement of the body.
 	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode], cycleVariants: [CycleVariantRecord] = []) throws -> GeneratedCode? {
 		guard let rootInitializer = try ScopeGenerator.rootInitializer(of: instantiable) else { return .empty }
+		guard let hoisting = hoistingEveryRootFunction(of: body) else { return nil }
 		// A root whose cycle members are called by index is laid out from the per-type plan of its cycles.
 		guard cycleVariants.isEmpty else {
-			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants) else { return nil }
+			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants, hoisting: hoisting) else { return nil }
 			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
 		// every loop of builders is laid out, as a mock's are, where the tree keeps the path key's body for one written once.
+		// Two fills that write one body keep the tree, which declares the body once, named by its text in the path key's
+		// layout.
 		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
-		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true)
+		      !RootFunctionHoisting.holdsFillsWritingOneBody(body),
+		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
+	}
+
+	/// The root functions `body`, a root's body laid out from node records, reaches, or `nil` where the root keeps one of them
+	/// in place: two root functions of one name that the root cannot declare once (`RootFunctionHoisting`) leave the
+	/// statements that hold them to the path key's code, whose text a node records place does not hold, so the root keeps
+	/// its tree.
+	private static func hoistingEveryRootFunction(of body: [GeneratedCode]) -> RootFunctionHoisting.Hoisting? {
+		let hoisting = RootFunctionHoisting.hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
+		guard hoisting.rootFunctionNames.isSubset(of: hoisting.declaredNames) else { return nil }
+		return hoisting
 	}
 
 	/// The code of `rootInfo` laid out from `nodeRecords`, its world's records, where `NodeRecordsObservation.laysOutRoots`
@@ -506,14 +554,15 @@ extension DependencyTreeGenerator {
 		// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 		try LocalFunctionInlining.$isNeverInlined.withValue(true) { () throws -> GeneratedCode? in
 			let declarations = ScopeGenerator.seamRootBodyDeclarations(of: instantiable, seamRoot: seamRoot)
+			guard let hoisting = hoistingEveryRootFunction(of: nodeRecords.rootBody) else { return nil }
 			// A root whose cycle members are called by index is laid out from the per-type plan of its cycles, as a root's is
 			// (`laidOutRootCode(of:body:cycleVariants:)`).
 			let laidOutStatements: [GeneratedCode]? = if nodeRecords.cycleVariants.isEmpty {
 				nodeRecords.rootBody.allSatisfy(\.statementsAreLaidOutByTypeKey)
-					? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true)
+					? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 					: nil
 			} else {
-				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope)
+				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)
 			}
 			guard let statements = laidOutStatements else { return nil }
 			// Node records make no box of a loop's levels: a seam's own world that makes a loop member again is refused before

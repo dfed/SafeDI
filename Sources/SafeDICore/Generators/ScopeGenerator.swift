@@ -2163,7 +2163,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			/// The fill or dispatcher the case is handed to, or `nil` when every place it reaches is passed up: in a seam's call,
 			/// whose dispatcher then hands the case to `passUp`. A call of another module's public mock passes no place up by
 			/// route: it declares level functions only for the builders it fills, every place of each (`PublicMockLevelFunctions`).
-			let target: Target?
+			var target: Target?
 			/// What the case carries before the value it hands on, in an enum nested by type: the fields of its payload.
 			var values: [SeamSignature.Hole.Field]?
 			/// For a call's case for a builder it fills (`SeamSignature.ScopeEnum.Case.Kind.fill`), whether the case carries the
@@ -2201,7 +2201,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 
 			struct Target: Sendable {
-				let name: String
+				var name: String
 				let key: String
 				/// Whether the target is a dispatcher that takes `passUp`.
 				let takesPassUp: Bool
@@ -2213,7 +2213,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 
 		let key: String
-		let functionName: String
+		var functionName: String
 		/// What the call's allocator was asked to claim for `functionName`, which names the dispatcher apart from the call's
 		/// fills and the dispatchers claimed before it (`FillNames`).
 		let functionNameStem: String
@@ -2615,9 +2615,17 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			func reachesFilledSite(from key: SeamSignature.ScopeEnum.Key, onRoutesOf family: Bool?) -> Bool {
 				calledBuilders.reaches(anyOf: filledSiteNumbers, from: key, onRoutesOf: routeRootKey(of: key, family: family))
 			}
+			// The called seam's root enum of each hole type, of each family: the first builder's, in the order of the builders.
+			// Looked up for each enum and place case of a public mock's call, the only call that decides per route, where a
+			// scan of the builders made the call's dispatchers grow with the square of its builders.
+			var rootKeysByFamilyAndHoleType = [Bool: [SeamSignature.HoleType: SeamSignature.ScopeEnum.Key]]()
+			for builder in GenerationWork.taking(decidesPerRoute ? calledBuilders.builders : [], by: .findingRootEnumOfAFamily) where rootKeysByFamilyAndHoleType[builder.enumKey.isSendable]?[builder.enumKey.holeType] == nil {
+				rootKeysByFamilyAndHoleType[builder.enumKey.isSendable, default: [:]][builder.enumKey.holeType] = builder.enumKey
+			}
 			/// The key of the called seam's root enum of `holeType` of `family`.
 			func rootKey(ofFamily family: Bool, holeType: SeamSignature.HoleType) -> SeamSignature.ScopeEnum.Key? {
-				calledBuilders.builders.first { $0.enumKey.holeType == holeType && $0.enumKey.isSendable == family }?.enumKey
+				GenerationWork.record(1, by: .findingRootEnumOfAFamily)
+				return rootKeysByFamilyAndHoleType[family]?[holeType]
 			}
 			// The enums a builder the call passes a builder struct for reaches: an enum the call reaches only as the value a case
 			// of another seam's enum carries keeps its dispatcher over the enum, which that case's dispatcher hands it.
@@ -3772,9 +3780,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			isOwnFile: isOwnFile,
 			generatorsLeadingToOmissions: generatorsLeadingToOmissions,
 		).judged()
+		return withProviderReceivers(omissions)
+	}
+
+	/// `omissions`, found of the tree rooted at this scope, with the receives in this seam's tree that make each provider
+	/// that is a pass-through parameter of the seam one, where this scope is a seam's root: such a provider is declared by
+	/// no type, and the receives say why the seam takes it.
+	nonisolated func withProviderReceivers(_ omissions: [SeamTierOmission]) -> [SeamTierOmission] {
 		guard case let .root(_, seamRoot?) = scopeData else { return omissions }
-		// A provider that is a pass-through parameter of this seam is declared by no type: the receives in this seam's
-		// tree that make it one say why the seam takes it.
 		return omissions.map { omission in
 			var omission = omission
 			if omission.providerDeclaringType == nil {
@@ -7845,12 +7858,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		record.declaredFunctionNames = declaredFunctionName.map { [$0] } ?? []
 		record.calledRootFunctionNames = rootFunctionNames
 		record.keptFunctionNames = keptFunctionNames
-		// A call that passes every place up and reaches no root function, outside a loop of builders, is spelled by the
-		// engine from its record where its text is written: the guard line, and a construction that hands each builder the
-		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
-		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
-		// argument's closure declares, which no closure argument of the record spells.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
+		// A call that passes every place up and reaches no root function is spelled by the engine from its record where its
+		// text is written: the guard line, and a construction that hands each builder the member of the struct it passes up.
+		// A call that fills a place keeps its text, whose dispatchers the record does not hold, and so does a call whose text
+		// keeps functions in place (`keptFunctionNames`): the level functions a builder argument's closure declares, which no
+		// closure argument of the record spells. A call that makes a member of a loop of builders again is a built place, as
+		// node records make it (`NodeRecords.seamCallRecord`): its function's statements are the rebindings, which the engine
+		// reads, so the construction reads each one, then the guard line; it keeps its text where it builds anything after
+		// its guard line.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty || inPlaceStatements.after.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
@@ -7898,6 +7914,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				leadingStatement: seamCall.callGuard(for: instantiable.concreteInstantiable),
 				closureArguments: closureArguments,
 			)
+			guard reboundProperties.isEmpty else {
+				callRecord.children = inPlaceStatements.before
+				return .built(callRecord)
+			}
 			record.call = InPlaceCall(
 				record: callRecord,
 				statementsBeforeLeadingStatement: inPlaceStatements.before,
@@ -8524,25 +8544,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		if !leadingMemberWhitespace.isEmpty, case let .indented(inner, indentation) = code.node, indentation == leadingMemberWhitespace {
 			fillCode = inner
 		}
-		let heldNames = RootFunctionHoisting.outermostNames(in: [fillCode])
-		let isSendable = buildsInSendableFunction(ofFill: fill)
-		return RootFunctionRecord(
-			key: RootFunctionKey(
-				calledSeam: hole.scopeSeamType,
-				level: key,
-				isSendable: isSendable,
-				inlinedFillKeys: [],
-				fillsTakingPayloadFields: [],
-				typesDeclaredEscaping: [],
-				labelsHiddenByReenteringCalls: [],
-				indentation: "",
-				text: GeneratedCode.omittingRootFunctions(fillCode, named: heldNames).spelled(),
-			),
-			name: name,
-			declaration: .code(fillCode, inPlaceIndentation: leadingMemberWhitespace),
-			isSendable: isSendable,
-			calls: fill.referencedFillNamesByKey.values.sorted(),
-		)
+		return .sharedFill(code: fillCode, name: name, calledSeam: hole.scopeSeamType, level: key, isSendable: buildsInSendableFunction(ofFill: fill), calls: fill.referencedFillNamesByKey.values.sorted(), inPlaceIndentation: leadingMemberWhitespace)
 	}
 
 	/// The keys of `dispatchers`, a seam call's, whose text captures nothing of the code around the call, so the root may
@@ -10061,7 +10063,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
 				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
 				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
-				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty ? (before: memberCallCode + rebindingLines, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}

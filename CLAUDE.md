@@ -169,6 +169,7 @@ If your session started outside the worktree you are editing, scoped rules and n
 | `mockRootParameters` or `seamMockBuilders` in `ScopeGenerator.swift`, which does not load it | `.claude/rules/mock-generation.md` |
 | promotion to the mock root, parameter naming | `.claude/rules/mock-root-promotion.md` |
 | a mock root laid out from node records, its tree names compared with its world's, a root that builds no tree | `.claude/rules/mock-node-records-layout.md` |
+| a production or seam root laid out from node records, what forces a root's tree | `.claude/rules/node-records-layout.md` |
 | `LazilyInstantiated` anywhere | `.claude/rules/lazily-instantiated.md` |
 | `generateMock: .public`, generated attributes; a public mock's or a seam's own mock's builders that take nothing | `.claude/rules/public-mocks.md`, `public-mock-builders.md`, `calling-mock-hole-builders.md` |
 | `generateDependencyTree: true` (seams) | `.claude/rules/seams.md`, `seam-access-proof.md`, `seam-generation.md`, `seam-builder-structs.md`, `seam-carriers.md`, `seam-holes.md`, `seam-hole-fills.md`, `seam-signature-passes.md` |

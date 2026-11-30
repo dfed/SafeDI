@@ -465,7 +465,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 				""",
 			], dependencies: ["Library"]),
 		])
-		#expect(forcersByRoot["Root"] == ["seam call passes a fill"])
+		// Where records of filled calls are on, they judge the world, and nothing forces the tree.
+		#expect(forcersByRoot["Root"] == (NodeRecordsChecks.recordsFilledCalls ? [] : ["seam call passes a fill"]))
 	}
 
 	@Test
