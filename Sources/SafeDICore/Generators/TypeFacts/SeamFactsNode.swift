@@ -148,7 +148,11 @@ final class SeamFactsNode: SeamShapingNode {
 
 		/// The node of the scope `key`, reached by the step `step` from its parent, `nil` for the seam's root.
 		mutating func node(of key: SeamRouteKey, step: SeamSiteWalkStep.OwnPart?) -> SeamFactsNode {
-			let children = children(of: key)
+			node(of: key, step: step, children: children(of: key))
+		}
+
+		/// The node of the scope `key`, reached by the step `step` from its parent, whose children are `children`.
+		private mutating func node(of key: SeamRouteKey, step: SeamSiteWalkStep.OwnPart?, children: [SeamFactsNode]) -> SeamFactsNode {
 			if let step, case let .fill(_, emitsCode) = step.kind {
 				return SeamFactsNode(
 					children: children,
@@ -208,33 +212,60 @@ final class SeamFactsNode: SeamShapingNode {
 		}
 
 		/// The children of `key`'s scope, found once per key: by edge index, a node where the walk of places enters the edge
-		/// and a leaf elsewhere; for a fill's own scope, what the fill builds where the walk enters it.
+		/// and a leaf elsewhere; for a fill's own scope, what the fill builds where the walk enters it. A loop over a stack of
+		/// the scopes whose children are being found, not a recursion: a seam's tree a few hundred scopes deep overflowed the
+		/// stack of a test's thread with a frame per scope.
 		private mutating func children(of key: SeamRouteKey) -> [SeamFactsNode] {
 			if let known = childrenByKey[key] {
 				return known
 			}
+			var frames = [enterChildren(of: key)]
+			var children = [SeamFactsNode]()
+			while let top = frames.indices.last {
+				guard frames[top].nextChild < frames[top].routeChildren.count else {
+					let frame = frames.removeLast()
+					if frame.key.fillEdge < 0 {
+						declarationsAbove.removeLast()
+					}
+					children = frame.childByEdge.keys.sorted().compactMap { frame.childByEdge[$0] }
+					childrenByKey[frame.key] = children
+					continue
+				}
+				// A fill's own scope holds what the fill builds only where the walk enters it; any other scope one child per
+				// edge, by edge index, though `children(of:)` hands them in build order.
+				let child = frames[top].routeChildren[frames[top].nextChild]
+				if !child.isHole, child.leadsOn, let childKey = child.childKey {
+					guard let childChildren = childrenByKey[childKey] else {
+						// The child's children first; the child's node follows when its frame is done.
+						frames.append(enterChildren(of: childKey))
+						continue
+					}
+					frames[top].childByEdge[child.edgeIndex] = node(of: childKey, step: child.step, children: childChildren)
+				} else if frames[top].key.fillEdge < 0 {
+					frames[top].childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: frames[top].key.variant, edge: child.edgeIndex), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle), in: world, walk: walk)
+				}
+				frames[top].nextChild += 1
+			}
+			// The last frame done is `key`'s own.
+			return children
+		}
+
+		/// A scope whose children are being found: the walk's children of its key, the next to visit, and the nodes found so
+		/// far by edge index.
+		private struct ChildrenFrame {
+			let key: SeamRouteKey
+			let routeChildren: [SeamRouteChild]
+			var nextChild = 0
+			var childByEdge = [Int32: SeamFactsNode]()
+		}
+
+		/// The frame of `key`'s scope, its declaration on the route above the scopes beneath it.
+		private mutating func enterChildren(of key: SeamRouteKey) -> ChildrenFrame {
 			let routeChildren = walk.children(of: key)
 			if key.fillEdge < 0 {
 				declarationsAbove.append(world.declaration(of: key.variant))
 			}
-			defer {
-				if key.fillEdge < 0 {
-					declarationsAbove.removeLast()
-				}
-			}
-			// A fill's own scope holds what the fill builds only where the walk enters it; any other scope one child per edge,
-			// by edge index, though `children(of:)` hands them in build order.
-			var childByEdge = [Int32: SeamFactsNode]()
-			for child in routeChildren {
-				if !child.isHole, child.leadsOn, let childKey = child.childKey {
-					childByEdge[child.edgeIndex] = node(of: childKey, step: child.step)
-				} else if key.fillEdge < 0 {
-					childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: key.variant, edge: child.edgeIndex), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle), in: world, walk: walk)
-				}
-			}
-			let children = childByEdge.keys.sorted().compactMap { childByEdge[$0] }
-			childrenByKey[key] = children
-			return children
+			return ChildrenFrame(key: key, routeChildren: routeChildren)
 		}
 
 		/// Whether the scope's own builder function is `@Sendable`, as the tree's generator says: what a fill builds is built in a
