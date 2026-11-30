@@ -494,7 +494,7 @@ struct NodeRecords: Sendable {
 			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
 			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
-				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
+				.built(Self.mockPublicMockCall(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides), of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world))
 			} else {
 				record
 			}

@@ -159,11 +159,18 @@ extension NodeRecords {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them, which
+		// can differ from its first parent's (`mockPublicMockCall(_:of:builtBy:in:)`).
+		let holdsOverridesInFirstParentsForm = !built.target.isPublicMockCall
+			|| parentHoldsOverridesOfSendableForm(parent, in: world) == parentHoldsOverridesOfSendableForm(firstParent, in: world)
+		func placed(_ built: BuiltPlaceRecord) -> GeneratedCode {
+			.place(PlacePlan(code: .empty, record: .built(mockPublicMockCall(built, of: declaration, builtBy: parent, in: world))))
+		}
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
 		// local the `@Sendable` function captures.
 		guard let slots else {
-			return overrides == mockOverridesOfChildren(of: firstParent, in: world, slots: nil) ? place : .place(PlacePlan(code: .empty, record: .built(built)))
+			return overrides == mockOverridesOfChildren(of: firstParent, in: world, slots: nil) && holdsOverridesInFirstParentsForm ? place : placed(built)
 		}
 		if takesMockEnteredPlaces(declaration, in: slots) {
 			let label = built.property.label
@@ -171,19 +178,19 @@ extension NodeRecords {
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
 			guard let local = mockEnteredConfigurationLocal(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
-				return .place(PlacePlan(code: .empty, record: .built(built)))
+				return placed(built)
 			}
 			let binding = mockOverridesBinding(of: local, to: .member(label, of: overrides))
-			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
+			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), placed(built)])
 		} else if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
 			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
 			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else {
-			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
+			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) || !holdsOverridesInFirstParentsForm else { return place }
 		}
-		return .place(PlacePlan(code: .empty, record: .built(built)))
+		return placed(built)
 	}
 
 	/// The types of the configurations the functions of `world`, a mock root's, that take the places entered are handed,
