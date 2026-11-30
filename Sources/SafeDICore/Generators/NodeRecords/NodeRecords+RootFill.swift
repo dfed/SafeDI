@@ -366,6 +366,7 @@ struct FillCallerSources {
 			}
 		}
 		self.callerByVariant = callerByVariant
+		rootDeclarations = world.mockRootNames.outerDeclarations
 	}
 
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
@@ -444,6 +445,9 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
+	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), empty for any other root: the nearest
+	/// declaration of a label no scope of the world declares.
+	private let rootDeclarations: [Property]
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
 	private func declaration(of label: String, answering source: AnswerSource, callee: VariantID) -> Property? {
@@ -520,7 +524,7 @@ struct FillCallerSources {
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
-	/// one its type receives or forwards.
+	/// one its type receives or forwards, else what a mock's body is declared inside.
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
@@ -532,7 +536,7 @@ struct FillCallerSources {
 			}
 			variant = caller
 		}
-		return nil
+		return rootDeclarations.first { $0.label == label }
 	}
 
 	/// What a call hands `parameter` where `declared` is the nearest declaration of its label, as

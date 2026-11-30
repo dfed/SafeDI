@@ -61,6 +61,7 @@ extension ScopeGenerator {
 		let bindings = rootBindings(levelNames)
 		let bindsOnlyNodes = MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings)
 		let outerDeclarations = declarationsAroundReceivesBoundAgain.beforeReceivesBoundAgain + bindings.receivesBoundAgain + declarationsAroundReceivesBoundAgain.afterReceivesBoundAgain
+		world.mockRootNames.outerDeclarations = outerDeclarations
 		func report(refusal: NodeRecordRefusal?, everyRefusal: [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
 			guard isLaidOut || reportsRefusal else { return }
 			var report = NodeRecordsReport(

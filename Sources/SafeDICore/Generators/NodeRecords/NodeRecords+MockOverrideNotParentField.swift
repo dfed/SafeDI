@@ -187,6 +187,12 @@ struct MockRootNames: Sendable {
 	/// every mock root of the module together, which no root's world holds.
 	var sendableConfigurationTypeNames: Set<String> = []
 
+	/// What the mock's body is declared inside, the nearest declarations of their labels where no declaration of the world
+	/// is (`MockLowering.nodeRecordsMockStatements`): `mock()`'s parameters and what the root binds before its nodes. A fill
+	/// of a call of another module's public mock, declared in the body, captures one it reads, as the walk's fill does
+	/// (`FillCallerSources`). A fact of the root's lowering, which its world does not hold.
+	var outerDeclarations: [Property] = []
+
 	/// The name of the parameter `mock()` takes as a plain value for `property`, a dependency a type of the tree instantiates
 	/// that the mock cannot build, and `nil` where it takes none so.
 	func uncoveredParameterName(of property: Property) -> String? {
