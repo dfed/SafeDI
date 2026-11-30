@@ -224,8 +224,9 @@ extension DependencyTreeGenerator {
 				if let comparisonTree {
 					try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
 				} else {
-					// No tree is built beside the records of a production root, so its report names only that it is laid out.
-					observer(NodeRecordsReport(
+					// No tree is built beside the records of a production root, so its report names only that it is laid out,
+					// and where its records write a shared place once, as the tree would not (approved difference 62).
+					var report = NodeRecordsReport(
 						root: rootInfo.instantiable.concreteInstantiable.asSource,
 						refusal: nil,
 						everyRefusal: [],
@@ -234,7 +235,10 @@ extension DependencyTreeGenerator {
 						recordCount: layout.recordCount,
 						treePlaceCount: 0,
 						treeForcers: [],
-					))
+					)
+					report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
+					report.closesSharedPlaceOnItsOwnVariant = layout.closesSharedPlaceOnItsOwnVariant
+					observer(report)
 				}
 			}
 			return layout.code
