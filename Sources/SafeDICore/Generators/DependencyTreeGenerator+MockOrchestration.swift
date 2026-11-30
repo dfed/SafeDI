@@ -603,9 +603,18 @@ extension DependencyTreeGenerator {
 			moduleConfigurations = configurations
 		}
 		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
+		// Where a test observes node records, each root laid out with no tree is also lowered from its tree by the walk, once
+		// the module's mocks are generated, and the two whole texts are compared, as a production root's laid-out code is
+		// compared with its tree's.
+		var comparedLaidOutRoots = [(instantiable: Instantiable, promoted: PromotedMockRoot, laidOut: MockLowering.Result)]()
 		for ((instantiable, unbuilt, promoted), lowering) in zip(unbuiltMockRoots, unbuiltLowerings) {
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
+				// A root that calls homes is left out: its tree's text restores only with the homes' claims, which the two texts do
+				// not carry.
+				if NodeRecordsObservation.observer != nil, lowered.calledHomeRows.isEmpty {
+					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
+				}
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
 			} else {
 				try await mockRoots.append((instantiable: instantiable, scopeGenerator: buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator))
@@ -860,6 +869,21 @@ extension DependencyTreeGenerator {
 			}
 			for (_, ownPlan) in ownPlans.sorted(by: { $0.key < $1.key }) {
 				storedPublicMockPlans.append(StoredPublicMockPlan(ownPlan))
+			}
+		}
+
+		// Built after every other report and with no observer, so that the comparison changes nothing a test observes. The work
+		// of building and lowering the trees a test compares is no run's, so the tests that count a run's work count none of
+		// it: each is a whole world per root, which the root laid out with no tree never builds.
+		try await GenerationWork.$observer.withValue(nil) {
+			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
+				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
+				let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+					try await NodeRecordsObservation.$observer.withValue(nil) {
+						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
+					}
+				}
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: laidOut.code)
 			}
 		}
 
@@ -2059,5 +2083,21 @@ extension DependencyTreeGenerator {
 		}
 		guard !typesNoDeclarationCanFulfill.isEmpty else { return }
 		throw noInstantiableFoundErrors(of: typesNoDeclarationCanFulfill)
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
+	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
+	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
+	/// text into the walk's.
+	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String) {
+		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
+		guard !differences.isEmpty else { return }
+		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		report.isMockRoot = true
+		report.comparesWholeMockText = true
+		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)
+		NodeRecordsObservation.observer?(report)
 	}
 }

@@ -24,10 +24,11 @@ cycle the walk declares with an optional parameter at a place whose call hands n
 the name its caller binds again). Entry 13's channel (one function
 with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
 nil, where that call hands nil too. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
-function that declares it in the walk) and 17 (a local only the records read) read one too. Not rewritten, so
+function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
+ruled 11-29 18:30Z) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
-members are declared one after another. 20 (cycle kind, form c) removes the places list's declaration and the calls that
+members of each loop are declared one after another, before that loop's first member. 20 (cycle kind, form c) removes the places list's declaration and the calls that
 hand it on; a call of a function the caller is nested in closes on that function, and a fresh configuration
 holds no override; a function reading the nearest place of its type takes the configuration that place was
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
@@ -36,6 +37,11 @@ public mock is moved only together with that mock's guard line, which stands jus
 41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
 configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
 @Sendable function is called outside every @Sendable function or its plain twin inside one.
+54 (a mock's place on a cycle whose function one body names apart, `__safeDI_<label>_<Type>`, where another body
+that holds the place already declares a function of that name: the records declare the one function in the root's
+body under one name no body of the world gives a function or refers to, `_` appended until it is free, where the
+walk names it apart in one body and under its label in the other) has no rewrite: the values are the walk's
+(SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 """
 import collections
 import re
@@ -69,8 +75,9 @@ def block_end(lines,i):
     j=i+1
     while j<len(lines) and lines[j]!=close: j+=1
     return j
-LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration: ')
-LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration): [^,]*$')
+# a level's argument named apart from a property's builder takes trailing underscores (entry 11)
+LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration_*: ')
+LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration_*): [^,]*$')
 def find_call_arg(line,name):
     """returns (start,end,expr) of ', safeDIOverrides: EXPR' in a call of name"""
     for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',line):
@@ -128,7 +135,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
     level=set()
     for line in lines:
-        if '_loopConfiguration: ' not in line: continue
+        if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
             if name in line:
                 r=find_call_arg(line,name)
@@ -390,9 +397,18 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             if key in level:
                 # entry 16: the walk declares a loop's members one after another, in the order this level
                 # binds them (its own declaration order, which a second level of the loop may not share with
-                # the first), before the first is bound
-                if not members: out.insert(k,MEMBERS)
-                members.append((list(hoisted).index(name),inst))
+                # the first), before the first is bound. A level that builds two loops declares each loop's
+                # members before that loop's first: a member joins the loop of a member its body calls or that
+                # calls it.
+                text_of=lambda body:'\n'.join(body)
+                calls=lambda body,called:re.search(r'(?<![\w`])'+re.escape(called)+r'(?![\w`])',text_of(body))
+                group=next((g for g in members if any(calls(inst,other) for other in g['names']) or any(calls(body,name) for _,body in g['members'])),None)
+                if group is None:
+                    group={'marker':MEMBERS+str(len(members)),'names':set(),'members':[]}
+                    out.insert(k,group['marker'])
+                    members.append(group)
+                group['names'].add(name)
+                group['members'].append((list(hoisted).index(name),inst))
             else:
                 out[k:k]=inst
             declared.add(key)
@@ -410,9 +426,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             i+=2; continue
         # re-scan same line for more calls
         continue
-    if members:
-        at=out.index(MEMBERS)
-        out[at:at+1]=[line for _,inst in members for line in inst]
+    for group in members:
+        at=out.index(group['marker'])
+        out[at:at+1]=[line for _,inst in group['members'] for line in inst]
     return out
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
@@ -538,7 +554,7 @@ def unhoist(text,walk=None):
             hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
-                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
+                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
                     e=block_end(body,k)
                     # entry 10: a public mock's guard line stands before the function that calls the mock
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
@@ -659,8 +675,12 @@ def e6(text,walk=None):
         out.append(line)
     return '\n'.join(out)
 E6_CALL=re.compile(r'(?<![\w.`])(?:(?:[A-Z]\w*\.)*[A-Z]\w*(?:\.\w+)?|safeDIBuilder)\(')
+E4=re.compile(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2')
 def e4(text,walk=None):
-    return re.sub(r'^(\s*let \w+): ((?:Sendable)?(?:Erased)?Instantiator<.*>|(?:Sendable)?LazilyInstantiated<.*>) = \2',r'\1 = \2',text,flags=re.M)
+    # a binding the walk writes with its type too, as a member of a loop of builders binds a builder under a rename,
+    # is no difference and keeps its type
+    stated=set(line.strip() for line in walk.split('\n')) if walk is not None else set()
+    return '\n'.join(line if line.strip() in stated else E4.sub(r'\1 = \2',line) for line in text.split('\n'))
 def e20(text,walk=None):
     # entry 20, cycle kind form c: the places list's declaration and the calls that hand it on are removed.
     # What a function then reads of its configuration, and every other line, stays in the byte comparison.
@@ -1029,6 +1049,7 @@ def e5(text,walk):
     lines=text.split('\n')
     walk_lines=walk.split('\n')
     walk_at_root=set(l for l in walk_lines if UNAVAILABLE.match(l) and l.startswith('        l'))
+    lines=placed_as_the_walk_places(lines,walk_lines,walk_at_root)
     bound=set()
     for i in range(len(lines)-1,-1,-1):
         binding=UNAVAILABLE.match(lines[i])
@@ -1071,6 +1092,25 @@ def e5(text,walk):
             i+=1
     return '\n'.join(lines)
 UNAVAILABLE=re.compile(r'^ +let (\w+): (.+\?) = safeDIOverrides\.(\w+)$')
+def placed_as_the_walk_places(lines,walk_lines,walk_at_root):
+    """entry 5 as ruled 11-29 18:30Z: a dependency nothing fulfills that both texts bind in mock()'s body may be bound
+    at another point there, where no line between the two points reads its name: the records' binding moves to
+    just after the line the walk binds it after. A binding the walk does not hold once, a line before it that the
+    records do not hold once, or a read of the name between the two points leaves the texts as they are."""
+    for line in sorted(walk_at_root):
+        name=UNAVAILABLE.match(line).group(1)
+        if lines.count(line)!=1 or walk_lines.count(line)!=1: continue
+        k=walk_lines.index(line)
+        old=lines.index(line)
+        rest=lines[:old]+lines[old+1:]
+        if rest.count(walk_lines[k-1])!=1: continue
+        new=rest.index(walk_lines[k-1])+1
+        if new==old: continue
+        between=rest[min(old,new):max(old,new)]
+        read=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?!\w)')
+        if any(read.search(l) for l in between): continue
+        lines=rest[:new]+[line]+rest[new:]
+    return lines
 TWO_VARIANTS_APPROVED=True
 def e21(text,walk):
     # entry 21: the walk names a nested function apart by its type (__safeDI_x_Type) where the records'
@@ -1400,9 +1440,11 @@ def e19(text,walk=None):
         if not all(fields): return text
         fields=[field.group(1) for field in fields]
         struct=found.group(2);level=found.group(3)
-        configuration='__safeDI_'+level+'_loopConfiguration'
-        built=[k for k,line in enumerate(lines) if line.strip().startswith('let '+configuration+' = '+struct+'(')]
+        # the struct's name, named apart from the level's configuration with trailing underscores where the level
+        # also hands its configuration to a loop of plain members (entry 11)
+        built=[k for k,line in enumerate(lines) if re.match(r'^ *let __safeDI_'+re.escape(level)+r'_loopConfiguration_* = '+re.escape(struct)+r'\(',line)]
         if len(built)!=1: return text
+        configuration=re.match(r'^ *let (\w+) = ',lines[built[0]]).group(1)
         b=built[0]
         call=re.match(r'^( *)let '+configuration+' = '+struct+r'\((.*)\)$',lines[b])
         if not call: return text

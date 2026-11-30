@@ -88,7 +88,18 @@ extension DependencyTreeGenerator {
 		var omissions = [DependencyTreeGeneratorError.ProvidedValueOmission]()
 		// A root laid out from its plan by type or from its node records has no tree per path.
 		for (root, scopeGenerator) in roots.compactMap({ root in root.scopeGenerator.map { (root, $0) } }) {
-			for omission in await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile) {
+			// A seam's own tree is judged from its place graph where the graph can judge it, and by the walk otherwise.
+			let rootOmissions: [ScopeGenerator.SeamTierOmission]
+			switch root.seamTierOmissions {
+			case let .omissions(omissions):
+				rootOmissions = scopeGenerator.withProviderReceivers(omissions)
+			case let .fallback(fallback):
+				GenerationWork.record(1, by: fallback.workStep)
+				rootOmissions = await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
+			case nil:
+				rootOmissions = await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
+			}
+			for omission in rootOmissions {
 				// A provider in a file this run cannot read – another module's, in a build that hands this run that
 				// module's declarations but not its files – is reported where this module refers to what leads to the
 				// call, naming the provider's module.

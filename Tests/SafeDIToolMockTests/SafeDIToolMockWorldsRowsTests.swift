@@ -556,8 +556,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d1 logger: Logger): [value logger: Logger]
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
@@ -566,13 +564,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d1 logger: Logger): [value logger: Logger]
-		  nameApart(tickerLogger: Logger?): nil
 		2: v1 ticker: Ticker, record, calls [3]
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d1 logger: Logger): [mock root]
 		  rootBindings(logger): [logger: Logger?]
 		  firstParentCapturesOverridesLocal(d0): false
@@ -583,7 +578,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d1 logger: Logger): [mock root]
 		  rootBindings(logger): [logger: Logger?]
-		  nameApart(tickerLogger: Logger?): nil
 		rows per variant: [1, 1, 1, 1]
 		worlds:
 		AlphaScreen: [0]
@@ -615,21 +609,21 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  answersAbove(d0 logger: Logger?): [mock root]
 		  rootBindings(logger): []
 		  sendableConfigurationTypeNames(): []
-		1: v1 ticker: Ticker, record, calls []
+		1: v0 ticker: Ticker, record, calls []
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  answersAbove(d0 logger: Logger?): [mock root]
 		  rootBindings(logger): [logger: Logger?]
 		  sendableConfigurationTypeNames(): []
-		rows per variant: [1, 1]
+		rows per variant: [2]
 		worlds:
 		AlphaScreen: [0]
 		BetaScreen: [1]
 		""")
 		// The two rows of `ticker` differ in its one read: `AlphaScreen` passes `nil` (its `logger` is still being built),
 		// `BetaScreen` hands the override its mock root binds.
-		#expect(report.rows.map(\.reads) == [["logger passed nil"], ["logger captured Logger?"]])
+		#expect(report.rows.map(\.reads) == [["logger captured nil"], ["logger captured Logger?"]])
 		#expect(report.rows.map(\.isInSendableFamily) == [false, false])
 		#expect(report.differences == [])
 	}
@@ -1259,15 +1253,17 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
-	/// A shared declaration one world reaches by three paths, which answer its read only if available apart as the world
-	/// built whole refuses (`OnlyIfAvailableAnswers.bindings(merging:with:)`): beneath `Panel`, `ticker` reads the `logger`
-	/// built before it; beneath `Panel`'s own `logger`, which is being built, `Hub`'s `logger` is available but hidden;
-	/// beneath `Hub`'s `logger` nothing is. One variant of `Ticker` cannot take both of the first two, so its row is none,
-	/// and the world built whole refuses its records alike. `BetaScreen`, which reaches `Ticker` beneath `Dock` alone,
-	/// takes a row of its own. `Logger` is a class, since the `Ticker` it holds holds it.
+	/// A shared declaration one world reaches by three paths, which answer its read only if available apart: beneath
+	/// `Panel`, `ticker` reads the `logger` built before it; beneath `Panel`'s own `logger`, which is being built, `Hub`'s
+	/// `logger` is available but hidden; beneath `Hub`'s `logger` nothing is. A mock root's own reads are answered from what
+	/// the root is handed, so the world's calls reach two variants of one shared declaration with one key, told apart only
+	/// by the class their read is offered in, and `AlphaScreen` is built whole
+	/// (`MockWorldSharingReport.BuiltWholeReason.callsSharedDeclarationInOtherClasses`): it takes no row, and none of the
+	/// rows its paths would make is made. `BetaScreen`, which reaches `Ticker` beneath `Dock` alone, takes a row of its own.
+	/// `Logger` is a class, since the `Ticker` it holds holds it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesNoRowOfOnlyIfAvailableReceive_whenOneWorldsPathsAnswerItApartAsWorldBuiltWholeRefuses() async throws {
+	mutating func generate_makesNoRowOfWorld_whenOneWorldsPathsReachSharedReceiverOnlyIfAvailableInOtherClasses() async throws {
 		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1352,30 +1348,17 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		}
 		#expect(report.printed == """
 		rows:
-		0: v0 logger: Logger, record, calls [1]
-		  firstParentCapturesOverridesLocal(d0): false
-		  sendableConfigurationTypeNames(): []
-		  edgesConfigurationsLeaveOut(): []
-		1: v3 ticker: Ticker, no row: refused onlyIfAvailableAnsweredApart, calls []
-		  namesBoundAgain(): []
-		  wrapperBindingNames(): []
-		  labelsOfUncoveredParametersNamedApart(): []
-		  answersAbove(d1 logger: Logger?): [nothing, value logger: Logger, answered apart]
-		2: v1 panel: Panel, record, calls [0, 1]
-		  firstParentCapturesOverridesLocal(d2): false
-		  sendableConfigurationTypeNames(): []
-		  edgesConfigurationsLeaveOut(): []
-		3: v2 ticker: Ticker, record, calls []
+		0: v2 ticker: Ticker, record, calls []
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  answersAbove(d1 logger: Logger?): [mock root]
 		  rootBindings(logger): [logger: Logger?]
 		  sendableConfigurationTypeNames(): []
-		rows per variant: [1, 1, 1, 1]
+		rows per variant: [1]
 		worlds:
-		AlphaScreen: [0, 2]
-		BetaScreen: [3]
+		AlphaScreen: []
+		BetaScreen: [0]
 		""")
 		#expect(report.differences == [])
 	}
@@ -1492,8 +1475,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d3 logger: Logger): [value logger: Logger, value logger: Logger?]
 		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
@@ -1502,7 +1483,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d3 logger: Logger): [value logger: Logger, value logger: Logger?]
-		  nameApart(tickerLogger: AnyLogger?): nil
 		rows per variant: [1, 1, 1, 1]
 		worlds:
 		AlphaScreen: [0, 1, 1]
@@ -1912,8 +1892,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(label): false
-		  namesApartOfLabel(name): false
 		  renameAnswers(d2 name: Name): [nothing]
 		  firstParentCapturesOverridesLocal(d1): false
 		  sendableConfigurationTypeNames(): []
@@ -1922,13 +1900,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d2 name: Name): [nothing]
-		  nameApart(label: Name?): nil
 		rows per variant: [1, 1, 1]
 		worlds:
 		AlphaScreen: [0]
 		BetaScreen: [0]
 		""")
-		#expect(report.rows.map(\.reads) == [[], ["name passed nil"], ["name passed nil"]])
+		#expect(report.rows.map(\.reads) == [[], ["name captured nil"], ["name captured nil"]])
 		#expect(report.differences == [])
 	}
 
@@ -2070,8 +2047,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d2 logger: Logger): [value logger: Logger]
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
@@ -2083,7 +2058,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
 		  renameAnswers(d2 logger: Logger): [value logger: Logger]
-		  nameApart(tickerLogger: Logger?): nil
 		rows per variant: [1, 1, 1]
 		worlds:
 		AlphaScreen: [0]
