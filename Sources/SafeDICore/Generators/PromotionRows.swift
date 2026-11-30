@@ -46,6 +46,8 @@ protocol PromotionRows: Sendable {
 	/// Each place of `record`'s call, a seam's or another module's public mock's, that a fill fulfills, with the fill's
 	/// record, in order.
 	func holeFills(of record: ScopeRecord) -> [(hole: SeamSignature.Hole, record: ScopeRecord)]
+	/// The position of `record` in the map's table, which a mock root's record names it by (`FrozenScopeMap.freezing(mockRootOf:ownRecord:promoted:)`).
+	func id(of record: ScopeRecord) -> ScopeID?
 	/// Whether this module can construct everything the tree of `record`, built as `property`, constructs, which a mock
 	/// promotes a dependency the calls of other modules' public mocks build when passed `nil` only where it can.
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool
@@ -110,6 +112,10 @@ struct ScopeRecordPromotionRows: PromotionRows {
 			fills.append((hole, table[fillID]))
 		}
 		return fills
+	}
+
+	func id(of record: ScopeRecord) -> ScopeID? {
+		facts.id(of: record)
 	}
 
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool {

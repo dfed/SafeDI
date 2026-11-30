@@ -43,6 +43,35 @@ final class ScopeRecord: Sendable {
 			onlyIfAvailable: Bool,
 			declarationReference: String,
 		)
+
+		/// See `Scope.PropertyToGenerate.property`.
+		var property: Property {
+			switch self {
+			case let .instantiated(property, _, _, _),
+			     let .hole(property, _),
+			     let .aliased(property, _, _, _, _):
+				property
+			}
+		}
+
+		/// See `Scope.PropertyToGenerate.lazilyInstantiatedInstanceProperty`.
+		var lazilyInstantiatedInstanceProperty: Property? {
+			switch self {
+			case let .instantiated(property, _, _, _), let .hole(property, _):
+				property.asLazilyInstantiatedInstanceProperty
+			case let .aliased(property, _, _, _, _):
+				property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			}
+		}
+
+		/// See `Scope.PropertyToGenerate.receivableProperties`.
+		var receivableProperties: [Property] {
+			if let lazilyInstantiatedInstanceProperty {
+				[property, lazilyInstantiatedInstanceProperty]
+			} else {
+				[property]
+			}
+		}
 	}
 
 	/// How a call passes the builder for one place, as `Scope.HoleArgument` holds it, with the scope of a fill named by its
@@ -131,6 +160,75 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		return nil
+	}
+
+	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:holeArguments:)`
+	/// makes it from the mock root's `Scope`: a mock root calls no other tree, stands for no call place and is built, so
+	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
+	/// here from `instantiable` and `propertiesToGenerate`, as `Scope` computes it.
+	fileprivate init(mockRootOf instantiable: Instantiable, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate]) {
+		self.instantiable = instantiable
+		self.concreteTypeID = concreteTypeID
+		builtInlineSeamComment = nil
+		isUnavailableDependency = false
+		isCallPlace = false
+		callPlaceRequiredAliasFulfillingProperties = []
+		seamCall = nil
+		publicMockCall = nil
+		self.propertiesToGenerate = propertiesToGenerate
+		holeArguments = []
+		labelsSomeInnerRouteLacksBySite = [:]
+		caseFieldsByCaseKey = [:]
+		fillReceivedProperties = [:]
+		fillLabelsReadOnlyIfAvailable = [:]
+		var generatedProperties = Set<Property>()
+		for propertyToGenerate in propertiesToGenerate {
+			generatedProperties.insert(propertyToGenerate.property)
+			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {
+				generatedProperties.insert(instanceProperty)
+			}
+		}
+		let instantiatedDependenciesNotGenerated = instantiable.dependencies.filter { dependency in
+			switch dependency.source {
+			case .instantiated:
+				!generatedProperties.contains(dependency.property)
+			case .received, .aliased, .forwarded:
+				false
+			}
+		}
+		self.instantiatedDependenciesNotGenerated = instantiatedDependenciesNotGenerated
+		propertiesToDeclare = Set(
+			propertiesToGenerate.flatMap(\.receivableProperties)
+				+ instantiatedDependenciesNotGenerated.flatMap(\.receivableProperties),
+		)
+		let forwardedDependencies = instantiable.dependencies.filter { $0.source == .forwarded }
+		let forwardedLazilyInstantiatedInstanceProperties = forwardedDependencies.compactMap(\.lazilyInstantiatedInstanceProperty)
+		self.forwardedLazilyInstantiatedInstanceProperties = forwardedLazilyInstantiatedInstanceProperties
+		let declaredProperties = propertiesToGenerate.map(\.property)
+			+ instantiatedDependenciesNotGenerated.map(\.property)
+			+ forwardedDependencies.map(\.property)
+		declaredLabels = Set(declaredProperties.map(\.label))
+		sortedDeclaredPropertyForms = declaredProperties
+			.sorted()
+			.map { (property: $0, forms: CycleParameter.forms(providedBy: $0)) }
+		let declaredPropertySet = Set(declaredProperties)
+		declaredLazilyInstantiatedInstanceProperties = Set(
+			(
+				propertiesToGenerate.compactMap(\.lazilyInstantiatedInstanceProperty)
+					+ instantiatedDependenciesNotGenerated.compactMap(\.lazilyInstantiatedInstanceProperty)
+					+ forwardedLazilyInstantiatedInstanceProperties,
+			).filter { !declaredPropertySet.contains($0) },
+		)
+		var createdBindings = [Property: Property]()
+		for dependency in instantiable.dependencies where !dependency.source.isReceived {
+			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
+				createdBindings[form] = dependency.property
+			}
+		}
+		self.createdBindings = createdBindings
+		holdsCall = false
+		holdsSendableWrapper = instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
+			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
 	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
@@ -449,6 +547,23 @@ struct FrozenScopeMap {
 		return (frozenScopeMap.table, record)
 	}
 
+	/// The record of the mock root of `instantiable`, made of its own record's properties followed by `promoted`, each
+	/// built from a record this map holds, and the table its children are found in: this map's, which holds every record
+	/// the root refers to, so none is appended. What the root's promotion respells is interned with its record, as
+	/// `freezing(rootScope:)` interns it.
+	func freezing(mockRootOf instantiable: Instantiable, ownRecord: ScopeRecord, promoted: [(property: Property, id: ScopeID, erasedToConcreteExistential: Bool)]) -> (table: ScopeTable, record: ScopeRecord) {
+		var frozenScopeMap = self
+		let record = internerSpace.interning(countingMissesIn: .internedAtFreeze) {
+			var propertiesToGenerate = ownRecord.propertiesToGenerate
+			for (property, id, erasedToConcreteExistential) in promoted {
+				propertiesToGenerate.append(.instantiated(property, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
+			}
+			return ScopeRecord(mockRootOf: instantiable, concreteTypeID: internerSpace.intern(instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate)
+		}
+		frozenScopeMap.table.interner = internerSpace.snapshot()
+		return (frozenScopeMap.table, record)
+	}
+
 	/// The scopes of the map this one was frozen from, in `ScopeID` order, with the position of each: shared, as
 	/// `ScopeTable.Storage` is. Holding them keeps each identifier naming its own scope.
 	private final class ScopeStorage {
@@ -552,6 +667,17 @@ struct FrozenScopeMap {
 }
 
 extension ScopeTable {
+	/// The position of each record of this table, by record.
+	func idsByRecord() -> [ObjectIdentifier: ScopeID] {
+		var idsByRecord = [ObjectIdentifier: ScopeID]()
+		idsByRecord.reserveCapacity(count)
+		for index in 0..<count {
+			let id = ScopeID(index)
+			idsByRecord[ObjectIdentifier(self[id])] = id
+		}
+		return idsByRecord
+	}
+
 	/// The record each of `keys` names, as text in which each scope it refers to is named by the smallest of `keys` that
 	/// names it, never by its position, so that two tables of one pass that number their records differently compare
 	/// (the overlay oracle). A key that names no record is left out.

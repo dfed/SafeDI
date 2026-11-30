@@ -43,6 +43,12 @@ struct PromotionRecordFacts: Sendable {
 	/// `nil` constructs, by record and by whether the record's root is built with its hand-written mock. Only those
 	/// records are asked; empty where no module's access is checked.
 	fileprivate(set) var constructsAccessiblyByRecord = [ObjectIdentifier: [Bool: Bool]]()
+	/// The position of each record in the map's table, by record.
+	fileprivate(set) var idByRecord = [ObjectIdentifier: ScopeID]()
+
+	func id(of record: ScopeRecord) -> ScopeID? {
+		idByRecord[ObjectIdentifier(record)]
+	}
 
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties? {
 		receivedPropertiesByRecord[ObjectIdentifier(record)]
@@ -85,6 +91,7 @@ extension DependencyTreeGenerator {
 			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: scope, cache: &cache)
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
+		facts.idByRecord = frozenScopeMap.table.idsByRecord()
 
 		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each
 		// (`promoteMockRoot(_:rows:)`), each asked once for each way its root is built.

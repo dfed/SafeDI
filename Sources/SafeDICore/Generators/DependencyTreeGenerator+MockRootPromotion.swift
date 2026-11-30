@@ -312,6 +312,7 @@ extension DependencyTreeGenerator {
 		// compare with this path's, for every mock root, whether or not a check later rejects it, and runs its checks of
 		// sections D, F and H, which this path's are compared with as each runs.
 		var recordsCheckOutcomes: MockRootPromotionCheckOutcomes?
+		var recordsPlan: (plan: MockRootPromotionPlan, rows: ScopeRecordPromotionRows)?
 		func compareCheck(_ checks: KeyPath<MockRootPromotionCheckOutcomes, String?>, named name: String, scopes: String) {
 			if let comparesChecks = MockRootPromotionObservation.comparesChecks, let records = recordsCheckOutcomes?[keyPath: checks] {
 				comparesChecks(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
@@ -327,6 +328,7 @@ extension DependencyTreeGenerator {
 			if let plan {
 				// No step finds anything yet, so none throws.
 				try PromotionCheckSteps.stubbed.run(on: plan)
+				recordsPlan = (plan, rows)
 				if MockRootPromotionObservation.comparesChecks != nil {
 					recordsCheckOutcomes = MockRootPromotionCheckOutcomes(
 						declarations: MockRootPromotionCheckOutcomes.outcome {
@@ -585,6 +587,15 @@ extension DependencyTreeGenerator {
 		// property it does not promote — as a `mock()` parameter or a `SafeDIOverrides`
 		// entry — so each is receivable throughout the tree.
 		let (mockRootTable, mockRootRecord) = MockRootPlan(mockRootScope: mockRootScope, frozenScopeMap: frozenScopeMap).freezingRoot()
+		if let comparesChecks = MockRootPromotionObservation.comparesChecks, let recordsPlan {
+			let (recordsTable, recordsRecord) = Self.freezingMockRoot(of: recordsPlan.plan, rows: recordsPlan.rows, in: frozenScopeMap)
+			comparesChecks(MockRootPromotionCheckComparison(
+				mockedType: instantiable.concreteInstantiable.asSource,
+				checks: "freeze",
+				scopes: MockRootPromotionCheckOutcomes.text(ofMockRoot: mockRootRecord, in: mockRootTable),
+				records: MockRootPromotionCheckOutcomes.text(ofMockRoot: recordsRecord, in: recordsTable),
+			))
+		}
 		// The root of the mock root's world, which node records are made of
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`), where a test observes them.
 		let worldRoot = ConstructionScope(table: mockRootTable, record: mockRootRecord)
