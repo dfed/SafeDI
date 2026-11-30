@@ -64,10 +64,8 @@ public enum MockWorldColumnsObservation {
 	}
 
 	/// A root's inputs as lines of text, a field each, or `unspelled` where a received property has no spelling.
-	private static func lines(of inputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])?) -> [String] {
-		inputs.map { inputs in
-			MockTreeNamesObservation.fields(of: inputs.inputs, besideThoseOf: inputs.inputs, childrenInBuildOrder: (inputs.childrenInBuildOrder, inputs.childrenInBuildOrder)).map { "\($0.field): \($0.tree)" }
-		} ?? ["unspelled"]
+	private static func lines(of inputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])) -> [String] {
+		MockTreeNamesObservation.fields(of: inputs.inputs, besideThoseOf: inputs.inputs, childrenInBuildOrder: (inputs.childrenInBuildOrder, inputs.childrenInBuildOrder)).map { "\($0.field): \($0.tree)" }
 	}
 
 	/// The one difference of `kind` for the root `name`, where the lines differ; otherwise none. The text is spelled only

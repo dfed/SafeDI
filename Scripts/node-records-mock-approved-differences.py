@@ -19,7 +19,9 @@ trailing underscore) read one fact from the walk's text, as does 36 (a constant 
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
 and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
 the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
-declares and binds again in its first line, which the records' function does not declare). Entry 13's channel (one function
+declares and binds again in its first line, which the records' function does not declare), and 53 (a function on a
+cycle the walk declares with an optional parameter at a place whose call hands nil keeps it, so a later call hands
+the name its caller binds again). Entry 13's channel (one function
 with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
 nil, where that call hands nil too. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
 function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
@@ -35,6 +37,11 @@ public mock is moved only together with that mock's guard line, which stands jus
 41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
 configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
 @Sendable function is called outside every @Sendable function or its plain twin inside one.
+54 (a mock's place on a cycle whose function one body names apart, `__safeDI_<label>_<Type>`, where another body
+that holds the place already declares a function of that name: the records declare the one function in the root's
+body under one name no body of the world gives a function or refers to, `_` appended until it is free, where the
+walk names it apart in one body and under its label in the other) has no rewrite: the values are the walk's
+(SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 """
 import collections
 import re
@@ -293,6 +300,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     keep_p.append(pp);kept_labels.append(lab)
                 elif ident in alist: alist.remove(ident)
                 elif bare in alist: alist.remove(bare)
+                elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
+                    # entry 53: a function on a cycle that the walk declares at this place with the parameter, as
+                    # the records do, though this call hands it nil, keeps it: the walk's copy serves this call and
+                    # a later one that hands the name the records' caller binds again, each its own argument
+                    keep_p.append(pp);kept_labels.append(lab)
+                    ALSO_USED.append('53')
                 elif absent in alist and OPTIONAL_PARAMETER.search(pp) and not declares_again(body,lab):
                     # entry 13's channel in a mock: one function with an optional parameter serves a place that
                     # hands a value and a place that hands nothing; the walk's copy for the place that hands
@@ -1851,6 +1864,9 @@ def e41(text,walk=None):
             raise SystemExit('entry 41: the @Sendable function of a family is called outside every @Sendable function')
         ALSO_USED.append('41')
     return text
+# one mock's family is read from that mock alone: two mocks in one file may each declare a function of one name in
+# another family, and pooling their declarations and calls refused pairs whose every mock keeps its families apart
+e41=per_mock(e41)
 
 def e50(text,walk):
     # entry 50 (proposed 2026-11-30, the lead numbers it): the walk's function on a cycle declares a parameter whose
@@ -2020,7 +2036,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '53']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))

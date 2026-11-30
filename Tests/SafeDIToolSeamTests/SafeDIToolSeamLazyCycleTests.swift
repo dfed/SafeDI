@@ -742,10 +742,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreeBuildsTypeTakingCycleParameterAlongTwoRoutes() async {
 		// The seam `Root` builds `T` and `C`, each of which builds the other: `T` is built in line beneath `Root` and beneath
 		// `Root`'s `C`, and beneath `Root`'s `T` the `C` that builds `T` again closes the cycle on it, passing its `theme` to
-		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The seam's place graph holds one
-		// level of `T` for both routes, whose functions could take different parameters, so the walk of its tree judges it
-		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`): `C`'s `theme` is dropped on
-		// both, and reported once.
+		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The value the tier omits is a
+		// parameter of `T`'s builder function, so the walk of the seam's tree judges it
+		// (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`): `C`'s `theme` is dropped on both routes, and
+		// reported once.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.tierOmissionError(provider: "C", fixtures)
 		}) {

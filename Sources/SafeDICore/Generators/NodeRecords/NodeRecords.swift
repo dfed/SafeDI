@@ -887,7 +887,7 @@ struct NodeRecords: Sendable {
 			}
 			stack.removeLast()
 			isOnPath[Int(top.variant)] = false
-			if holdsCycle, top.variant != 0 {
+			if holdsCycle, top.variant != world.rootVariant {
 				cycleIdentitiesOnPathByType[world.scope(of: world.declaration(of: top.variant)).concreteTypeID]?.removeLast()
 			}
 			twins.leave(world.declaration(of: top.variant))
@@ -925,8 +925,9 @@ struct NodeRecords: Sendable {
 		// The per-type plan writes one function per variant whichever property builds it, as the tree does in a world built
 		// two ways and as the shared variant's function is (approved difference 24). Any other world where a call closes a
 		// cycle on a type re-entered as another property keeps the release's code: today's tree can write a function for
-		// the inner property there, and no check short of writing the tree tells where it does.
-		guard !reentersTypeAsAnotherProperty || isBuiltTwoWays || sharedAcrossFamilies != nil else {
+		// the inner property there, and no check short of writing the tree tells where it does. A mock's world keeps its
+		// tree for a type opened in both families (above), so its records lay the root out as the tree writes it.
+		guard !reentersTypeAsAnotherProperty || isBuiltTwoWays || sharedAcrossFamilies != nil || world.isMockWorld else {
 			throw NodeRecordRefusal.cycleReentersTypeAsAnotherProperty
 		}
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.

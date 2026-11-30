@@ -3953,6 +3953,21 @@ extension GraphFuzzerOracle {
 			probes: storingFixture.differentialValueProbes(generatedFiles: featureFiles),
 			samples: storingFixture.placeInFillInnerScreenSamples,
 			judgesRetention: judgesRetention,
+			creationOrderScope: publicMockCreationOrderScope(of: runs.fixture),
+		)
+	}
+
+	/// The instances whose creation order a `generateMockPublic` graph's comparison judges: a mock builds a dependency its
+	/// type receives after the type's own children (A2), and a public mock builds the child whose subtree reaches a hole's
+	/// fill after its other children (A3), both as 2.4.4 does, so the order leaves out what each class receives and what
+	/// moves with a fill (`DifferentialValueCreationOrderScope`, `DifferentialValueHoleFills`).
+	static func publicMockCreationOrderScope(of fixture: GraphFuzzerFixture) -> DifferentialValueCreationOrderScope {
+		let types = GraphFuzzerPublicMockDraw.DeclaredTypes(of: fixture)
+		return DifferentialValueCreationOrderScope(
+			labelsNotBuiltByTypeName: types.declarations.mapValues { declaration in
+				Set(declaration.properties.filter { $0.attribute.hasPrefix("@Received") }.map(\.label))
+			},
+			holeFills: holeFills(of: fixture, holderTypeNames: Set(types.declarations.filter { $0.value.arguments.contains("generateMock: .public") }.keys)),
 		)
 	}
 

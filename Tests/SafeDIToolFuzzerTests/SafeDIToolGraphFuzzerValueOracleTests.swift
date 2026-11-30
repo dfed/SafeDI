@@ -530,6 +530,29 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_leavesOutOnlyTheLazyInstanceACycleOfBuildersReceives_whenAnotherLazyInstanceIsReceivedOutsideTheCycle() {
+		// `S1_T3` and `S1_T2` build each other through instantiators, and `S1_T2` receives the root's lazy `S1_T5`; the
+		// leaf, in no cycle, receives the root's lazy `S1_Other`.
+		let fixture = Self.fixture([
+			Self.type("S1_Root", arguments: "isRoot: true", properties: [
+				"@Instantiated let lazyT5: LazilyInstantiated<S1_T5>",
+				"@Instantiated let t3Builder: Instantiator<S1_T3>",
+				"@Instantiated let lazyOther: LazilyInstantiated<S1_Other>",
+				"@Instantiated let leaf: S1_Leaf",
+			]),
+			Self.type("S1_T3", properties: ["@Instantiated let t2Builder: Instantiator<S1_T2>"]),
+			Self.type("S1_T2", properties: ["@Instantiated let t3Builder: Instantiator<S1_T3>", "@Received let lazyT5: S1_T5"]),
+			Self.type("S1_T5", properties: []),
+			Self.type("S1_Other", properties: []),
+			Self.type("S1_Leaf", properties: ["@Received let lazyOther: S1_Other"]),
+		])
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:], storingFixture: fixture)
+
+		#expect(plan.lazyInstanceTypeNamesReadInBuilderCycles == ["S1_T5"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func plan_skipsMockTakingRequiredParameter_whenTheHarnessHasNoSampleOfIt() async throws {
 		// No type of the graph fulfills the forwarded existential.
 		let fixture = Self.fixture([
@@ -1386,6 +1409,52 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportRecordsMockOrder_whenRecordsMockBuildsSiblingsInAnotherOrderThanTreeMock() async throws {
+		// The tree's mock, 2.4.4's, builds `screen` before `panel`; the mock laid out from node records builds `panel` first.
+		let treeRuns = try await Self.valueOracleToolRuns(of: Self.rootOfTwoLeavesFixture)
+		let valueOracle = try #require(treeRuns.valueOracle)
+		let treeOutcome = try #require(valueOracle.outcome)
+		let runs = try GraphFuzzerToolRuns(
+			fixture: treeRuns.fixture,
+			firstOutcome: treeRuns.firstOutcome,
+			secondOutcome: treeRuns.firstOutcome,
+			valueOracle: GraphFuzzerValueOracleRun(plan: valueOracle.plan, outcome: Self.swappingLines(containing: "let panel = ", and: "let screen = ", inFile: "S1_Root+SafeDIMock.swift", of: treeOutcome), treeOutcome: treeOutcome),
+		)
+
+		let failures = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1])
+		let failure = try #require(failures.first { $0.kind == .recordsMockBuildsOtherwiseThanTreeMock })
+
+		// Each probe of the mock, the override oracle's too, builds the two in the other order.
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Root.mock()` at creation order:
+			  feature:     creation order: <3> <2> <1>
+			  known right: creation order: <2> <3> <1>
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: .init(panel: sentinel))` at creation order:
+			  feature:     creation order: <3> <2> <1>
+			  known right: creation order: <2> <3> <1>
+			""",
+			"""
+			probe `S1_Root.mock(safeDIOverrides: every field at every depth)` at creation order:
+			  feature:     creation order: <3> <2> <1>
+			  known right: creation order: <2> <3> <1>
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mockOrderGraph_isNil_whenRecordsMocksEqualTreeMocks() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.rootOfTwoLeavesFixture)
+		let valueOracle = try #require(runs.valueOracle)
+
+		#expect(GraphFuzzerValueOracleRun(plan: valueOracle.plan, outcome: valueOracle.outcome, treeOutcome: valueOracle.outcome).mockOrderGraph == nil)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueComparisons_reportOtherValues_whenNestedFieldIsReadFromAnotherParentsConfiguration() async throws {
 		// The `first` beneath `panel` reads the field of `screen`'s configuration: its own field's builder is never called,
 		// and the other's is called twice. No single override of the root's own fields shows it.
@@ -2184,6 +2253,16 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Token", properties: []),
 	])
 
+	/// A root that builds two leaves, `screen` and `panel`, which its mock builds in that order, each class storing a
+	/// creation stamp (`DifferentialValueCreationStamp`).
+	private static let rootOfTwoLeavesFixture = fixture([
+		DifferentialValueCreationStamp.counterDeclaration(named: "S1_Stamp") + "\n" + [
+			type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen", "@Instantiated let panel: S1_Panel"]),
+			type("S1_Screen", properties: []),
+			type("S1_Panel", properties: []),
+		].map { $0.replacingOccurrences(of: ": Instantiable {\n", with: ": Instantiable {\n\t\(DifferentialValueCreationStamp.property(counterNamed: "S1_Stamp"))\n") }.joined(separator: "\n"),
+	])
+
 	/// A root whose `screen` and `panel` each build a `detail`, which builds `pair`, whose `first` and `second` are of one
 	/// type: one configuration type under two parents, three levels of configuration, and two fields a swap would
 	/// confuse.
@@ -2484,6 +2563,18 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 				}
 			}
 		}
+	}
+
+	/// `outcome` with the two lines of its generated file `fileName` that contain `first` and `second` swapped.
+	private static func swappingLines(containing first: String, and second: String, inFile fileName: String, of outcome: GraphFuzzerToolOutcome) throws -> GraphFuzzerToolOutcome {
+		guard case let .accepted(files, warnings) = outcome else { throw ValueOracleTestError.graphRejected("\(outcome)") }
+		var lines = try #require(files[fileName]).components(separatedBy: "\n")
+		let firstIndex = try #require(lines.firstIndex { $0.contains(first) }, "\(lines)")
+		let secondIndex = try #require(lines.firstIndex { $0.contains(second) }, "\(lines)")
+		lines.swapAt(firstIndex, secondIndex)
+		var editedFiles = files
+		editedFiles[fileName] = lines.joined(separator: "\n")
+		return .accepted(generatedFiles: editedFiles, warnings: warnings)
 	}
 
 	/// The generated file `fileName` of `outcome`, which the tool accepted.
