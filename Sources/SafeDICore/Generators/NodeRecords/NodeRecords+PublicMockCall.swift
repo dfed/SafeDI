@@ -243,6 +243,7 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
+		wrapperArgumentNames: [Property: String] = [:],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children _: [GeneratedCode],
@@ -301,6 +302,12 @@ extension NodeRecords {
 			// by label alone (`MockLowering.Walk.publicMockCallNode`): a type match would miss an argument spelled
 			// `@escaping`, which the leaf's property is not.
 			if let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) {
+				// A wrapper `mock()` binds around a value it takes is passed by the name it binds it under, as the walk passes it
+				// (`mockNamesReadApart(in:)`).
+				if let name = wrapperArgumentNames[dependency.property] {
+					arguments.append(PlaceRead(argumentLabel: calledArgument.label, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name)))
+					continue
+				}
 				// A receive the call's function binds again under its label (a label the mock root names apart) reads that
 				// binding, as the walk passes it; any other receive only if available reads what the callers hand the variant.
 				let source = dependency.source == .received(onlyIfAvailable: true) && !receivesBoundAgain.contains(where: { $0.property == dependency.property })
