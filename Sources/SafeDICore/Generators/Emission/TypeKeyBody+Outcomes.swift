@@ -31,6 +31,13 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
+		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
+			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
+			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none. A
+			// function no call provides the label reads none either, though a body its calls are made in hides a
+			// declaration where the function is declared. Production keeps the look-up below
+			// (`hidesDeclarationsAboveLaterOnes`).
+			.none
 		} else {
 			// A function that captures its read, or reads none, sees the declarations of the body that declares it
 			// (`computePlacement`) before its own: the root's, or, as the path key nests a loop's, a function's. One that
@@ -262,6 +269,10 @@ extension TypeKeyLayout {
 		// The labels a rename in each class reads, which the class takes as their declarations type them, so that the
 		// rename reads the type the path key binds it from. A cycle parameter is typed as the path key types it, optional
 		// where nothing requires it, whatever reads it.
+		// The closures below read these copies, not `self`: a closure in a mutating function copies the whole layout each
+		// time it is made.
+		let bodies = bodies
+		let requiredReads = requiredReads
 		let labelsReadByRenames = membersByClass.map { members in
 			Set(members.flatMap { member in
 				bodies[member].statements.compactMap { statement -> String? in
@@ -321,10 +332,15 @@ extension TypeKeyLayout {
 
 	/// The parameter labeled `label` of the variant of the per-type plan among the members of class `owner`, if any.
 	func variantParameter(labeled label: String, inClass owner: Int) -> Property? {
-		membersByClass[owner].lazy
-			.filter { variantBodies.contains($0) }
-			.compactMap { self.bodies[$0].cycleParameters.first(where: { $0.label == label }) }
-			.first
+		// A loop, not a lazy chain, whose closures would copy the whole layout.
+		for member in membersByClass[owner] where variantBodies.contains(member) {
+			if let parameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
+				return parameter
+			} else {
+				continue
+			}
+		}
+		return nil
 	}
 
 	/// The parameter type that takes each of `types`, `nil` for a call that passes `nil`; `nil` where none does.

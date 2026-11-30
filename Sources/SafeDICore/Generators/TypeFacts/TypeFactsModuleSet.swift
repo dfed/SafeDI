@@ -35,8 +35,9 @@
 /// `ScopeRecord`, which every view reads with no translation, and the rows of the declarations several roots reach,
 /// shared, come behind this API in later steps, which change no reader.
 ///
-/// It holds each world it was built with, and the record of each root, for as long as its owner keeps it: the
-/// production set lives as long as the module's dependency trees (`DependencyTreeGenerator.DependencyTrees`).
+/// It holds each world it was built to keep, and the record of each root, for as long as its owner keeps it: the
+/// production set lives as long as the module's dependency trees (`DependencyTreeGenerator.DependencyTrees`). A world only
+/// the step that builds it reads is not kept (`Builder.build(rootedAt:forMockGeneration:walk:keeps:)`).
 struct TypeFactsModuleSet: Sendable {
 	/// What the set holds of one root in one mode.
 	struct View: Sendable {
@@ -76,9 +77,11 @@ struct TypeFactsModuleSet: Sendable {
 
 		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
 		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
-		/// to build it, is handed to the world rather than walked again.
+		/// to build it, is handed to the world rather than walked again. The set keeps the world only where `keeps` holds:
+		/// a world no step after the caller's reads is released with the caller's view, as each root finishes, so a module
+		/// of many roots never holds every finished root's world at once.
 		@discardableResult
-		mutating func build(rootedAt scope: ConstructionScope, forMockGeneration: Bool, walk: TypeFactsWalk? = nil) -> View {
+		mutating func build(rootedAt scope: ConstructionScope, forMockGeneration: Bool, walk: TypeFactsWalk? = nil, keeps: Bool = true) -> View {
 			let key = Key(scope: scope, forMockGeneration: forMockGeneration)
 			if let entry = viewsByRoot[key] {
 				return entry.view
@@ -90,13 +93,16 @@ struct TypeFactsModuleSet: Sendable {
 				seeds: nil,
 				recordFacts: &recordFacts,
 			))
-			viewsByRoot[key] = Entry(record: scope.identity, view: view)
+			if keeps {
+				viewsByRoot[key] = Entry(record: scope.identity, view: view)
+			}
 			return view
 		}
 
 		/// The set, which takes no more worlds.
 		func frozen() -> TypeFactsModuleSet {
-			TypeFactsModuleSet(viewsByRoot: viewsByRoot)
+			NodeRecordsObservation.heldWorldsObserver?(viewsByRoot.count)
+			return TypeFactsModuleSet(viewsByRoot: viewsByRoot)
 		}
 
 		private var viewsByRoot = [Key: Entry]()

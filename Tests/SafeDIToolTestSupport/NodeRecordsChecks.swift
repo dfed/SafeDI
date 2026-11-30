@@ -30,7 +30,8 @@ import Testing
 /// `Scripts/node-records-approved-differences.py` tallies. Where `SAFEDI_NODE_RECORDS_LAY_OUT` is `1`, every production
 /// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
 /// mock root, and where `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` is `1`, a module's mock worlds share the rows of their
-/// shared graph (`NodeRecordsObservation.sharesMockWorlds`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
+/// shared graph (`NodeRecordsObservation.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
+/// mocks call their types' homes (`MockBuilderHomesObservation.writesHomes`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
 /// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
 /// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
@@ -63,6 +64,13 @@ enum NodeRecordsChecks {
 		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
 	}
 
+	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockBuilderHomesObservation.writesHomes`): a
+	/// test said so, or `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, as `laysOutRoots` says of laying out. With the other three
+	/// switches it runs a suite with mocks in their end state: laid out, worlds shared, filled calls recorded, homes written.
+	static var writesHomes: Bool {
+		MockBuilderHomesObservation.writesHomes || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_WRITES_HOMES"] == "1"
+	}
+
 	/// Whether the runs inside make the records of filled calls, whatever the sweep's switch says: set by a test whose
 	/// subject is the tree's work on a filled call, which a root laid out from records does not do.
 	@TaskLocal static var pinnedRecordsFilledCalls: Bool?
@@ -83,6 +91,7 @@ enum NodeRecordsChecks {
 		let laysOutRoots = laysOutRoots
 		let laysOutMockRoots = laysOutMockRoots
 		let sharesMockWorlds = sharesMockWorlds
+		let writesHomes = writesHomes
 		let enclosingObserver = NodeRecordsObservation.observer
 		let enclosingSeamCallObserver = SeamCallRecordObservation.observer
 		// What the tree writes of each filled call's functions and closure arguments, and what node records spell of them,
@@ -199,18 +208,14 @@ enum NodeRecordsChecks {
 		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
 			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
 				guard assemblesPlacesFromFacts else {
-					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) {
-							try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
-						}
-					}
+					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+					} }
 				}
 				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) {
-							try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
-						}
-					}
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+					} }
 				}
 			}
 		} }

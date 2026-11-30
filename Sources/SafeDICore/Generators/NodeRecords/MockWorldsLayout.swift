@@ -48,7 +48,7 @@ extension MockWorldsSharing {
 
 	/// Of `leftOut`, worlds of `worlds`, whether each has its own home under `rows`: its mocked type has exactly one row the
 	/// module's homes decide a home for (`homeDecisions(rows:shared:indexByMockedType:isDeclaredInModule:)`, the count
-	/// `MockHomes` keeps a home by), its root may call that home (`MockLowering.mayCallOwnHome(capturing:homeAttributes:of:)`),
+	/// `MockHomes` keeps a home by), its root may call that home (`MockLowering.mayCallOwnHome(capturing:takesOnlyItsConfiguration:homeAttributes:of:)`),
 	/// and the home's row gives the root's surface (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`). Whether the
 	/// pass of rows spells the home's text is not asked here: `MockHomes` decides it over the final rows, and a root whose
 	/// home it does not spell is lowered from its world built whole (`cleanWorld(ofMockedType:homes:)`).
@@ -63,7 +63,7 @@ extension MockWorldsSharing {
 		let configurations = MockWorldsConfigurationRecords(rows: rows)
 		return leftOut.map { world in
 			guard let instantiable = worlds[world].level?.instantiable, let homeRows = homeRowsByType[instantiable.concreteInstantiable], homeRows.count == 1, let homeRow = homeRows.first, case let .home(home) = decisions[Int(homeRow)] else { return false }
-			return MockLowering.mayCallOwnHome(capturing: home.capturedParameters.count, homeAttributes: home.mockAttributes, of: instantiable) && configurations.ownHomeSurface(ofRow: homeRow) != nil
+			return MockLowering.mayCallOwnHome(capturing: home.capturedParameters.count, takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName], homeAttributes: home.mockAttributes, of: instantiable) && configurations.ownHomeSurface(ofRow: homeRow) != nil
 		}
 	}
 
@@ -141,7 +141,7 @@ extension MockWorldsSharing {
 
 extension MockLowering {
 	/// Whether the mock of `instantiable`, whose tree `root` leaves unbuilt and which is named `names`, is one call of its
-	/// own type's home wherever the module's rows give that type a home it may call (`mayCallOwnHome(capturing:homeAttributes:of:)`) and its
+	/// own type's home wherever the module's rows give that type a home it may call (`mayCallOwnHome(capturing:takesOnlyItsConfiguration:homeAttributes:of:)`) and its
 	/// world's actor fold reads no field of a configuration of the `Sendable` form beneath an actor: its `mock()` takes and
 	/// binds nothing beside its overrides (`NodeRecords`' own-home statements). What the root's lowering reads to call its
 	/// home and what the mock worlds' pre-pass reads to leave the root's world out of the rows
@@ -151,7 +151,7 @@ extension MockLowering {
 		let signature = root.signature
 		// A type with no dependencies and no default-valued parameter is one call of its construction, never of a home.
 		guard !(instantiable.dependencies.isEmpty && (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false),
-		      signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, signature.placeOnlyBuilderDeclarations.isEmpty,
+		      signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, signature.placeOnlyBuilderDeclarations.isEmpty, signature.filledCallBuilderDeclarations.isEmpty,
 		      !sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
 		else { return false }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
@@ -161,9 +161,11 @@ extension MockLowering {
 	}
 
 	/// Whether the mock of `instantiable` may call its own type's home, which captures `capturedCount` labels and spells
-	/// `homeAttributes`: the home takes nothing it captures, and the two spell attributes a call between them allows
+	/// `homeAttributes`: the home takes nothing it captures, its row's function takes its configuration and nothing else of
+	/// its own (`takesOnlyItsConfiguration`; a row laid out where a type above passes it values takes those too, which the
+	/// call would hand nothing for), and the two spell attributes a call between them allows
 	/// (`MockHomes.may(callFromAttributes:homeAttributes:)`).
-	static func mayCallOwnHome(capturing capturedCount: Int, homeAttributes: String, of instantiable: Instantiable) -> Bool {
-		capturedCount == 0 && MockHomes.may(callFromAttributes: instantiable.mockAttributes, homeAttributes: homeAttributes)
+	static func mayCallOwnHome(capturing capturedCount: Int, takesOnlyItsConfiguration: Bool, homeAttributes: String, of instantiable: Instantiable) -> Bool {
+		capturedCount == 0 && takesOnlyItsConfiguration && MockHomes.may(callFromAttributes: instantiable.mockAttributes, homeAttributes: homeAttributes)
 	}
 }

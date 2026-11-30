@@ -115,6 +115,7 @@ extension TypeKeyLayout {
 	private mutating func slot(naming name: String, role: SlotRole) -> String {
 		slotNames.append(name)
 		slotRoles.append(role)
+		guard spellsNamesAsSlots else { return name }
 		return NameSlots.slot(slotNames.count - 1)
 	}
 
@@ -204,7 +205,7 @@ extension TypeKeyLayout {
 			declaresFunctionInside.insert(site.owner)
 		}
 		for owner in classesByDepth {
-			let row = declaresFunctionInside.contains(owner) ? nil : representative(of: owner)?.row
+			let row = !spellsNamesAsSlots || declaresFunctionInside.contains(owner) ? nil : representative(of: owner)?.row
 			let key = row.map { RowTextKey(row: $0, isSendable: isDecorated[owner], parameters: parameterSignature(ofClass: owner)) }
 			if let key, rowsSpelledElsewhere.contains(key.row) {
 				// Another layout spells the row's function; this one names what its slots name (`RowReference`).
@@ -233,6 +234,7 @@ extension TypeKeyLayout {
 			leafDescendantFunctionCode.append(.text(NameSlots.rowReference(rowReferences.count)))
 			rowReferences.append(reference)
 		}
+		guard spellsNamesAsSlots else { return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode) }
 		return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode).map { statements in
 			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
 		}
@@ -242,7 +244,7 @@ extension TypeKeyLayout {
 	/// spelled.
 	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
 		guard let representative = representative(of: owner),
-		      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
 		else { return nil }
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
@@ -275,11 +277,6 @@ extension TypeKeyLayout {
 			}
 			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)
-		}
-		// A seam call that makes a member of a loop of builders again ends its statements with its guard line, after the
-		// rebindings (`NodeRecords.seamCallRecord`); every member of the class has it, which the class's key holds.
-		if let leadingStatement = representative.leadingStatement {
-			body.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
 		var builderBody = BuilderBody(statements: body)
 		builderBody.alwaysWritesReturn = representative.functionAlwaysWritesReturn

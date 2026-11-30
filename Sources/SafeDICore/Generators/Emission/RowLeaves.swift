@@ -128,6 +128,9 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		// A leaf descendant whose class starts as a leaf's class does could share that leaf's class in the world built whole,
+		// which can take as a parameter what the leaf reads from the root: the pass names the two apart.
+		let headersOfLeaves = Set(passClassesOfLeaves.compactMap { classes[$0].header })
 		var descendantByPassClass = [Int: Int]()
 		classPositions = []
 		leafDescendants = []
@@ -162,7 +165,7 @@ extension TypeKeyLayout {
 					position += 1
 					continue
 				}
-				guard prelaidClass.row != nil, prelaidClass.header.map(headersOfReadBodies.contains) != true, prelaidClass.row.map(rowsOfLeaves.contains) != true else {
+				guard prelaidClass.row != nil, prelaidClass.header.map({ headersOfReadBodies.contains($0) || headersOfLeaves.contains($0) }) != true, prelaidClass.row.map(rowsOfLeaves.contains) != true else {
 					// A leaf met beneath another is walked too: two leaves of one row would each declare its function.
 					var walked: Int? = passClass
 					while let next = walked {
@@ -188,7 +191,8 @@ extension TypeKeyLayout {
 
 	/// `rowsToWalk` with every row the layout that walks them would find to walk too, said of the pass’s classes: a walked
 	/// row’s body is read, so its class’s header joins the headers of read bodies and the rows it calls become leaves, and
-	/// a leaf whose class or whose descendants meet a read header or another leaf’s row is walked in turn. The world’s own
+	/// a leaf whose class or whose descendants meet a read header or another leaf’s row is walked in turn, as is a leaf
+	/// whose descendant meets a leaf’s header. The world’s own
 	/// classes can still tell a later layout of another row to walk, which walks it then.
 	static func closingRowsToWalk(_ rowsToWalk: Set<Int32>, walkedPassClasses: [Int], passClassesOfLeaves: [Int], headersOfReadBodies: Set<StructuralKeyParts.Part>, classes: [PrelaidClass], readsRowAsCall: (Int32) -> Bool) -> Set<Int32> {
 		var walked = rowsToWalk
@@ -224,6 +228,7 @@ extension TypeKeyLayout {
 				}
 				leavesToCheck.append(leaf)
 			}
+			let headersOfLeaves = Set(leavesToCheck.compactMap { classes[$0].header })
 			var reached = Set<Int>()
 			for leaf in leavesToCheck {
 				var beneath = classes[leaf].calleeClasses.compactMap(\.self).map { (passClass: $0, parent: leaf) }
@@ -233,7 +238,7 @@ extension TypeKeyLayout {
 					parentByPassClass[passClass] = parent
 					let descendant = classes[passClass]
 					guard descendant.row.map(readsRowAsCall) != true else { continue }
-					guard descendant.row != nil, descendant.header.map(headers.contains) != true, descendant.row.map({ walked.contains($0) || rowsOfLeaves.contains($0) }) != true else {
+					guard descendant.row != nil, descendant.header.map({ headers.contains($0) || headersOfLeaves.contains($0) }) != true, descendant.row.map({ walked.contains($0) || rowsOfLeaves.contains($0) }) != true else {
 						var chain: Int? = passClass
 						while let next = chain {
 							newlyWalked.append(next)

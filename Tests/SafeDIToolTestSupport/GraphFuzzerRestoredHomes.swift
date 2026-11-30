@@ -216,7 +216,9 @@ enum GraphFuzzerRestoredHomes {
 			let order: [[String]]
 			let calls: [String]
 			let homes: [String: MockHomeClaims.Home]
-			if world.skip != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
+			// A `mock()` that is one call of its own type's home claims nothing more (`callsOwnHome`): the home's body is
+			// written out as the `mock()`'s, as for a world that recorded no claims.
+			if world.skip != true, world.callsOwnHome != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
 				(order, calls, homes) = (worldOrder, worldCalls, worldHomes)
 			} else if let ownHome = try ownHomeInlined(body, declared: declared) {
 				(body, order, calls, homes) = ownHome

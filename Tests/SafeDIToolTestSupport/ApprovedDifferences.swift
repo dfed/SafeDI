@@ -45,10 +45,13 @@ enum ApprovedDifferences {
 	static let all: [ApprovedDifference] = [
 		ApprovedDifference(entry: 43, name: "a mock row's function copied for a second call", rewrite: RowCopyRewrite.rewritten),
 		ApprovedDifference(entry: 51, name: "a @Sendable function hoisted out of its one @Sendable caller", rewrite: SendableCalleeNestingRewrite.rewritten),
+		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "a filled call’s root laid out by the type key", rewrite: FilledCallFunctionsRewrite.rewritten),
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 52, name: "a rename laid out by type", rewrite: RenameByTypeRewrite.rewritten),
+		ApprovedDifference(entry: 55, name: "an inner builder declared apart where the tree shadows it", rewrite: ShadowedBuilderRewrite.rewritten),
+		ApprovedDifference(entry: 56, name: "a function reused where the tree nests a fresh copy", rewrite: ReusedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 42, name: "the functions of a cycle's members side by side", rewrite: NestedCycleFunctionRewrite.rewritten),
 	]
@@ -66,6 +69,41 @@ enum ApprovedDifferences {
 		}
 		guard text == treeText else { return nil }
 		return (text, entries)
+	}
+}
+
+/// Entry 58, a function the tree names apart written under its own name (lead, 2026-11-30; entry 29 retired). Where
+/// another body nests a function `__safeDI_<label>`, the tree names a function of that label `__safeDI_<label>_`; the
+/// type key writes `__safeDI_<label>` for both and relies on Swift's scopes, where a nested function hides an outer one
+/// of its name. The rewrite resolves each reference to the declaration nearest it, as Swift does, and gives a declaration
+/// the tree's name where the tree declares a function of that name on the line the declaration spells, and the records'
+/// text declares nothing of it: the new name is one no other declaration has, so every reference reads what it read.
+enum OwnNameRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		let declaredNames = Set(nodeRecordsText.components(separatedBy: "\n").compactMap(FlattenedFunctionText.declaredName(in:)))
+		let treeLines = Set(treeText.components(separatedBy: "\n"))
+		var lines = RenameByTypeRewrite.withEachDeclarationNamedApart(nodeRecordsText).components(separatedBy: "\n")
+		var renames = [(declaration: String, name: String)]()
+		for line in lines {
+			guard let declaration = FlattenedFunctionText.declaredName(in: line), let marker = declaration.range(of: declarationMarker) else { continue }
+			let name = String(declaration[..<marker.lowerBound]) + "_"
+			guard !declaredNames.contains(name), treeLines.contains(withoutDeclarationMarkers(line.replacingOccurrences(of: declaration + "(", with: name + "("))) else { continue }
+			renames.append((declaration, name))
+		}
+		guard !renames.isEmpty else { return nil }
+		for index in lines.indices {
+			lines[index] = withoutDeclarationMarkers(renames.reduce(lines[index]) { line, rename in
+				line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + rename.declaration + "(?![A-Za-z0-9_])", with: rename.name, options: .regularExpression)
+			})
+		}
+		return lines.joined(separator: "\n")
+	}
+
+	/// What `RenameByTypeRewrite.withEachDeclarationNamedApart` appends to a name, before the declaration's number.
+	private static let declarationMarker = "__declaration"
+
+	private static func withoutDeclarationMarkers(_ line: String) -> String {
+		line.replacingOccurrences(of: declarationMarker + "[0-9]+(?![A-Za-z0-9_])", with: "", options: .regularExpression)
 	}
 }
 
@@ -760,6 +798,97 @@ enum FilledCallFunctionsRewrite {
 /// records' text is the tree's but for where it declares its functions, what they take and what they are named. A root
 /// the type key lays out so may also share one function among properties of one type (entry 28) and pass `nil` to the
 /// function of a read received only if available (entry 13), which the tree's layout leaves no text to rewrite first.
+/// Entry 55, an inner builder declared apart (lead, 2026-11-30). Where the tree nests a builder's function inside the
+/// function of another builder of the same name, which it shadows, node records declare one of the two, at the root or
+/// in a nearer body, under the name a claim of a taken name tells apart with a trailing underscore. The rewrite applies
+/// only to a text that declares such a name, where the tree's text declares the name without the underscore more than
+/// once and the name itself never, and returns the tree's text where the two texts declare the same functions once each
+/// is named for its body (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`).
+enum ShadowedBuilderRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard declaresANameApartThatTheTreeShadows(nodeRecordsText, treeText: treeText),
+		      RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText)
+		else { return nil }
+		return treeText
+	}
+
+	/// Whether the records' text declares a function `name_` where the tree's text declares no `name_` and declares `name`
+	/// in two bodies or more.
+	static func declaresANameApartThatTheTreeShadows(_ nodeRecordsText: String, treeText: String) -> Bool {
+		var treeDeclarations = [String: Int]()
+		for name in treeText.components(separatedBy: "\n").compactMap(FlattenedFunctionText.declaredName(in:)) {
+			treeDeclarations[name, default: 0] += 1
+		}
+		return nodeRecordsText.components(separatedBy: "\n").contains { line in
+			guard let name = FlattenedFunctionText.declaredName(in: line), name.hasSuffix("_"), treeDeclarations[name] == nil else { return false }
+			return treeDeclarations[String(name.dropLast()), default: 0] > 1
+		}
+	}
+}
+
+/// Entry 56, a function reused where the tree nests a fresh copy (lead, 2026-11-30). Where the tree writes a fresh
+/// nested function for a place it enters again, node records call a function they declare already, the enclosing one or
+/// another of the same body, under whatever name it has. The records' function builds the same value in the same order
+/// (2.4.5's values and creation order match on the seeds that ship one), and in a graph generate refuses only the
+/// observer sees the difference. The rewrite applies only to a text that is the tree's text with some of its functions
+/// left out, each function it keeps declared where the tree declares it, and returns the tree's text where the two
+/// texts declare the same functions once each is named for its body
+/// (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`).
+enum ReusedFunctionRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard leavesOutFunctionsTheTreeDeclares(nodeRecordsText, treeText: treeText),
+		      RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText)
+		else { return nil }
+		return treeText
+	}
+
+	/// Whether the records' text is the tree's with some of its functions left out: a call the tree makes of a fresh copy
+	/// the records make of a function they declare already, the enclosing one or another. Each function the records declare
+	/// is declared where the tree declares it, in the body of the same functions and between the same lines, and every
+	/// other line is the tree's but for which function it names.
+	static func leavesOutFunctionsTheTreeDeclares(_ nodeRecordsText: String, treeText: String) -> Bool {
+		let leftOut = Set(declarationPaths(in: treeText)).subtracting(declarationPaths(in: nodeRecordsText))
+		guard !leftOut.isEmpty else { return false }
+		return outline(of: nodeRecordsText, leavingOut: []) == outline(of: treeText, leavingOut: leftOut)
+	}
+
+	/// The path of each function `text` declares, in order: the names of the functions that hold it and its own name, and
+	/// whether it is the `@Sendable` copy.
+	private static func declarationPaths(in text: String) -> [String] {
+		outline(of: text, leavingOut: []).filter { $0.hasPrefix(declarationMark) }
+	}
+
+	/// `text`'s lines, each function declaration written as its path and every other line with each generated name written
+	/// alike, without the functions whose path is in `leavingOut`.
+	private static func outline(of text: String, leavingOut: Set<String>) -> [String] {
+		var outline = [String]()
+		var holders = [(indentation: Int, name: String)]()
+		var leftOutClose: String?
+		for line in text.components(separatedBy: "\n") {
+			if let close = leftOutClose {
+				if line == close {
+					leftOutClose = nil
+				}
+			} else if let name = FlattenedFunctionText.declaredName(in: line) {
+				let indentation = line.prefix { $0 == " " }.count
+				holders.removeAll { $0.indentation >= indentation }
+				let path = declarationMark + (holders.map(\.name) + [name]).joined(separator: "/") + (line.contains("@Sendable ") ? " @Sendable" : "")
+				if leavingOut.contains(path) {
+					leftOutClose = String(repeating: " ", count: indentation) + "}"
+				} else {
+					holders.append((indentation, name))
+					outline.append(path)
+				}
+			} else {
+				outline.append(line.replacingOccurrences(of: "__safeDI_[A-Za-z0-9_]*", with: "__safeDI_", options: .regularExpression))
+			}
+		}
+		return outline
+	}
+
+	private static let declarationMark = "func "
+}
+
 enum RenameByTypeRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		guard bindsARenameFromAParameter(nodeRecordsText), declaresTheTreesFunctions(nodeRecordsText, treeText: treeText) else { return nil }
@@ -780,40 +909,42 @@ enum RenameByTypeRewrite {
 
 	/// `text`'s distinct functions and remainder with each function named for what it declares, so that functions of one
 	/// body are one, as properties of one type share the first property's function (entry 28) where the type key lays the
-	/// root out: names are given in `rounds` rounds, each from the bodies as the last round named them.
+	/// root out. Every function starts with one name, and each of `rounds` rounds names a function for its bodies as the last
+	/// round named the functions they call; a name that came from the text's own spelling would stay in the name of a
+	/// function that calls itself, or two that call each other, whatever the rounds.
 	static func namedByContent(_ text: FlattenedFunctionText, rounds: Int) -> (functions: [[String]], remainder: [String]) {
-		var functions = text.functions
-		var remainder = text.remainder
-		for _ in 0..<rounds {
-			let names = functions.compactMap { $0.first.flatMap(FlattenedFunctionText.declaredName(in:)) }
-			guard names.count == functions.count else { break }
-			// A name declared again in another scope, or as the `@Sendable` copy, is named for every body it declares.
-			var keysByName = [String: Set<[String]>]()
-			for index in functions.indices {
-				let declaration = functions[index][0].replacingOccurrences(of: "@Sendable nonisolated ", with: "").replacingOccurrences(of: "func " + names[index] + "(", with: "func (")
-				keysByName[names[index], default: []].insert([declaration] + functions[index].dropFirst())
+		let names = text.functions.compactMap { $0.first.flatMap(FlattenedFunctionText.declaredName(in:)) }
+		guard names.count == text.functions.count else { return (text.functions, text.remainder) }
+		// A name declared again in another scope, or as the `@Sendable` copy, is named for every body it declares.
+		let bodies = text.functions.indices.map { index in
+			[text.functions[index][0].replacingOccurrences(of: "@Sendable nonisolated ", with: "").replacingOccurrences(of: "func " + names[index] + "(", with: "func (")] + text.functions[index].dropFirst()
+		}
+		var nameByOld = Dictionary(names.map { ($0, "__content") }, uniquingKeysWith: { first, _ in first })
+		func renamed(_ line: String) -> String {
+			nameByOld.sorted { $0.key.count > $1.key.count }.reduce(line) { line, renaming in
+				line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + renaming.key + "(?![A-Za-z0-9_])", with: renaming.value, options: .regularExpression)
 			}
-			var nameByOld = [String: String]()
+		}
+		for _ in 0..<rounds {
+			var keysByName = [String: Set<[String]>]()
+			for index in bodies.indices {
+				keysByName[names[index], default: []].insert(bodies[index].map(renamed))
+			}
+			var next = [String: String]()
 			for (name, keys) in keysByName {
 				var hash: UInt64 = 14_695_981_039_346_656_037
 				for byte in keys.sorted(by: { $0.lexicographicallyPrecedes($1) }).joined().joined(separator: "\n").utf8 {
 					hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
 				}
-				nameByOld[name] = "__content" + String(hash, radix: 16)
+				next[name] = "__content" + String(hash, radix: 16)
 			}
-			func renamed(_ line: String) -> String {
-				nameByOld.sorted { $0.key.count > $1.key.count }.reduce(line) { line, renaming in
-					line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + renaming.key + "(?![A-Za-z0-9_])", with: renaming.value, options: .regularExpression)
-				}
-			}
-			var next = [[String]]()
-			for function in functions.map({ $0.map(renamed) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where next.last != function {
-				next.append(function)
-			}
-			functions = next
-			remainder = remainder.map(renamed)
+			nameByOld = next
 		}
-		return (functions, remainder)
+		var functions = [[String]]()
+		for function in text.functions.map({ $0.map(renamed) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where functions.last != function {
+			functions.append(function)
+		}
+		return (functions, text.remainder.map(renamed))
 	}
 
 	/// `text` with each function declaration given a name of its own, and each use of a name spelled as the declaration
@@ -829,7 +960,9 @@ enum RenameByTypeRewrite {
 			guard let open = lines[..<index].lastIndex(where: { $0.hasPrefix(outer) && !$0.hasPrefix(outer + " ") && $0.hasSuffix("{") }),
 			      let close = lines[index...].firstIndex(of: outer + "}")
 			else { return (name, lines.indices) }
-			return (name, open..<(close + 1))
+			// The body starts after the line that opens it: that line's own name is the enclosing body's, as a function the
+			// tree nests in a function of the same name shadows that name only inside.
+			return (name, (open + 1)..<(close + 1))
 		}
 		let names = Set(declarations.map(\.name))
 		for index in lines.indices {
@@ -848,6 +981,7 @@ enum RenameByTypeRewrite {
 	static func withNilSpecialized(_ text: String) -> String {
 		var lines = text.components(separatedBy: "\n")
 		var copies = 0
+		var copiedNames = Set<String>()
 		for _ in 0..<64 {
 			guard let call = lines.indices.lazy.compactMap({ index in nilCall(in: lines[index]).map { (index: index, call: $0) } }).first,
 			      let declaration = lines.firstIndex(where: { FlattenedFunctionText.declaredName(in: $0) == call.call.name })
@@ -855,6 +989,7 @@ enum RenameByTypeRewrite {
 			let indentation = String(lines[declaration].prefix { $0 == " " })
 			guard let end = lines[(declaration + 1)...].firstIndex(of: indentation + "}") else { break }
 			copies += 1
+			copiedNames.insert(call.call.name)
 			let copyName = call.call.name + "__nil\(copies)"
 			var copy = Array(lines[declaration...end])
 			copy[0] = copy[0].replacingOccurrences(of: "func " + call.call.name + "(", with: "func " + copyName + "(")
@@ -870,6 +1005,20 @@ enum RenameByTypeRewrite {
 			}
 			lines[call.index] = lines[call.index].replacingOccurrences(of: call.call.text, with: copyName + "(" + call.call.keptArguments.joined(separator: ", ") + ")")
 			lines.insert(contentsOf: copy, at: end + 1)
+		}
+		// A copied function every call of which passed `nil` is left with no call once each call goes to a copy: the tree
+		// declares none of them. Only a copied function is dropped, so a function the records leave with no call stays.
+		while let declaration = lines.indices.first(where: { index in
+			guard let name = FlattenedFunctionText.declaredName(in: lines[index]), copiedNames.contains(name) else { return false }
+			let indentation = String(lines[index].prefix { $0 == " " })
+			let end = lines[(index + 1)...].firstIndex(of: indentation + "}") ?? lines.endIndex - 1
+			return !lines.indices.contains { other in
+				!(index...end).contains(other) && lines[other].range(of: "(?<![A-Za-z0-9_])" + name + "(?![A-Za-z0-9_])", options: .regularExpression) != nil
+			}
+		}) {
+			let indentation = String(lines[declaration].prefix { $0 == " " })
+			let end = lines[(declaration + 1)...].firstIndex(of: indentation + "}") ?? lines.endIndex - 1
+			lines.removeSubrange(declaration...end)
 		}
 		// The function that keeps the parameter takes the wrapper itself, read as `x.instance`, where the copy reads `nil`.
 		return lines.joined(separator: "\n").replacingOccurrences(of: "?.instance", with: ".instance")
@@ -926,8 +1075,10 @@ struct FlattenedFunctionText: Equatable {
 			var declaration = lines[function.range].map { $0.hasPrefix(function.indentation) ? String($0.dropFirst(function.indentation.count)) : $0 }
 			// A function declared inside a `@Sendable` function is spelled as the `@Sendable` one the type key declares outside
 			// it, which that function calls (entry 24, lead 11-28 05:07Z).
-			if !declaration[0].hasPrefix(Self.sendablePrefix), Self.isInsideSendableFunction(function.range, in: lines) {
-				declaration[0] = Self.sendablePrefix + declaration[0]
+			if !Self.isSendableDeclaration(declaration[0]), Self.isInsideSendableFunction(function.range, in: lines),
+			   let keyword = declaration[0].range(of: "func ")
+			{
+				declaration[0].replaceSubrange(keyword, with: Self.sendablePrefix + "func ")
 			}
 			functions.append(declaration)
 			lines.removeSubrange(function.range)
@@ -954,12 +1105,18 @@ struct FlattenedFunctionText: Equatable {
 
 	private static let sendablePrefix = "@Sendable nonisolated "
 
+	/// Whether `line` declares a `@Sendable` function, whatever attributes, such as `@inline(never)`, come before the mark.
+	private static func isSendableDeclaration(_ line: String) -> Bool {
+		guard declaredName(in: line) != nil, let keyword = line.range(of: "func ") else { return false }
+		return (" " + line[..<keyword.lowerBound]).contains(" " + sendablePrefix)
+	}
+
 	/// Whether a `@Sendable` function `lines` declare holds `range`.
 	private static func isInsideSendableFunction(_ range: Range<Int>, in lines: [String]) -> Bool {
 		lines[..<range.lowerBound].indices.contains { index in
 			let line = lines[index]
 			let indentation = String(line.prefix { $0 == " " })
-			guard line.dropFirst(indentation.count).hasPrefix(sendablePrefix), declaredName(in: line) != nil,
+			guard isSendableDeclaration(line),
 			      let end = lines[(index + 1)...].firstIndex(of: indentation + "}")
 			else { return false }
 			return end >= range.upperBound
@@ -1089,8 +1246,11 @@ enum SharedCycleFunctionRewrite {
 		      let binding = lines[...reader].lastIndex(where: { $0.hasPrefix(indentation + "let ") })
 		else { return nil }
 		let label = lines[binding].dropFirst(indentation.count + "let ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-		let name = "__safeDI_" + label
-		guard name == shared.name || !lines.contains(where: { containsWord(name, in: $0) }) else { return nil }
+		// The tree names the function after the binding, with `_` appended while another function of the text has that name.
+		var name = "__safeDI_" + label
+		while name != shared.name, lines.contains(where: { containsWord(name, in: $0) }) {
+			name += "_"
+		}
 		lines.insert(contentsOf: sharedLines, at: binding)
 		lines = lines.map { replacingWord(shared.name, with: name, in: $0) }
 		while let moved = movingNextSendableFunctionToItsReader(in: lines, indentation: indentation) {

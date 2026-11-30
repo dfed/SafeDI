@@ -1318,9 +1318,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `AlphaScreen` builds `panel` in a `@Sendable` function, whose places are variants of the `@Sendable` family
 		// (`generate_keysVariantPerFamily_whenMockBuildsTypeInPlainFunctionAndInSendableFunction`), so the subtree is
 		// rows of its own there and no row is reached both requiring `Sendable` and not: each row reached has one entry.
-		// `AlphaScreen`'s world is built whole (its records refuse a node built in a `@Sendable` function that the shared
-		// graph cannot say exactly one body builds), so its family's rows, listed first, are reached by no clean world and
-		// have none.
+		// `AlphaScreen`'s world is built whole: built whole, its records lay `panel`'s children out, but its top graph's
+		// records refuse a child of a node built in a `@Sendable` function that builds children of its own, whose parents
+		// rows cannot answer. So its family's rows, listed first, are reached by no clean world and have none.
 		#expect(report.printed == """
 		rows:
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
@@ -1330,7 +1330,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		AlphaScreen: built whole (cleanRecordsRefused), own 4, shared 0, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
 		differences:
 		""")
@@ -2264,7 +2264,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldWholeAsItsRootKeepsTree_whenRootCallsAnotherModulesPublicMock() async throws {
+	mutating func generate_sharesRowsOfRootLeftUnbuilt_whenRootsCallOfAnotherModulesPublicMockFillsNothingAndPassesNothingUp() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -2325,14 +2325,14 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		// The module calls `Feed`'s public mock, so every root keeps its tree. `Root`'s world calls it, which its world
-		// cannot name (`MockTreeNamesFromWorld.Refusal.callOrPlace`), so its world is built whole; `Sidebar` calls none, so
-		// its world names it, and it is clean: it takes `icon`'s row, where `Root`'s world makes every record itself.
+		// `Root`'s call of `Feed`'s public mock fills no builder and passes none up, so it is a leaf its world names as any
+		// node (`MockRootTreeChecks.callsThatNeedTree`): `Root` is left unbuilt and clean, as `Sidebar` is, and both take
+		// `icon`'s row.
 		#expect(report.printed == """
 		rows:
 		0: icon: Icon, reading sendableConfigurationTypeNames(): []
 		worlds:
-		Root: built whole (rootKeepsTree), own 3, shared 0, built whole 3
+		Root: clean, own 2, shared 1, built whole 3
 		Sidebar: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
