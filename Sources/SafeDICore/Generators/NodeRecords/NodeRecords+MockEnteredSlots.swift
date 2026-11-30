@@ -89,49 +89,26 @@ struct MockEnteredSlots: Sendable {
 		let declarations = 0..<Int32(world.declarationCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
 		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in world.property(of: declaration).map { (declaration, $0) } }
-		func configurationBuilt(by declaration: DeclarationID) -> Configuration {
-			Configuration(type: world.scope(of: declaration).instantiable.concreteInstantiable, isBuiltWithHandWrittenMock: world.construction(of: declaration) == .handWrittenMock)
+		func configurationBuilt(by declaration: DeclarationID) -> MockEnteredConfiguration {
+			MockEnteredConfiguration(type: world.scope(of: declaration).instantiable.concreteInstantiable, isBuiltWithHandWrittenMock: world.construction(of: declaration) == .handWrittenMock)
 		}
-		// The identities a path can close on: of each declaration on a cycle that is built as a property.
-		var closableIdentities = Set<CycleID>()
-		for (declaration, _) in declarationsBuiltAsProperties where world.isOnCycle(declaration) {
-			closableIdentities.insert(world.cycle(of: declaration))
-		}
-		var slotIndexByIdentity = [CycleID: Int32]()
-		var slotIndexByDeclarationBeingMade = [Int32](repeating: -1, count: world.declarationCount)
-		var labelsAndConfigurations = [(label: String, configuration: Configuration)]()
-		// The identities that build each configuration, a twin once: where a slot's configuration is built under another,
-		// a new place of the slot reads the nearest of them.
-		var identitiesByConfiguration = [Configuration: Set<CycleID>]()
-		for (declaration, _) in declarationsBuiltAsProperties {
-			identitiesByConfiguration[configurationBuilt(by: declaration), default: []].insert(world.cycle(of: declaration))
-		}
-		for (declaration, property) in declarationsBuiltAsProperties where closableIdentities.contains(world.cycle(of: declaration)) {
-			let identity = world.cycle(of: declaration)
-			if let index = slotIndexByIdentity[identity] {
-				slotIndexByDeclarationBeingMade[Int(declaration)] = index
-			} else {
-				let index = Int32(labelsAndConfigurations.count)
-				slotIndexByIdentity[identity] = index
-				slotIndexByDeclarationBeingMade[Int(declaration)] = index
-				labelsAndConfigurations.append((property.label, configurationBuilt(by: declaration)))
+		let slots: [MockEnteredSlot]
+		let slotIndexByDeclaration: [Int32]
+		let nearestName: (MockEnteredConfiguration) -> String?
+		// Only a world's own graph carries its module's slots (`TypeFactsGraph.moduleEnteredSlots`); any other world, such as
+		// a row of the mock worlds' shared graph (`MockWorldsRowWorld`), numbers its own.
+		if let graph = world as? TypeFactsGraph, let module = graph.moduleEnteredSlots {
+			// The module's slots, made once over every world (`MockModuleEnteredSlots`): each declaration built as a property
+			// takes the slot of its identity there.
+			var slotIndexByDeclarationBeingMade = [Int32](repeating: -1, count: world.declarationCount)
+			for (declaration, _) in declarationsBuiltAsProperties {
+				slotIndexByDeclarationBeingMade[Int(declaration)] = graph.moduleEnteredSlotIndex(of: declaration) ?? -1
 			}
-		}
-		// A label taken by an earlier slot, and a configuration's nearest place, are named by a slot's position, so that
-		// no name follows another type's spelling.
-		var labelsTaken = Set<String>()
-		var nearestNameByConfiguration = [Configuration: String]()
-		let slotIndexByDeclaration = slotIndexByDeclarationBeingMade
-		let slots = labelsAndConfigurations.enumerated().map { index, labelAndConfiguration in
-			let name = labelsTaken.insert(labelAndConfiguration.label).inserted ? labelAndConfiguration.label : "\(ReservedName.builderFunctionNamePrefix)slot\(index)"
-			let configuration = labelAndConfiguration.configuration
-			let nearestOfTypeSlotName: String? = if identitiesByConfiguration[configuration, default: []].count > 1 {
-				nearestNameByConfiguration[configuration, default: "\(ReservedName.builderFunctionNamePrefix)nearest\(index)"]
-			} else {
-				nil
-			}
-			nearestNameByConfiguration[configuration] = nearestOfTypeSlotName
-			return MockEnteredSlot(name: name, configurationType: configuration.type, nearestOfTypeSlotName: nearestOfTypeSlotName)
+			slots = module.slots
+			slotIndexByDeclaration = slotIndexByDeclarationBeingMade
+			nearestName = module.nearestName(of:)
+		} else {
+			(slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, configurationBuilt: configurationBuilt(by:))
 		}
 		var walkStepCount = 0
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
@@ -150,7 +127,7 @@ struct MockEnteredSlots: Sendable {
 		// configuration, where a walk from each configuration's slots visits the declarations once per configuration.
 		var nearestEnteredByDeclaration = [String?](repeating: nil, count: world.declarationCount)
 		for (declaration, _) in declarationsBuiltAsProperties where isAboveASlot[Int(declaration)] && slotIndexByDeclaration[Int(declaration)] < 0 {
-			nearestEnteredByDeclaration[Int(declaration)] = nearestNameByConfiguration[configurationBuilt(by: declaration)]
+			nearestEnteredByDeclaration[Int(declaration)] = nearestName(configurationBuilt(by: declaration))
 		}
 		// A declaration hands the places on where it is on a cycle or enters a place, or lies between a declaration off
 		// every cycle that enters one and a slot beneath it.
@@ -182,7 +159,7 @@ struct MockEnteredSlots: Sendable {
 		// property is configured with its configuration: the walk then builds it with no override, which leaves each of
 		// its construction's default-valued parameters to its default.
 		let isReachedAlongKeptEdges = Self.isReachedAlongKeptEdgesByDeclaration(in: world, walkStepCount: &walkStepCount)
-		var configuredConfigurations = Set<Configuration>()
+		var configuredConfigurations = Set<MockEnteredConfiguration>()
 		for (declaration, _) in declarationsBuiltAsProperties where isReachedAlongKeptEdges[Int(declaration)] {
 			configuredConfigurations.insert(configurationBuilt(by: declaration))
 		}
@@ -273,6 +250,54 @@ struct MockEnteredSlots: Sendable {
 		)
 	}
 
+	/// The slots of a world whose module made none (`MockModuleEnteredSlots`), numbered and named over the world alone: a
+	/// slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
+	/// earlier slot took it, and a nearest-of-type member per configuration the world builds under two identities.
+	private static func worldSlots(of world: some NodeRecordSources, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?) {
+		// The identities a path can close on: of each declaration on a cycle that is built as a property.
+		var closableIdentities = Set<CycleID>()
+		for (declaration, _) in declarationsBuiltAsProperties where world.isOnCycle(declaration) {
+			closableIdentities.insert(world.cycle(of: declaration))
+		}
+		var slotIndexByIdentity = [CycleID: Int32]()
+		var slotIndexByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
+		var labelsAndConfigurations = [(label: String, configuration: MockEnteredConfiguration)]()
+		// The identities that build each configuration, a twin once: where a slot's configuration is built under another,
+		// a new place of the slot reads the nearest of them.
+		var identitiesByConfiguration = [MockEnteredConfiguration: Set<CycleID>]()
+		for (declaration, _) in declarationsBuiltAsProperties {
+			identitiesByConfiguration[configurationBuilt(declaration), default: []].insert(world.cycle(of: declaration))
+		}
+		for (declaration, property) in declarationsBuiltAsProperties where closableIdentities.contains(world.cycle(of: declaration)) {
+			let identity = world.cycle(of: declaration)
+			if let index = slotIndexByIdentity[identity] {
+				slotIndexByDeclaration[Int(declaration)] = index
+			} else {
+				let index = Int32(labelsAndConfigurations.count)
+				slotIndexByIdentity[identity] = index
+				slotIndexByDeclaration[Int(declaration)] = index
+				labelsAndConfigurations.append((property.label, configurationBuilt(declaration)))
+			}
+		}
+		// A label taken by an earlier slot, and a configuration's nearest place, are named by a slot's position, so that
+		// no name follows another type's spelling.
+		var labelsTaken = Set<String>()
+		var nearestNameByConfiguration = [MockEnteredConfiguration: String]()
+		let slots = labelsAndConfigurations.enumerated().map { index, labelAndConfiguration in
+			let name = labelsTaken.insert(labelAndConfiguration.label).inserted ? labelAndConfiguration.label : "\(ReservedName.builderFunctionNamePrefix)slot\(index)"
+			let configuration = labelAndConfiguration.configuration
+			let nearestOfTypeSlotName: String? = if identitiesByConfiguration[configuration, default: []].count > 1 {
+				nearestNameByConfiguration[configuration, default: "\(ReservedName.builderFunctionNamePrefix)nearest\(index)"]
+			} else {
+				nil
+			}
+			nearestNameByConfiguration[configuration] = nearestOfTypeSlotName
+			return MockEnteredSlot(name: name, configurationType: configuration.type, nearestOfTypeSlotName: nearestOfTypeSlotName)
+		}
+		let nearestNames = nearestNameByConfiguration
+		return (slots, slotIndexByDeclaration, { nearestNames[$0] })
+	}
+
 	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
 	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
 	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
@@ -289,12 +314,6 @@ struct MockEnteredSlots: Sendable {
 			}
 		}
 		return isReachedAlongKeptEdges
-	}
-
-	/// A configuration a new place may read: a concrete type, built the one way.
-	private struct Configuration: Hashable {
-		let type: TypeDescription
-		let isBuiltWithHandWrittenMock: Bool
 	}
 }
 

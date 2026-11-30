@@ -70,9 +70,11 @@ struct BuiltPlaceRecord: Sendable {
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
 	let isExtension: Bool
-	let target: ConstructionTarget
+	/// What the construction calls: a kind may set another function of the built type, which takes the same arguments
+	/// and more (`NodeRecords+PublicMockRoot.swift`).
+	var target: ConstructionTarget
 	/// The construction's arguments, in the initializer's order.
-	let arguments: [PlaceRead]
+	var arguments: [PlaceRead]
 	/// The properties the place's wrapper forwards, sorted.
 	let forwardedProperties: [Property]
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
@@ -267,7 +269,7 @@ struct AliasPlaceRecord: Sendable {
 	/// declares them, from the place's plan, and nothing renames them, so none is among `calledFunctionNames`.
 	var calledRootFunctionNames = [String]()
 	/// Whether `calledRootFunctionNames` lists every root function the place's plan reaches, in the order a walk of the
-	/// plan reaches them (`RootFunctionHoisting.rootFunctionNames(in:)`), so that a walk of code holding the place takes
+	/// plan reaches them (`RootFunctionHoisting.names(in:)`), so that a walk of code holding the place takes
 	/// the list rather than reading the plan again.
 	var listsEveryRootFunctionOfPlan = false
 	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
@@ -449,6 +451,8 @@ struct ConstructionAlternative: Sendable {
 		case calledWithConstructionArguments
 		/// Called with no arguments.
 		case calledWithNoArguments
+		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
+		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.
 		case wrapped(in: TypeDescription)
 	}

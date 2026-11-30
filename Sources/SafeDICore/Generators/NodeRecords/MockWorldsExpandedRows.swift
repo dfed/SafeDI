@@ -94,10 +94,15 @@ struct MockWorldsExpandedRows: Sendable {
 			// function, and a rename or a place written as text as written, or no place where `mock()` binds it before its
 			// nodes. No callee is a member of a loop of builders, whose binding its level holds: the table shares no
 			// declaration that may take part in one (`MockWorldsTable.loopDeclarations(of:nodesByComponent:)`).
+			// A row whose callee holds no record is not placed either, nor is any row that calls it: its record would build
+			// the row without that child, passing `nil` where the child's value is required. Only a world built whole reaches
+			// such a row (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`), so it is never a clean world's frontier; the
+			// module's pass of rows takes the frontier rows of every world that has names, and so leaves it out.
+			let calleeRows = row.callees.compactMap { expanded[$0] }
+			guard calleeRows.count == row.callees.count else { continue }
 			var children = [GeneratedCode]()
 			var calleeReadsWorldsNames = false
-			for callee in row.callees {
-				guard let child = expanded[callee] else { continue }
+			for (callee, child) in zip(row.callees, calleeRows) {
 				calleeReadsWorldsNames = calleeReadsWorldsNames || child.readsWorldsNamesBeneath
 				let calleeDeclaration = world.declaration(of: rows.rows[Int(callee)].sharedVariant)
 				let binding = NodeRecords.mockOverridesBindingPlace(of: calleeDeclaration, record: child.record, in: world, slots: nil, hasConfigurationByDeclaration: nil)

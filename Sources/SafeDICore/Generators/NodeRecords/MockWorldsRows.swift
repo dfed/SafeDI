@@ -473,6 +473,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
 	var parents: MockWorldParents?
 
+	var takesRows: Bool {
+		true
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)
 	}

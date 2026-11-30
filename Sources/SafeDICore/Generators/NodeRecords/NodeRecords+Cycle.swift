@@ -351,7 +351,7 @@ extension NodeRecords {
 				}
 				return candidates
 			}
-			// Whether a mock's variant took a name apart that only some of the bodies that hold its place give it.
+			// Whether a variant took a name apart that only some of the bodies that hold its place give it.
 			var isNamedApartByOnlySomeBodies = false
 			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
@@ -390,10 +390,11 @@ extension NodeRecords {
 						childEnclosing[child] = declaredName
 					}
 					if isNamed[Int(child)] {
-						// A mock's place serves every body that holds it, so its function takes the name apart that any of them
-						// gives it, in whatever order the bodies are read; today's tree, which production's records are compared
-						// with, names the function in each body.
-						let takesNameApart = isMockWorld && functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
+						// A place serves every body that holds it, so its function takes the name apart that any of them gives it,
+						// in whatever order the bodies are read. Today's tree names the function in each body, and its place in a
+						// body that gives no name apart calls the function its shared generator declares under the name apart,
+						// so the two write the same code (`NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName`).
+						let takesNameApart = functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
 						guard functionNames[Int(child)] == functionName || takesNameApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
 							throw .cycleBuilderNameShared
 						}

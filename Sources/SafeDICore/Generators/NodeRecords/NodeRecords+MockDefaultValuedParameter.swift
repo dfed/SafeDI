@@ -40,10 +40,17 @@ extension NodeRecords {
 	/// position among the arguments the call passes, in the function's order. A node with such a field is configured,
 	/// though it builds no child, and is always built in a function of its own, as the mock's walk builds it.
 	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordSources) -> [(position: Int, argument: Initializer.Argument)] {
-		let dependencies = world.scope(of: declaration).instantiable.dependencies
+		mockConfigurationFieldArguments(of: world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
+	}
+
+	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
+	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
+	/// declaration (`TypeFactsActorFold`).
+	static func mockConfigurationFieldArguments(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> [(position: Int, argument: Initializer.Argument)] {
+		let dependencies = instantiable.dependencies
 		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
 		var position = 0
-		for argument in mockConstructionFunction(of: declaration, in: world)?.arguments ?? [] {
+		for argument in mockConstructionFunction(of: instantiable, builtBy: construction)?.arguments ?? [] {
 			if dependencies.contains(where: argument.isFulfilled(by:)) {
 				position += 1
 			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
@@ -59,11 +66,17 @@ extension NodeRecords {
 	/// the node is built. The field is a closure for an `@autoclosure` parameter, and for every value that is no function
 	/// where the configuration takes the `Sendable` form (`storesFieldsAsClosures`), as the mock's walk reads it.
 	static func mockConfigurationFieldValue(of argument: Initializer.Argument, readFrom configuration: ValuePath, storesFieldsAsClosures: Bool) -> ValuePath {
-		let typeDescription = argument.typeDescription.strippingEscaping
-		if typeDescription.autoclosureValueType == nil, !storesFieldsAsClosures || typeDescription.isClosure {
-			return .member(argument.label, of: configuration)
+		if mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) {
+			.call(argument.label, of: configuration, arguments: [], argumentsWrapper: nil)
 		} else {
-			return .call(argument.label, of: configuration, arguments: [], argumentsWrapper: nil)
+			.member(argument.label, of: configuration)
 		}
+	}
+
+	/// Whether a configuration stores the field `argument` as a closure a construction calls
+	/// (`mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`).
+	static func mockConfigurationStoresAsClosure(_ argument: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
+		let typeDescription = argument.typeDescription.strippingEscaping
+		return typeDescription.autoclosureValueType != nil || storesFieldsAsClosures && !typeDescription.isClosure
 	}
 }

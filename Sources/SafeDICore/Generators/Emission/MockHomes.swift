@@ -59,6 +59,9 @@ struct MockHomes: Sendable {
 		let callNames: [String]
 		/// The name of each function the text declares or calls through a home, by the text the function is spelled from.
 		let functionNames: [RowTextKey: String]
+		/// The rows whose text the declaration spells: the home's own row, then each row it declares as a local function, in
+		/// the order it declares them. The file that hosts the home imports what these rows need imported themselves.
+		let heldRows: [Int32]
 	}
 
 	/// The homes of `table`, the module's rows' (`MockHomes.Table`), spelled from `prelaid`, the module's pass of rows;
@@ -295,10 +298,12 @@ struct MockHomes: Sendable {
 		let indentation = TypeKeyBody.rootStatementIndentation
 		var references = [RowReference]()
 		var markedLines = [String]()
+		var heldRows = [home.row]
 		for passClass in localClasses {
 			guard let reference = reference(ofClass: passClass) else { return nil }
 			markedLines.append(indentation + NameSlots.rowReference(references.count))
 			references.append(reference)
+			heldRows.append(reference.key.row)
 		}
 		guard let ownReference = reference(ofClass: skeleton.passClass),
 		      let ownFunction = NameSlots.replacingRowReferences(in: indentation + NameSlots.rowReference(0), references: [ownReference], texts: prelaid.texts),
@@ -324,7 +329,7 @@ struct MockHomes: Sendable {
 			let key = passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters)
 			functionNamesByKey[key] = name
 		}
-		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey)
+		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey, heldRows: heldRows)
 	}
 
 	/// `code` with one level of indentation, four spaces, removed from each line that starts with it. Run once per home.
@@ -538,8 +543,9 @@ struct MockHomes: Sendable {
 	/// A home of a type this run does not mock sits in the extension of its parent's host, the host of the first home in
 	/// that order that calls it, so it changes with the file that declares what calls it; one no written home calls sits
 	/// with the first caller in source order whose `mock()` calls it. Linear in the homes and their calls: each row is
-	/// hosted once, and each home's calls are read once per pass, of which there are two.
-	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) -> [TypeDescription: [(type: TypeDescription, text: String)]] {
+	/// hosted once, and each home's calls are read once per pass, of which there are two. Each declaration comes with the
+	/// rows its text spells (`Declaration.heldRows`), whose own imports its host's file takes.
+	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) -> [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]] {
 		let selfHosted = Set(selfHostedTypes)
 		var hostByRow = [Int32: TypeDescription]()
 		var queue = [Int32]()
@@ -580,10 +586,10 @@ struct MockHomes: Sendable {
 			}
 		}
 		hostingCalls()
-		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String)]]()
+		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]]()
 		for row in queue {
 			guard let home = homeByRow[row], let declaration = declarationByRow[row], let host = hostByRow[row] else { continue }
-			textsByHost[host, default: []].append((type: home.type, text: declaration.text))
+			textsByHost[host, default: []].append((type: home.type, text: declaration.text, rows: declaration.heldRows))
 		}
 		return textsByHost.mapValues { $0.sorted { $0.type < $1.type } }
 	}

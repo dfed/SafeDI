@@ -49,6 +49,20 @@ public enum ValidationWalkObservation: Sendable {
 	/// run where the fold found no route that may fail, so a test holds the fold to its one-way error on every graph it
 	/// generates; the tool never sets it.
 	@TaskLocal public static var foldComparison: TaskLocalFunction<@Sendable (FulfillmentFoldComparison) -> Void>?
+
+	/// Called, when set, once per validation that reads a mock scope map's facts folded once
+	/// (`FulfillmentFold.ReceivedCycleFacts`), with what the fold answered reading them and what a fold that folds the map
+	/// itself answers; the tool never sets it.
+	@TaskLocal public static var receivedCycleFactsComparison: TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void>?
+}
+
+/// What the fold over the facts of each type answered reading a mock scope map's facts folded once, beside what it answers
+/// folding them itself.
+public struct ReceivedCycleFactsComparison: Sendable {
+	/// The judgement the fold reading the shared facts found some route may fail, by name, or `nil`.
+	public let routeReadingSharedFacts: String?
+	/// The judgement the fold that folds the map itself found some route may fail, by name, or `nil`.
+	public let routeFoldingItsOwnFacts: String?
 }
 
 /// What the fold over the facts of each type answered for the trees of one validation, beside what the walk of their

@@ -27,9 +27,11 @@ import Foundation
 extension MockLowering {
 	/// The module's configuration code lowered from `roots`' records: each root's code with the configuration of its own
 	/// type merged in, in `roots`' order, the module's shared configuration code, `nil` where it has none, and the
-	/// declarations whose modules that code imports.
+	/// declarations whose modules that code imports. `moduleDeclarations` follow the shared configurations at file scope,
+	/// in the module's one configuration file, which no rename of a type or a file moves.
 	static func configurationCode(
 		of roots: [LoweredRoot],
+		moduleDeclarations: [String],
 		mockConditionalCompilation: String?,
 		sendableConfigurationTypeNames: Set<String>,
 		publicMockContext: PublicMockContext?,
@@ -114,9 +116,9 @@ extension MockLowering {
 			publicDeclarations = declarations
 			fulfillers.formUnion(publicFulfillers)
 		}
-		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty
+		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty && moduleDeclarations.isEmpty
 			? nil
-			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations, mockConditionalCompilation: mockConditionalCompilation)
+			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation)
 		return (mergedCodes: mergedCodes, configurationCode: configurationCode, fulfillers: fulfillers)
 	}
 

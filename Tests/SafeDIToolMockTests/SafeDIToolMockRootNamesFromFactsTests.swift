@@ -263,9 +263,10 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// A public mock keeps its tree, so the report lists it with its reason and no projection.
+		// A public mock is in no pre-pass (it is named from its world built whole), so the pre-pass's report lists it with the
+		// roots it does not name, with no reason and no projection.
 		#expect(report.roots.map(\.mockedType) == ["AlphaScreen", "BetaScreen", "DeltaScreen", "GammaScreen"])
-		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("DeltaScreen") } == ["DeltaScreen: keeps tree (publicMock)"])
+		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("DeltaScreen") } == ["DeltaScreen: keeps tree (no reason)"])
 		let alpha = try #require(report.roots.first { $0.mockedType == "AlphaScreen" }?.today)
 		var reversed = alpha
 		reversed.childrenInBuildOrder.reverse()
@@ -1448,8 +1449,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge", "Holder", "Panel", "Section"])
 		#expect(report.sendableConfigurationTypeNamesFoldedWhole == ["Gauge", "Holder", "Panel", "Section"])
 		#expect(report.sendableConfigurationsDifference == nil)
-		// The module folds `section`, `holder` and `gauge` once, in the one context both worlds build them in.
-		#expect(report.sharedDeclarationsFoldedForSendableConfigurations == 3)
+		// The module folds `panelBuilder` outside a `Sendable` scope and `section`, `holder` and `gauge` inside one, each once,
+		// however many worlds build them.
+		#expect(report.declarationsFoldedForSendableConfigurations == 4)
 		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
 
@@ -1469,8 +1471,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Panel", "Section"])
 		#expect(report.sendableConfigurationTypeNamesFoldedWhole == ["Panel", "Section"])
 		#expect(report.sendableConfigurationsDifference == nil)
-		// `section` and `holder`, each once in an actor's argument and once outside it.
-		#expect(report.sharedDeclarationsFoldedForSendableConfigurations == 4)
+		// `panel`, `section` and `holder`, each once in an actor's argument and once outside it.
+		#expect(report.declarationsFoldedForSendableConfigurations == 6)
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -1484,9 +1486,236 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// The shared declarations are `link1`, `link2` and `link3`, built in one context: three folds, however many roots.
-		#expect(report.sharedDeclarationsFoldedForSendableConfigurations == 3)
+		// The roots build `shared`, which builds `link1`, `link2` and `link3`, each in one context: four folds, however many
+		// roots.
+		#expect(report.declarationsFoldedForSendableConfigurations == 4)
 		#expect(report.sendableConfigurationsDifference == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponentInsideSendableScope_whenRootsBuildRingInsideSendableInstantiator() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ringBuilder: SendableInstantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"])],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `ringBuilder` is built in a `@Sendable` function, so every place of the ring beneath it is inside a `Sendable` scope.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring1", "Ring2"])
+		// `ringBuilder`, on no cycle of keys, once; the ring of `ring1Builder`, `ring2Builder` and `ring0Builder`, one
+		// component, once.
+		#expect(report.declarationsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponentInsideSendableScope_whenRingHoldsActor() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ringBuilder: SendableInstantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The mocks of this ring do not compile today, with or without this fold, as
+				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
+				skipCompileVerification: true,
+			)
+		}
+		// Entered inside a `Sendable` scope, every place of the ring is inside one, whatever the actor `Ring1` is handed, so
+		// the ring is folded as one component, not laid out per path.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring1", "Ring2"])
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponentOutsideSendableScope_whenRingBuildsNoSendableWrapper() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"])],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.sendableConfigurationTypeNamesFromFacts == [])
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The mocks of this ring do not compile today, with or without this fold, whose names equal the worlds' folded
+				// whole: `__safeDI_Storage`, `Sendable`, stores `Ring0.SafeDIMockConfiguration`, which is not `Sendable`
+				// (Swift 6.2: "stored property 'ring0Builder' of 'Sendable'-conforming class '__safeDI_Storage' has
+				// non-Sendable type"). What this test checks is the names, compared with the worlds' folds whole.
+				skipCompileVerification: true,
+			)
+		}
+		// The actor `Ring1` makes only what it is handed inside: `Ring2`, and the closer of `ring0Builder` beneath it, but
+		// not `Ring1` itself, which the paths decide, so the ring is laid out per path as each world's fold lays it out.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring2"])
+		#expect(report.componentsFoldedForSendableConfigurations == 0)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsDeclarationLeavingRing_whenRingLaidOutPerPathHoldsActorBuildingIt() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1, leafAt: 1)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The mocks of this ring do not compile today, with or without this fold, as
+				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
+				skipCompileVerification: true,
+			)
+		}
+		// The ring is laid out per path, and `leaf`, which the actor `Ring1` builds, leaves it: the module's fold folds it
+		// once, from the path's exit, as each world's fold whole does. `Leaf` is configured by nothing, so it adds no name.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring2"])
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 1)
+		#expect(report.declarationsFoldedForSendableConfigurations == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponent_whenTwoDeclarationsOfOneKeyBuildAlike() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				import SafeDI
+
+				public protocol Ring {}
+
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(ringBuilder: ErasedInstantiator<Void, any Ring>) {
+				        self.ringBuilder = ringBuilder
+				    }
+
+				    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, any Ring>
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(ringBuilder: ErasedInstantiator<Void, any Ring>) {
+				        self.ringBuilder = ringBuilder
+				    }
+
+				    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, any Ring>
+				}
+
+				@Instantiable
+				public final class Ring0: Ring, Instantiable {
+				    public init(ring1Builder: Instantiator<Ring1>) {
+				        self.ring1Builder = ring1Builder
+				    }
+
+				    @Instantiated let ring1Builder: Instantiator<Ring1>
+				}
+
+				@Instantiable
+				public final class Ring1: Instantiable {
+				    public init(ringBuilder: ErasedInstantiator<Void, Ring>) {
+				        self.ringBuilder = ringBuilder
+				    }
+
+				    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, Ring>
+				}
+
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The screens build `ringBuilder: ErasedInstantiator<Void, any Ring>` and `Ring1` builds
+		// `ringBuilder: ErasedInstantiator<Void, Ring>`: two spellings of one property, so two declarations of one key, which
+		// build the same children, and the ring is still folded as one component.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == [])
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingWithChordsAsOneComponent_whenRingGrows() async throws {
+		// Each world's fold whole lays a ring of `length` screens, each building the next two, out per path, which grows
+		// with the paths around the ring; the module's fold folds it as one component however long it is. The mocks
+		// written grow with the paths too (the tree builds a ring per path), so the ring stays short enough to generate.
+		var folds = [Int]()
+		for length in [4, 6, 8] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(
+							swiftFileContent: [],
+							swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRingWithChords(length: length)],
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &filesToDelete,
+							skipCompileVerification: true,
+						)
+					}
+				}
+			}
+			continuation.finish()
+			var count = 0
+			for await work in stream where work.step == .foldingMockWorldsSendableNames {
+				count += work.elementCount
+			}
+			folds.append(count)
+		}
+		// `ringBuilder`, on no cycle of keys, and the ring, one component.
+		#expect(folds == [2, 2, 2])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableFieldBeneathActor_whenActorAndSendableFieldAreSiblings() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingStoreAndGauge(gaugeBeneathStore: false)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The world holds the actor `Store` and, beside it, `gauge`, built in a `@Sendable` function with a default-valued
+		// parameter: the scan asks for both in the world, not one beneath the other.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge"])
+		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen", "BetaScreen"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsSendableFieldBeneathActor_whenSendableFieldIsBeneathActor() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingStoreAndGauge(gaugeBeneathStore: true)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge"])
+		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen", "BetaScreen"])
 	}
 
 	@Test
@@ -1505,7 +1734,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsSendableFieldBeneathActorFromFrontierBits_whenActorRootSharesDeclarationWithDefaultValuedParameterBeneathFrontier() async throws {
+	mutating func generate_findsSendableFieldBeneathActorFromDeclarationBits_whenActorRootSharesDeclarationWithDefaultValuedParameterBeneathFrontier() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
@@ -1515,17 +1744,17 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			)
 		}
 		// `AlphaScreen`, an actor, is its own world's actor; `gauge`, beneath the frontier `section`, takes a default-valued
-		// parameter and the `Sendable` form, which only the shared graph's bit beneath `section` says.
+		// parameter and the `Sendable` form, which the bits of `AlphaScreen`'s declaration fold up from `gauge`.
 		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Gauge", "Panel", "Section"])
 		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen"])
 		#expect(report.actorScanDifferences == [])
-		// `section` and `gauge`, once each, however many worlds reach them.
-		#expect(report.actorScanDeclarationsVisited == 2)
+		// The two roots, `panel`, `section` and `gauge`, once each, however many worlds reach them.
+		#expect(report.actorScanDeclarationsVisited == 5)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsActorBeneathFrontierFromSharedBits_whenStructRootsShareActorBuildingDeclarationWithDefaultValuedParameter() async throws {
+	mutating func generate_findsActorBeneathFrontierFromDeclarationBits_whenStructRootsShareActorBuildingDeclarationWithDefaultValuedParameter() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
@@ -1534,8 +1763,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// The actor `Store` and the `gauge` it is handed are both beneath the frontier `store`, so each root reads both bits
-		// from the shared graph.
+		// The actor `Store` and the `gauge` it is handed are both beneath the frontier `store`, so each root's declaration
+		// holds both bits, folded up from `store`.
 		#expect(report.rootsReadingSendableFieldBeneathActor == ["AlphaScreen", "BetaScreen"])
 		#expect(report.actorScanDifferences == [])
 	}
@@ -1689,6 +1918,143 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	    let scale: Int
 	}
 	"""
+
+	/// `AlphaScreen` and `BetaScreen`, each building `rootProperty`, the first of a ring of `Ring0`, `Ring1` and `Ring2`,
+	/// each building the next with the wrapper `ringWrappers` names at its position, the last `Ring0`; `Ring<actorAt>` is an
+	/// actor, and `Ring<leafAt>` also builds `leaf: Leaf`, on no cycle.
+	private static func screensBuildingRing(rootProperty: String, ringWrappers: [String], actorAt: Int? = nil, leafAt: Int? = nil) -> String {
+		let label = String(rootProperty.prefix { $0 != ":" })
+		var source = """
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(\(rootProperty)) {
+		        self.\(label) = \(label)
+		    }
+
+		    @Instantiated let \(rootProperty)
+		}
+
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(\(rootProperty)) {
+		        self.\(label) = \(label)
+		    }
+
+		    @Instantiated let \(rootProperty)
+		}
+		"""
+		for (index, wrapper) in ringWrappers.enumerated() {
+			let next = (index + 1) % ringWrappers.count
+			let buildsLeaf = index == leafAt
+			let type = "\(wrapper)<Ring\(next)>"
+			source += """
+
+
+			@Instantiable
+			public \(index == actorAt ? "actor" : "final class") Ring\(index): Instantiable {
+			    public init(ring\(next)Builder: \(type)\(buildsLeaf ? ", leaf: Leaf" : "")) {
+			        self.ring\(next)Builder = ring\(next)Builder\(buildsLeaf ? "\n        self.leaf = leaf" : "")
+			    }
+
+			    @Instantiated let ring\(next)Builder: \(type)\(buildsLeaf ? "\n    @Instantiated let leaf: Leaf" : "")
+			}
+			"""
+		}
+		if leafAt != nil {
+			source += """
+
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			"""
+		}
+		return source + "\n"
+	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building `ringBuilder: SendableInstantiator<Ring0>`, the first of a ring of
+	/// `length` screens, each building the next two through `Instantiator`s, around the ring.
+	private static func screensBuildingRingWithChords(length: Int) -> String {
+		var source = """
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(ringBuilder: SendableInstantiator<Ring0>) {
+		        self.ringBuilder = ringBuilder
+		    }
+
+		    @Instantiated let ringBuilder: SendableInstantiator<Ring0>
+		}
+
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ringBuilder: SendableInstantiator<Ring0>) {
+		        self.ringBuilder = ringBuilder
+		    }
+
+		    @Instantiated let ringBuilder: SendableInstantiator<Ring0>
+		}
+		"""
+		for index in 0..<length {
+			let next = (index + 1) % length
+			let afterNext = (index + 2) % length
+			source += """
+
+
+			@Instantiable
+			public final class Ring\(index): Instantiable {
+			    public init(ring\(next)Builder: Instantiator<Ring\(next)>, ring\(afterNext)Builder: Instantiator<Ring\(afterNext)>) {
+			        self.ring\(next)Builder = ring\(next)Builder
+			        self.ring\(afterNext)Builder = ring\(afterNext)Builder
+			    }
+
+			    @Instantiated let ring\(next)Builder: Instantiator<Ring\(next)>
+			    @Instantiated let ring\(afterNext)Builder: Instantiator<Ring\(afterNext)>
+			}
+			"""
+		}
+		return source + "\n"
+	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building the actor `store: Store` and `gaugeBuilder: SendableInstantiator<Gauge>`,
+	/// whose initializer takes a default-valued parameter: beside `store`, or beneath it where `gaugeBeneathStore`.
+	private static func screensBuildingStoreAndGauge(gaugeBeneathStore: Bool) -> String {
+		let screenProperties = gaugeBeneathStore ? [(label: "store", type: "Store")] : [(label: "store", type: "Store"), (label: "gaugeBuilder", type: "SendableInstantiator<Gauge>")]
+		let storeProperties = gaugeBeneathStore ? [(label: "gaugeBuilder", type: "SendableInstantiator<Gauge>")] : []
+		func declaration(_ keyword: String, _ name: String, attribute: String, _ properties: [(label: String, type: String)]) -> String {
+			"""
+			\(attribute)
+			public \(keyword) \(name): Instantiable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {\(properties.map { "\n        self.\($0.label) = \($0.label)" }.joined())
+			    }
+			\(properties.map { "\n    @Instantiated let \($0.label): \($0.type)" }.joined())
+			}
+			"""
+		}
+		return """
+		import SafeDI
+
+		\(declaration("struct", "AlphaScreen", attribute: "@Instantiable(generateMock: true)", screenProperties))
+
+		\(declaration("struct", "BetaScreen", attribute: "@Instantiable(generateMock: true)", screenProperties))
+
+		\(declaration("actor", "Store", attribute: "@Instantiable", storeProperties))
+
+		@Instantiable
+		public struct Gauge: Instantiable {
+		    public init(scale: Int = 1) {
+		        self.scale = scale
+		    }
+
+		    let scale: Int
+		}
+
+		"""
+	}
 
 	/// `AlphaScreen` and `BetaScreen`, structs, each building `panel: Panel`, whose `store`, the frontier, is an actor
 	/// handed `gauge`, whose initializer takes a default-valued parameter.

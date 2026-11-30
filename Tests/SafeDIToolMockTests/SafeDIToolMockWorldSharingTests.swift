@@ -233,9 +233,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			// Each root's tree names visit its own top graph's declarations, a constant per root.
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
 			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
-			// (`MockWorldsTreeNameListReader`), and each root's imports visit every shared declaration beneath it again
-			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), so both grow with the roots times the
-			// shared subtree.
+			// (`MockWorldsTreeNameListReader`), so they grow with the roots times the shared subtree. Each root's imports
+			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`),
+			// which with no homes are every row beneath its frontier, as its text is; with homes they are its level alone
+			// (`generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks`).
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
 			#expect(work.sharedDeclarationsVisitedForImports == k * k)
 		}
@@ -3598,9 +3599,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	]
 
 	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
-	/// shared graph builds: the world built whole refuses `Worker`'s function, whose child has two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and the clean world asks the same of every parent the world reaches
-	/// `Tile` through, not only those of its top graph (`TypeFactsGraph.parentsAcrossSharedGraph`), so it falls back too.
+	/// shared graph builds: the world built whole lays out `Worker`'s function, whose child has two parents (approved mock
+	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:)`,
+	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so it falls back.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fallsBackToWorldBuiltWhole_whenSendableFunctionBuildsFrontierThatSharedDeclarationBuildsToo() async throws {
@@ -3654,8 +3655,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: frame: Frame, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Worker], edgesConfigurationsLeaveOut(): []
 		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
-		BetaScreen: built whole (recordsRefused), own 5, shared 0, built whole 5
+		AlphaScreen: built whole (cleanRecordsRefused), own 5, shared 0, built whole 5
+		BetaScreen: built whole (cleanRecordsRefused), own 5, shared 0, built whole 5
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
@@ -4215,6 +4216,102 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			#expect(sharedFiles[name] == unsharedFile, "\(name) is generated otherwise with sharing on")
 		}
 		return report
+	}
+
+	struct ImportsWork: CustomStringConvertible {
+		var rootVisits = 0
+		var rowsVisited = 0
+		var hostedVisits = 0
+
+		var description: String {
+			"root visits \(rootVisits), rows \(rowsVisited), hosted \(hostedVisits)"
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks() async throws {
+		for k in [4, 8, 16] {
+			let work = try await importsWork(of: Self.chainOfSharedLinks(k: k))
+			// Each world calls `Link1`'s home, so each root's imports visit its top graph alone (its root, `shared` and the
+			// frontier `link1`) and no row; each link's home, hosted once, visits its own row, and `Link<k-1>`'s also
+			// `Link<k>`'s, which has no home: once per module.
+			#expect(work.description == "root visits \(3 * k), rows \(0), hosted \(k)", "k = \(k)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_collectsImportsOfEachRootFromItsOwnLevel_whenOneRootReachesChainNoOtherWorldReaches() async throws {
+		for k in [4, 8, 16] {
+			var fixture = Self.chainOfSharedLinks(k: k)
+			fixture.append(seamFixtureType(named: "Solo", declarations: ["@Instantiated let soloShared: SoloShared"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"))
+			fixture.append(seamFixtureType(named: "SoloShared", declarations: ["@Instantiated let soloLink1: SoloLink1"]))
+			for link in 1...k {
+				fixture.append(seamFixtureType(named: "SoloLink\(link)", declarations: link < k ? ["@Instantiated let soloLink\(link + 1): SoloLink\(link + 1)"] : []))
+			}
+			let work = try await importsWork(of: fixture)
+			// `Solo` alone reaches its chain, whose homes it hosts: its imports visit its top graph, three declarations like
+			// each other root's, and the homes of both chains visit each link once.
+			#expect(work.description == "root visits \(3 * (k + 1)), rows \(0), hosted \(2 * k)", "k = \(k)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_collectsImportsOfRowsEachRootSpells_whenRenameBeneathSharedRowKeepsItInEveryWorld() async throws {
+		for k in [4, 8, 16] {
+			var fixture = (0..<k).map { root in
+				seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+			}
+			fixture.append(seamFixtureType(named: "Token", declarations: []))
+			fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let link1: Link1"]))
+			fixture.append(seamFixtureType(named: "Link1", declarations: ["@Instantiated let token: Token", "@Instantiated let middle: Middle"]))
+			fixture.append(seamFixtureType(named: "Middle", declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self) let renamedToken: Token"#, "@Instantiated let link2: Link2"]))
+			for link in 2...k {
+				fixture.append(seamFixtureType(named: "Link\(link)", declarations: link < k ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+			}
+			let work = try await importsWork(of: fixture)
+			// `Middle` calls a rename, so no home stands for it or for `Link1`, which calls it: every world spells the rows
+			// of `link1`, `token`, `middle` and the rename, and calls `Link2`'s home: each root's imports visit its top graph (its root, `shared` and the frontier
+			// `link1`) and those four rows, the same at every chain length; the homes of `Link2` to `Link<k-1>` visit each
+			// link once.
+			#expect(work.description == "root visits \(7 * k), rows \(4 * k), hosted \(k - 1)", "k = \(k)")
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func importsWork(of fixture: [String]) async throws -> ImportsWork {
+		var work = ImportsWork()
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (reports, reportContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+						}
+					}
+				}
+			}
+		}
+		continuation.finish()
+		reportContinuation.finish()
+		for await counted in stream {
+			switch counted.step {
+			case .collectingImportsOfLaidOutRoots: work.rootVisits += counted.elementCount
+			case .collectingImportsOfHostedRows: work.hostedVisits += counted.elementCount
+			default: break
+			}
+		}
+		for await report in reports {
+			work.rowsVisited += report.sharedDeclarationsVisitedForImports
+		}
+		return work
 	}
 }
 
