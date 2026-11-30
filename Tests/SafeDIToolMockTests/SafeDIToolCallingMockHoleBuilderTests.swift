@@ -430,7 +430,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		let properties = holeTypes.map { "\n    @Instantiated let api\($0): any Api\($0)" }.joined()
 		let fulfillers = holeTypes.map { "\n\n@Instantiable(fulfillingAdditionalTypes: [(any Api\($0)).self])\npublic struct Live\($0): Api\($0), Instantiable {\n    public init() {}\n}" }.joined()
 		// The labels a root declares beside `f`: those of `F`'s fills and of their builders.
-		let labels = holeTypes.flatMap { ["api\($0)", "api\($0)Builder"].map { label in (label: label, type: "Live\($0)") } }
+		let labels = holeTypes.flatMap { holeType in ["api\(holeType)", "api\(holeType)Builder"].map { label in (label: label, type: "Live\(holeType)") } }
 		let roots = (0..<rootCount).map { index in
 			// Each root's own order: the labels rotated by its index, reversed for every other root.
 			let rotated = Array(labels[index % labels.count..<labels.count] + labels[0..<index % labels.count])
