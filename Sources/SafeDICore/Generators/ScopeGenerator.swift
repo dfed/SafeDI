@@ -5405,8 +5405,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]
 		/// The call parts of the module's filled calls of other modules' public mocks, made once for the module, which each
 		/// mock root's world reads rather than makes (`MockWorldsGraph.callParts`); empty where the module builds no mock
-		/// worlds' graph.
-		let publicMockCallParts: MockWorldsCallParts
+		/// worlds' graph. Set again only in the driver's serial phase, once the first roots of its shared calls spelled their
+		/// fills' functions (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`).
+		var publicMockCallParts: MockWorldsCallParts
 		/// The facts of every record the driver's serial phase reached in the module's mock graphs, frozen, which each
 		/// root's lowering reads rather than makes again (`TypeFactsRecordFacts.ByRecord.init(reading:)`). It holds those
 		/// records and their facts for as long as the context lives, which ends with the mock pass.
