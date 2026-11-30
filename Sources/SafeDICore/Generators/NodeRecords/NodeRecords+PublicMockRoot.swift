@@ -46,8 +46,8 @@ struct PublicMockRootNames: Sendable {
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
 	/// node: a node is built by its type's initializer, as a constant or an `Instantiator`, or is a rename, and is neither
-	/// erased, on a cycle or a loop of builders, an actor or sent to one, handed a default-valued field, a place, a call
-	/// nor a property nothing fulfills; a child the root promotes is a constant overridden by a closure, built in place and by no other parent,
+	/// erased, on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing
+	/// fulfills (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child the root promotes is a constant overridden by a closure, built in place and by no other parent,
 	/// since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of a value
 	/// it takes. Each form the records do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
@@ -70,7 +70,6 @@ extension NodeRecords {
 					&& !scope.isUnavailableDependency
 					&& scope.instantiable.declarationType != .actorType
 					&& !world.isSentToActor(declaration)
-					&& mockConfigurationFieldArguments(of: declaration, in: world).isEmpty
 					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy, .hole:
 				false
