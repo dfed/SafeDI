@@ -826,8 +826,11 @@ enum SharedCycleFunctionRewrite {
 		      let binding = lines[...reader].lastIndex(where: { $0.hasPrefix(indentation + "let ") })
 		else { return nil }
 		let label = lines[binding].dropFirst(indentation.count + "let ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-		let name = "__safeDI_" + label
-		guard name == shared.name || !lines.contains(where: { containsWord(name, in: $0) }) else { return nil }
+		// The tree names the function after the binding, with `_` appended while another function of the text has that name.
+		var name = "__safeDI_" + label
+		while name != shared.name, lines.contains(where: { containsWord(name, in: $0) }) {
+			name += "_"
+		}
 		lines.insert(contentsOf: sharedLines, at: binding)
 		lines = lines.map { replacingWord(shared.name, with: name, in: $0) }
 		while let moved = movingNextSendableFunctionToItsReader(in: lines, indentation: indentation) {
