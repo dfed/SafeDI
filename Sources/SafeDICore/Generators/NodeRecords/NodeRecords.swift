@@ -301,10 +301,24 @@ protocol NodeRecordLoopFacts {
 /// The cycle identity of a declaration, which the cycle kinds read.
 protocol NodeRecordCycleFacts {
 	func cycle(of declaration: DeclarationID) -> CycleID
+}
+
+/// What the parameters of a production world's cycle functions read beyond the frozen interface: only a world node records
+/// are made of whole (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) holds a cycle, so
+/// only `TypeFactsGraph` answers it, and a mock world's rows, whose shared graph holds none, need not.
+protocol NodeRecordCycleParameterSources {
 	/// The parameters each variant's function takes at the first place a walk from the root builds it, as today's tree
 	/// solves them, a call that closes a cycle on any declaration being built above it included
 	/// (`TypeFactsGraph.variantCycleParameters(of:)`).
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters
+	/// `parameterOrder(of:among:in:)` with each of `joined` too, where the walk first meets a receive of it: a label the
+	/// declaration's subtree receives in a form that no declaration of the label nearer to it provides. `labels(of:)` holds no
+	/// such label, since the facts hide a label behind its nearest declaration, while today's tree takes it as a parameter
+	/// where a place between the function and a call that closes on it declares it (`CycleParameter`), and orders it where
+	/// its body first receives it (`ScopeGenerator.inOrderTheBodyFirstReceives`).
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+	/// The ID of the label spelled `text`, or `nil` where no declaration or read of the world has it.
+	func labelID(spelled text: String) -> WorldLabelID?
 }
 
 /// The route the root's body first reaches a declaration by.
@@ -345,7 +359,7 @@ extension NodeRecordSources {
 	}
 }
 
-extension TypeFactsGraph: NodeRecordSources {
+extension TypeFactsGraph: NodeRecordSources, NodeRecordCycleParameterSources {
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
 		variantCycleParameters(of: cycleFunctionParameters(in: cycleFacts))
 	}
@@ -536,14 +550,14 @@ struct NodeRecords: Sendable {
 	///     `nil` for a mock root's world, where no kind claims an erased instantiator and the mock's own tree reports it.
 	/// - Throws: A `NodeRecordRefusal` where the world holds a kind node records do not make, or what an initializer's
 	///   arguments throw.
-	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) throws {
+	init(world: some NodeRecordSources & NodeRecordCycleParameterSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) throws {
 		try self.init(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil)
 	}
 
 	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
-	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
+	init(world: some NodeRecordSources & NodeRecordCycleParameterSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
@@ -1788,7 +1802,7 @@ struct NodeRecords: Sendable {
 
 	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
 	/// that each stage counts the worlds it frees.
-	static func refusals(in world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
+	static func refusals(in world: some NodeRecordSources & NodeRecordCycleParameterSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
 		var refusals = Set<NodeRecordRefusal>()
 		var filledCalls = FilledCallRecordsMemo()
 		for declaration in 0..<Int32(world.declarationCount) {

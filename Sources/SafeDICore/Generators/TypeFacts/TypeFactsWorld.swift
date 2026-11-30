@@ -330,14 +330,6 @@ protocol TypeFactsWorld {
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
 	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
-	/// `parameterOrder(of:among:in:)` with each of `joined` too, where the walk first meets a receive of it: a label the
-	/// declaration's subtree receives in a form that no declaration of the label nearer to it provides. `labels(of:)` holds no
-	/// such label, since the facts hide a label behind its nearest declaration, while today's tree takes it as a parameter
-	/// where a place between the function and a call that closes on it declares it (`CycleParameter`), and orders it where
-	/// its body first receives it (`ScopeGenerator.inOrderTheBodyFirstReceives`).
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
-	/// The ID of the label spelled `text`, or `nil` where no declaration or read of the world has it.
-	func labelID(spelled text: String) -> WorldLabelID?
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
