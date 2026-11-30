@@ -842,9 +842,9 @@ struct NodeRecords: Sendable {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
-					// builds it again. A production world writes the shared place once, building its own variant (approved
-					// difference 62), where only a twin's place is above: a constant and a lazily instantiated place of one
-					// label and type are laid out by one function, so the text is the tree's. Where a place of the declaration
+					// builds it again. A production world writes the shared place once, building its own variant, where only a
+					// twin's place is above: a constant and a lazily instantiated place of one label and type are laid out by
+					// one function, so the text is the tree's, and the comparison projects the places onto it. Where a place of the declaration
 					// itself is above, or in a mock's world, the world keeps its tree.
 					let builtAgainBeneathTwin = cycleVariantsBuilt[Int(callee)].filter { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }
 					guard builtAgainBeneathTwin.isEmpty || !world.isMockWorld && !builtAgainBeneathTwin.contains(where: { twins.holdsPlace(of: world.declaration(of: $0)) }) else {
@@ -1481,7 +1481,7 @@ struct NodeRecords: Sendable {
 	/// (`placesOfHolesOnSeveralPaths`).
 	let holesPlacedPerPath: Set<DeclarationID>
 	/// Whether the walk wrote a shared place once where today's tree builds the place again beneath a twin's place above,
-	/// closing the cycle on that twin, while the records build their own variant (approved difference 62).
+	/// closing the cycle on that twin, while the records build their own variant, so the text alone tells the two apart.
 	let writesSharedPlaceOnce: Bool
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world

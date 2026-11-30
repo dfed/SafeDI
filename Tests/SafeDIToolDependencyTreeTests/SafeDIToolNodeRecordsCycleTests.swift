@@ -1370,8 +1370,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	mutating func generate_laysOutRootAsTheTreeDoes_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
 		// `Root` builds `Second` first, whose `model` is on the cycle through `secondBuilder`. `First`'s lazy `model`, its
 		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`. The
-		// records write the shared place once, building the constant `model` there (approved difference 62), and one
-		// function lays out both twins, so the root's text is the tree's.
+		// records write the shared place once, building the constant `model` there, and one function lays out both twins,
+		// so the root's text is the tree's.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [

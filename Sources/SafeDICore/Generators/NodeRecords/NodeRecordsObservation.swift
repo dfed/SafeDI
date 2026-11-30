@@ -408,8 +408,9 @@ public struct NodeRecordsReport: Sendable {
 	/// approved difference of the texts accounts for one.
 	public var differencesNoTextShows = [String]()
 	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
-	/// (approved difference 62, `NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's,
-	/// while one function lays out both twins, so a test approves those differences where the two texts are equal.
+	/// (`NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's, while one function lays out
+	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
+	/// equal. No approved difference is counted for it.
 	public var writesSharedPlaceOnce = false
 }
 
