@@ -368,17 +368,14 @@ extension DependencyTreeGenerator {
 				))
 			}
 			if draftsPlaceLevels {
-				// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
-				// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
-				let ownCount = content.uncarriedDeclarations.count
-				let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(ownCount))
-				let uncarriedReplacedOnPathsToCalls = zip(content.uncarriedDeclarations, hole.uncarriedDeclarations.prefix(ownCount)).compactMap { own, presented in
-					own.isBoundFromCallersArgument && presented != own ? presented : nil
-				}
+				// The uncarried declarations the presentation appends after the place's own. It replaces none of the place's own: a
+				// declaration a public mock's root binds from its caller's argument is presented again only by a call of a mock that
+				// holds the site, which no tree of the mock's own makes (it builds the mocked type again inline), so the replacement
+				// in `SiteAdditions.presenting` reaches only the places a call passes up.
+				let calledCopyDeclarations = Array(hole.uncarriedDeclarations.dropFirst(content.uncarriedDeclarations.count))
 				if presentsAssembledPlacesBesideWalk, let assembledPlaces, let caseIndex = assembledPlaces.ownCaseIndex(ofSiteReachedBy: content.site.placesRoute, isBuiltInSendableFunction: content.isBuiltInSendableFunction) {
 					presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 						calledCopyDeclarations: calledCopyDeclarations,
-						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
 						reenteringCallDeclarations: hole.reenteringCallDeclarations,
 						reenteringPlaceFields: hole.reenteringPlaceFields,
 					)
@@ -394,7 +391,6 @@ extension DependencyTreeGenerator {
 					ofCase: caseIndex,
 					isPassedOnSendable: hole.isSendable,
 					calledCopyDeclarations: calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
 					reenteringCallDeclarations: hole.reenteringCallDeclarations,
 					reenteringPlaceFields: hole.reenteringPlaceFields,
 					access: SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause),
@@ -408,7 +404,6 @@ extension DependencyTreeGenerator {
 						ofCase: walkedCaseIndex,
 						isPassedOnSendable: hole.isSendable,
 						calledCopyDeclarations: calledCopyDeclarations,
-						uncarriedReplacedOnPathsToCalls: uncarriedReplacedOnPathsToCalls,
 						reenteringCallDeclarations: hole.reenteringCallDeclarations,
 						reenteringPlaceFields: hole.reenteringPlaceFields,
 						access: SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause),
@@ -493,7 +488,6 @@ extension DependencyTreeGenerator {
 					ofCase: caseIndex,
 					isPassedOnSendable: presentation.isInSendableFunction,
 					calledCopyDeclarations: place.calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: [],
 					reenteringCallDeclarations: place.reenteringCallDeclarations,
 					reenteringPlaceFields: place.reenteringPlaceFields,
 					access: accessOfBuilder(passingUp: place.hole),
@@ -511,7 +505,6 @@ extension DependencyTreeGenerator {
 					ofCase: walkedCaseIndex,
 					isPassedOnSendable: presentation.isInSendableFunction,
 					calledCopyDeclarations: place.calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: [],
 					reenteringCallDeclarations: place.reenteringCallDeclarations,
 					reenteringPlaceFields: place.reenteringPlaceFields,
 					access: accessOfBuilder(passingUp: place.hole),
@@ -581,7 +574,6 @@ extension DependencyTreeGenerator {
 				}
 				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 					calledCopyDeclarations: presented.place.calledCopyDeclarations,
-					uncarriedReplacedOnPathsToCalls: [],
 					reenteringCallDeclarations: presented.place.reenteringCallDeclarations,
 					reenteringPlaceFields: presented.place.reenteringPlaceFields,
 				)
@@ -2762,6 +2754,12 @@ extension DependencyTreeGenerator {
 			let judgesCallsOfFills = isOwnFile.map { isOwnFile in root.instantiable.sourceFilePath.map(isOwnFile) == true } ?? true
 			var reportedDeclarations = Set<HoleDeclaration>()
 			var visitedScopes = Set<ObjectIdentifier>()
+			// The root's first dependency of each property, which names the dependency through which the tree reaches each of
+			// the root's children: one pass over the root's dependencies, where a search per child grew with their square.
+			var rootDependencyByProperty = [Property: Dependency]()
+			for dependency in root.instantiable.dependencies where rootDependencyByProperty[dependency.property] == nil {
+				rootDependencyByProperty[dependency.property] = dependency
+			}
 			// Each scope to visit with the chain of types to it and the root's dependency through which the tree reaches it.
 			var scopesToVisit: [(scope: Scope, chain: [TypeDescription], rootDependency: Dependency?)] = [(root, [root.instantiable.concreteInstantiable], nil)]
 			while let (scope, chain, rootDependency) = scopesToVisit.popLast() {
@@ -2809,7 +2807,7 @@ extension DependencyTreeGenerator {
 					judgeHoles(of: scope, callChain: chain, callRootDependency: rootDependency)
 				}
 				for case let .instantiated(property, childScope, _) in scope.propertiesToGenerate {
-					let childRootDependency = rootDependency ?? root.instantiable.dependencies.first { $0.property == property }
+					let childRootDependency = rootDependency ?? rootDependencyByProperty[property]
 					let childChain = chain + [childScope.instantiable.concreteInstantiable]
 					judgeHoles(of: childScope, callChain: childChain, callRootDependency: childRootDependency)
 					if childScope.seamCall == nil {
@@ -3288,12 +3286,9 @@ extension DependencyTreeGenerator {
 		func sameDeclaration(_ lhs: SeamSignature.Hole.UncarriedDeclaration, _ rhs: SeamSignature.Hole.UncarriedDeclaration) -> Bool {
 			lhs.property == rhs.property && lhs.declaringType == rhs.declaringType && lhs.reason == rhs.reason
 		}
-		// A declaration a public mock's root binds from its caller's argument that a path to a call binds otherwise is
-		// presented as that call's (`Places.Case.uncarriedReplacedOnPathsToCalls`).
-		let replacements = query.places.cases[caseIndex].uncarriedReplacedOnPathsToCalls.filter { $0.property.label == label }
-		let graphDeclarations = query.answers(ofLabel: label, at: caseIndex).compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) } + replacements
+		let graphDeclarations = query.answers(ofLabel: label, at: caseIndex).compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) }
 		let variantDeclaration = query.uncarriedDeclarationAndGraphDeclaration(of: variant.answer, at: caseIndex).map { uncarried, graphDeclaration, _ in
-			uncarried.isBoundFromCallersArgument ? replacements.first ?? uncarried : resolvingBuildability(uncarried, graphDeclaration)
+			uncarried.isBoundFromCallersArgument ? uncarried : resolvingBuildability(uncarried, graphDeclaration)
 		}.flatMap { declaration -> SeamSignature.Hole.UncarriedDeclaration? in
 			// The fill reads the caller's own where the caller binds the form the called mock binds from its argument
 			// (`Scope.fillUnderConstruction`).

@@ -1112,8 +1112,7 @@ extension SeamSignature.Places {
 		}
 
 		/// Whether a read that `answer` answers at a case of this seam's own places is answered above the seam: the caller's
-		/// own, and a value a public mock's root binds from its caller's argument, which a declaration on a path to a call of
-		/// the mock stands in place of (`Case.uncarriedReplacedOnPathsToCalls`).
+		/// own, and a value a public mock's root binds from its caller's argument.
 		private func leavesHoldingSeam(_ answer: SeamSignature.Places.Answer) -> Bool {
 			switch answer {
 			case .callersOwn:
