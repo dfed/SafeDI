@@ -64,6 +64,7 @@ public struct QueryNeeds: AsyncParsableCommand {
 			}
 		} catch let error as any SourceLocatedError where !json {
 			// Print located errors in the compiler's format, as `generate` does.
+			// safedi-source-rule: allow outsideRead — not on `generate`’s path.
 			FileHandle.standardError.write(Data("\(error.sourceDiagnostics.map(\.formatted).joined(separator: "\n"))\n".utf8))
 			throw ExitCode.failure
 		} catch where json {
@@ -533,10 +534,12 @@ struct ParsedQueryModule {
 	/// module it reads, and a view grows with the modules beneath the file's module.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func readModuleInfoFile(at path: String) throws -> ModuleInfoFile {
+		// safedi-source-rule: allow outsideRead — not on `generate`’s path.
 		guard FileManager.default.fileExists(atPath: path) else {
 			throw QueryError.moduleInfoNotReadable(path: path, reason: "No file exists at that path.")
 		}
 		// A file that cannot be opened reports the file system's error as `generate` does.
+		// safedi-source-rule: allow outsideRead — not on `generate`’s path.
 		let data = try Data(contentsOf: path.asFileURL)
 		// A module info file stores no line or column: an error locates its diagnostics, and `query graph` its lines, by
 		// reading each declaration's file again (`QueryNeeds.diagnosticLocator(of:activeCompilationConditions:)`).

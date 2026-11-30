@@ -39,13 +39,17 @@
 /// depends on.
 struct FileModificationStamp: Codable, Equatable {
 	init(ofFileAtPath path: String) {
+		// safedi-source-rule: allow outsideRead — stamps scan’s cache, read before the module is assembled, which every run makes again, one the generate skip admits included.
 		var linkInformation = stat()
+		// safedi-source-rule: allow outsideRead — stamps scan’s cache, read before the module is assembled, which every run makes again, one the generate skip admits included.
 		guard lstat(path, &linkInformation) == 0 else {
 			times = []
 			return
 		}
 		var times = Self.modificationTime(of: linkInformation)
+		// safedi-source-rule: allow outsideRead — stamps scan’s cache, read before the module is assembled, which every run makes again, one the generate skip admits included.
 		var targetInformation = stat()
+		// safedi-source-rule: allow outsideRead — stamps scan’s cache, read before the module is assembled, which every run makes again, one the generate skip admits included.
 		if linkInformation.st_mode & S_IFMT == S_IFLNK, stat(path, &targetInformation) == 0 {
 			times += Self.modificationTime(of: targetInformation)
 		}

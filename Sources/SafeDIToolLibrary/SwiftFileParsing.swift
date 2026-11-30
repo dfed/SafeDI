@@ -148,6 +148,7 @@ struct AdditionalDirectory: Codable, Hashable {
 	func unreadableWarning(at location: Dependency.DeclarationLocation?) -> SourceDiagnostic? {
 		let unreadableDescription: String
 		var isDirectory: ObjCBool = false
+		// safedi-source-rule: allow outsideRead — words a warning about an additional directory, before the module is assembled, which every run makes again, one the generate skip admits included.
 		if !FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) {
 			let relativePathExplanation = (entry as NSString).isAbsolutePath ? "" : " SafeDI resolves a relative path against the directory SafeDITool runs in."
 			unreadableDescription = "nothing exists at `\(path)`, so SafeDI reads no Swift files from it.\(relativePathExplanation) Correct the path"
@@ -262,6 +263,7 @@ func findSwiftFiles(inDirectories directories: [String]) async throws -> Set<Nor
 				}
 				// An entry may name a single Swift file. One that names nothing contributes no files, as a missing
 				// directory does, rather than failing when the file is read: `generate` warns about it.
+				// safedi-source-rule: allow outsideRead — finds the files an additional directory adds, before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers the files found (`GenerateSkip.Digest.Entry.inputFiles`) and the module parsed from them (`module`).
 				let includedFile = FileManager.default.fileExists(atPath: includedURL.path) ? [includedURL] : []
 				return (files + includedFile).compactMap {
 					if $0.pathExtension == "swift" {
@@ -510,6 +512,7 @@ func parseSwiftFilesDeclaringTypes(
 /// The modules the file at `filePath` imports in the clauses `evaluator` selects, or `nil` when the file cannot be read.
 /// Read only on the path of an error, so the file is read and parsed again rather than kept from the module's scan.
 func importedModuleNames(ofFileAt filePath: String, conditionalCompilation evaluator: ConditionalCompilationEvaluator) -> Set<String>? {
+	// safedi-source-rule: allow outsideRead — reads an importing file again only to word an error; a run that throws leaves no generate record.
 	(try? String(contentsOfFile: filePath, encoding: .utf8)).map { source in
 		let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
 		fileVisitor.walk(Parser.parse(source: source))
@@ -529,6 +532,7 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 	) { taskGroup in
 		for filePath in filePaths {
 			taskGroup.addTask {
+				// safedi-source-rule: allow outsideRead — the module’s own files a generated file’s imports read, logged and checksummed into the generate record (`GenerateSkip.OwnFilesRead`), which a skip compares.
 				let contents = FileManager.default.contents(atPath: filePath)
 				return OwnFile(
 					path: filePath,
@@ -1191,6 +1195,7 @@ struct UnreadableSwiftFileError: Error, CustomStringConvertible {
 	/// The error of reading `path`, which failed with `error`.
 	init(path: String, failure error: any Error) {
 		self.path = path
+		// safedi-source-rule: allow outsideRead — words an error about a file that cannot be read.
 		reason = if !FileManager.default.fileExists(atPath: path) {
 			.missing
 		} else if let code = (error as? CocoaError)?.code, code == .fileReadInapplicableStringEncoding || code == .fileReadCorruptFile {
@@ -1229,6 +1234,7 @@ struct UnreadableSwiftFileError: Error, CustomStringConvertible {
 /// - Throws: `UnreadableSwiftFileError` when the file cannot be read as UTF-8 text.
 func swiftFileContents(atPath path: String) throws(UnreadableSwiftFileError) -> String {
 	do {
+		// safedi-source-rule: allow outsideRead — reads a Swift file to parse it before the module is assembled, which every run makes again, one the generate skip admits included, whose result the digest covers (`GenerateSkip.Digest.Entry.module`, `configuration`), or, through `DiagnosticLocator`, to locate a diagnostic, which every run locates again.
 		return try String(contentsOfFile: path, encoding: .utf8)
 	} catch {
 		throw UnreadableSwiftFileError(path: path, failure: error)

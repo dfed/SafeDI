@@ -124,6 +124,7 @@ extension DependencyTreeGenerator {
 		var decodedStoredSignaturesByModuleName = try await Dictionary(
 			zip(
 				modulesWithStoredSignatures.map(\.moduleName),
+				// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks decode at once; the result is keyed by module, in no completion order.
 				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { storedSignatures, _ in
 					try storedSignatures.read()
 				},
@@ -871,6 +872,7 @@ extension DependencyTreeGenerator {
 			keepsFirstPassTrees: keepsFirstPassTrees,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
 		)
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
 		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?

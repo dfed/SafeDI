@@ -46,6 +46,7 @@ public struct SafeDITool: AsyncParsableCommand {
 		"0.0.0-development"
 	}
 
+	// safedi-source-rule: allow outsideRead — enumerates input directories before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers the files found (`GenerateSkip.Digest.Entry.inputFiles`).
 	@TaskLocal public static var fileFinder: FileFinder = FileManager.default
 
 	/// Whether the process ends once the command it runs returns, as the `SafeDITool` executable's does: `generate` then
@@ -58,6 +59,7 @@ public struct SafeDITool: AsyncParsableCommand {
 	/// (`GenerateSkip`), a record this build of the executable wrote.
 	public static func runningAsExecutable(_ body: @Sendable () async -> Void) async {
 		await $processEndsWithCommand.withValue(true) {
+			// safedi-source-rule: allow outsideRead — names the running executable, the digest’s `toolIdentity`.
 			await GenerateSkip.$settings.withValue(GenerateSkip.settings(ofExecutableAt: Bundle.main.executablePath)) {
 				await body()
 			}
@@ -77,6 +79,7 @@ extension Data {
 	/// - Parameter atomically: Whether to write a temporary file and move it into place, so that a reader never sees
 	///   part of the file.
 	func writeIfChanged(toPath filePath: String, atomically: Bool = false) throws {
+		// safedi-source-rule: allow outsideRead — compares an output with the bytes about to be written, which the record checksums as produced; it decides only whether the file is rewritten.
 		guard (try? Data(contentsOf: filePath.asFileURL)) != self else { return }
 		try write(toPath: filePath, atomically: atomically)
 	}

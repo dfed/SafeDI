@@ -48,6 +48,7 @@ enum GenerateSkip {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func settings(ofExecutableAt path: String?) -> Settings? {
 		guard let path,
+		      // safedi-source-rule: allow outsideRead — the tool’s own build, the digest’s `toolIdentity`.
 		      let attributes = try? FileManager.default.attributesOfItem(atPath: path),
 		      let size = attributes[.size] as? NSNumber,
 		      let modificationDate = attributes[.modificationDate] as? Date
@@ -131,6 +132,7 @@ enum GenerateSkip {
 						bytes.append(contentsOf: "\(label)=\(value)\n".utf8)
 					}
 				case .workingDirectory:
+					// safedi-source-rule: allow outsideRead — the digest’s `workingDirectory` entry.
 					bytes.append(contentsOf: FileManager.default.currentDirectoryPath.utf8)
 				case .manifest:
 					let encoder = JSONEncoder()
@@ -138,6 +140,7 @@ enum GenerateSkip {
 					bytes.append(contentsOf: (try? encoder.encode(inputs.manifest)) ?? Data())
 				case .targetGraph:
 					if let swiftSourcesFilePath = command.swiftSourcesFilePath,
+					   // safedi-source-rule: allow outsideRead — the digest’s `targetGraph` entry, the bytes `ModuleMembership` decodes.
 					   let targetGraph = FileManager.default.contents(atPath: swiftSourcesFilePath + PluginTargetGraph.fileNameSuffix)
 					{
 						bytes.append(1)
@@ -237,6 +240,7 @@ enum GenerateSkip {
 	struct OwnFilesRead: Codable, Equatable, Sendable {
 		/// The checksum of the files at `paths` as they are now.
 		init(readingFilesAt paths: [String]) {
+			// safedi-source-rule: allow outsideRead — the module’s own files a generated file’s imports read, each checksummed into the record (`OwnFilesRead`) and compared before a skip.
 			self.init(paths: paths, contents: paths.map { FileManager.default.contents(atPath: $0) })
 		}
 
@@ -284,6 +288,7 @@ enum GenerateSkip {
 
 		/// Whether the file holds the bytes the run produced.
 		var isUnchanged: Bool {
+			// safedi-source-rule: allow outsideRead — an output’s bytes, compared with the checksum the record holds before a skip.
 			FileManager.default.contents(atPath: path).map { Checksum(of: $0) } == checksum
 		}
 	}
@@ -302,6 +307,7 @@ enum GenerateSkip {
 
 		/// The record at `path`, or `nil` where there is none or it cannot be read.
 		init?(atPath path: String) {
+			// safedi-source-rule: allow outsideRead — the record itself, which a skip compares.
 			guard let data = FileManager.default.contents(atPath: path),
 			      let record = try? JSONDecoder().decode(Self.self, from: data)
 			else {
@@ -336,6 +342,7 @@ enum GenerateSkip {
 
 		/// Removes the record at `path`, so that a run that fails or is stopped after it leaves no record. Best-effort.
 		static func remove(atPath path: String) {
+			// safedi-source-rule: allow outsideRead — removes the record, so a run that fails leaves none.
 			try? FileManager.default.removeItem(atPath: path)
 		}
 	}
