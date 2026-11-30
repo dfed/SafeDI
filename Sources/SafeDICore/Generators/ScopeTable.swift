@@ -96,6 +96,12 @@ final class ScopeRecord: Sendable {
 	let sortedDeclaredPropertyForms: [(property: Property, forms: Set<Property>)]
 	/// See `Scope.declaredLazilyInstantiatedInstanceProperties`.
 	let declaredLazilyInstantiatedInstanceProperties: Set<Property>
+	/// Whether the scope calls another tree: a seam's call, a public mock's call, or a hole argument. Folded over a mock
+	/// root's records, it is `MockRootTreeChecks.holdsCall`, read without a walk of the root's scopes.
+	let holdsCall: Bool
+	/// Whether the scope's type has a dependency, or the scope a child, of a `Sendable` wrapper type. Folded over a mock
+	/// root's records, it is the walk's `holdsSendableWrapper` in `MockRootTreeChecks`.
+	let holdsSendableWrapper: Bool
 	/// See `Scope.createdBindings`.
 	private let createdBindings: [Property: Property]
 
@@ -138,6 +144,9 @@ final class ScopeRecord: Sendable {
 		sortedDeclaredPropertyForms = scope.sortedDeclaredPropertyForms
 		declaredLazilyInstantiatedInstanceProperties = scope.declaredLazilyInstantiatedInstanceProperties
 		createdBindings = scope.createdBindings
+		holdsCall = scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty
+		holdsSendableWrapper = scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
+			|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 }
 
