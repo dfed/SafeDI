@@ -696,20 +696,25 @@ def block(record):
 
 
 def source_warnings(lines, top):
-    """The compiler warnings located in this checkout's own sources, each once, in the order first printed."""
+    """The compiler warnings located in this checkout's own sources, each once, in the order first printed, without
+    the colors Swift Build gives its diagnostics even when it writes to a file."""
     prefixes = tuple(f"{top}/{directory}/" for directory in ("Sources", "Plugins"))
-    return list(dict.fromkeys(line for line in lines if ": warning: " in line and line.startswith(prefixes)))
+    plain = (re.sub(r"\x1b\[[0-9;]*m", "", line) for line in lines)
+    return list(dict.fromkeys(line for line in plain if ": warning: " in line and line.startswith(prefixes)))
 
 
 def source_targets(description):
-    """The targets `swift package describe` lists under Sources or Plugins, as CI's release build reads them."""
-    targets, name = set(), None
+    """The targets `swift package describe` lists under Sources or Plugins, each with the first `Type:` of its own
+    description (a plugin's capability is indented further), as CI's release build reads them."""
+    targets, name, kind = set(), None, None
     for line in description.splitlines():
         words = line.split()
-        if words[:1] == ["Name:"] and len(words) > 1:
-            name = words[1]
-        elif words[:1] == ["Path:"] and len(words) > 1 and words[1].startswith(("Sources/", "Plugins/")) and name:
-            targets.add(name)
+        if line.startswith("    Name: ") and len(words) > 1:
+            name, kind = words[1], None
+        elif line.startswith("    Type: ") and len(words) > 1 and kind is None:
+            kind = words[1]
+        elif line.startswith("    Path: ") and len(words) > 1 and words[1].startswith(("Sources/", "Plugins/")) and name:
+            targets.add((name, kind))
     return sorted(targets)
 
 
@@ -977,10 +982,9 @@ def coverage_details(status_code, lines, report):
 def release_build(runner, worktree, linux):
     """CI's release build of the tool and of each source target, in a build folder of its own so that the coverage
     build beside it keeps its products. Gives the exit status, the seconds and every line printed."""
-    # SwiftPM's native build system, as CI's Swift 6.3 uses by default: Swift Build, the default from Swift 6.4,
-    # refuses `--target SafeDIMacros` ("Found multiple targets named 'SafeDIMacros'"), since it plans a macro target
-    # once for the host and once for the destination.
-    build = runner + ["swift", "build", "--build-system", "native", "-c", "release", "--scratch-path", ".build/pre-push-release"] + (["--static-swift-stdlib"] if linux else [])
+    # The toolchain's default build system, as CI's release build uses (Swift Build from Swift 6.4, whose handling of
+    # macros and plugins the loop below works around).
+    build = runner + ["swift", "build", "-c", "release", "--scratch-path", ".build/pre-push-release"] + (["--static-swift-stdlib"] if linux else [])
     status_code, seconds, lines = timed(build + ["--product", "SafeDITool"], worktree)
     if status_code != 0:
         return status_code, seconds, lines
@@ -988,8 +992,20 @@ def release_build(runner, worktree, linux):
     targets = source_targets(described.stdout)
     if not targets:
         return 1, seconds, lines + ["swift package describe listed no target under Sources or Plugins"]
-    for target in targets:
-        status_code, more_seconds, more_lines = timed(build + ["--target", target], worktree)
+    for target, kind in targets:
+        if kind == "macro":
+            # Swift 6.4's Swift Build refuses `--target` for a macro ("Found multiple targets named 'SafeDIMacros'",
+            # since it plans a macro once for the host and once for the destination): building SafeDI, which depends
+            # on SafeDIMacros, compiles it and reports its warnings.
+            continue
+        if kind == "plugin":
+            # Swift 6.4's Swift Build compiles a plugin but prints its diagnostics only in verbose output.
+            command = build + ["--target", target, "-v"]
+        elif kind in ("library", "executable"):
+            command = build + ["--target", target]
+        else:
+            return 1, seconds, lines + [f"swift package describe gave {target} the type {kind}, which this build does not build"]
+        status_code, more_seconds, more_lines = timed(command, worktree)
         seconds, lines = seconds + more_seconds, lines + more_lines
         if status_code != 0:
             return status_code, seconds, lines + [f"error: building the target {target} failed"]
@@ -2251,10 +2267,11 @@ def self_test():
         "/work/SafeDI/Plugins/SafeDIGenerator/P.swift:1:1: warning: unused",
         "/work/SafeDI/Tests/SafeDICoreTests/T.swift:1:1: warning: unused",
         "/work/SafeDI/Sources/SafeDICore/A.swift:8:1: error: nope",
+        "/work/SafeDI/Sources/SafeDIMacros/M.swift:2:6: \x1b[1;33mwarning: \x1b[1;39mvariable was never mutated\x1b[0;0m",
     ]
-    expect("only warnings in the checkout's own sources count, each once", source_warnings(build_log, "/work/SafeDI"), [build_log[0], build_log[3]])
-    described = "\n".join(["Name: SafeDI", "Path: /work/SafeDI", "Targets:", "    Name: SafeDICore", "    C99name: SafeDICore", "    Path: Sources/SafeDICore", "    Name: SafeDIToolTests", "    Path: Tests/SafeDIToolTests", "    Name: SafeDIGenerator", "    Path: Plugins/SafeDIGenerator"])
-    expect("the targets under Sources and Plugins", source_targets(described), ["SafeDICore", "SafeDIGenerator"])
+    expect("only warnings in the checkout's own sources count, each once, without colors", source_warnings(build_log, "/work/SafeDI"), [build_log[0], build_log[3], "/work/SafeDI/Sources/SafeDIMacros/M.swift:2:6: warning: variable was never mutated"])
+    described = "\n".join(["Name: SafeDI", "Path: /work/SafeDI", "Products:", "    Name: SafeDIGenerator", "    Type:", "        Plugin: nil", "Targets:", "    Name: SafeDICore", "    Type: library", "    C99name: SafeDICore", "    Path: Sources/SafeDICore", "    Name: SafeDIToolTests", "    Type: test", "    Path: Tests/SafeDIToolTests", "    Name: SafeDIGenerator", "    Type: plugin", "    Plugin capability:", "        Type: buildTool", "    Path: Plugins/SafeDIGenerator"])
+    expect("the targets under Sources and Plugins, with their types", source_targets(described), [("SafeDICore", "library"), ("SafeDIGenerator", "plugin")])
     lcov = "\n".join(["SF:/w/Sources/A.swift", "DA:1,2", "DA:2,0", "end_of_record", "SF:/w/Plugins/P/A.swift", "DA:1,0", "end_of_record", "SF:/w/Tests/T.swift", "DA:1,5", "end_of_record", "SF:/w/Sources/A.swift", "DA:2,3", "end_of_record"])
     expect("counts are of Sources and Plugins, by path in the root, summed over records", source_counts(lcov, "/w", lambda root, path: None), {"Sources/A.swift": {"1": 2, "2": 3}, "Plugins/P/A.swift": {"1": 0}})
     braces = "\n".join(["SF:/w/Sources/A.swift", "DA:1,1", "DA:2,0", "DA:3,0", "DA:4,0", "DA:5,-1", "DA:6,0", "end_of_record"])

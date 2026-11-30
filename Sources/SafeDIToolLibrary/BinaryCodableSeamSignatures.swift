@@ -1102,7 +1102,7 @@ extension SeamSignature.HoleType: BinarySchemaMember {
 				BinaryLayoutField("instantiatedType", \.instantiatedType),
 				BinaryLayoutField("builtType", \.builtType),
 			],
-			unwrittenProperties: [],
+			unwrittenProperties: ["hashOfTypes"],
 		)
 	}
 
@@ -1164,7 +1164,7 @@ extension SeamSignature.ScopeEnum.Key: BinarySchemaMember {
 				BinaryLayoutField("isSendable", \.isSendable),
 				BinaryLayoutField("describedType", \.describedType),
 			],
-			unwrittenProperties: [],
+			unwrittenProperties: ["hashOfFields"],
 		)
 	}
 

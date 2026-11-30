@@ -103,7 +103,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let foreignModulesByName = seamsByModuleName.map { moduleName, seamsByType in
-			ReachedForeignModule(moduleName: moduleName, seams: seamsByType.sorted { $0.key < $1.key }.map { (type: $0.key, seam: $0.value) })
+			ReachedForeignModule(moduleName: moduleName, seams: seamsByType.map { (order: TypeDescription.SpellingOrderKey($0.key), type: $0.key, seam: $0.value) }.sorted { $0.order < $1.order }.map { (type: $0.type, seam: $0.seam) })
 		}
 		func foreignModules(reachedFrom roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable], seenBy moduleName: String?) -> [ReachedForeignModule] {
 			let foreignSeams = moduleName.map { seams.foreignDeclarations(seenByModuleNamed: $0).seams } ?? seams.foreignSeams
