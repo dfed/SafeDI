@@ -1118,8 +1118,30 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			#expect(report.uncoveredDependencyEntriesHeld == 2 * depth)
 		case .oneInEachLink:
 			#expect(report.uncoveredDependencyEntriesHeld == depth * (depth + 1) / 2)
+		case .oneOnlyIfAvailableInEachLink:
+			#expect(report.uncoveredDependencyEntriesHeld == 0)
 		}
 		#expect(report.unavailablePropertyEntriesHeld == 0)
+	}
+
+	@Test(arguments: [2, 4, 8, 16])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsEachPropertyBoundToNilOnceAndReadsEachLinkOncePerRoot_whenEveryLinkOfSharedChainInstantiatesOneOnlyIfAvailable(depth: Int) async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: depth, uncoveredDependencies: .oneOnlyIfAvailableInEachLink)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// Each link's property bound to `nil` is held once, beside the one link each link goes on to, so what the module holds
+		// grows with the depth, where a copy of each link's subtree grew with its square.
+		#expect(report.unavailablePropertyEntriesHeld == 2 * depth - 1)
+		// Each root reads each link once from its frontier `link1`.
+		#expect(report.roots.map(\.unavailableDeclarationsVisited) == [depth, depth])
+		#expect(report.roots.map { $0.fromFacts?.unavailableDependencyProperties } == [(1...depth).map { "gadget\($0): Gadget\($0)?" }, (1...depth).map { "gadget\($0): Gadget\($0)?" }])
 	}
 
 	@Test
@@ -1896,11 +1918,14 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	enum ChainUncoveredDependencies: CustomTestStringConvertible {
 		case twoInDeepestLink
 		case oneInEachLink
+		/// Each link instantiates, only if available, a type nothing builds, which the mock binds to `nil` there.
+		case oneOnlyIfAvailableInEachLink
 
 		var testDescription: String {
 			switch self {
 			case .twoInDeepestLink: "two in the deepest link"
 			case .oneInEachLink: "one in each link"
+			case .oneOnlyIfAvailableInEachLink: "one only if available in each link"
 			}
 		}
 	}
@@ -1950,6 +1975,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			case .oneInEachLink:
 				properties.append((label: "gadget\(link)", type: "Gadget\(link)"))
 				gadgetNames.append("Gadget\(link)")
+			case .oneOnlyIfAvailableInEachLink:
+				properties.append((label: "gadget\(link)", type: "Gadget\(link)?"))
+				gadgetNames.append("Gadget\(link)")
 			}
 			var lines = ["@Instantiable", "public struct Link\(link): Instantiable {"]
 			lines.append("    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {")
@@ -1959,7 +1987,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			lines.append("    }")
 			for property in properties {
 				lines.append("")
-				lines.append("    @Instantiated let \(property.label): \(property.type)")
+				lines.append(property.type.hasSuffix("?") ? "    @Instantiated(onlyIfAvailable: true) let \(property.label): \(property.type)" : "    @Instantiated let \(property.label): \(property.type)")
 			}
 			lines.append("}")
 			declarations.append(lines.joined(separator: "\n"))

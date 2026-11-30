@@ -282,9 +282,12 @@ enum MockTreeNamesFromWorld {
 				}
 				// Inside a `@Sendable` function where the walk enters the frontier inside one, or where the subtree builds it in one.
 				propertiesInstantiatedInSendableFunction.formUnion(beneath.uncoveredDependencies.lazy.filter { visit.isInside || $0.isInstantiatedInSendableFunctionBeneath }.map(\.dependency.property))
-				if !visit.isInside {
-					for property in beneath.unavailablePropertiesOutsideSendableFunctions where !unavailableProperties.contains(property) {
-						unavailableProperties.append(property)
+				// Those bound to `nil` outside every `@Sendable` function, read from the shared tails beneath the frontier.
+				if !visit.isInside, let sharedDeclaration = beneath.sharedDeclaration {
+					nameListReader?.readUnavailable(from: sharedDeclaration) { property in
+						if !unavailableProperties.contains(property) {
+							unavailableProperties.append(property)
+						}
 					}
 				}
 			}
@@ -537,6 +540,55 @@ extension MockTreeNamesFromWorld {
 }
 
 extension MockTreeNamesFromWorld {
+	/// The properties bound to `nil` outside every `@Sendable` builder function beneath each declaration of `built`'s graph,
+	/// held as shared tails (`MockWorldsUnavailableRuns`): each declaration's own (`ownUnavailable`, its children bound to
+	/// `nil`) once, and, per declaration, the declarations a reader goes on to, each the nearest along an edge outside every
+	/// `@Sendable` function that binds one itself or leads on to two or more, so a run is never copied into the declarations
+	/// above it and a reader skips every declaration that adds nothing. A child on a cycle with the declaration is gone on to
+	/// as it is, since its own are not computed yet; a reader's visited set ends the cycle. Its work is the declarations and
+	/// their edges.
+	static func unavailableRunsBeneath(
+		eachDeclarationOf declarationCount: Int,
+		membersByComponent: [[Int]],
+		in built: OrderedGraph<DeclarationID>,
+		builtChildren: (DeclarationID) -> [(declaration: DeclarationID, isSendable: Bool)],
+		ownUnavailable: (DeclarationID) -> [Property],
+	) -> MockWorldsUnavailableRuns {
+		var own = [[Property]](repeating: [], count: declarationCount)
+		var goesOnTo = [[Int32]](repeating: [], count: declarationCount)
+		for (component, members) in membersByComponent.enumerated() {
+			for node in members {
+				let declaration = built.nodes[node]
+				own[Int(declaration)] = ownUnavailable(declaration)
+				var next = [Int32]()
+				for child in builtChildren(declaration) where !child.isSendable {
+					let isComputed = built.index(of: child.declaration).map { built.componentByNode[$0] != Int32(component) } ?? false
+					if !isComputed || !own[Int(child.declaration)].isEmpty || goesOnTo[Int(child.declaration)].count > 1 {
+						next.append(child.declaration)
+					} else {
+						next.append(contentsOf: goesOnTo[Int(child.declaration)])
+					}
+				}
+				goesOnTo[Int(declaration)] = next
+			}
+		}
+		var ownOffsets = [Int32]()
+		var ownProperties = [Property]()
+		var nextOffsets = [Int32]()
+		var next = [Int32]()
+		for declaration in 0..<declarationCount {
+			ownOffsets.append(Int32(ownProperties.count))
+			ownProperties.append(contentsOf: own[declaration])
+			nextOffsets.append(Int32(next.count))
+			next.append(contentsOf: goesOnTo[declaration])
+		}
+		ownOffsets.append(Int32(ownProperties.count))
+		nextOffsets.append(Int32(next.count))
+		return MockWorldsUnavailableRuns(ownOffsets: ownOffsets, own: ownProperties, nextOffsets: nextOffsets, next: next)
+	}
+}
+
+extension MockTreeNamesFromWorld {
 	/// What a mock root's tree names read beneath each declaration of `graph`, the mock worlds' shared graph built for its
 	/// rows, by its position there (`TypeFactsGraph.FrontierRows.TreeNames`), so that a world's top graph, which holds a
 	/// shared declaration as a leaf, names its root's tree as the world built whole does
@@ -611,6 +663,13 @@ extension MockTreeNamesFromWorld {
 			builtChildren: builtChildren,
 			askedNamesBeneathOffsets: askedNamesBeneath.offsets,
 			askedNamesBeneath: askedNamesBeneath.names,
+			unavailableRuns: unavailableRunsBeneath(
+				eachDeclarationOf: declarationCount,
+				membersByComponent: membersByComponent,
+				in: built,
+				builtChildren: { childrenByDeclaration[Int($0)].built.map { (declaration: $0.declaration, isSendable: $0.property.propertyType.isSendable) } },
+				ownUnavailable: { childrenByDeclaration[Int($0)].unavailable },
+			),
 		)
 		var treeNamesByDeclaration = [TreeNames](repeating: TreeNames(), count: declarationCount)
 		// A component's number is lower than that of every other component that reaches it, so each declaration is computed
@@ -640,7 +699,6 @@ extension MockTreeNamesFromWorld {
 				for dependency in ownUncovered {
 					meet(TreeNames.UncoveredDependency(dependency: dependency, isHiddenBeneath: false, isInstantiatedInSendableFunctionBeneath: false, creatingTypes: []))
 				}
-				treeNames.unavailablePropertiesOutsideSendableFunctions = declarationChildren.unavailable
 				for child in declarationChildren.built {
 					let isSendable = child.property.propertyType.isSendable
 					let beneath = treeNamesByDeclaration[Int(child.declaration)]
@@ -651,12 +709,6 @@ extension MockTreeNamesFromWorld {
 							isInstantiatedInSendableFunctionBeneath: uncovered.isInstantiatedInSendableFunctionBeneath || isSendable,
 							creatingTypes: [],
 						))
-					}
-					// A child built in a `@Sendable` builder function binds to `nil` there nothing the walk outside lists.
-					if !isSendable {
-						for property in beneath.unavailablePropertiesOutsideSendableFunctions where !treeNames.unavailablePropertiesOutsideSendableFunctions.contains(property) {
-							treeNames.unavailablePropertiesOutsideSendableFunctions.append(property)
-						}
 					}
 				}
 				// The creating types in declaration order: the declaration's own type, then each child's, its children sorted by

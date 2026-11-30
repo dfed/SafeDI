@@ -165,6 +165,10 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// of (`MockWorldsTreeNameListReader`): each declaration beneath one of the root's frontiers, once, however many
 		/// paths or frontiers reach it. 0 where no fact names the root.
 		public let sharedDeclarationsVisited: Int
+		/// How many shared declarations the root's tree names from facts visited for the properties bound to `nil` beneath
+		/// its frontiers outside every `@Sendable` builder function (`MockWorldsTreeNameListReader.readUnavailable(from:meet:)`):
+		/// each declaration the frontiers' shared tails lead to, once. 0 where no fact names the root.
+		public var unavailableDeclarationsVisited = 0
 		/// What the root's world needs imported for the types it builds as today's fold over its world reads it
 		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
 		/// sorted; empty for a root that keeps its tree.
@@ -231,9 +235,9 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 	/// How many own names the shared declarations hold for the roots' builder function names and declared labels
 	/// (`MockWorldsTreeNameLists.namesHeld`): each declaration's own, never a copy of its subtree's.
 	public let treeNameListsHeld: Int
-	/// How many entries the shared declarations' rows of uncovered dependencies, and of properties bound to `nil` outside
-	/// every `@Sendable` builder function, hold together (`MockWorldsSharedGraph.uncoveredDependencyEntriesHeld`,
-	/// `unavailablePropertyEntriesHeld`): each a copy of its subtree's.
+	/// How many entries the shared declarations' rows of uncovered dependencies hold together, each a copy of its subtree's
+	/// (`MockWorldsSharedGraph.uncoveredDependencyEntriesHeld`), and how many the shared tails of properties bound to `nil`
+	/// outside every `@Sendable` builder function hold (`unavailablePropertyEntriesHeld`), each property and edge once.
 	public let uncoveredDependencyEntriesHeld: Int
 	public let unavailablePropertyEntriesHeld: Int
 }
@@ -416,6 +420,7 @@ extension MockRootNamesFromFactsReport {
 				declarationsVisitedNamingFromFacts: topGraph.declarationCount,
 				treeNamesDeclarationVisits: treeNamesDeclarationVisits,
 				sharedDeclarationsVisited: nameListReader?.sharedDeclarationsVisited ?? 0,
+				unavailableDeclarationsVisited: nameListReader?.unavailableDeclarationsVisited ?? 0,
 				importsToday: importsToday,
 				importsFromFacts: importsFromFacts,
 			)
