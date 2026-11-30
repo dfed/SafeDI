@@ -44,11 +44,12 @@ struct SeamPlacesCycleParameters {
 		variantParameters?.parametersAtEachPlaceByVariant.values.contains { $0.count > 1 } ?? false
 	}
 
-	/// What the one cycle fold gives each variant, where some variant's function takes a parameter, for a route to read the
-	/// labels taken at each of its places: a variant's levels list what it takes at any place, and a place of it can take
-	/// fewer, none included, which `takesDifferentParametersAtSomePlace` does not count. `nil` where none takes any.
-	var variantParametersTakenAtSomePlace: TypeFactsVariantCycleParameters? {
-		variantParameters?.parametersByVariant.isEmpty == false ? variantParameters : nil
+	/// What the one cycle fold gives each variant and each place, for a route to read what each of its places takes: a
+	/// variant's levels list what it takes at any place, and a place of it can take fewer, none included, which
+	/// `takesDifferentParametersAtSomePlace` does not count. `nil` for a world without a cycle, or where the parameters are
+	/// not solved.
+	var solved: TypeFactsVariantCycleParameters? {
+		variantParameters
 	}
 
 	/// The declarations of the cycle parameters `variant`'s function takes, in the order the function takes them, each

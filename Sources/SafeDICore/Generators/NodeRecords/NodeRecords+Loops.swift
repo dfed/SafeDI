@@ -24,7 +24,7 @@ extension NodeRecords {
 	/// two parents' loops make different members of again, whose loop levels are the node's; and a `@Sendable` member that
 	/// captures a member's wrapper that is not `Sendable`, which the tree reports, in any of its variants. Off a mock, a
 	/// member two parents' loops make different members of again has a variant per parent, each with a record of its own,
-	/// which rebinds that variant's set (`loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
+	/// which rebinds that variant's set (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [NodeRecordRefusal] {
 		guard !world.isMockWorld || !world.loopMembersSharedApart.contains(declaration) else { return [.builderLoopSharedApart] }
 		// A rename in a loop has no function, so it makes nothing again: the members that rebind it make its member again.
@@ -205,7 +205,7 @@ extension NodeRecords {
 		var changed = true
 		while changed {
 			changed = false
-			// A member that makes again only itself hands its rebinding its own overrides (`loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
+			// A member that makes again only itself hands its rebinding its own overrides (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
 			// so it takes no level, whichever levels build it.
 			for member in members where !levels.takingLevel.contains(member) && world.madeAgain(from: member) != [member] {
 				let makesAgainMemberTakingOverrides = world.madeAgain(from: member).contains { madeAgain in
@@ -405,31 +405,43 @@ extension NodeRecords {
 
 	/// The places `variant`'s builder function begins with, before every child: a wrapper made again of each member of its
 	/// loop it rebinds, in the order it rebinds them, each a call of that member's builder function
-	/// (`ClosingPlaceRecord.rebindsLoopMember`), declaring the rename it rebinds where it rebinds one of the member
-	/// (`ClosingPlaceRecord.rebindsRenameAs`). The members are the variant's (`madeAgain(of:)`): a node two parents build
-	/// can make one set again under one and another, or none, under the other, and each parent's body calls its own
-	/// variant (oracle B, check 32 of the per-type facts' checks).
+	/// (`ClosingPlaceRecord.rebindsLoopMember`), declaring the rename it rebinds where it rebinds one of the member (`ClosingPlaceRecord.rebindsRenameAs`), but for a member whose label a parameter of the function names (its
+	/// forwarded properties and `cycleParameters`), which is the nearest declaration there. Its own property, where the
+	/// function takes `cycleParameters`, is wrapped again with them, around the function named `functionName`. The members
+	/// are the variant's (`madeAgain(of:)`): a node two parents build can make one set again under one and another, or
+	/// none, under the other, and each parent's body calls its own variant (oracle B, check 32 of the per-type facts'
+	/// checks).
 	/// - Parameter ownFunctionArguments: What a call of the variant's own function hands it, which a member that makes only
 	///   itself again hands its rebinding of itself, under the names its function takes them by.
-	static func loopRebindings(of variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, mockLoopLevels: MockLoopLevels = MockLoopLevels(), ownFunctionArguments: [PassedArgument] = [], enteredSlots: MockEnteredSlots? = nil) -> [GeneratedCode] {
+	static func loopRebindings(
+		of variant: VariantID,
+		functionName: String?,
+		cycleParameters: [Property],
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
+		mockLoopLevels: MockLoopLevels,
+		ownFunctionArguments: [PassedArgument],
+		enteredSlots: MockEnteredSlots?,
+	) -> [GeneratedCode] {
 		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
 		let level = mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+		let hiddenLabels = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + cycleParameters.map(\.label))
 		return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).compactMap { member, rebound in
-			guard let declaredProperty = world.property(of: member) else { return nil }
+			guard let declaredProperty = world.property(of: member), !hiddenLabels.contains(rebound.label) else { return nil }
 			// A mock promotes a member received optionally and binds it non-optional, as its rebinding does.
 			let property = world.isMockWorld ? declaredProperty.asUnwrappedProperty : declaredProperty
-			let instantiable = world.scope(of: member).instantiable
-			var closer = ClosingPlaceRecord(
+			let rebindsOwnFunction = member == declaration && !cycleParameters.isEmpty
+			// A member wrapped through a `_received` function is a loop of one (`NodeRecords.swift`'s refusals), so only its
+			// own function is called by another name.
+			let closedOnFunctionName = (rebindsOwnFunction ? functionName : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
+			var closer = rebindingRecord(
+				of: member,
 				property: property,
-				isErased: world.isErased(member),
-				isExtension: instantiable.declarationType.isExtension,
-				closedOnFunctionName: ScopeGenerator.functionName(toBuildPropertyNamed: property.label),
-				forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
-				cycleArguments: [],
-				rebindsLoopMember: true,
-				rebindsRenameAs: rebound.label == property.label ? nil : rebound,
+				closedOnFunctionName: closedOnFunctionName,
+				cycleArguments: rebindsOwnFunction ? cycleParameters.map { PlaceRead(argumentLabel: $0.label, label: $0.label, property: $0, source: .binding(label: $0.label)) } : [],
+				in: world,
 			)
+			closer.rebindsRenameAs = rebound.label == property.label ? nil : rebound
 			if let level {
 				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, in: world, levels: mockLoopLevels)
 			} else if member == declaration {
@@ -442,5 +454,59 @@ extension NodeRecords {
 			}
 			return .indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent)
 		}
+	}
+
+	/// The record of a place that makes `member`'s wrapper, built as `property`, again around the function named
+	/// `closedOnFunctionName`, passing it `cycleArguments`.
+	static func rebindingRecord(of member: DeclarationID, property: Property, closedOnFunctionName: String, cycleArguments: [PlaceRead], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> ClosingPlaceRecord {
+		let instantiable = world.scope(of: member).instantiable
+		return ClosingPlaceRecord(
+			property: property,
+			isErased: world.isErased(member),
+			isExtension: instantiable.declarationType.isExtension,
+			closedOnFunctionName: closedOnFunctionName,
+			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
+			cycleArguments: cycleArguments,
+			rebindsLoopMember: true,
+		)
+	}
+
+	/// The statement that binds `property`, the wrapper of a loop member built by the function named `functionName`, through
+	/// the member's `__safeDI_<label>_received` function, `name`, which the statement declares before its binding, after the
+	/// member's place in its parent's body (`ScopeGenerator`'s loop rebindings): a function that returns a call of
+	/// `functionName` passing its parameters `arguments`, what the body around it holds. The member is a loop of one, so the
+	/// function makes no member again.
+	static func receivedFunctionPlace(
+		of declaration: DeclarationID,
+		property: Property,
+		named name: String,
+		callingFunctionNamed functionName: String,
+		arguments: [PlaceRead],
+		isSendable: Bool,
+		typesDeclaredEscaping: Set<TypeDescription>,
+		in world: some NodeRecordSources,
+	) -> GeneratedCode {
+		let instantiable = world.scope(of: declaration).instantiable
+		let forwardedProperties = instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
+		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
+		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: arguments)
+		record.declaredFunctionNames = [name]
+		record.function = CallingFunction(
+			name: name,
+			isSendable: isSendable,
+			parameters: forwardedProperties,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			returnType: instantiable.concreteInstantiable,
+			returnedCall: ClosingPlaceRecord(
+				property: property,
+				isErased: false,
+				isExtension: instantiable.declarationType.isExtension,
+				closedOnFunctionName: functionName,
+				forwardedProperties: forwardedProperties,
+				cycleArguments: arguments,
+			),
+			bindingIsErased: world.isErased(declaration),
+		)
+		return .place(PlacePlan(code: .text(""), record: .alias(record)))
 	}
 }

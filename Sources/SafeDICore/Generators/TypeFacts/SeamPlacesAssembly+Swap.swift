@@ -43,9 +43,8 @@ struct SeamAssembledPlaces {
 	/// which place a route of the facts walk (`SeamSiteWalk`) in the graph.
 	let inLineLevelByDraft: [SeamPlacesLevelID: Int]
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
-	/// The cycle parameters each variant's function takes, where some variant's function takes one
-	/// (`SeamPlacesLevelAssembly.cycleParametersTakenAtSomePlace`).
-	let cycleParametersTakenAtSomePlace: TypeFactsVariantCycleParameters?
+	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesLevelAssembly.variantCycleParameters`).
+	let variantCycleParameters: TypeFactsVariantCycleParameters?
 
 	/// The route in the graph of the hole a `.place` event of `walk` hands, with the route the walk holds at that event:
 	/// each scope's level before its next edge, root first, a fill's call's level followed by the fill's entry level, the
@@ -79,7 +78,7 @@ struct SeamAssembledPlaces {
 	/// read only those of its level's cycle parameters; empty for a fill's entry level. `nil` where no variant's function
 	/// takes a cycle parameter.
 	func cycleParameterLabelsAtPosition(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> [[String]]? {
-		guard let cycleParametersTakenAtSomePlace else { return nil }
+		guard let variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
 		var declarations = [DeclarationID?]()
 		for step in walk.route {
 			switch step.kind {
@@ -91,7 +90,7 @@ struct SeamAssembledPlaces {
 				break
 			}
 		}
-		return cycleParametersTakenAtSomePlace.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)])
+		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
 	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
@@ -226,7 +225,7 @@ extension SeamPlacesDrafts {
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
-			cycleParametersTakenAtSomePlace: assembly.cycleParametersTakenAtSomePlace,
+			variantCycleParameters: assembly.variantCycleParameters,
 		)
 	}
 }

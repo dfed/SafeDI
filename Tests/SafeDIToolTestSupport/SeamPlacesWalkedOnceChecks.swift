@@ -81,7 +81,8 @@ public enum SeamPlacesWalkedOnceChecks {
 					!facts.isBoundFromCallersArgument && uncarriedJSON(facts) != uncarriedJSON(tree)
 				}
 				if ownDiffer {
-					differing.append("\(path): uncarried \(ownFacts.map(\.property.label)), per site \(treeUncarried.map(\.property.label))")
+					let firstDiffering = zip(ownFacts, treeUncarried).first { facts, tree in !facts.isBoundFromCallersArgument && uncarriedJSON(facts) != uncarriedJSON(tree) }
+					differing.append("\(path): uncarried \(ownFacts.map(\.property.label)), per site \(treeUncarried.map(\.property.label)); first differing facts \(firstDiffering.map { uncarriedJSON($0.0) } ?? "none"), tree \(firstDiffering.map { uncarriedJSON($0.1) } ?? "none")")
 				}
 				// What the hole holds after its own: the copies inside the fills on its route leave uncarried. The calls that
 				// present the site add theirs before those (not from facts yet), so only a hole without them is compared.
@@ -92,6 +93,12 @@ public enum SeamPlacesWalkedOnceChecks {
 				}
 				if contents.declarationsHiddenByFields.map({ json($0) }) != hole.declarationsHiddenByFields.map({ json($0) }) {
 					differing.append("\(path): hidden by fields")
+				}
+				if contents.cycleReentryDeclarations.map({ json($0) }) != hole.cycleReentryDeclarations.map({ json($0) }) {
+					func spelled(_ reentries: [SeamSignature.Hole.CycleReentryDeclaration]) -> [String] {
+						reentries.map { "\($0.declaringType.asSource).\($0.property.label) closing on \($0.closedOnProperty.label)" }
+					}
+					differing.append("\(path): cycle re-entries \(spelled(contents.cycleReentryDeclarations)), per site \(spelled(hole.cycleReentryDeclarations))")
 				}
 			}
 			reportFactsOracle(of: observation, siteWalk: siteWalk, holeByPath: holeByPath)
