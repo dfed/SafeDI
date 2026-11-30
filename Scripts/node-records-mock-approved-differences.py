@@ -16,7 +16,10 @@ states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard
 written again before each nested copy of the function it stands before).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
-function that builds the mocked type again in its own mock, states its type where the walk's copy there does not). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
+function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
+and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
+the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
+declares and binds again in its first line, which the records' function does not declare). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
 function that declares it in the walk) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
@@ -292,7 +295,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     read=re.compile(r'(?<![\w.`])'+re.escape(lab)+r'(?![\w:`])')
                     body=[read.sub('nil',x) for x in body]
                     ALSO_USED.append('13')
-                else: keep_p.append(pp)
+                else:
+                    # a parameter the function keeps because this call hands another value than its own name
+                    # (entry 49's `.instance`) is kept at every call, a call that closes on the function too
+                    keep_p.append(pp);kept_labels.append(lab)
             if len(keep_p)!=len(plist):
                 params=', '.join(keep_p)
                 newline=newline[:callm.start(1)]+', '.join(alist)+newline[callm.end(1):]
@@ -1593,6 +1599,80 @@ def e35(text,walk):
             lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
     return '\n'.join(lines)
 e35=per_mock(e35)
+def e49(text,walk):
+    # entry 49 (lead, 2026-11-30): a mock forces a lazy instance in a cycle of builders where production does. The
+    # walk's function on the cycle takes the instance (`label: T`), each call from outside the cycle hands
+    # `wrapper.instance`, so the instance is created at the builder call, and the functions nested in it close on
+    # the instance. The records hand the wrapper (`label: LazilyInstantiated<T>`) along the cycle and read
+    # `label.instance` where the value is read. The rewrite writes the walk's form: the parameter's type in each
+    # function that is handed the wrapper along the cycle, the plain label where `.instance` was read, and
+    # `.instance` at each call from outside the cycle. Only where some function the walk declares with the name
+    # declares `label: T` and none declares the wrapper; a function joins only where every call of it hands the
+    # label under its own name from inside a function that already joined, and every read of the label in a
+    # function that joined is `label.instance` or that argument of a call of a function that joined. Anything else,
+    # and a function that joined binding the label again, leaves the texts different.
+    if text==walk: return text
+    walk_parameters={}
+    for line in walk.split('\n'):
+        f=FUNC.match(line)
+        if f: walk_parameters.setdefault(f.group(3),[]).append(set(split_top(f.group(4))))
+    lines=text.split('\n')
+    declarations={}
+    for i,line in enumerate(lines):
+        f=FUNC.match(line)
+        if f: declarations.setdefault(f.group(3),[]).append(i)
+    # the innermost function each line is in
+    within=[None]*len(lines)
+    for name,found in declarations.items():
+        for i in found:
+            for k in range(i+1,block_end(lines,i)):
+                if within[k] is None or within[k][1]<i: within[k]=(name,i)
+    def lazy_parameters(i):
+        found={}
+        for parameter in split_top(FUNC.match(lines[i]).group(4)):
+            lazy=LAZY_PARAMETER.match(parameter)
+            if lazy and not parameter.split(': ',1)[1].startswith(('Sendable','SafeDI.Sendable')): found[lazy.group(1)]=(parameter,lazy.group(2))
+        return found
+    def calls_of(name):
+        return [(k,m) for k in range(len(lines)) for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',lines[k]) if not FUNC.match(lines[k])]
+    for name,found in sorted(declarations.items()):
+        if len(found)!=1: continue
+        for label,(parameter,of) in lazy_parameters(found[0]).items():
+            theirs=walk_parameters.get(name,[])
+            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
+            joined={name:found[0]}
+            grew=True
+            while grew:
+                grew=False
+                for other,places in sorted(declarations.items()):
+                    if other in joined or len(places)!=1 or lazy_parameters(places[0]).get(label)!=(parameter,of): continue
+                    calls=calls_of(other)
+                    if calls and all(within[k] and within[k][0] in joined and lines[k][m.end():].startswith(label+': '+label+',') or lines[k][m.end():].startswith(label+': '+label+')') and within[k] and within[k][0] in joined for k,m in calls):
+                        joined[other]=places[0];grew=True
+            read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`])')
+            instance=re.compile(r'(?<![\w.`])'+re.escape(label)+r'\.instance(?![\w`(])')
+            handed=re.compile(r'(?<![\w.])('+'|'.join(re.escape(n) for n in joined)+r')\((?:[^()]*, )?'+re.escape(label)+r': '+re.escape(label)+r'(?=[,)])')
+            fits=True
+            for other,i in joined.items():
+                for k in range(i+1,block_end(lines,i)):
+                    if label.strip('`') in names_bound(lines[k]): fits=False
+                    rest=handed.sub('',instance.sub('',lines[k]))
+                    if read.search(rest.replace(label+':','')): fits=False
+            outside=[]
+            for k,m in calls_of(name):
+                tail=lines[k][m.end():]
+                if not (tail.startswith(label+': '+label+',') or tail.startswith(label+': '+label+')')): fits=False
+                elif not (within[k] and within[k][0] in joined): outside.append((k,m.end()+len(label+': '+label)))
+            if not fits or not outside: continue
+            for k,position in sorted(outside,reverse=True):
+                lines[k]=lines[k][:position]+'.instance'+lines[k][position:]
+            for other,i in joined.items():
+                for k in range(i+1,block_end(lines,i)): lines[k]=instance.sub(label,lines[k])
+                f=FUNC.match(lines[i])
+                parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+                lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
+    return '\n'.join(lines)
+e49=per_mock(e49)
 APART_REFERENCE=re.compile(r'(?<![\w.`])(__safeDI_\w*?[A-Za-z0-9])(_*)(?=[(),]|$)')
 def e11_scopes(text,walk):
     # entry 11 with entry 29's extension to the inner function (lead, 11-28 15:20Z), one scope at a time. The
@@ -1716,7 +1796,58 @@ def e41(text,walk=None):
         ALSO_USED.append('41')
     return text
 
-REWRITES=[('41',e41),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+def e50(text,walk):
+    # entry 50 (proposed 2026-11-30, the lead numbers it): the walk's function on a cycle declares a parameter whose
+    # name its body's first line binds again, of the same type (`func f(x: T?) -> R {` then `let x: T? = v`), so the
+    # parameter is never read, and each call hands it `x: v`; the records' function declares no such parameter and
+    # its calls hand nothing. The rewrite adds the parameter, at the place the walk's declaration has it, and the
+    # argument `x: v` to each call. Only where the walk's function at the same indentation, of the same name,
+    # declares the records' parameters and that one, both bodies open with the same binding, and v is a plain name;
+    # each call keeps its place in the byte comparison, so a call that hands anything else still differs.
+    if text==walk: return text
+    lines=text.split('\n');theirs=walk.split('\n')
+    walk_declarations={}
+    for k,line in enumerate(theirs):
+        f=FUNC.match(line)
+        if f and k+1<len(theirs): walk_declarations.setdefault((len(f.group(1)),f.group(3)),[]).append((split_top(f.group(4)),theirs[k+1]))
+    for i in range(len(lines)):
+        f=FUNC.match(lines[i])
+        if not f or i+1>=len(lines): continue
+        indent,name=len(f.group(1)),f.group(3)
+        found=walk_declarations.get((indent,name),[])
+        if len(found)!=1: continue
+        walk_parameters,first=found[0]
+        if first!=lines[i+1]: continue
+        binding=re.match(r'^ *let (`?\w+`?): (.+?) = (`?\w+`?)$',first)
+        if not binding: continue
+        label,of,value=binding.groups()
+        parameter=label+': '+of
+        ours=split_top(f.group(4))
+        if parameter in ours or [p for p in walk_parameters if p!=parameter]!=ours or parameter not in walk_parameters: continue
+        position=walk_parameters.index(parameter)
+        lines[i]=f.group(1)+f.group(2)+name+'('+', '.join(walk_parameters)+')'+f.group(5)+' {'
+        argument=label.strip('`')+': '+value
+        k=0
+        while k<len(lines):
+            if k==i: k+=1; continue
+            wrapper=re.match(r'^( *)(let .*>)\('+re.escape(name)+r'\)$',lines[k])
+            if wrapper:
+                lines[k:k+1]=[wrapper.group(1)+wrapper.group(2)+' {',wrapper.group(1)+'    '+name+'('+argument+')',wrapper.group(1)+'}']
+                k+=3;continue
+            for m in reversed(list(re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',lines[k]))):
+                depth=0
+                for end in range(m.end()-1,len(lines[k])):
+                    if lines[k][end] in '([': depth+=1
+                    elif lines[k][end] in ')]':
+                        depth-=1
+                        if depth==0: break
+                arguments=split_top(lines[k][m.end():end])
+                arguments.insert(position,argument)
+                lines[k]=lines[k][:m.end()]+', '.join(arguments)+lines[k][end:]
+            k+=1
+    return '\n'.join(lines)
+e50=per_mock(e50)
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
