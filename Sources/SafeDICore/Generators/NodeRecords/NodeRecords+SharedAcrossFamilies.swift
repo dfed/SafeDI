@@ -85,7 +85,7 @@ extension NodeRecords {
 			      bodiesAgree,
 			      // A world that holds no cycle takes no parameter (`cycleFacts`).
 			      world.cycleFacts.map({ world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty }) != false,
-				holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }),
+			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }),
 			      let sendableHolder
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant
