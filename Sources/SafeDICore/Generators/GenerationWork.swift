@@ -222,6 +222,10 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
+		/// Each declaration a fold of what a world's subtrees receive from above visits (`ReadsFromAbove`), once per fold. A
+		/// fold whose declarations receive nothing visits none: every row is empty, so it returns them unwalked. Not counted:
+		/// the folds of what subtrees build, and of each declaration's read of its own label, which no world leaves empty.
+		case foldingReadsFromAbove
 	}
 
 	/// The step that did the work.

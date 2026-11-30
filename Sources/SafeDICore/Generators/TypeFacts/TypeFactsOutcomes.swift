@@ -41,30 +41,35 @@ struct TypeFactsOutcomes: Sendable {
 		let sourceOffsets = input.sourceOffsets
 		let callees = input.callees
 
-		// Which variants’ bodies are the root’s: the root’s, and the body of a variant every call of which builds it in the
-		// body of a caller whose body is the root’s. A graph with no root, the mock worlds’ shared graph, has none: its
+		// Which variants’ bodies are a root’s: each root’s, and the body of a variant every call of which builds it in the
+		// body of a caller whose body is a root’s. A graph with no root, the mock worlds’ shared graph, has none: its
 		// bodies are called from outside it.
-		var bodyIsRoot = [Bool](repeating: input.hasRoot, count: variantCount)
+		var isRootVariant = [Bool](repeating: false, count: variantCount)
+		for variant in input.rootVariants {
+			isRootVariant[Int(variant)] = true
+		}
+		var bodyIsRoot = [Bool](repeating: !input.rootVariants.isEmpty, count: variantCount)
 		var outsideRoot = [Int32]()
-		for call in callees.indices where !input.buildsInCallersBody[call] && callees[call] != 0 && bodyIsRoot[Int(callees[call])] {
+		for call in callees.indices where !input.buildsInCallersBody[call] && !isRootVariant[Int(callees[call])] && bodyIsRoot[Int(callees[call])] {
 			bodyIsRoot[Int(callees[call])] = false
 			outsideRoot.append(callees[call])
 		}
 		while let caller = outsideRoot.popLast() {
 			for callee in callees[Int(callOffsets[Int(caller)])..<Int(callOffsets[Int(caller) + 1])]
-				where callee != 0 && bodyIsRoot[Int(callee)]
+				where !isRootVariant[Int(callee)] && bodyIsRoot[Int(callee)]
 			{
 				bodyIsRoot[Int(callee)] = false
 				outsideRoot.append(callee)
 			}
 		}
 
-		/// Each call with its caller, callee, edge and the run of its sources: first the root’s call of itself with the
-		/// world’s sources, which are never still being built, at no edge.
+		/// Each call with its caller, callee, edge and the run of its sources: first each root’s call of itself with what
+		/// the world hands that root, which is never still being built, at no edge.
 		let rootSourcesAreBeingBuilt = [Bool](repeating: false, count: input.rootSources.count)
 		func forEachCall(_ body: (_ caller: Int, _ callee: Int, _ edge: Int32, _ sources: ArraySlice<AnswerSource>, _ isBeingBuilt: ArraySlice<Bool>) -> Void) {
-			if input.hasRoot {
-				body(0, 0, -1, input.rootSources[...], rootSourcesAreBeingBuilt[...])
+			for (root, variant) in input.rootVariants.enumerated() {
+				let run = Int(input.rootSourceOffsets[root])..<Int(input.rootSourceOffsets[root + 1])
+				body(Int(variant), Int(variant), -1, input.rootSources[run], rootSourcesAreBeingBuilt[run])
 			}
 			for caller in 0..<variantCount {
 				for call in Int(callOffsets[caller])..<Int(callOffsets[caller + 1]) {
@@ -146,7 +151,6 @@ struct TypeFactsOutcomes: Sendable {
 			hasRoot: Bool = true,
 			seedOutcomes: [(variant: Int32, outcomes: [Outcome])] = [],
 		) {
-			self.hasRoot = hasRoot
 			self.seedOutcomes = seedOutcomes
 			readOffsets = [0]
 			cellRules = []
@@ -177,7 +181,13 @@ struct TypeFactsOutcomes: Sendable {
 				}
 				callOffsets.append(Int32(callees.count))
 			}
-			rootSources = variants.rootSources
+			rootVariants = hasRoot ? variants.seedVariants : []
+			rootSources = []
+			rootSourceOffsets = [0]
+			for root in rootVariants.indices {
+				rootSources.append(contentsOf: variants.rootSources(ofRoot: root))
+				rootSourceOffsets.append(Int32(rootSources.count))
+			}
 		}
 
 		init(
@@ -193,7 +203,8 @@ struct TypeFactsOutcomes: Sendable {
 			sourceIsBeingBuilt: [Bool],
 			rootSources: [AnswerSource],
 		) {
-			hasRoot = true
+			rootVariants = [0]
+			rootSourceOffsets = [0, Int32(rootSources.count)]
 			seedOutcomes = []
 			self.readOffsets = readOffsets
 			self.cellRules = cellRules
@@ -230,7 +241,7 @@ struct TypeFactsOutcomes: Sendable {
 			}
 		}
 
-		/// Per variant, where its reads begin in `cellRules`, with one more entry for the end. Variant 0 is the root.
+		/// Per variant, where its reads begin in `cellRules`, with one more entry for the end. Variant 0 is the first root's.
 		var readOffsets: [Int32]
 		/// Per (variant, read), how its outcome is decided.
 		var cellRules: [CellRule]
@@ -252,10 +263,13 @@ struct TypeFactsOutcomes: Sendable {
 		/// Per source, whether it binds an answer still being built where the callee reads it, which no function can
 		/// capture, so it is passed as an argument (rule 2).
 		var sourceIsBeingBuilt: [Bool]
-		/// Per read of the root, what the world binds for it: a seam root’s parameter, or none.
+		/// The variant of each root of the graph, in the roots' order: none for the mock worlds' shared graph, whose
+		/// variants start from seeds.
+		var rootVariants: [Int32]
+		/// Per read of each root, what the world binds for it: a seam root’s parameter, or none; as runs per root in
+		/// `rootSourceOffsets`.
 		var rootSources: [AnswerSource]
-		/// Whether variant 0 is the root's: false for the mock worlds' shared graph, whose variants start from seeds.
-		var hasRoot: Bool
+		var rootSourceOffsets: [Int32]
 		/// Per variant a call from outside the graph reaches, the outcome the call offers each of its reads, in its read
 		/// order: what the caller's own graph found for the variant it calls there.
 		var seedOutcomes: [(variant: Int32, outcomes: [Outcome])]

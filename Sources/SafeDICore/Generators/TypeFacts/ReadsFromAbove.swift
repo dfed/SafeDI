@@ -255,7 +255,9 @@ struct ReadsFromAbove: Sendable {
 	///   - hiddenAtEdge: The reads each edge, a row per edge by its position, hides from its source beside what the source
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
-	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
+	///   - step: The step that counts the declarations the fold visits: `nil` for a fold of what subtrees build rather than
+	///     read, whose rows are not empty in a world that reads nothing.
+	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, countedBy step: GenerationWork.Step? = .foldingReadsFromAbove) {
 		var rows = BitRows(columnCount: own.columnCount)
 		rows.reserveRows(graph.nodes.count)
 		// Every row is a union of nodes' own reads, so where no node reads anything every row is empty, and the fold reads
@@ -263,8 +265,10 @@ struct ReadsFromAbove: Sendable {
 		guard own.wordCount > 0 else {
 			self.rows = rows
 			work = 0
+			GenerationWork.record(0, by: step)
 			return
 		}
+		GenerationWork.record(graph.nodes.count, by: step)
 		var accumulator = RowAccumulator(columnCount: own.columnCount)
 		var mask = RowAccumulator(columnCount: own.columnCount)
 		// The source's mask with an edge's own hidings, for an edge that hides reads its source does not.

@@ -95,7 +95,10 @@ struct TypeFactsVariants: Sendable {
 	}
 
 	/// - Parameters:
-	///   - rootAnswer: What answers each read of the root's reads from above: a seam's parameter, or `nil` for none.
+	///   - roots: The graph's roots, each a node whose body no call in the graph opens: one for every world built from its
+	///     root, one per seam for a world built over a module's seams. Each root's variant is a seed of its own, in order.
+	///   - rootAnswer: What answers each read of a root's reads from above, given the root's position in `roots`: a seam's
+	///     parameter, or `nil` for none.
 	///   - binding: What a node binds for a read of the edge's target at the edge (the edge's position among every node's
 	///     edges, `OrderedGraph.edgeOffset(of:)` plus its index), or `nil` where it binds nothing for it there and the
 	///     caller's own answer passes through. A binding whose answer is -1 answers the read none there: the node hides it
@@ -112,21 +115,28 @@ struct TypeFactsVariants: Sendable {
 	init(
 		graph: OrderedGraph<some Hashable & Sendable>,
 		reads: ReadsFromAbove,
-		rootAnswer: (_ read: Int32) -> VariantBinding?,
+		roots: [Int32] = [0],
+		rootAnswer: (_ root: Int, _ read: Int32) -> VariantBinding?,
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 		madeAgain: MadeAgainEdges? = nil,
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int = TypeFactsVariants.hash,
 	) {
-		var rootKeys = [Int32]()
+		var seeds = [Seed]()
 		var rootSources = [AnswerSource]()
-		reads.rows.forEachColumn(inRow: 0) { read, _ in
-			let answer = rootAnswer(read)
-			rootKeys.append(key(read, answer?.answer ?? -1, 0))
-			rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
+		var rootSourceOffsets: [Int32] = [0]
+		for (root, node) in roots.enumerated() {
+			var rootKeys = [Int32]()
+			reads.rows.forEachColumn(inRow: Int(node)) { read, _ in
+				let answer = rootAnswer(root, read)
+				rootKeys.append(key(read, answer?.answer ?? -1, node))
+				rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
+			}
+			rootSourceOffsets.append(Int32(rootSources.count))
+			seeds.append(Seed(node: node, family: .plain, keys: rootKeys, offered: []))
 		}
-		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil)
+		self.init(graph: graph, reads: reads, seeds: seeds, rootSources: (rootSources, rootSourceOffsets), binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil)
 	}
 
 	/// A body the worklist starts from where no root of the graph is: a call made from outside the graph, of `node` in
@@ -166,14 +176,14 @@ struct TypeFactsVariants: Sendable {
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 		offeredClass: @escaping (_ read: Int32, _ isBound: Bool) -> OfferedClass,
 	) {
-		self.init(graph: graph, reads: reads, seeds: seeds, rootSources: [], binding: binding, family: family, key: key, madeAgain: nil, bucket: TypeFactsVariants.hash, offeredClass: offeredClass)
+		self.init(graph: graph, reads: reads, seeds: seeds, rootSources: ([], [0]), binding: binding, family: family, key: key, madeAgain: nil, bucket: TypeFactsVariants.hash, offeredClass: offeredClass)
 	}
 
 	private init(
 		graph: OrderedGraph<some Hashable & Sendable>,
 		reads: ReadsFromAbove,
 		seeds: [Seed],
-		rootSources: [AnswerSource],
+		rootSources: (sources: [AnswerSource], offsets: [Int32]),
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
@@ -182,7 +192,8 @@ struct TypeFactsVariants: Sendable {
 		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 	) {
 		var columns = Columns(tracksOffered: offeredClass != nil)
-		columns.rootSources = rootSources
+		columns.rootSources = rootSources.sources
+		columns.rootSourceOffsets = rootSources.offsets
 		var bucketByHash = [Int: Int32]()
 		var nextInBucket = [Int32]()
 		var scratchKeys = [Int32]()
@@ -375,12 +386,14 @@ struct TypeFactsVariants: Sendable {
 		Int(columns.callOffsets[variant])
 	}
 
-	/// What answers each read of the root variant: a seam root's parameters, or none.
-	var rootSources: [AnswerSource] {
-		columns.rootSources
+	/// What answers each read of the variant of the root at `root` among the graph's roots: a seam root's parameters, or
+	/// none.
+	func rootSources(ofRoot root: Int) -> ArraySlice<AnswerSource> {
+		columns.rootSources[Int(columns.rootSourceOffsets[root])..<Int(columns.rootSourceOffsets[root + 1])]
 	}
 
-	/// The variant each seed is, in the order of the seeds: the root's alone, 0, in a graph built from its root.
+	/// The variant each seed is, in the order of the seeds: in a graph built from its roots, each root's, in the roots'
+	/// order (the one root's is 0).
 	let seedVariants: [Int32]
 
 	/// Whether each variant is called by exactly one call and its node is on no cycle: a fact the layout may use later to
@@ -419,7 +432,9 @@ struct TypeFactsVariants: Sendable {
 		var callees = [Int32]()
 		var sourceOffsets = [Int32]()
 		var sources = [AnswerSource]()
+		/// The sources of each root's variant, as runs per root in `rootSourceOffsets`; empty in a graph built from seeds.
 		var rootSources = [AnswerSource]()
+		var rootSourceOffsets: [Int32] = [0]
 
 		func key(ofVariant variant: Int, at position: Int) -> Int32 {
 			keys[Int(keyOffsets[variant]) + position]

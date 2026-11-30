@@ -235,7 +235,7 @@ struct TypeFactsOutcomesTests {
 		let variants = TypeFactsVariants(
 			graph: graph,
 			reads: ReadsFromAbove(graph: graph, own: own, hidden: hidden),
-			rootAnswer: { _ in nil },
+			rootAnswer: { _, _ in nil },
 			binding: { edge, _ in firstEdgeOfEachParent.firstIndex(of: edge).map { VariantBinding(answer: 7, declaration: Int32(1 + $0)) } },
 			family: { _, family in family },
 			key: { _, answer, _ in answer },
@@ -263,6 +263,22 @@ struct TypeFactsOutcomesTests {
 		}
 
 		#expect(worlds.map { Array($0.outcomes(of: 1)) } == [[.parameter, .parameter], [.parameter, .parameter]])
+	}
+
+	@Test
+	func outcomes_readEachRootsOwnSources_whenGraphHasTwoRoots() {
+		// Two roots, each handed its own statement; the second calls a function that passes its read through.
+		let world = World(
+			variants: [
+				.init(reads: [.value], rootSource: 5),
+				.init(reads: [.value], calls: [.init(callee: 2, sources: [.passedThrough(0)])], rootSource: 6),
+				.init(reads: [.value]),
+			],
+			rootVariants: [0, 1],
+		)
+		let outcomes = world.outcomes
+
+		#expect([0, 1, 2].map { Array(outcomes.outcomes(of: $0)) } == [[.captured(5)], [.captured(6)], [.captured(6)]])
 	}
 
 	@Test
@@ -326,14 +342,27 @@ private struct World {
 		let isInline: Bool
 		let family: VariantFamily
 		let calls: [Call]
-		/// What the world binds for each read, read only of the root.
+		/// What the world binds for each read, read only of a root.
 		let rootSources: [Int32?]
 	}
 
+	init(variants: [Variant], rootVariants: [Int32] = [0]) {
+		self.variants = variants
+		self.rootVariants = rootVariants
+	}
+
 	let variants: [Variant]
+	/// The variants that are the graph's roots, each called by itself with its own root sources.
+	let rootVariants: [Int32]
 
 	var input: TypeFactsOutcomes.Input {
-		var input = TypeFactsOutcomes.Input(readOffsets: [0], cellRules: [], families: [], callOffsets: [0], callees: [], callEdges: [], buildsInCallersBody: [], sourceOffsets: [0], sources: [], sourceIsBeingBuilt: [], rootSources: variants[0].rootSources.map { $0.map { AnswerSource.bound($0, answer: 0) } ?? .none })
+		var input = TypeFactsOutcomes.Input(readOffsets: [0], cellRules: [], families: [], callOffsets: [0], callees: [], callEdges: [], buildsInCallersBody: [], sourceOffsets: [0], sources: [], sourceIsBeingBuilt: [], rootSources: [])
+		input.rootVariants = rootVariants
+		input.rootSourceOffsets = [0]
+		for root in rootVariants {
+			input.rootSources += variants[Int(root)].rootSources.map { $0.map { AnswerSource.bound($0, answer: 0) } ?? .none }
+			input.rootSourceOffsets.append(Int32(input.rootSources.count))
+		}
 		for variant in variants {
 			input.cellRules += variant.reads
 			input.readOffsets.append(Int32(input.cellRules.count))

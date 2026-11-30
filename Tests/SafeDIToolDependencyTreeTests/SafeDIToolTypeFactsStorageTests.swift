@@ -286,6 +286,84 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsOneWorldOfTypeFactsForEverySeam_whenModuleDeclaresManyIndependentSeams() async throws {
+		// Each seam instantiates a leaf of its own and an `any Api` the module cannot build, a hole, as the lifelike
+		// benchmark's one-seam-per-feature shape does. The seams share no declaration, so a world per seam ran each of a
+		// world's passes once per seam, paying each pass's setup for three declarations; one world over every seam runs
+		// each pass once, so the worlds built stay the same at 4 seams and at 16.
+		var worldsBySeamCount = [Int]()
+		for seamCount in [4, 16] {
+			var types = ["public protocol Api {}"]
+			for seam in 0..<seamCount {
+				types.append(seamFixtureType(named: "Leaf\(seam)", isFinalClass: true, declarations: []))
+				types.append(seamFixtureType(named: "Seam\(seam)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf\(seam)", "@Instantiated let api: any Api"]))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, moduleMembershipArguments: ["--module-name", "Feature"])
+			}
+			continuation.finish()
+			var worlds = 0
+			for await work in stream where work.step == .holdingWorldFacts {
+				worlds += 1
+			}
+			worldsBySeamCount.append(worlds)
+		}
+		#expect(worldsBySeamCount[0] > 0)
+		#expect(worldsBySeamCount[1] == worldsBySeamCount[0], "\(worldsBySeamCount)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsNoDeclarationOfReadsFromAbove_whenNoDeclarationReadsFromAbove() async throws {
+		// A chain whose declarations only instantiate receives nothing from above, so every fold of what its subtrees
+		// receive returns its empty rows without visiting a declaration. The same chain whose last link receives the root's
+		// session receives one label from above, and its folds visit the declarations, so the step is counted where it runs.
+		var visitedByReceive = [Int]()
+		for receivesSession in [false, true] {
+			var types = [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let link0: Link0"]),
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			]
+			for link in 0..<8 {
+				var declarations = link + 1 < 8 ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+				if receivesSession, link == 7 {
+					declarations.append("@Received let session: Session")
+				}
+				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var folds = 0
+			var visited = 0
+			for await work in stream where work.step == .foldingReadsFromAbove {
+				folds += 1
+				visited += work.elementCount
+			}
+			#expect(folds > 0)
+			visitedByReceive.append(visited)
+		}
+		#expect(visitedByReceive[0] == 0)
+		#expect(visitedByReceive[1] > 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsWorldFactsInFixedElementsPerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// Each declaration of a chain instantiates the next, so the first has every other one beneath it. The world's
 		// columns hold a fixed number of elements per declaration at 64 links and at 1,024, where a column of the types
