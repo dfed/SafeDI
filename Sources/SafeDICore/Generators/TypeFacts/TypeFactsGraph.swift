@@ -198,6 +198,16 @@ struct TypeFactsGraph: Sendable {
 		storage.readOffsets
 	}
 
+	/// What `node`'s subtree reads from above, in increasing read ID: every reader of a node's reads takes them here.
+	func readRow(ofNode node: Int) -> ArraySlice<Int32> {
+		readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]
+	}
+
+	/// The labels `node`'s subtree reads from above, each once, in read order.
+	func labelRow(ofNode node: Int) -> ArraySlice<Int32> {
+		labelColumn[Int(labelOffsets[node])..<Int(labelOffsets[node + 1])]
+	}
+
 	/// Each node's labels read from above, each once, in read order, one run per node at `labelOffsets`.
 	var labelColumn: [Int32] {
 		storage.labelColumn
@@ -240,7 +250,7 @@ struct TypeFactsGraph: Sendable {
 		storage.variants
 	}
 
-	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readColumn:readOffsets:)`).
+	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readRow:)`).
 	var oneFunctionGroups: [[Int]] {
 		storage.oneFunctionGroups
 	}
@@ -1952,7 +1962,7 @@ struct TypeFactsGraph: Sendable {
 	/// the other is: one function serves each group, in a mock's world as in production's (mocks behave like
 	/// production), so the group ignores family. Twins of an identity no cycle runs through are siblings built apart, a
 	/// function each.
-	static func twinGroups(of variants: TypeFactsVariants, cycleIDs: [CycleID], twins: [Int32], isOnCycle: (Int) -> Bool, readColumn: [Int32], readOffsets: [Int32]) -> [[Int]] {
+	static func twinGroups(of variants: TypeFactsVariants, cycleIDs: [CycleID], twins: [Int32], isOnCycle: (Int) -> Bool, readRow: (_ node: Int) -> ArraySlice<Int32>) -> [[Int]] {
 		var identitiesOnCycles = Set<CycleID>()
 		for (node, identity) in cycleIDs.enumerated() where twins[node] >= 0 && isOnCycle(node) {
 			identitiesOnCycles.insert(identity)
@@ -1961,7 +1971,7 @@ struct TypeFactsGraph: Sendable {
 		var groups = [[Int]]()
 		for variant in 0..<variants.count where identitiesOnCycles.contains(cycleIDs[Int(variants.node(of: variant))]) {
 			let node = Int(variants.node(of: variant))
-			let body = TwinBody(identity: cycleIDs[node], reads: Array(readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]), keys: Array(variants.keys(of: variant)))
+			let body = TwinBody(identity: cycleIDs[node], reads: Array(readRow(node)), keys: Array(variants.keys(of: variant)))
 			if let group = groupByBody[body] {
 				groups[group].append(variant)
 			} else {
@@ -3255,7 +3265,7 @@ struct TypeFactsGraph: Sendable {
 			answerKindPositions = answers.kindPositions
 			answerIsInReadForm = answers.isInReadForm
 			variants = answers.variants
-			let oneFunctionGroups = TypeFactsGraph.twinGroups(of: answers.variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readColumn: readColumn, readOffsets: readOffsets)
+			let oneFunctionGroups = TypeFactsGraph.twinGroups(of: answers.variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: { readColumn[Int(readOffsets[$0])..<Int(readOffsets[$0 + 1])] })
 			self.oneFunctionGroups = oneFunctionGroups
 			var initiallyMarked = [Int]()
 			for (seed, variant) in zip(seeds ?? [], answers.variants.seedVariants) where seed.buildsInSendableFunction {
@@ -3296,7 +3306,7 @@ struct TypeFactsGraph: Sendable {
 				buildsInCallersBody: { _, _ in false },
 				edgeOffset: { graph.edgeOffset(of: $0) },
 				hasRoot: seeds == nil,
-				seedOutcomes: TypeFactsGraph.seedOutcomes(of: seeds ?? [], variants: answers.variants, readTable: readInterner.values, labels: ids.labels.values, readColumn: readColumn, readOffsets: readOffsets),
+				seedOutcomes: TypeFactsGraph.seedOutcomes(of: seeds ?? [], variants: answers.variants, readTable: readInterner.values, labels: ids.labels.values, readRow: { readColumn[Int(readOffsets[$0])..<Int(readOffsets[$0 + 1])] }),
 			))
 			self.cycleIDs = cycleIDs
 			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs, labels: ids.labels.globalIDs)

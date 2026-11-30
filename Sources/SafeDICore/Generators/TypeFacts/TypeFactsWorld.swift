@@ -484,7 +484,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
-		readColumn[Int(readOffsets[Int(declaration)])..<Int(readOffsets[Int(declaration) + 1])]
+		readRow(ofNode: Int(declaration))
 	}
 
 	func read(_ read: ReadID) -> Read {
@@ -492,7 +492,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		labelColumn[Int(labelOffsets[Int(declaration)])..<Int(labelOffsets[Int(declaration) + 1])]
+		labelRow(ofNode: Int(declaration))
 	}
 
 	var variantCount: Int {
