@@ -25,7 +25,7 @@ import Testing
 /// The oracle of the received-values fold: the value each receive of every root's tree is handed, and the types the
 /// tree constructs, which `query graph` reads from the root's per-type graph (`TypeFactsReceivedValueSupplies`), must
 /// equal, as sets, those the walk of the root's generator tree finds
-/// (`TypeFactsReceivedValueSuppliesObservation.comparesWalk`), on every test graph.
+/// (`TypeFactsReceivedValueSuppliesObservation.comparesWalk`), on every test graph, and the two must judge the same trees.
 enum TypeFactsReceivedValueSuppliesChecks {
 	/// Runs `operation` while comparing the supplies of every root it plans, handing each comparison to
 	/// `enclosingObserver` too, and records an issue for each root whose fold and walk differ.
@@ -39,13 +39,15 @@ enum TypeFactsReceivedValueSuppliesChecks {
 		}
 		continuation.finish()
 		for await comparison in comparisons {
-			guard let walked = comparison.walked else {
-				Issue.record(Comment(rawValue: "The walk of \(comparison.root)’s generator tree judged none of it, although `generate` planned it."))
+			guard let walked = comparison.walked, let folded = comparison.folded else {
+				if (comparison.walked == nil) != (comparison.folded == nil) {
+					Issue.record(Comment(rawValue: "The \(comparison.walked == nil ? "walk of \(comparison.root)’s generator tree" : "received-values fold of \(comparison.root)") judged none of it, and the \(comparison.walked == nil ? "fold" : "walk") judged it."))
+				}
 				continue
 			}
-			let foldedSupplies = Set(comparison.folded.supplies)
+			let foldedSupplies = Set(folded.supplies)
 			let walkedSupplies = Set(walked.supplies)
-			let foldedTypes = Set(comparison.folded.constructedTypes)
+			let foldedTypes = Set(folded.constructedTypes)
 			let walkedTypes = Set(walked.constructedTypes)
 			guard foldedSupplies != walkedSupplies || foldedTypes != walkedTypes else { continue }
 			Issue.record(Comment(rawValue: """

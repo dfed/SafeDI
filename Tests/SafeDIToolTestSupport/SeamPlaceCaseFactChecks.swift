@@ -28,6 +28,47 @@ extension SeamPlaceLevels {
 	}
 }
 
+extension SeamPlaceLevels {
+	/// Each case of the stored places that a reader of the stored form, which keeps a hole per case, cannot map to its holes:
+	/// a case a call passes up that holds no hole names the earlier case presenting the same places
+	/// (`SeamSignature.Places.Case.firstCasePresentingSamePlaces`), which holds what that case would, and any other case holds
+	/// a hole. A seam's passed-up case holds exactly one; a public mock's holds one for each place of the called case, since a
+	/// public mock hands its caller every place. Own cases may still hold several, one for each route, until the signature
+	/// stores a hole per case.
+	var storedCaseHoleMismatches: [String] {
+		guard let storedPlaces else { return [] }
+		var holeCountByCase = [Int: Int]()
+		for caseIndex in storedPlaces.caseIndexByHole where caseIndex >= 0 {
+			holeCountByCase[caseIndex, default: 0] += 1
+		}
+		var mismatches = [String]()
+		for (caseIndex, placeCase) in storedPlaces.places.cases.enumerated() {
+			let holeCount = holeCountByCase[caseIndex] ?? 0
+			let description = "Case \(caseIndex) of \(seamType.asSource)’s stored places"
+			if placeCase.passedUp == nil {
+				if holeCount == 0 {
+					mismatches.append("\(description), an own case, holds no hole")
+				}
+			} else if holeCount > 1, !isPublicMock {
+				mismatches.append("\(description), a passed-up case, holds \(holeCount) holes")
+			} else if holeCount == 0 {
+				if let first = placeCase.firstCasePresentingSamePlaces {
+					// The case named holds what a case of its kind holds: a seam's passed-up case one hole, and an own case, or
+					// a public mock's case, one or more.
+					let firstHoleCount = holeCountByCase[first] ?? 0
+					let firstIsOwnCase = storedPlaces.places.cases.indices.contains(first) && storedPlaces.places.cases[first].passedUp == nil
+					if isPublicMock || firstIsOwnCase ? firstHoleCount == 0 : firstHoleCount != 1 {
+						mismatches.append("\(description), a passed-up case with no hole, names case \(first), which holds \(holeCountByCase[first] ?? 0) holes")
+					}
+				} else {
+					mismatches.append("\(description), a passed-up case with no hole, names no case presenting the same places")
+				}
+			}
+		}
+		return mismatches
+	}
+}
+
 enum SeamPlaceCaseFactChecks {
 	static func mismatches(of observation: SeamSignature.Places.Observation) -> [String] {
 		var mismatches = [String]()

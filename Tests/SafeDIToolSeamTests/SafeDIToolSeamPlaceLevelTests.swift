@@ -107,6 +107,27 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 
 	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenALoopMemberIsAFunctionACycleClosesOn() async throws {
+		let (placeLevels, _) = try await placeLevels(of: [
+			"public protocol Widget {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received let bBuilder: Instantiator<B>", "@Received let mark: Mark", "@Instantiated let c: C", "@Instantiated let widget: any Widget"]),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let aBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow"]),
+		])
+
+		// `A`'s builder function is a member of `Flow`'s loop of builders, which binds `bBuilder` again, and the function `C`'s
+		// `aBuilder` closes the cycle on, which takes the `mark` `C` declares between. Both are facts of the function, and the
+		// levels of the tree and of the facts agree.
+		let typeLevels = placeLevels.flatMap(\.places).flatMap(\.levels).filter { $0.builtType == .simple(name: "A", generics: []) && $0.nextProperty?.label == "widget" }
+		#expect(typeLevels.map { $0.fields.map(\.label) } == [["bBuilder", "mark", "c"]])
+		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
+	}
+
+	@Test(.comparingPlaceGraphOnEveryPass)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenTwoInstantiatorsCloseEachOthersCycle() async throws {
 		let (placeLevels, _) = try await placeLevels(of: Self.tangledCycleFiles)
 

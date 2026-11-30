@@ -542,6 +542,25 @@ def self_test(directory):
     part_reports, problems = load_reports([("linux", linux), first_part, second_part], checkout, commit)
     if problems or part_reports != reports:
         failures.append(f"the two parts of macos read as {part_reports} with {problems}, expected {reports}")
+    # The cold cut of the Xcode 26 tests runs as four jobs, two of which execute none of these lines.
+    def macos_idle_part(name, part):
+        return ("macos", write_report(name, "macos", macos_root, [
+            (f"{macos_root}/Sources/Core/A.swift", [(1, 0), (3, 0), (4, 0)]),
+            (f"{macos_root}/Sources/Macros/Core/A.swift", [(5, 0)]),
+            (f"{macos_root}/Plugins/B,%.swift", [(2, 0), (3, 0)]),
+        ], part=part))
+
+    four_parts = [
+        macos_part("macos-first-of-four", "1 of 4", "first"),
+        macos_part("macos-second-of-four", "2 of 4", "second"),
+        macos_idle_part("macos-third-of-four", "3 of 4"),
+        macos_idle_part("macos-fourth-of-four", "4 of 4"),
+    ]
+    part_reports, problems = load_reports([("linux", linux)] + four_parts, checkout, commit)
+    if problems or part_reports != reports:
+        failures.append(f"the four parts of macos read as {part_reports} with {problems}, expected {reports}")
+    expect_refusal("three parts of four", [("linux", linux)] + four_parts[:3],
+                   "macos: the reports given are parts 1 of 4, 2 of 4, 3 of 4, not")
     expect_refusal("one part of two", [("linux", linux), first_part], "macos: the reports given are parts 1 of 2, not")
     expect_refusal("one part twice", [("linux", linux), first_part, macos_part("macos-first-again", "1 of 2", "first")],
                    "macos: the reports given are parts 1 of 2, 1 of 2, not")

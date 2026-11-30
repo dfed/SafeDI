@@ -115,20 +115,23 @@ extension SeamSignature.Places {
 			uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)?.uncarried
 		}
 
-		/// The same, with the graph's declaration it is made from.
-		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration)? {
+		/// The same, with the graph's declaration it is made from and the level that declares it.
+		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int)? {
 			let reason: SeamSignature.Hole.UncarriedDeclaration.Reason
 			let builtAfter: Property?
 			let declaration: SeamSignature.Places.Declaration
+			let declaringLevel: Int
 			switch answer {
 			case .field, .callersOwn:
 				return nil
 			case let .uncarried(level, index):
 				declaration = places.declaration(level: level, declaration: index)
+				declaringLevel = level
 				reason = declaration.reason
 				builtAfter = declaration.builtAfter
 			case let .boundOutsideSendableFunction(level, index, functionLevel):
 				declaration = places.declaration(level: level, declaration: index)
+				declaringLevel = level
 				let function = sendableFunction(at: functionLevel, of: caseIndex)
 				reason = .boundOutsideSendableFunction(functionProperty: function.property, function: function.function, isForwarded: declaration.isForwarded, cycleParameter: declaration.cycleParameterOrigin, alias: declaration.alias)
 				builtAfter = nil
@@ -146,7 +149,7 @@ extension SeamSignature.Places {
 				uncarried.isBuildableAboveSeam = true
 				uncarried.labelsHeldAboveSeam = Set(buildability.labelsHeldAboveSeam)
 			}
-			return (uncarried, declaration)
+			return (uncarried, declaration, declaringLevel)
 		}
 
 		/// The `@Sendable` function opened at `functionLevel` on a route to the case at `caseIndex`.
@@ -1109,8 +1112,7 @@ extension SeamSignature.Places {
 		}
 
 		/// Whether a read that `answer` answers at a case of this seam's own places is answered above the seam: the caller's
-		/// own, and a value a public mock's root binds from its caller's argument, which a declaration on a path to a call of
-		/// the mock stands in place of (`Case.uncarriedReplacedOnPathsToCalls`).
+		/// own, and a value a public mock's root binds from its caller's argument.
 		private func leavesHoldingSeam(_ answer: SeamSignature.Places.Answer) -> Bool {
 			switch answer {
 			case .callersOwn:

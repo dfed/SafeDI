@@ -92,6 +92,11 @@ public struct GenerationWork: Sendable {
 		/// once per class and reads each member once; asked for every member, it read the members of a class of n members
 		/// n² times.
 		case checkingReadsAtEveryMember
+		/// Joining, for each type key class, what the functions its function calls capture
+		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
+		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a
+		/// chain of n classes above one read n² calls.
+		case joiningCapturesOfCalledFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
 		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
 		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
@@ -110,6 +115,16 @@ public struct GenerationWork: Sendable {
 		/// them; walked along every path, layers of screens that each build every screen of the next layer were read
 		/// once per path.
 		case collectingDeclarationsOfACycle
+		/// Collecting the same from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
+		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
+		/// or the paths through them.
+		case collectingCycleReentriesFromFacts
+		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
+		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
+		case placingHolesOnSeveralPaths
+		/// Placing each node on a route to such a hole once for each path the tree reaches it along: one place for each
+		/// node of the tree on such a route, which the tree builds too.
+		case placingRoutesToHolesOnSeveralPaths
 		/// Finding, for a child a scope on a site's path builds after the property that leads to the site, the first carrier
 		/// among its siblings that it requires (`DependencyTreeGenerator.fields(of:)`): the properties the child
 		/// requires, where they are fewer than the scope's carriers and each is looked up, or else the carriers compared
@@ -132,6 +147,11 @@ public struct GenerationWork: Sendable {
 		/// already visited with the same context, as far as the generator's subtree reads it, is skipped and its children
 		/// are not reached, so the generators and the contexts their parents are visited in count, not the paths to them.
 		case findingSeamReceivers
+		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
+		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
+		/// each seam. Each place that walk gives no
+		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
+		case presentingPassedUpPlacesByTreeWalk
 		/// Finding the values a seam tier a tree calls omits (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`):
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
@@ -192,6 +212,11 @@ public struct GenerationWork: Sendable {
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
 		case foldingFillSendability
+		/// Finding which fills of a world's calls generate code and lead to a place (`TypeFactsDrawnFills`): each node and
+		/// edge the one walk of the world's graph visits, each fill a call passes, each fill the worklist marks, and each
+		/// re-entry of a key it hands on. Each fill is marked at most once, so the fills and the re-entries count, not the
+		/// paths.
+		case drawingFills
 		/// Walking a tree for the fills `DependencyTreeGenerator.validateFills` judges: each generator the walk visits, each
 		/// child it queues, and each label it carries or clears of what the calls of enclosing public mock calls hide. The
 		/// walk enters only a generator whose subtree holds a call or a fill.
@@ -327,6 +352,15 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
+		/// Folding the parameters of each variant's function in a world where a cycle member is built two ways
+		/// (`NodeRecords`' `twoWaysParameters(of:)`): each visit of the per-variant cache, and, the first time a variant is
+		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
+		/// calls ask for it.
+		case foldingTwoWaysParameters
+		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
+		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
+		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
+		case joiningCycleLabelsNoCallAnswers
 		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
 		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
 		/// member of a cycle again only once a member it builds grew.

@@ -387,12 +387,12 @@ struct TypeFactsGraph: Sendable {
 		// Along a fill edge, what the fill binds from the site's scope struct hides the fill's reads of it from the caller:
 		// the place's fields, but where some route hands the fill a memo, the memo's (`FillsOfCall.structBindings`).
 		let requiredIncludingFillsRows: BitRows
-		let fillStructRows: (bound: BitRows, hiddenFromCaller: BitRows)?
+		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
 		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
-			fillStructRows = nil
+			fillRows = nil
 		} else {
 			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
 			let propertyValues = ids.properties.values
@@ -422,7 +422,16 @@ struct TypeFactsGraph: Sendable {
 				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) },
 				hiddenAtEdge: hiddenFromCaller,
 			).rows
-			fillStructRows = (rows(\.bound), hiddenFromCaller)
+			let onlyIfAvailableIncludingFillsRows = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+					provided(by: node, insert)
+					providesAFormRead(by: node, insert)
+				},
+				hiddenAtEdge: hiddenFromCaller,
+			).rows
+			fillRows = (rows(\.bound), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
 			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
@@ -505,7 +514,7 @@ struct TypeFactsGraph: Sendable {
 				requiredAliasFulfilling = requiredAliasFulfillingRows()
 			}
 		}
-		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillStructRows: fillStructRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
+		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
 		// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
 		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
 		// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
@@ -801,7 +810,13 @@ struct TypeFactsGraph: Sendable {
 		var fillFields = [TypeFactsFillField]()
 		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
+		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
+		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
+		// fill key in the place's path.
+		var fillCaseKeys = TypeFactsInterner<String>()
+		var fillCaseKeyIDs = [Int32]()
 		for (edge, hole) in fillHoles {
+			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
 			let source = Self.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
 			let stackStart = Int32(fillPathEntries.count)
@@ -962,6 +977,33 @@ struct TypeFactsGraph: Sendable {
 		self.parentOffsets = parentOffsets
 		self.parents = parents
 		self.fills = fills
+		// A place is a hole a tree builds: in a mock's tree every hole, elsewhere a hole that is not `nil`, an optional one
+		// that nothing fulfills (`ScopeGeneratorUnderConstruction.addHoleGenerator`). A call that passes a place up leads to
+		// it too.
+		drawnFills = TypeFactsDrawnFills(
+			graph: graph,
+			fills: fills,
+			caseKeys: fillCaseKeyIDs,
+			caseKeyCount: fillCaseKeys.values.count,
+			keyCount: fillKeys.values.count,
+			nodeLeadsToPlace: zip(nodes, frontiers).map { node, frontier in
+				switch node.key.leaf {
+				case .hole:
+					forMockGeneration || node.property?.typeDescription.isOptional == false
+				case .alias:
+					false
+				case .none:
+					frontier == nil && node.scope.holeArguments.contains { argument in
+						switch argument {
+						case .passUp:
+							true
+						case .fill:
+							false
+						}
+					}
+				}
+			},
+		)
 		self.fillPathEntries = fillPathEntries
 		self.fillFields = fillFields
 		refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
@@ -2529,6 +2571,9 @@ struct TypeFactsGraph: Sendable {
 	let parents: [TypeFactsParent]
 	/// The fills of every call, in edge order.
 	let fills: [TypeFactsFill]
+	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
+	/// re-enter (`TypeFactsDrawnFills`).
+	let drawnFills: TypeFactsDrawnFills
 	/// Every fill's path, each fill's in a run.
 	let fillPathEntries: [TypeFactsFillPathEntry]
 	/// The fields every fill binds, each fill's in a run, in their declared order.
@@ -2910,7 +2955,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
-		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillStructRows: receives.fillStructRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
 	}
 
 	/// The node an edge leaves.
@@ -2979,16 +3024,43 @@ struct TypeFactsGraph: Sendable {
 
 	/// The edges whose children start after their siblings that hold no place (`ScopeGenerator.startsAsCarrier(_:)`), as
 	/// `SeamDeclarationGraph` finds them: an edge whose target dominates its source closes a cycle on every build and is
-	/// removed; a fill is entered where its tree reaches a hole; and a child holds a place where the edge for its property
+	/// removed; a fill is entered where its tree reaches a hole, unless a call above every route to it takes the same fill
+	/// beneath one of its fills, which is entered again there, never built (`SeamPlacesDrafts.routeFold(of:)`); and a child
+	/// holds a place where the edge for its property
 	/// out of any declaration of its parent's type is left and reaches a hole along what is left. A fact of the parent's
 	/// type, so every declaration of it starts its children in one order.
 	private static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32]) -> Set<Int> {
 		let nodes = graph.nodes
-		// The nodes that reach a hole along every edge: a fill whose tree reaches none is left out, as the generator's graph
-		// skips a fill whose tree holds no site.
+		// The fills a call above every route to each node takes beneath one of its fills (`nil` before a route arrives).
+		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
+		fillsTakenAbove[0] = []
+		var nodesToFold = [0]
+		while let source = nodesToFold.popLast() {
+			let above = fillsTakenAbove[source] ?? []
+			var beneathFills = above
+			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
+				beneathFills.insert(graph.edgeTargets[edge])
+			}
+			for edge in graph.edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(graph.edgeTargets[edge]) {
+				let target = Int(graph.edgeTargets[edge])
+				let arriving = edgeIsFill[edge] ? beneathFills : above
+				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
+				guard met != fillsTakenAbove[target] else { continue }
+				fillsTakenAbove[target] = met
+				nodesToFold.append(target)
+			}
+		}
+		var isReentered = [Bool](repeating: false, count: graph.edgeCount)
+		for source in nodes.indices {
+			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
+				isReentered[edge] = fillsTakenAbove[source]?.contains(graph.edgeTargets[edge]) == true
+			}
+		}
+		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
+		// the generator's graph skips a fill whose tree holds no site.
 		var predecessors = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) {
+			for edge in graph.edgeIndices(from: source) where !isReentered[edge] {
 				predecessors[Int(graph.edgeTargets[edge])].append(source)
 			}
 		}
@@ -3005,7 +3077,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		let reachesHole = reachingHoles(along: predecessors)
 		func isInGraph(_ edge: Int) -> Bool {
-			!edgeIsFill[edge] || reachesHole[Int(graph.edgeTargets[edge])]
+			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered[edge])
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
 		func dominates(_ dominator: Int, _ node: Int) -> Bool {
@@ -3838,9 +3910,9 @@ struct TypeFactsWalk {
 		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
 	}
 
-	/// Whether a declaration of the world reads a value only if one is available above it, which the per-type plan of
-	/// cycles answers alike at every call of a variant (`NodeRecords.cycleVariants`), so a world whose cycle member may be
-	/// built two ways keeps its tree.
+	/// Whether a declaration of the world reads a value only if one is available above it. A seam's own world whose cycle
+	/// member may be built two ways keeps its tree where one does (`ownSeamRootLayout`); a root's world lays such a read out
+	/// through the parameters of its variants' functions (`NodeRecords.twoWaysParameters(of:)`).
 	var readsValueOnlyIfAvailable: Bool {
 		graph.nodes.contains { Self.readsValueOnlyIfAvailable($0.scope) }
 	}
