@@ -62,6 +62,10 @@ CORPUS_SEED_COUNTS = {"base": 5000, "seam": 2000, "public-mock": 1000}
 # the run's counts.
 COMPARED_GRAPH_FLOORS = {
     "2.3.0": {"base": 2400, "seam": 560, "public-mock": 650},
+    # Run 46332288532 compared 2679 base, 616 seam and 854 public mock graphs
+    # against 2.4.5 with no switch set; a run with switches compares about as
+    # many, less the graphs whose code does not compile under them.
+    "2.4.5": {"base": 2400, "seam": 550, "public-mock": 760},
 }
 UNRECORDED_RELEASE_FLOOR = 1
 
