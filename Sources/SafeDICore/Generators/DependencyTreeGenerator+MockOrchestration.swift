@@ -849,7 +849,7 @@ extension DependencyTreeGenerator {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
 					}
 				}
-				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: laidOut.code)
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse))
 			}
 		}
 
