@@ -377,7 +377,7 @@ struct TypeKeyLayout {
 	var namesInScope = Set<String>()
 	/// Whether a body that declares a label after a read of it answers the read, as the tree does (`bodyAnswers`), so that
 	/// the read finds no declaration above the body: a mock's layout, where one variant's calls may see a declaration and
-	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
+	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:comparing:)`). Production refuses such
 	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
 	var hidesDeclarationsAboveLaterOnes = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
