@@ -68,8 +68,9 @@ extension MockLowering {
 		/// The names the constructions of the root's tree declare `@escaping`, which the parameters spell so.
 		let typesDeclaredEscaping: Set<TypeDescription>
 		// The wrappers an internal mock binds around the instances it is passed of the
-		// `LazilyInstantiated` values its tree receives and cannot build, each name and value, in property order.
-		let lazilyInstantiatedBindings: [(name: String, value: String)]
+		// `LazilyInstantiated` values its tree receives and cannot build, each name, value and type, optional where the
+		// instance is, in property order.
+		let lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
 		/// The name each receive of such a wrapper, by label and type, is passed by, never bound again under its label.
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
@@ -103,6 +104,8 @@ extension MockLowering {
 			let properties: [Property]
 			/// The parameter's type as `mock()` declares it.
 			let typeSource: String
+			/// The parameter's type.
+			let parameterType: TypeDescription
 			/// The parameter's default: a builder that returns `nil` for a builder of places instantiated only if available,
 			/// whose type is optional, the value production gives a place nothing fulfills.
 			let defaultExpression: String?
@@ -261,10 +264,26 @@ extension ScopeGenerator {
 		of instantiable: Instantiable,
 		flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault],
 	) -> MockLowering.RootSignature {
-		// The one classification of the mock's parameters (`mockRootParameters(instantiable:mockDefaults:treeNames:)`),
-		// read from this generator's tree.
 		let tree = treeNames(of: instantiable)
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: tree.names)
+		var signature = Self.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: tree, inputs: mockRootParameterInputs(of: instantiable))
+		// Only a public mock's plan reads the nodes, for the modules of each label's receivers (`receiverModules(in:context:)`);
+		// the signature reads nothing of them.
+		signature.propertyNodes = tree.names.propertyNodes
+		return signature
+	}
+
+	/// The parameters of the mock of `instantiable` other than its overrides, from the names of its tree, `tree`, and what
+	/// its root receives and declares, `inputs`, which a mock root's generator and its world both fill. Its `propertyNodes`
+	/// are empty.
+	static func lowerRootSignature(
+		of instantiable: Instantiable,
+		flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault],
+		tree: TreeNames,
+		inputs: MockRootParameterInputs,
+	) -> MockLowering.RootSignature {
+		// The one classification of the mock's parameters (`mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`).
+		let typesDeclaredEscaping = inputs.typesDeclaredEscaping
+		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: tree.names, inputs: inputs)
 		let forwardedParameters = parameters.forwardedDependencies.map { dependency in
 			MockLowering.RootSignature.Parameter(property: dependency.property, defaultExpression: parameters.forwardedParameterDefaults[dependency.property.label]?.expression)
 		}
@@ -305,6 +324,7 @@ extension ScopeGenerator {
 				internalName: builder.internalName,
 				properties: builder.passedUpProperties,
 				typeSource: builder.parameterType.asSource,
+				parameterType: builder.parameterType,
 				defaultExpression: builder.family.holeType.builtType.isOptional ? ReservedName.nilBuilderSource : nil,
 				places: builder.places,
 				family: builder.family,
@@ -383,23 +403,23 @@ extension ScopeGenerator {
 		// `mock()` binds each wrapper around the instance it is passed, under a name apart from its label, which the types that
 		// receive the wrapper, the mocked type included, are passed by name (`mockRootTopLevelNames`).
 		let topLevelNames = Self.mockRootTopLevelNames(of: parameters, parameterNames: parameterNames)
-		var lazilyInstantiatedBindings = [(name: String, value: String)]()
+		var lazilyInstantiatedBindings = [(name: String, value: String, boundType: TypeDescription)]()
 		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) {
 			let instanceProperty = property.asValidatedForDependencyCycles
 			let wrapperTypeSource = property.typeDescription.asSource
 			// The parameter may be named apart from its label; an optional instance, or an override, is mapped.
 			if let index = flatReceivedProperties.firstIndex(of: instanceProperty) {
-				lazilyInstantiatedBindings.append((bindingName, "\(wrapperTypeSource) { \(flatReceivedNames[index]) }"))
+				lazilyInstantiatedBindings.append((bindingName, "\(wrapperTypeSource) { \(flatReceivedNames[index]) }", property.typeDescription))
 			} else if tree.mockedTypeUncoveredProperties.contains(instanceProperty),
 			          let parameter = flatUncoveredParameters.first(where: { $0.property == instanceProperty })
 			{
 				// The instance is the parameter of a dependency the mocked type instantiates, which is always passed.
-				lazilyInstantiatedBindings.append((bindingName, "\(wrapperTypeSource) { \(parameter.label) }"))
+				lazilyInstantiatedBindings.append((bindingName, "\(wrapperTypeSource) { \(parameter.label) }", property.typeDescription))
 			} else if let index = flatReceivedProperties.firstIndex(of: Property(label: instanceProperty.label, typeDescription: .optional(instanceProperty.typeDescription))) {
-				lazilyInstantiatedBindings.append((bindingName, "\(flatReceivedNames[index]).map { instance in \(wrapperTypeSource) { instance } }"))
+				lazilyInstantiatedBindings.append((bindingName, "\(flatReceivedNames[index]).map { instance in \(wrapperTypeSource) { instance } }", .optional(property.typeDescription)))
 			} else {
 				let instanceName = onlyIfAvailableOverrides.first { $0.receivedProperty.asUnwrappedProperty == instanceProperty }?.name ?? instanceProperty.label
-				lazilyInstantiatedBindings.append((bindingName, "\(instanceName).map { instance in \(wrapperTypeSource) { instance } }"))
+				lazilyInstantiatedBindings.append((bindingName, "\(instanceName).map { instance in \(wrapperTypeSource) { instance } }", .optional(property.typeDescription)))
 			}
 		}
 		let lazilyInstantiatedBindingNamesByLabelAndType = topLevelNames.lazilyInstantiatedBindingNameMap
@@ -440,7 +460,6 @@ extension ScopeGenerator {
 		)
 		signature.passedUpBuilders = passedUpBuilders
 		signature.seamMockBuilders = parameters.seamMockBuilders
-		signature.propertyNodes = tree.names.propertyNodes
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
@@ -698,4 +717,29 @@ extension ScopeGenerator {
 			mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property)),
 		)
 	}
+}
+
+/// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)
+/// reads of its mock root beside its tree's names. A mock root's generator fills it from itself
+/// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can
+/// (`MockTreeNamesFromWorld.rootInputs(of:)`). Each field is a plain value, so another reader can fill it.
+struct MockRootParameterInputs {
+	/// What the root's tree receives from above it, each in the most explicit spelling its receivers give.
+	let receivedProperties: Set<Property>
+	/// Of those, what some receiver requires.
+	let requiredReceivedProperties: Set<Property>
+	/// Of those, what every receiver receives only if available, unwrapped.
+	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
+	/// The names the root's tree declares `@escaping`.
+	let typesDeclaredEscaping: Set<TypeDescription>
+	/// What the root's scope declares (`Scope.propertiesToDeclare`).
+	let propertiesToDeclare: Set<Property>
+	/// What only the calls of other modules' public mocks in the tree receive.
+	let receivedOnlyByPublicMockCalls: Set<Property>
+	/// What those calls pass.
+	let passedByPublicMockCalls: Set<Property>
+	/// The labels of `passedByPublicMockCalls` a receiver reads inside a `@Sendable` function, for an internal mock.
+	let passedByPublicMockCallLabelsReadInsideSendableFunctions: Set<String>
+	/// The builders a public mock's tree takes, or `nil`.
+	let mockBuilders: DependencyTreeGenerator.ShapedBuilders?
 }
