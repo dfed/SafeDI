@@ -824,10 +824,16 @@ struct TypeFactsGraph: Sendable {
 			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
 			// from the struct (`ScopeGeneratorUnderConstruction.fillUnderConstruction`).
+			// A deferred parameter's field it binds from the struct, it binds as the memo, whose instance its tree reads where
+			// it reads the value: a place passed up from a seam the seam calls, or a field some route hands the fill a memo of,
+			// which the fill takes in the memo's form (`Scope.boundFill(_:readsDeferredFieldsFromStruct:deferredLabelsBoundFromStruct:deferredLabelsBoundByValue:)`).
 			let bindsDeferredFields = hole.innerSeamType != nil && !isPublicMock
+			let handedMemoByLabel = handedMemoByLabelByEdge[edge] ?? [:]
 			let fieldStart = Int32(fillFields.count)
-			for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields {
-				fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: field.property), declaringType: ids.id(ofType: field.declaringType)))
+			for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
+				let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
+				let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
+				fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType)))
 			}
 			let refusal: TypeFactsFillRefusal? = if forMockGeneration {
 				.mockWorld
