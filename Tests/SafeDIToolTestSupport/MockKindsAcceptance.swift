@@ -88,7 +88,7 @@ enum MockKindsAcceptance {
 			probes: probes,
 			filesToDelete: &filesToDelete,
 		) else { return }
-		#expect(description == values, "The mock laid out from node records builds other values than the cell records:\n\(description)", sourceLocation: sourceLocation)
+		MockEndState.expectValues(description, values, sourceLocation: sourceLocation)
 	}
 
 	/// `expectLaidOutValues(fixtureFiles:probes:values:…)` for a cell whose probes an argument of the test spells: each
