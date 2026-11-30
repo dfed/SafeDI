@@ -2804,10 +2804,10 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOffNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
+	mutating func generate_laysOutRootFromNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
 		// `T3` is forwarded a name and receives the root's service, which its function captures, as `T2`'s does. `T2` is built
-		// by value and holds an instantiator of itself, so node records refuse the world (`cycleReentersTypeAsAnotherProperty`)
-		// and the root keeps the release's code.
+		// by value and holds an instantiator of itself, and its cycle closes on the function that builds it by value, as
+		// today's tree closes it: node records lay the root out with today's code.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let t2: T2
@@ -2831,8 +2831,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
-		#expect(rootsLaidOutFromNodeRecords == [])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -2857,12 +2857,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		#expect(choices == [:])
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches() async throws {
+	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches(drawingTrees: Bool) async throws {
 		// A root of 4,000 services beside one screen that opens itself: its tree passes the limit the tool ships with
 		// and reaches a cycle, but holds each type once or twice, so it does not grow with its paths. No plan is asked
-		// for, so none is reported.
+		// for, so none is reported. Node records lay the root out without a tree, so only a run that draws the trees,
+		// which builds every root's tree whatever its records accept, asks the limit again past the places it held.
 		let services = 0..<4_000
 		let properties = services.map { "    @Instantiated let service\($0): Service\($0)" }.joined(separator: "\n")
 		let parameters = services.map { "service\($0): Service\($0)" }.joined(separator: ", ")
@@ -2881,7 +2882,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		\(declarations)
-		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true)
+		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true, drawingTrees: drawingTrees)
 
 		// The generated initializer takes 4,000 arguments, which the compiler takes minutes over; the code is compared
 		// with the code of a run that keeps every tree.

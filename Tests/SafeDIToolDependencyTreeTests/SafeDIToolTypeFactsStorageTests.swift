@@ -342,14 +342,13 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain. `Folder`, built by value and holding an instantiator of its own type, keeps the
-		// root from node records (`cycleReentersTypeAsAnotherProperty`), so the plan orders the parameters.
+		// grew with the square of the chain. The run draws trees, which keeps the root off its node records, so the plan
+		// orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
 			var types = [
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle", "@Instantiated let folder: Folder"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
 				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
-				seamFixtureType(named: "Folder", isFinalClass: true, declarations: ["@Instantiated let subfolderBuilder: Instantiator<Folder>"]),
 				seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let feature0: Feature0", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
 				seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
 			]
@@ -365,7 +364,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
 			var work = 0
@@ -378,7 +377,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
 		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
 		// once, by the line's closer entries.
-		#expect(workByLength == [18, 42])
+		#expect(workByLength == [20, 44])
 	}
 
 	@Test

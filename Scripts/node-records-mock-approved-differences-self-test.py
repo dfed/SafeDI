@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 49, 50, and 13 where a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
+that was handed nil, 63 with its nil argument and a parameter its binding hides, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -153,6 +156,15 @@ CASES = [
     ('5-placed', 'the binding moves past a read of its name',
      moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
            after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
+    ('16-places', 'a member hands another member, which takes the places entered, another field of its level’s configuration',
+     once('__safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.aBuilder)',
+          '__safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.bBuilder)')),
+    ('16-places', 'a member enters the other member’s place under another slot than the level does',
+     once('__safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.aBuilder)',
+          '__safeDI_entered.entering(1, __safeDI_Root_loopConfiguration.aBuilder)')),
+    ('16-places', 'the level hands a member that takes the places entered another level configuration',
+     once('__safeDI_entered.entering(0, safeDIOverrides.aBuilder), __safeDI_Root_loopConfiguration: safeDIOverrides)',
+          '__safeDI_entered.entering(0, safeDIOverrides.aBuilder), __safeDI_Root_loopConfiguration: SafeDIOverrides())')),
     ('16-named-apart', 'a member hands another member its own configuration under the wrong label, where the level’s argument is named apart',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
@@ -268,6 +280,12 @@ CASES = [
           '            let token: Token? = nil\n            let api: any Api = if let safeDIBuilder = safeDIOverrides.api { safeDIBuilder(token) }')),
     ('13', 'the function writes nil where it read its parameter',
      once('LiveApi(token: token)', 'LiveApi(token: nil)')),
+    ('16-named-apart', 'a member named apart from its level’s argument hands another member its own configuration under the wrong label',
+     once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
+          '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
+    ('16-named-apart', 'the level hands a member the configuration of the property its argument is named apart from',
+     once('__safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Holder_loopConfiguration_: safeDIOverrides)',
+          '__safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Holder_loopConfiguration_: .init())')),
     ('16-two-levels', 'a level’s configuration of the loop leaves out a label a member reads',
      once('.init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder)', '.init(aBuilder: safeDIOverrides.aBuilder)')),
     ('16-two-levels', 'a level’s configuration of the loop hands one label another’s value',
@@ -400,6 +418,23 @@ CASES = [
      last('let service = LiveApi()', 'let service = OtherApi()'), 'walk'),
     ('36', 'the value is read through a static method, not a plain construction, in both texts',
      value_not_constructed, 'both'),
+    # entry 41 (lead, 11-29 15:44Z): one function per family for a child of a @Sendable node with another parent
+    ('41-two', 'a family’s function is called with another parent’s configuration',
+     once('__safeDI_leafBuilder(safeDIOverrides: __safeDI_secondBuilder__overrides.leafBuilder)',
+          '__safeDI_leafBuilder(safeDIOverrides: __safeDI_firstBuilder__overrides.leafBuilder)')),
+    ('41', 'the plain family’s function is dropped',
+     once('        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {\n            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }\n        }\n', '')),
+    ('41', 'the @Sendable family’s function is dropped',
+     once('        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIOverrides: (() -> Leaf)?) -> Leaf {\n            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }\n        }\n', '')),
+    ('41', 'the @Sendable family’s function is called outside every @Sendable function',
+     once('__safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)', '__safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)')),
+    ('41', 'the plain family’s function is called inside the @Sendable function',
+     once('__safeDI_leafBuilder_(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)', '__safeDI_leafBuilder(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)')),
+    # entry 41 read per mock: two mocks of one file declare a function of one name, one in each family
+    ('41-mocks', 'the second mock’s @Sendable family’s function is called outside every @Sendable function',
+     once('__safeDI_x0_(safeDIOverrides: safeDIOverrides.x0)', '__safeDI_x0(safeDIOverrides: safeDIOverrides.x0)')),
+    ('41-mocks', 'the first mock’s plain family’s function is called inside the second mock’s @Sendable function',
+     once('__safeDI_x0(safeDIOverrides: __safeDI_m0Builder__overrides.x0)', '__safeDI_x0_(safeDIOverrides: __safeDI_m0Builder__overrides.x0)')),
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
@@ -416,6 +451,17 @@ CASES = [
      once('func __safeDI_t3Builder(lazyT5: S16_T5) -> S16_T3 {', 'func __safeDI_t3Builder(lazyT5: LazilyInstantiated<S16_T5>) -> S16_T3 {'), 'walk'),
     ('49', 'a function along the cycle binds the label again, in both texts',
      bound_again_in('__safeDI_t2Builder', 'let lazyT5 = S16_T5()'), 'both'),
+    # entry 48 (11-30): a public mock's configured nodes, each function handed its module-level configuration
+    ('48', 'mock()’s body hands a node another configuration',
+     once('__safeDI_child(safeDIOverrides: safeDIOverrides.child)', '__safeDI_child(safeDIOverrides: safeDIOverrides.leaf)')),
+    ('48', 'a node’s function hands its child another configuration',
+     once('__safeDI_grand(safeDIOverrides: safeDIOverrides.grand)', '__safeDI_grand(safeDIOverrides: safeDIOverrides.child)')),
+    ('48', 'a function reads another field of its configuration',
+     once('pageSize: safeDIOverrides.pageSize', 'pageSize: safeDIOverrides.limit')),
+    ('48-hand-written-mock', 'the construction function is handed another field',
+     once('size: safeDIOverrides.size', 'size: safeDIOverrides.grand')),
+    ('48-hand-written-mock', 'the walk’s function reads another node’s configuration',
+     once('safeDIBuilder: safeDIOverrides.child.safeDIBuilder', 'safeDIBuilder: safeDIOverrides.leaf.safeDIBuilder'), 'walk'),
     # entry 50 (proposed 11-30): the walk's function on a cycle declares a parameter its first line binds again
     ('50', 'the records’ function binds the name to another value',
      once('            let t6: S3_Unbuildable1? = t6_S3_Unbuildable1\n            let t1Builder', '            let t6: S3_Unbuildable1? = nil\n            let t1Builder')),
@@ -423,6 +469,14 @@ CASES = [
      last('__safeDI_t2Builder(t6: t6_S3_Unbuildable1)', '__safeDI_t2Builder(t6: nil)'), 'walk'),
     ('50', 'the walk’s parameter is of another type than the binding of its name',
      once('func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {', 'func __safeDI_t2Builder(t6: S3_Unbuildable1) -> S3_T2 {'), 'walk'),
+    # entry 57 (11-30): a function on a cycle that the walk declares with the parameter at the place where the call
+    # that places it hands nil keeps it, so a later call hands the name its caller binds again
+    ('57', 'the call that closes the cycle hands another value than the name bound again',
+     once('__safeDI_aBuilder(renamed: renamed, __safeDI_entered', '__safeDI_aBuilder(renamed: source, __safeDI_entered')),
+    ('57', 'the call that places the function hands a value where the walk hands nil',
+     once('__safeDI_aBuilder(renamed: nil, __safeDI_entered', '__safeDI_aBuilder(renamed: renamed, __safeDI_entered')),
+    ('57', 'the walk’s function at that place declares no parameter',
+     once('func __safeDI_aBuilder(renamed: X?) -> A {', 'func __safeDI_aBuilder() -> A {'), 'walk'),
     # entry 13 where a cycle closes on the copy that was handed nil (seed 77)
     ('13-closing', 'the call that closes the cycle hands another value than nil',
      once('{ __safeDI_t0(t0: t0, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }',
@@ -430,6 +484,52 @@ CASES = [
     ('13-closing', 'the walk’s copy handed nil reads the value built before it',
      once('S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: nil, t1Builder: t1Builder, service: service) }\n            }',
           'S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: t0, t1Builder: t1Builder, service: service) }\n            }'), 'walk'),
+    # entry 61 (lead, 11-30 14:25Z): the one function a cycle's member keeps beneath a SendableInstantiator, which the
+    # walk builds again under a name apart; entry 21 still rejects the shape where no SendableInstantiator encloses it
+    ('61', 'no SendableInstantiator holds the functions that enclose the member’s copy, in both texts',
+     lambda text: text.replace('SendableInstantiator<T1>', 'Instantiator<T1>').replace('SendableInstantiator<T2>', 'Instantiator<T2>'), 'both'),
+    ('61', 'the member’s function hands its type two arguments swapped',
+     once('T2(t0Builder: t0Builder, t1Builder: t1Builder)', 'T2(t0Builder: t1Builder, t1Builder: t0Builder)')),
+    ('61', 'the copy’s call drops an argument of the place it enters',
+     last('__safeDI_t2Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.t2Builder, nearestOfType: true))',
+          '__safeDI_t2Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.t2Builder))')),
+    ('61', 'the member’s function hands its type nil for an argument',
+     once('T2(t0Builder: t0Builder, t1Builder: t1Builder)', 'T2(t0Builder: t0Builder, t1Builder: nil)')),
+    # entry 63 (lead, 11-30 16:19Z): a cycle's function the records write in the mock root's body, where the walk nests
+    # it and threads a parameter every call hands the same parameter of mock()
+    ('63', 'the function the records write in the root’s body hands its type nil for the parameter of mock()',
+     once('S2316_T7(t8Builder: t8Builder, t3: t3)', 'S2316_T7(t8Builder: t8Builder, t3: nil)')),
+    ('63', 'one of the walk’s calls hands the nested function nil for the parameter of mock()',
+     once('__safeDI_t9Builder(t3: t3_S2316_Unbuildable0)', '__safeDI_t9Builder(t3: nil)'), 'walk'),
+    ('63', 'the records’ call drops the argument its function takes',
+     once('__safeDI_t8Builder(t3: t3, ', '__safeDI_t8Builder(')),
+    ('11-scopes', 'a function is declared to take another configuration than its calls hand',
+     once('func __safeDI_m0(x0: X0?, safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {',
+          'func __safeDI_m0(x0: X0?, safeDIOverrides: M1.SafeDIMockConfiguration) -> M0 {')),
+    ('11-scopes', 'a function is declared to take another type of override than its call hands',
+     once('func __safeDI_r0_(x0: X0?, safeDIOverrides: ((X0?) -> R0)?) -> R0 {',
+          'func __safeDI_r0_(x0: X0?, safeDIOverrides: ((X0?) -> M0)?) -> R0 {')),
+    ('11-scopes', 'a parameter a call hands under its own name is declared another type than the name’s',
+     once('func __safeDI_m0(x0: X0?, safeDIOverrides', 'func __safeDI_m0(x0: SendableLazilyInstantiated<X0>, safeDIOverrides')),
+    ('18', 'a call leaves out the places it enters',
+     once('__safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering("t3Builder", T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(session: session)')),
+    ('20', 'a call leaves out the places it hands on',
+     once('__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder, __safeDI_entered: __safeDI_entered)',
+          '__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder)')),
+    ('63', 'the walk’s parameter is of another type than the parameter of mock() every call hands it',
+     once('func __safeDI_t9Builder(t3: S2316_Unbuildable0) -> S2316_T9 {', 'func __safeDI_t9Builder(t3: S2316_Unbuildable1) -> S2316_T9 {'), 'walk'),
+    ('63', 'the records bind the parameter of mock() under its name as another type',
+     once('let t3: S2316_Unbuildable0 = t3_S2316_Unbuildable0', 'let t3: S2316_Unbuildable1 = t3_S2316_Unbuildable0')),
+    ('63-rebound', 'the walk’s parameter is of another type than the binding of its name that hides it',
+     once('func __safeDI_t8Builder(t2: S1147_Unbuildable1?) -> S1147_T8 {', 'func __safeDI_t8Builder(t2: S1147_Unbuildable1) -> S1147_T8 {'), 'walk'),
+    # a pair entry 63 is not used on: its nil-argument rule must leave the places a function is handed to entry 20
+    ('63-entered', 'the call that closes the cycle hands nil for the places it enters',
+     once('__safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))',
+          '__safeDI_aBuilder(__safeDI_entered: nil)')),
+    ('63-nil', 'the call that closes on the function hands nil where a copy of it is handed a value',
+     once('__safeDI_t2Builder(t3: $0, anyT0Builder: anyT0Builder, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))',
+          '__safeDI_t2Builder(t3: $0, anyT0Builder: nil, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))')),
 ]
 
 
