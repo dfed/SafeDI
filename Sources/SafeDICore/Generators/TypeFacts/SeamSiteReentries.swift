@@ -109,7 +109,7 @@ extension SeamAssembledPlaces {
 			let declaration = world.declaration(of: variant)
 			let group = cycles.cycleGroups[Int(declaration)]
 			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []]))
+			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
 			membersAboveByGroup[group, default: []].append(declaration)
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
@@ -224,7 +224,7 @@ extension SeamAssembledPlaces {
 			} else if let member = path.first(where: { world.closesCycle(target, on: $0) }) {
 				.closing(on: member)
 			} else {
-				.scope(SeamCycleReentryScope(variant: callee, membersAbove: cycles.placeMembers(of: target, in: path)))
+				.scope(SeamCycleReentryScope(variant: callee, membersAbove: cycles.placeMembers(of: target, in: path, in: world)))
 			}
 		}
 	}
