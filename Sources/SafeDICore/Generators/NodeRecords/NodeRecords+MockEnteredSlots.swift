@@ -38,7 +38,7 @@ extension NodeRecords {
 	/// validation keys a cycle (`TypeFactsWorld.cycle(of:)`), so a value and a `LazilyInstantiated` of one label share
 	/// one slot, whichever of the two is on the cycle, and a plain and a `@Sendable` builder of one label have two. The
 	/// root is built under no property, so no step returns to it.
-	static func mockEnteredSlots(in world: some NodeRecordSources) -> [MockEnteredSlot] {
+	static func mockEnteredSlots(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts) -> [MockEnteredSlot] {
 		MockEnteredSlots(world: world).slots
 	}
 
@@ -85,7 +85,7 @@ extension NodeRecords {
 /// that read a field of their configuration, each following an edge once (`walkStepCount`). No walk is made per configuration, which would cost the configurations
 /// times the declarations. Memory: a few entries per declaration and one per slot, for as long as a caller holds it.
 struct MockEnteredSlots: Sendable {
-	init(world: some NodeRecordSources) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts) {
 		let declarations = 0..<Int32(world.declarationCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
 		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in world.property(of: declaration).map { (declaration, $0) } }
@@ -253,7 +253,7 @@ struct MockEnteredSlots: Sendable {
 	/// The slots of a world whose module made none (`MockModuleEnteredSlots`), numbered and named over the world alone: a
 	/// slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
 	/// earlier slot took it, and a nearest-of-type member per configuration the world builds under two identities.
-	private static func worldSlots(of world: some NodeRecordSources, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?) {
+	private static func worldSlots(of world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?) {
 		// The identities a path can close on: of each declaration on a cycle that is built as a property.
 		var closableIdentities = Set<CycleID>()
 		for (declaration, _) in declarationsBuiltAsProperties where world.isOnCycle(declaration) {
@@ -302,7 +302,7 @@ struct MockEnteredSlots: Sendable {
 	/// (`NodeRecords.mockConfigurationLeavesOut(_:builtBy:in:)`), each following an edge once, counted in `walkStepCount`. In
 	/// a world with no cycle, it is whether the declaration has a configuration: one reached only beneath such an edge has
 	/// no place of its type to read one from, and the walk builds it with no override.
-	static func isReachedAlongKeptEdgesByDeclaration(in world: some NodeRecordSources, walkStepCount: inout Int) -> [Bool] {
+	static func isReachedAlongKeptEdgesByDeclaration(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, walkStepCount: inout Int) -> [Bool] {
 		var isReachedAlongKeptEdges = [Bool](repeating: false, count: world.declarationCount)
 		isReachedAlongKeptEdges[Int(world.rootDeclaration)] = true
 		var pendingConfigured = [world.rootDeclaration]

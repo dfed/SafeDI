@@ -70,12 +70,14 @@ extension NodeRecords {
 			}
 		}
 		// A mock root's own receive only if available is no node's: `mock()` binds its override before the nodes, which the
-		// root's lowering judges (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`).
+		// root's lowering judges (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:declaresEnteredPlacesInModule:)`).
 		let receivesOnlyIfAvailableOfANode = declaration != world.rootDeclaration || !world.isMockWorld
 		for dependency in scope.instantiable.dependencies where receivesOnlyIfAvailableOfANode && dependency.source == .received(onlyIfAvailable: true) {
 			refusals.append(.onlyIfAvailable)
 		}
-		if declaration != world.rootDeclaration, scope.instantiable.initializer == nil {
+		// An unavailable dependency's node has no initializer either, and builds nothing (`unavailableDependencyClaim(of:in:)`);
+		// a type the macro rejects for having none is built with the comment that says so (`ConstructionTarget.incorrectlyConfigured`).
+		if declaration != world.rootDeclaration, scope.instantiable.initializer == nil, scope.isUnavailableDependency {
 			refusals.append(.noInitializer)
 		}
 		return refusals
@@ -100,8 +102,6 @@ extension NodeRecords {
 	///   that its scope does not build, whose parameter of `mock()` is named apart, or a receive of a lazy wrapper `mock()`
 	///   makes of an instance it takes.
 	/// - Parameter alwaysDeclaresFunction: Whether a kind builds the node in a function of its own whatever its body holds.
-	/// - Parameter declaresFunction: Whether the caller's kind begins the builder function with a statement of its own, so
-	///   that a constant declares it too.
 	static func builtByInitializerRecord(
 		of declaration: DeclarationID,
 		variant _: VariantID,
@@ -117,16 +117,18 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 		lineEnd: String = "",
-		declaresFunction: Bool = false,
 	) throws -> BuiltPlaceRecord {
 		let instantiable = world.scope(of: declaration).instantiable
-		// Every node but the root is built as a property, and has an initializer (`refusalsOfBuiltByInitializer(_:in:)`)
-		// or a kind's own construction.
-		guard let property = boundProperty ?? world.property(of: declaration), let initializer = construction?.function ?? instantiable.initializer else { throw NodeRecordRefusal.noInitializer }
+		// Every node but the root is built as a property.
+		guard let property = boundProperty ?? world.property(of: declaration) else { throw NodeRecordRefusal.noInitializer }
+		// A type with no initializer, which the macro rejects, is called with the comment that says so in place of its
+		// arguments, as the tree calls it, and reads nothing.
+		let initializer = construction?.function ?? instantiable.initializer
 		// Never throws: a type's initializer is one that fulfills its dependencies (`InstantiableVisitor`'s
 		// `canonicalConstructionInitializer`, through `Initializer.isValid(forFulfilling:)`, which makes the same binding).
-		let arguments = try initializer.createInitializerArguments(given: instantiable.dependencies, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties)
+		let arguments = try initializer?.createInitializerArguments(given: instantiable.dependencies, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties) ?? []
 		let isExtension = instantiable.declarationType.isExtension
+		let initializerTarget: ConstructionTarget = isExtension ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable)
 		// An instantiator or a lazy wrapper is made of its builder function, which is `@Sendable` for a `Sendable` wrapper.
 		let (isWrapper, isSendable) = switch world.kind(of: declaration) {
 		case .instantiator, .erasedInstantiator, .lazy:
@@ -149,15 +151,15 @@ extension NodeRecords {
 			reads.insert(PlaceRead(argumentLabel: argument.label, label: argument.innerLabel, property: argument.asProperty, source: .binding(label: argument.innerLabel)), at: min(position, reads.count))
 		}
 		// A wrapper always declares its builder function; a constant only where its body has a statement, where a kind says
-		// so, or where the caller's kind begins it with one (`declaresFunction`).
-		let hasFunction = declaresFunction || isWrapper || alwaysDeclaresFunction || !children.isEmpty
+		// so (`alwaysDeclaresFunction`).
+		let hasFunction = isWrapper || alwaysDeclaresFunction || !children.isEmpty
 		return BuiltPlaceRecord(
 			property: property,
 			isErased: world.isErased(declaration),
 			// A function returns the record's type, and a node built in place is annotated where its property's differs.
 			concreteType: hasFunction ? typeFunctionReturns ?? instantiable.concreteInstantiable : instantiable.concreteInstantiable,
 			isExtension: isExtension,
-			target: construction?.target ?? (isExtension ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable)),
+			target: construction?.target ?? (initializer == nil ? .incorrectlyConfigured(initializerTarget) : initializerTarget),
 			arguments: reads,
 			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
 			cycleParameters: [],

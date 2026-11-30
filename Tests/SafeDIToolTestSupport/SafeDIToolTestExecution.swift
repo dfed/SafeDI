@@ -646,6 +646,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	observers.append { generate in
+		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
+		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+			try await generate()
+		}
+	}
 	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk, and answer alike
 	// reading a mock scope map’s facts folded once (`FulfillmentFoldChecks`).
 	observers.append { generate in

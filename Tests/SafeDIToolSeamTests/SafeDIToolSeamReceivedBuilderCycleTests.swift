@@ -90,6 +90,54 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesSeamTheRebinding_whenSeamReceivesErasedInstantiatorOnlyIfAvailableInsideCallersLoop() async throws {
+		// As above, with `screenBBuilder` an erased instantiator and `ScreenB` a seam whose call makes `screenABuilder`
+		// again: `Root` declares `screenBBuilder` after `screenABuilder`, and `Detail` receives it only if available, so a
+		// call of `ScreenA` passing `nil` would compile and hand over a wrong value where it passes the `screenBBuilder`
+		// that `screenABuilder`'s function makes again.
+		let feature = [
+			"public protocol Opened {}",
+			seamFixtureType(named: "Detail", declarations: ["@Received(onlyIfAvailable: true) let screenBBuilder: ErasedInstantiator<(), any Opened>?"]),
+			seamFixtureType(named: "ScreenA", isSeam: true, declarations: ["@Instantiated let detail: Detail"]),
+			seamFixtureType(named: "Info", declarations: ["@Received let screenABuilder: Instantiator<ScreenA>"]),
+			seamFixtureType(named: "ScreenB", isSeam: true, declarations: ["@Instantiated let info: Info"], conformances: ", Opened"),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", #"@Instantiated(fulfilledByType: "ScreenB") let screenBBuilder: ErasedInstantiator<(), any Opened>"#])
+		let modules = Self.modules(feature: feature, app: [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_screenABuilder() -> ScreenA {
+			            let screenBBuilder = ErasedInstantiator<(), any Opened>(__safeDI_screenBBuilder)
+			            _ = ScreenA.__safeDI_ScreenA_3FCB6D2D20A7C168.self\(Self.callComment(module: "Feature"))
+			            return ScreenA(__safeDI_screenBBuilder: screenBBuilder)
+			        }
+			        let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			        func __safeDI_screenBBuilder() -> ScreenB {
+			            let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			            _ = ScreenB.__safeDI_ScreenB_9580293D15CB6613.self\(Self.callComment(module: "Feature"))
+			            return ScreenB(__safeDI_screenABuilder: screenABuilder)
+			        }
+			        let screenBBuilder = ErasedInstantiator<(), any Opened>(__safeDI_screenBBuilder)
+			        self.init(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder)
+			    }
+			}
+			""",
+		])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: inlineFixture(feature), app: [root]), probes: [
+			DifferentialValueProbe("Root()"),
+			DifferentialValueProbe("Root().screenABuilder.instantiate().detail.screenBBuilder?.instantiate()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillReadsCallersRebinding_whenFillReceivesInstantiatorOfCallersLoop() async throws {
 		// `DefaultWidget`, which fills `ScreenA`'s `widget`, receives `screenBBuilder`, and `ScreenB` requires
 		// `screenABuilder`: inline, the two instantiators of `Root` are a loop. The fill is declared inside
