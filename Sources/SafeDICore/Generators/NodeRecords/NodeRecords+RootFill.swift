@@ -287,9 +287,9 @@ struct FillFacts: Sendable {
 	}
 
 	/// The labels of the places that fills of calls inside the tree of `node`, a fill's node, build, which no other node
-	/// beneath `node` reads, each with whether a child of such a fill receives it only if available. Such a fill reads its
-	/// place's label as its caller's (`TypeFactsGraph`'s fill reads), which reaches `node` through the call.
-	private static func labelsBuiltByFills(beneath node: DeclarationID, in world: TypeFactsGraph) -> [String: Bool] {
+	/// beneath `node` reads. Such a fill reads its place's label as its caller's (`TypeFactsGraph`'s fill reads), which
+	/// reaches `node` through the call.
+	private static func labelsBuiltByFills(beneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
 		var beneath = [DeclarationID]()
 		var visited: Set<DeclarationID> = [node]
 		var pending = Array(world.edges(from: node))
@@ -302,7 +302,7 @@ struct FillFacts: Sendable {
 			}
 			pending.append(contentsOf: world.edges(from: declaration))
 		}
-		var labelsBuilt = [String: Bool]()
+		var labelsBuilt = Set<String>()
 		for (label, fills) in fillsByLabel {
 			// The fills and the nodes between them and `node` read the label through the fills.
 			var throughFills = Set(fills)
@@ -316,11 +316,7 @@ struct FillFacts: Sendable {
 				!throughFills.contains(declaration) && world.reads(of: declaration).contains { world.read($0).channel == .value && world.text(ofLabel: world.read($0).label) == label }
 			}
 			guard !isReadElsewhere else { continue }
-			labelsBuilt[label] = fills.contains { fill in
-				world.edges(from: fill).contains { child in
-					world.reads(of: child).contains { world.read($0).channel == .optional && world.text(ofLabel: world.read($0).label) == label }
-				}
-			}
+			labelsBuilt.insert(label)
 		}
 		return labelsBuilt
 	}
@@ -338,11 +334,8 @@ struct FillFacts: Sendable {
 		for readID in world.reads(of: node) {
 			let read = world.read(readID)
 			// A fill of a call inside the fill's tree builds its place's property as the node does, so its read of that label
-			// reads the fill's tree only where a child of it receives the label only if available.
-			if read.channel == .value, let readsOnlyIfAvailable = labelsBuiltBeneath[world.text(ofLabel: read.label)] {
-				if readsOnlyIfAvailable {
-					readLabels.insert(world.text(ofLabel: read.label))
-				}
+			// is no read of the caller's, even where a child of that fill receives the label only if available.
+			if read.channel == .value, labelsBuiltBeneath.contains(world.text(ofLabel: read.label)) {
 				continue
 			}
 			// The node's own label is the fill's to build: a child closing a cycle on it reads the node, and only a receive of

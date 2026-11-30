@@ -385,8 +385,6 @@ public enum RootFunctionHoisting {
 		while let code = work.popLast() {
 			levelsRead += 1
 			switch code.node {
-			case .text:
-				break
 			case let .sequence(pieces), let .lines(pieces):
 				work.append(contentsOf: pieces.reversed())
 			case let .indented(inner, _),
@@ -395,7 +393,7 @@ public enum RootFunctionHoisting {
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
 				work.append(plan.code)
-			case .place:
+			case .text, .place:
 				break
 			case let .rootFunction(record, _):
 				if seenNames.insert(record.name).inserted {

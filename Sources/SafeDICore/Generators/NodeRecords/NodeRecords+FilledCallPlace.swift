@@ -92,13 +92,7 @@ extension NodeRecords {
 						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
 						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 					} else {
-						// The root functions of a call inside the fill's tree are declared at the root's top, as the tree declares them:
-						// the fill's body leaves them out, and each is spelled beside it for the root to find.
-						let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
-						statements.append(.indented(code, by: indent))
-						for rootFunction in rootFunctions {
-							statements.append(.omittingRootFunctions(rootFunction, named: Set(RootFunctionHoisting.names(in: [rootFunction]))))
-						}
+						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 					}
 				}
 			} else {
