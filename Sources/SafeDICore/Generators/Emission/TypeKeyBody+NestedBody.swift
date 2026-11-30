@@ -32,11 +32,16 @@ extension TypeKeyBody {
 			declaresLoopMembersAsThePathKeyDoes: true,
 			nestsFunctionsWhereNoLoopIs: true,
 		) else { return nil }
+		// Each statement of a root's body is indented as one (`spelledRootStatements`), and spelled once the layout put the
+		// names in its slots.
 		var unindented = [GeneratedCode]()
 		for statement in statements {
-			// Each statement of a root's body is indented as one (`spelledRootStatements`).
-			guard case let .indented(inner, indentation) = statement.node, indentation == rootStatementIndentation else { return nil }
-			unindented.append(inner)
+			var lines = [String]()
+			for line in GeneratedCodeText.lines(of: statement.spelled()) {
+				guard line.isEmpty || line.hasPrefix(rootStatementIndentation) else { return nil }
+				lines.append(String(line.dropFirst(rootStatementIndentation.count)))
+			}
+			unindented.append(.text(lines.joined(separator: "\n")))
 		}
 		return unindented
 	}

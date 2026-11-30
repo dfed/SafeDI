@@ -514,16 +514,57 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsTheLazyTwinsFunctionFromTheErasedPlace_whenRootBuildsATypeLazilyAndErasedLazilyWithNoRename() async throws {
+		// `Root` builds `Child` lazily as `child` and, erased to `AnyChild`, lazily as `lazyChild`, and `Child` reads
+		// `childBuilder` with no rename: the erased place's body is its call alone, so it calls `child`'s function, as 2.4.4
+		// writes it. The path key an observed run compares with writes the erased place's function apart, so the comparison
+		// reports a difference the generated code does not have (`…InTwoFormsOneErased(forms:rename:)`).
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.twoFormsSource(.lazyAndErasedLazy, rename: false)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_childBuilder() -> Child {
+			            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+			            return Child(childBuilder: childBuilder)
+			        }
+			        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+			        func __safeDI_builder() -> Other {
+			            Other()
+			        }
+			        let builder = Instantiator<Other>(__safeDI_builder)
+			        func __safeDI_child() -> Child {
+			            Child(childBuilder: childBuilder)
+			        }
+			        let child = LazilyInstantiated<Child>(__safeDI_child)
+			        let lazyChild = LazilyInstantiated<AnyChild> {
+			            AnyChild(__safeDI_child())
+			        }
+			        self.init(childBuilder: childBuilder, builder: builder, child: child, lazyChild: lazyChild)
+			    }
+			}
+			""",
+		])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	@Test(arguments: TwoFormsOfOneType.allCases, [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenRootBuildsATypeInTwoFormsOneErased(forms: TwoFormsOfOneType, rename: Bool) async throws {
 		// `Root` builds `Child` in two forms, the second erased to `AnyChild`, and `Child` reads `childBuilder`, through a
-		// rename or not: the records write each form's function as the tree does.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		// rename or not: the records write each form's function as the generated code with no records does. That code, not
+		// the path key an observed run compares with, is the oracle: where the erased place's body is its call alone, the
+		// path key writes its function apart, and the generated code (as 2.4.4's) calls the twin's.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [Self.twoFormsSource(forms, rename: rename)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [Self.twoFormsSource(forms, rename: rename)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	@Test
