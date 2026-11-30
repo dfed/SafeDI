@@ -3353,6 +3353,274 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillAsTheSeamCallItIs_whenTheFillsNodeCallsASeamPassingItNoBuilder() async throws {
+		// `LiveApi`, which fills `Screen`'s hole, is `Impl`'s seam: the fill's node is a call of it, with its guard line, as
+		// the tree writes it.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: []), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Impl)
+		import Impl
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                _ = LiveApi.__safeDI_LiveApi_CBF29CE484222325.self // If this line does not compile, add the SafeDI plugin to the target that declares LiveApi.
+		                return LiveApi()
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutACallInsideAFill_whenAChildOfTheInnerFillReceivesItsPlaceOnlyIfAvailable() async throws {
+		// As `…whenItReachesNoLevelOfAnEnclosingCall`, and `LiveTracker`, which fills `Panel`'s hole inside `Screen`'s fill,
+		// builds `TrackerProbe`, which receives `tracker` only if available: the fill of `Screen` reads no `tracker` of its
+		// caller's, so records declare both calls' functions at the root's top as the tree does.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false, trackerProbeReadsTracker: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_394BE542AE6E8D29.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    return Panel(__safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_trackerBuilder_Panel_tracker() -> any Tracker {
+		            func __safeDI_tracker() -> LiveTracker {
+		                let probe = TrackerProbe(tracker: nil)
+		                return LiveTracker(probe: probe)
+		            }
+		            let tracker: any Tracker = __safeDI_tracker()
+		            return tracker
+		        }
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { __safeDI_trackerBuilder_Panel_tracker() })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.filter { $0.root == "Root" }.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutACallInsideAFill_whenItReachesNoLevelOfAnEnclosingCall() async throws {
+		// `LiveApi`, which fills `Screen`'s hole, builds `Panel`, a seam whose hole `tracker` `LiveTracker` fills: the call of
+		// `Panel` inside the fill reaches no level of `Screen`, so records lay out both calls as the tree writes them.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_394BE542AE6E8D29.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    return Panel(__safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: {
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenACallInsideAFillReachesALevelOfTheEnclosingCall() async throws {
+		// `Panel`, which `LiveApi`'s fill of `Screen`'s hole builds, builds `Screen` again through an instantiator: the call of
+		// `Screen` inside the fill reaches `Screen`'s own level, whose dispatchers the tree hands it from the enclosing call,
+		// which no record carries yet, so the root keeps its tree.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_37AEE1E7F79FA07D.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_Panel(), __safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { scope_screenBuilder in
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenTheFillsNodeCallsASeamItPassesABuilder() async throws {
+		// `LiveApi`, `Impl`'s seam, which fills `Screen`'s hole, has a hole of its own, `Tracker`, whose builder its call is
+		// passed: that builder reads the levels the fill is handed, which no record reads yet, so the root keeps its tree.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: ["@Instantiated public let tracker: any Tracker"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Impl)
+		import Impl
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                _ = LiveApi.__safeDI_LiveApi_F8892B3F3A47ACF2.self // If this line does not compile, add the SafeDI plugin to the target that declares LiveApi.
+		                return LiveApi(__safeDI_trackerBuilder: __safeDI_trackerBuilder_LiveApi())
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_trackerBuilder_LiveApi() -> LiveApi.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { scope_job in
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTree_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
 		// `Home`'s dispatcher of its `Detail` level and the fill builder of the seam `Home_Detail_Scope`, which `Holder` calls,
 		// share a name and differ, so the root declares neither once and each stays with its call, in the path key's code,
@@ -3581,6 +3849,73 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// `App`'s `Root` calls `Feature`'s seam `Screen` and fills its hole `api` with `LiveApi`, `Impl`'s seam, which builds
+	/// `Job` and declares `seamDeclarations`, and, where one is a hole `tracker`, has it filled with `App`'s `LiveTracker`.
+	private static func modulesFillingWithASeam(seamDeclarations: [String]) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Tracker {}",
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let api: any Api"]),
+			], dependencies: []),
+			ModuleFixture(name: "Impl", packageName: "Shop", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "LiveApi", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let job: Job"] + seamDeclarations, conformances: ", Api")
+					.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Api.self])"),
+				seamFixtureType(named: "Job", isFinalClass: true, declarations: []),
+			], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\nimport Impl\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Tracker.self])
+				public final class LiveTracker: Tracker, Instantiable {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Feature", "Impl"]),
+		]
+	}
+
+	/// `Feature`'s seam `Screen` has the hole `api`, which `App`'s `LiveApi` fills; `LiveApi` builds `Feature`'s seam `Panel`,
+	/// whose hole `tracker` `App`'s `LiveTracker` fills. Where `panelCallsScreen`, `Panel` also builds `Screen` again through an
+	/// instantiator.
+	private static func modulesFillingWithACallInsideTheFill(panelCallsScreen: Bool, trackerProbeReadsTracker: Bool = false) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Tracker {}",
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker"] + (panelCallsScreen ? ["@Instantiated public let screenBuilder: Instantiator<Screen>"] : [])),
+			], dependencies: []),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class LiveApi: Api, Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+				""",
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Tracker.self])
+				public final class LiveTracker: Tracker, Instantiable {
+				    public init(\(trackerProbeReadsTracker ? "probe: TrackerProbe" : "")) {\(trackerProbeReadsTracker ? "\n        self.probe = probe\n    " : "")}\(trackerProbeReadsTracker ? "\n\n    @Instantiated let probe: TrackerProbe" : "")
+				}
+				""",
+			] + (trackerProbeReadsTracker ? [
+				"import Feature\n\n" + seamFixtureType(named: "TrackerProbe", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let tracker: (any Tracker)?"]),
+			] : []), dependencies: ["Feature"]),
+		]
+	}
 
 	/// `App`'s `Root` builds `Outer`, which builds `Inner`, which calls `Feature`'s seam `Screen` and fills its hole `api`.
 	private static let modulesCallingAFilledSeamTwoPlacesBelowTheRoot = [

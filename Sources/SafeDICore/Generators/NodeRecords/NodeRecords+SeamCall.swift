@@ -19,7 +19,8 @@
 // SOFTWARE.
 
 extension NodeRecords {
-	/// The claim of `declaration` as `seamCall` where it calls another module's seam (`TypeFactsConstruction.seamCall`), which
+	/// The claim of `declaration` as `seamCall` where it calls another module's seam (`TypeFactsConstruction.seamCall`), or is
+	/// a fill's node built as such a call (`callsSeamPassingEveryBuilderUp(_:in:)`), which
 	/// discharges stage 1's refusal of a construction other than an initializer, and its refusal of a call that passes
 	/// builders where the call passes each builder up from the seam whose tree makes it (`ConstructionScope.HoleArgument.passUp`);
 	/// `nil` for any other node, and for every node of a mock root's world, which builds every seam inline. Every other
@@ -29,7 +30,7 @@ extension NodeRecords {
 	/// a call in place as a built place of its form, a wrapper of its function where the property is one (`InPlaceCall`),
 	/// whose function takes the values the seam forwards, which the wrapper hands it.
 	static func seamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts) -> NodeRecordClaim? {
-		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall else { return nil }
+		guard !world.isMockWorld, callsSeamPassingEveryBuilderUp(declaration, in: world) else { return nil }
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what that form's claim does.
 		let wrapperDischarges = (erasedClaim(of: declaration, in: world) ?? lazyClaim(of: declaration, in: world) ?? sendableClaim(of: declaration, in: world))?.discharges ?? []
@@ -44,6 +45,22 @@ extension NodeRecords {
 			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
 			refusals: rebindsLoopMember ? [.builderLoop] : [],
 		)
+	}
+
+	/// Whether `declaration` is built as a call of another module's seam that fills none of its places: a node whose
+	/// construction is the call, or, once records of filled calls are on, a fill's node, which its call builds as the
+	/// fill's tree builds it, a call of a seam too, which its scope says (`FillFacts.treesHoldCall(_:in:)`), where the call
+	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet
+	/// (`FillFacts.fillsHoldCall(_:in:)`).
+	static func callsSeamPassingEveryBuilderUp(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		switch world.construction(of: declaration) {
+		case .seamCall:
+			true
+		case .fill:
+			NodeRecordsObservation.recordsFilledCalls && world.scope(of: declaration).seamCall != nil && world.scope(of: declaration).holeArguments.isEmpty
+		case .initializer, .handWrittenMock, .publicMockCall, .constructionFunction:
+			false
+		}
 	}
 
 	/// The record of `declaration`'s place, a node of kind `seamCall`, in any form: a call the engine spells where its place is
