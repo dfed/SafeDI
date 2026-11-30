@@ -21,10 +21,11 @@
 extension FillFindingsFromFacts {
 	/// The findings of the cases nested by type that a seam call whose scope is `scope` fills, as the tree's check finds
 	/// them at the call (`DependencyTreeGenerator.findingsOfCasesNestedByType(caseKeys:placesByCaseKey:emittingFillByCaseKey:calledBuilders:callerModule:)`):
-	/// each case's places in the order of the call's arguments, a place whose fill the call builds with the hole that fill
-	/// binds (`entries`, the call's built fills), and of the fill that generates the case's code, the labels its tree reads
-	/// outside the fill (`labelsReceivedBySite`). The world finds no place inside a fill yet, so it reports no
-	/// `placeInsideFillOfCaseOfBothRootEnums`, which `answeredKindNames` leaves out.
+	/// each case's places in the order of the call's arguments, each with the hole its fill binds (`entries`, every fill of
+	/// the call, where the tree builds some and lets another stand for the rest), and of the fill that generates the case's
+	/// code, the labels its tree reads outside the fill (`labelsReceivedBySite`). The world finds no place inside a fill yet,
+	/// so it reports no `placeInsideFillOfCaseOfBothRootEnums`, which `answeredKindNames` leaves out: only a seam's own root
+	/// reports it, and no such root is compared yet.
 	static func findingsOfCasesNestedByType(
 		filledBy scope: ConstructionScope,
 		entries: [DependencyTreeGenerator.CaseJudgementEntry],
@@ -41,12 +42,10 @@ extension FillFindingsFromFacts {
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
 		var emittingFillByCaseKey = [String: DependencyTreeGenerator.EmittingFill]()
 		for case let .fill(argumentHole, _, _) in scope.holeArguments where argumentHole.enumPlace != nil {
+			// The world makes every fill the call passes (`judgedFills`), so each place has its fill's entry, whose place is the
+			// hole the fill binds; it declines a call that passes an enclosing fill on, the one fill it would not make.
+			guard let entry = entryByKey[ScopeGenerator.fillKey(of: argumentHole)] else { continue }
 			let caseKey = ScopeGenerator.fillCaseKey(of: argumentHole)
-			// A place another fill stands for keeps the hole the call passes; a built fill's place is the hole it binds.
-			guard let entry = entryByKey[ScopeGenerator.fillKey(of: argumentHole)] else {
-				placesByCaseKey[caseKey, default: []].append(argumentHole)
-				continue
-			}
 			if placesByCaseKey[caseKey] == nil {
 				caseKeys.append(caseKey)
 			}

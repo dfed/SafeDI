@@ -327,12 +327,10 @@ enum FillFindingsFromFacts {
 		}
 		let judged: TreeReads
 		if emitsCode, own.closesCycleOnPath {
-			switch treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, in: world, work: &work) {
-			case let .reads(made):
-				judged = made
-			case let .declined(decline):
-				return .declined(decline)
-			}
+			// The tree that builds the closers holds what the one that prunes them holds, and more of it, so it declines only
+			// where a cycle or a call's fill beneath a closer meets a scope a route builds.
+			guard case let .reads(made) = treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, in: world, work: &work) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+			judged = made
 		} else {
 			judged = own
 		}
