@@ -88,21 +88,24 @@ extension NodeRecords {
 		/// then takes the name as a parameter, which a call beneath the pin passes `nil` and every other call the mock
 		/// root's binding, where the walk writes two functions, one of which passes `nil`. A parameter in place of a
 		/// rebinding, for mocks only, since production rejects the receive that makes the pin.
-		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form, such as a
-		///   lazy wrapper's, or its variant is a call of another module's public mock, whose record passes no name.
+		/// The mock root binds nothing to `nil`: it has no builder function, and calls beneath its own pin only before it
+		/// binds the name (`OnlyIfAvailableAnswers`), so they pass `nil` for a name not declared yet.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
+		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
+		///   passes no name.
 		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
 					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
-					      nameApart.typeDescription == property.asUnwrappedProperty.typeDescription,
+					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
 					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
 					else { throw .onlyIfAvailableAnsweredApart }
 					receivesBoundAgain[variant].remove(at: index)
 					wrapperArgumentNames[variant][property] = nameApart.label
-					for pinningVariant in pinningVariants {
-						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription)))
+					for pinningVariant in pinningVariants where pinningVariant != world.rootVariant {
+						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription.unwrapped)))
 					}
 				}
 			}
