@@ -172,11 +172,9 @@ struct TypeFactsRecordFacts {
 		}
 
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
-		/// first time a walk reaches the record, as its facts are.
+		/// first time a walk reaches the record, as its facts are. They are not frozen: a lowering task's store makes those
+		/// of the calls its world reaches, which the serial phase's worlds already decided.
 		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
-			if let dispatchers = module?.fillSendabilityDispatchers(of: scope) {
-				return dispatchers
-			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = dispatchersByRecord[key] {
 				return entry.dispatchers
@@ -190,9 +188,7 @@ struct TypeFactsRecordFacts {
 		func frozen() -> Frozen {
 			var factsByRecord = module?.factsByRecord ?? [:]
 			factsByRecord.merge(self.factsByRecord) { module, _ in module }
-			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
-			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
-			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: dispatchersByRecord)
+			return Frozen(factsByRecord: factsByRecord)
 		}
 
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
@@ -203,13 +199,7 @@ struct TypeFactsRecordFacts {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
 			}
 
-			/// The dispatchers of `scope`'s record's call, or `nil` where no walk the store served reached it.
-			func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher]? {
-				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
-			}
-
 			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
-			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]
 		}
 
 		private let module: Frozen?
