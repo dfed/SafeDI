@@ -241,10 +241,22 @@ struct DifferentialValueProbePair: Equatable {
 /// property that its class does not build, as `labelsNotBuiltByTypeName` names them. A received property and a rename
 /// hold an instance built outside the class, before the mocked type in production, and an instance read last is a
 /// wrapper's, so neither is reached through them; one reached again through a property its holder builds is.
-/// Two orders a mock may keep while 2.4.9's engine does not exist yet (`.claude/rules/fuzzer-value-oracles.md`).
+/// Two orders a mock may keep while 2.4.9's engine does not exist yet (`.claude/rules/fuzzer-value-oracles.md`). It can
+/// also leave out the instances of named types wherever they are, and judge every other instance.
 struct DifferentialValueCreationOrderScope: Equatable {
-	/// The labels of each class's received and renamed properties, by the class's type name as the describer prints it.
-	let labelsNotBuiltByTypeName: [String: Set<String>]
+	init(labelsNotBuiltByTypeName: [String: Set<String>]?, typeNamesLeftOut: Set<String> = []) {
+		self.labelsNotBuiltByTypeName = labelsNotBuiltByTypeName
+		self.typeNamesLeftOut = typeNamesLeftOut
+	}
+
+	/// The labels of each class's received and renamed properties, by the class's type name as the describer prints it,
+	/// whose instances the order leaves out with everything beneath them; `nil` to judge every instance.
+	let labelsNotBuiltByTypeName: [String: Set<String>]?
+	/// The type names, as the describer prints them, whose instances the order leaves out wherever they are: in the
+	/// comparison of mocks laid out from node records with the tree's, the instance of a `LazilyInstantiated` that a cycle
+	/// of builders reads, which the tree's mock creates when the cycle's builder is called and the records' mock, as
+	/// production does, where it is first read (numbered difference 49).
+	let typeNamesLeftOut: Set<String>
 }
 
 /// One graph of a batch: its two paths, the probes that describe what each builds, and the differences between them
@@ -267,6 +279,7 @@ struct DifferentialValueGraph {
 		samples: [DifferentialValueSample] = [],
 		exemptions: [DifferentialValueDifference] = [],
 		judgesRetention: Bool = false,
+		creationOrderScope: DifferentialValueCreationOrderScope? = nil,
 	) {
 		self.name = name
 		self.feature = feature
@@ -276,7 +289,7 @@ struct DifferentialValueGraph {
 		self.samples = samples
 		self.exemptions = exemptions
 		self.judgesRetention = judgesRetention
-		creationOrderScope = nil
+		self.creationOrderScope = creationOrderScope
 	}
 
 	/// A graph whose one path builds each pair's two expressions.
@@ -2256,7 +2269,7 @@ private struct DescribedProbe {
 	/// A line as a difference shows it: a `(seen)` line names where the instance it refers to was first seen.
 	/// The identities `scope` judges the creation order of (`DifferentialValueCreationOrderScope`): those reached from the
 	/// probe's value through properties their holders build, each followed from its first visit.
-	func tokensBuilt(within scope: DifferentialValueCreationOrderScope) -> Set<String> {
+	func tokensBuilt(leavingOut labelsNotBuiltByTypeName: [String: Set<String>]) -> Set<String> {
 		var firstVisitIndexByToken = [String: Int]()
 		for (index, line) in lines.enumerated() where !line.isSeen {
 			if let identity = line.identity, firstVisitIndexByToken[identity] == nil {
@@ -2275,7 +2288,7 @@ private struct DescribedProbe {
 					pending.append(firstVisit)
 				}
 			}
-			let labelsNotBuilt = scope.labelsNotBuiltByTypeName[line.typeName] ?? []
+			let labelsNotBuilt = labelsNotBuiltByTypeName[line.typeName] ?? []
 			for child in children[index] where !labelsNotBuilt.contains(lines[child].label) {
 				pending.append(child)
 			}
@@ -2437,8 +2450,10 @@ private struct ProbeComparison {
 	/// built is that difference, so either is left out on both paths, so that one early build stays one difference.
 	/// Each object is named by its identity on the known-right path.
 	private mutating func compareCreationOrder() {
-		let judged = creationOrderScope.map(knownRight.tokensBuilt(within:))
-		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) && judged?.contains($0) != false }
+		let judged = creationOrderScope?.labelsNotBuiltByTypeName.map(knownRight.tokensBuilt(leavingOut:))
+		let typeNamesLeftOut = creationOrderScope?.typeNamesLeftOut ?? []
+		let tokensLeftOut = typeNamesLeftOut.isEmpty ? [] : Set(knownRight.lines.compactMap { typeNamesLeftOut.contains($0.typeName) ? $0.identity : nil })
+		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) && judged?.contains($0) != false && !tokensLeftOut.contains($0) }
 		let paired = Set(featureOrder)
 		let knownRightOrder = knownRight.creationOrder.filter(paired.contains)
 		let featureOrderOfBoth = featureOrder.filter(Set(knownRightOrder).contains)

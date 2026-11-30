@@ -313,6 +313,43 @@ struct GraphFuzzerMockMirrorModel {
 		case forwarded
 	}
 
+	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives, as the wrapper
+	/// or as its instance: a cycle is a type that builds itself again through the types its instantiated dependencies
+	/// build, an erased instantiator's built type read as the type that fulfills it.
+	var lazyInstanceTypeNamesReadInBuilderCycles: Set<String> {
+		func typeName(fulfilling builtType: String) -> String? {
+			types[builtType] != nil ? builtType : typeOrder.first { types[$0]?.additionalTypes.contains(builtType) == true }
+		}
+		var builtTypeNames = [String: [String]]()
+		for name in typeOrder {
+			builtTypeNames[name] = (types[name]?.dependencies ?? []).compactMap { dependency in
+				guard case let .instantiated(fulfilledByType, _) = dependency.source else { return nil }
+				return typeName(fulfilling: fulfilledByType ?? GraphFuzzerMirrorTypes.instantiatedType(of: dependency.property.type))
+			}
+		}
+		func buildsItselfAgain(_ name: String) -> Bool {
+			var visited = Set<String>()
+			var pending = builtTypeNames[name] ?? []
+			while let next = pending.popLast() {
+				guard next != name else { return true }
+				guard visited.insert(next).inserted else { continue }
+				pending.append(contentsOf: builtTypeNames[next] ?? [])
+			}
+			return false
+		}
+		let lazyInstanceTypeNames = Set(types.values.flatMap(\.dependencies).compactMap(\.property.lazilyInstantiatedInstance?.type))
+		var typeNamesReadInCycles = Set<String>()
+		for name in typeOrder where buildsItselfAgain(name) {
+			for dependency in types[name]?.dependencies ?? [] {
+				let instanceType = dependency.property.lazilyInstantiatedInstance?.type ?? dependency.property.unwrapped.type
+				if case .received = dependency.source, lazyInstanceTypeNames.contains(instanceType) {
+					typeNamesReadInCycles.insert(instanceType)
+				}
+			}
+		}
+		return typeNamesReadInCycles
+	}
+
 	struct Dependency: Equatable {
 		let property: GraphFuzzerMirrorProperty
 		/// The attribute as the fixture spells it, which the mirror copies.
@@ -1700,6 +1737,7 @@ struct GraphFuzzerValueOraclePlan {
 				}
 			}.map(\.property.label))
 		})
+		lazyInstanceTypeNamesReadInBuilderCycles = model.lazyInstanceTypeNamesReadInBuilderCycles
 		let mockFileSuffix = "+SafeDIMock.swift"
 		var mirrors = [GraphFuzzerMockMirror]()
 		var skips = [(typeName: String, skip: GraphFuzzerMirrorSkip)]()
@@ -1880,6 +1918,10 @@ struct GraphFuzzerValueOraclePlan {
 	/// The instances whose creation order the value graph judges: what each mocked type's own subtree builds
 	/// (`DifferentialValueCreationOrderScope`), the received and renamed properties of each of the graph's types left out.
 	let creationOrderScope: DifferentialValueCreationOrderScope
+	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives, as the wrapper
+	/// or as its instance, whose instances the comparison of the records' mocks with the tree's leaves out of the creation
+	/// order (`DifferentialValueCreationOrderScope.typeNamesLeftOut`, numbered difference 49).
+	let lazyInstanceTypeNamesReadInBuilderCycles: Set<String>
 
 	/// In a graph that draws a type built again through a second lazy cycle (`addingTypeBuiltAgainThroughSecondLazyCycle`),
 	/// what the draw drew of `NestRoot`'s tree, read from the graph's source. `nil` in every other graph.
@@ -2303,6 +2345,7 @@ struct GraphFuzzerValueOracleRun {
 			knownRight: DifferentialValuePath(fixture: fixture, generatedFiles: treeFiles),
 			probes: pairs,
 			samples: plan.forwardedPropertiesSamples,
+			creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: plan.lazyInstanceTypeNamesReadInBuilderCycles),
 		)
 	}
 
