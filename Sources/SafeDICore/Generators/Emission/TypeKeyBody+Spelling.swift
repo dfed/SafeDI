@@ -115,6 +115,7 @@ extension TypeKeyLayout {
 	private mutating func slot(naming name: String, role: SlotRole) -> String {
 		slotNames.append(name)
 		slotRoles.append(role)
+		guard spellsNamesAsSlots else { return name }
 		return NameSlots.slot(slotNames.count - 1)
 	}
 
@@ -204,7 +205,7 @@ extension TypeKeyLayout {
 			declaresFunctionInside.insert(site.owner)
 		}
 		for owner in classesByDepth {
-			let row = declaresFunctionInside.contains(owner) ? nil : representative(of: owner)?.row
+			let row = !spellsNamesAsSlots || declaresFunctionInside.contains(owner) ? nil : representative(of: owner)?.row
 			let key = row.map { RowTextKey(row: $0, isSendable: isDecorated[owner], parameters: parameterSignature(ofClass: owner)) }
 			if let key, rowsSpelledElsewhere.contains(key.row) {
 				// Another layout spells the row's function; this one names what its slots name (`RowReference`).
@@ -233,6 +234,7 @@ extension TypeKeyLayout {
 			leafDescendantFunctionCode.append(.text(NameSlots.rowReference(rowReferences.count)))
 			rowReferences.append(reference)
 		}
+		guard spellsNamesAsSlots else { return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode) }
 		return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode).map { statements in
 			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
 		}
