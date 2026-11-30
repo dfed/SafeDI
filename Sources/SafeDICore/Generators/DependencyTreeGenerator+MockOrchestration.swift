@@ -134,6 +134,9 @@ extension DependencyTreeGenerator {
 		var worldAnswersByMockedType = [TypeDescription: MockRootWorldAnswers]()
 		// The public mocks the module's own files declare, whose plans its module info carries.
 		var ownPublicMockTypes = Set<TypeDescription>()
+		// The plan of each of the module's own public mocks left unbuilt, read from its world, which its module stores
+		// whether or not its records refuse it after.
+		var ownPublicMockPlansOfWorlds = [TypeDescription: OwnPublicMockPlan]()
 		// One memo for the mock roots, shared between them as `sharingBetweenMockRoots` says.
 		var constructionMemo = ConstructionMemo(sharing: ConstructionMemo.sharingBetweenMockRoots)
 		var mockRootErrors = [DependencyTreeGeneratorError]()
@@ -235,6 +238,28 @@ extension DependencyTreeGenerator {
 						worldsBuiltWhole: &worldsBuiltWholeForNames,
 					) {
 					case let .leftUnbuilt(unbuilt):
+						// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that
+						// keeps its tree reads them from its tree below.
+						if instantiable.generateMock == .public, let publicMockContext {
+							let ofWorld = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext)
+							var findings = ofWorld.findings
+							if findings.isEmpty, let finding = try await callersViewFinding(
+								of: instantiable,
+								publicMockContext: publicMockContext,
+								ownPlanScopes: &ownPublicMockPlanScopes,
+								foreignPublicMockPlans: &foreignPublicMockPlans,
+							) {
+								findings.append(finding)
+							}
+							guard findings.isEmpty else {
+								mockRootErrors.append(.publicMockCannotBeGenerated(findings))
+								continue
+							}
+							if isDeclaredInCurrentModule {
+								ownPublicMockTypes.insert(instantiable.concreteInstantiable)
+								ownPublicMockPlansOfWorlds[instantiable.concreteInstantiable] = ofWorld.ownPlan
+							}
+						}
 						if !keepsTreeWorldRoots {
 							foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable)
 						}
@@ -477,7 +502,7 @@ extension DependencyTreeGenerator {
 		}
 		let sharing = Self.mockWorldsSharing(
 			graphs: mockWorldsGraphs,
-			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
+			unbuiltMockRoots: unbuiltMockRoots.filter { $0.instantiable.generateMock != .public }.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
 			treeRootRefusals: treeRootRefusals,
 			// What promotion binds of each root left unbuilt, which the names from its top graph are spelled by, only where a test
@@ -524,6 +549,8 @@ extension DependencyTreeGenerator {
 		var unbuiltLowerings = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 			try await BoundedConcurrency.map(unbuiltMockRoots.map { ($0.instantiable, $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 				let (instantiable, unbuilt) = instantiableAndUnbuilt
+				// A public mock is in no pre-pass: it is named from its world built whole, which lays it out.
+				let sharing = instantiable.generateMock == .public ? nil : sharing
 				let names = sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: mockContext.cycleEdges, sendableConfigurationTypeNames: mockContext.sendableConfigurationTypeNames)
 				return Self.lowering(of: unbuilt, of: instantiable, names: names, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: prelaidRows, context: mockContext, oracle: cleanLoweringOracle)
 			}
@@ -798,8 +825,13 @@ extension DependencyTreeGenerator {
 		// (`computePublicMockPlans(of:into:modulesReadByRunOfModule:)`).
 		var storedPublicMockPlans = [StoredPublicMockPlan]()
 		if storesPublicMockPlans, let publicMockContext {
-			for (instantiable, mockRoot) in mockRoots where ownPublicMockTypes.contains(instantiable.concreteInstantiable) {
-				await storedPublicMockPlans.append(StoredPublicMockPlan(Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext)))
+			// In mocked type order, the roots left unbuilt among the others.
+			var ownPlans = ownPublicMockPlansOfWorlds
+			for (instantiable, mockRoot) in mockRoots where ownPublicMockTypes.contains(instantiable.concreteInstantiable) && ownPlans[instantiable.concreteInstantiable] == nil {
+				ownPlans[instantiable.concreteInstantiable] = await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext)
+			}
+			for (_, ownPlan) in ownPlans.sorted(by: { $0.key < $1.key }) {
+				storedPublicMockPlans.append(StoredPublicMockPlan(ownPlan))
 			}
 		}
 

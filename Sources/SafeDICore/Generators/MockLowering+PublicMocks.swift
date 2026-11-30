@@ -33,6 +33,20 @@ extension ScopeGenerator {
 		else {
 			return try await lowerMockRootWithTree(of: instantiable, context: context, worldRoot: worldRoot)
 		}
+		return Self.publicMockWithoutTree(of: instantiable, publicMockContext: publicMockContext, context: context)
+	}
+
+	/// The `mock()` and `__safeDI_mock()` pair of a public mock that takes no parameter and builds nothing but the type,
+	/// whose guard hashes its empty signature: `nil` where the type has a dependency, or is built with arguments.
+	static func publicMockWithoutTree(ifBuildingNothingButTypeOf instantiable: Instantiable, publicMockContext: PublicMockContext, context: MockContext) -> MockLowering.Result? {
+		guard instantiable.dependencies.isEmpty,
+		      let initializer = MockLowering.rootConstructionInitializer(of: instantiable),
+		      initializer.arguments.isEmpty
+		else { return nil }
+		return publicMockWithoutTree(of: instantiable, publicMockContext: publicMockContext, context: context)
+	}
+
+	private static func publicMockWithoutTree(of instantiable: Instantiable, publicMockContext: PublicMockContext, context: MockContext) -> MockLowering.Result {
 		let plan = Self.publicMockPlan(
 			of: instantiable,
 			forwardedDependencies: [],
@@ -196,6 +210,33 @@ extension ScopeGenerator {
 		context: MockContext,
 		publicMockContext: PublicMockContext,
 	) -> PublicMockPlan {
+		Self.publicMockPlan(
+			of: instantiable,
+			signature: signature,
+			promotedNodes: promotedNodes,
+			builders: mockBuilders,
+			receiverModulesByLabel: Self.receiverModules(in: signature.propertyNodes, context: publicMockContext),
+			filledFamilies: filledCallBuilders.families.isEmpty ? nil : (families: filledCallBuilders.families, namesInBody: publicMockNamesInBody(namesFillsDeclare: filledCallBuilders.namesFillsDeclare)),
+			hasOverrides: hasOverrides,
+			context: context,
+			publicMockContext: publicMockContext,
+		)
+	}
+
+	/// The same, for a root whose builders are `builders`, whose tree's types' receivers are in `receiverModulesByLabel`'s
+	/// modules, and whose calls fill `filledFamilies`: a root left unbuilt has no builder and no call, and reads its receivers
+	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+	static func publicMockPlan(
+		of instantiable: Instantiable,
+		signature: MockLowering.RootSignature,
+		promotedNodes: [(property: Property, name: String)],
+		builders: DependencyTreeGenerator.ShapedBuilders?,
+		receiverModulesByLabel: [String: Set<String?>],
+		filledFamilies: (families: [ScopeGenerator.FilledFamily], namesInBody: Set<String>)?,
+		hasOverrides: Bool,
+		context: MockContext,
+		publicMockContext: PublicMockContext,
+	) -> PublicMockPlan {
 		// Each forwarded parameter defaults to the default the initializer gives the parameter of its label, else to the
 		// hand-written mock its type has, as the signature's does.
 		let forwardedDependencies = instantiable.dependencies.filter { $0.source == .forwarded }.sorted { $0.property < $1.property }
@@ -245,11 +286,11 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: wrapperParameterByInstance,
 			treePropertyNodes: [],
-			builders: mockBuilders,
+			builders: builders,
 			hasOverrides: hasOverrides,
 			typesDeclaredEscaping: signature.typesDeclaredEscaping,
-			receiverModulesByLabel: Self.receiverModules(in: signature.propertyNodes, context: publicMockContext),
-			filledFamilies: filledCallBuilders.families.isEmpty ? nil : (families: filledCallBuilders.families, namesInBody: publicMockNamesInBody(namesFillsDeclare: filledCallBuilders.namesFillsDeclare)),
+			receiverModulesByLabel: receiverModulesByLabel,
+			filledFamilies: filledFamilies,
 			context: publicMockContext,
 		)
 	}

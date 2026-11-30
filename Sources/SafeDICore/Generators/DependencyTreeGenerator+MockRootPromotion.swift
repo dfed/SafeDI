@@ -321,8 +321,8 @@ extension DependencyTreeGenerator {
 		// where node records may leave the root with no tree or a test compares the two; every check otherwise.
 		let scopeTreeChecks = MockRootTreeChecks(
 			mockRootScope: mockRootScope,
-			readsScopes: instantiable.generateMock != .public
-				&& (NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil),
+			readsScopes: NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil,
+			isPublicMock: instantiable.generateMock == .public,
 		)
 
 		// The mock's tree builds the type of each scope the mock root's scope reaches. Each constant or lazily instantiated

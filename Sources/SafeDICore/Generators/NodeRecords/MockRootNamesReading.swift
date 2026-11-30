@@ -41,6 +41,16 @@ protocol MockRootNamesReading {
 	var loopMembersBoundNowhere: Set<Property> { get }
 	var sendableConfigurationTypeNames: Set<String> { get }
 	var publicMock: PublicMockRootNames? { get }
+	/// Whether the root is a public mock's, whose configured nodes record their public constructions. Asked of every
+	/// configured node, and logged by no row: a public mock's world is in no pre-pass of the mock worlds
+	/// (`generateMockCode` leaves it out), so every row answers `false`.
+	var recordsPublicConstructions: Bool { get }
+}
+
+extension MockRootNames {
+	var recordsPublicConstructions: Bool {
+		publicMock != nil
+	}
 }
 
 extension MockRootNames: MockRootNamesReading {}
@@ -252,5 +262,9 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	var publicMock: PublicMockRootNames? {
 		logged(.publicMock, names.publicMock)
+	}
+
+	var recordsPublicConstructions: Bool {
+		names.recordsPublicConstructions
 	}
 }

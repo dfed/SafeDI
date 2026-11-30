@@ -87,7 +87,7 @@ struct MockRootNames: Sendable {
 
 	/// What a public mock's root names that an internal mock's does not (`PublicMockRootNames`); `nil` for an internal
 	/// mock's root.
-	let publicMock: PublicMockRootNames?
+	var publicMock: PublicMockRootNames?
 
 	/// The name the mock root binds `property` under where it names it apart from a sibling of its label, and `nil`
 	/// where the root binds the property under its label or does not bind it.

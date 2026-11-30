@@ -244,6 +244,10 @@ extension ScopeGenerator {
 			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// Each override of a property nothing fulfills, which the records' nodes read where the type that declares the
+			// property binds it, is bound before them too, as a root left unbuilt binds it.
+			let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
+			outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// A public mock's root takes each child it promotes as an optional parameter, which the child reads first
 			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
 			if publicMockRoot != nil {
@@ -292,7 +296,10 @@ extension ScopeGenerator {
 				// that read them.
 				let linesBoundBesideLaidOutNodes: [String] = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + layout.bindings.receiverBindingLines
 				let laidOutLines: [String] = statements.isEmpty ? [] : [statements]
-				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + linesBoundBesideLaidOutNodes + laidOutLines
+				let unavailableDependencyOverrideLines = unavailableDependencyOverrides.map { override in
+					"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
+				}
+				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + unavailableDependencyOverrideLines + linesBoundBesideLaidOutNodes + laidOutLines
 			}
 		}
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).

@@ -140,7 +140,7 @@ extension NodeRecords {
 				guard var configurationRecord = Self.mockConfigurationRecord(of: declaration, children: mockConfigurationChildren(of: recorded, in: world, frontier: frontier), requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
 				if top.recordsConfiguration {
 					// A public mock's node records the construction its type's construction function makes, as the walk's does.
-					if world.mockRootNames.publicMock != nil {
+					if world.mockRootNames.recordsPublicConstructions {
 						configurationRecord.publicConstruction = Self.publicMockConstructionRecord(of: declaration, children: mockConfigurationChildren(of: recorded, in: world, frontier: frontier), requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, defaultFields: configurationRecord.defaultFields, in: world)
 						configurationRecord.publicConstruction?.fulfillers = configurationRecord.fulfillers
 					}

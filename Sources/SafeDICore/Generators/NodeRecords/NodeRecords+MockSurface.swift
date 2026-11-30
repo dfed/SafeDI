@@ -29,7 +29,7 @@ extension NodeRecords {
 		else { return nil }
 		var surface = mockRootSurface(in: world, overridesFields: fieldSources.map(\.overridesField), configurations: configurations)
 		// A public mock's overrides hold a public member for each, as a public configuration does.
-		if world.mockRootNames.publicMock != nil {
+		if world.mockRootNames.recordsPublicConstructions {
 			surface.publicOverridesMembers = Self.publicMockChildMembers(
 				of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: nil),
 				requiresSendable: false,

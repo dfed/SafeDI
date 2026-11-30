@@ -263,9 +263,10 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// A public mock keeps its tree, so the report lists it with its reason and no projection.
+		// A public mock is in no pre-pass (it is named from its world built whole), so the pre-pass's report lists it with the
+		// roots it does not name, with no reason and no projection.
 		#expect(report.roots.map(\.mockedType) == ["AlphaScreen", "BetaScreen", "DeltaScreen", "GammaScreen"])
-		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("DeltaScreen") } == ["DeltaScreen: keeps tree (publicMock)"])
+		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("DeltaScreen") } == ["DeltaScreen: keeps tree (no reason)"])
 		let alpha = try #require(report.roots.first { $0.mockedType == "AlphaScreen" }?.today)
 		var reversed = alpha
 		reversed.childrenInBuildOrder.reverse()

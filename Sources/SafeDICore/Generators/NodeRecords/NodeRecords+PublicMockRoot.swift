@@ -53,8 +53,9 @@ extension NodeRecords {
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
 	/// a value it takes. Each form the records do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
+		guard world.mockRootNames.recordsPublicConstructions else { return nil }
 		guard let publicMock = world.mockRootNames.publicMock, world.mockRootNames.wrapperBindingNames.isEmpty else {
-			return world.mockRootNames.publicMock == nil ? nil : .publicMockForm
+			return .publicMockForm
 		}
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		for declaration in DeclarationID(0)..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
@@ -162,7 +163,7 @@ extension NodeRecords {
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
 	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordSources) -> [BuiltPlaceRecord]? {
-		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
+		guard world.mockRootNames.recordsPublicConstructions, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
 		let field = mockConfigurationField(named: built.property.label)
 		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
 			mockOverridesBinding(of: local, to: .member(member, of: field))

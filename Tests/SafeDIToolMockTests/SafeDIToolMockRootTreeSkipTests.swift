@@ -315,8 +315,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenMockIsPublic() async throws {
-		try await expectTreeKept(of: "Panel", outcome: "publicMock", in: [
+	mutating func mock_leavesRootUnbuilt_whenMockIsPublic() async throws {
+		try await expectReport(of: "Panel", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
 			"""
 			@Instantiable(generateMock: .public)
 			public final class Panel: Instantiable {
@@ -334,6 +334,45 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			""",
 		])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsPublicMockFindingOfWorld_whenPublicMockLeftUnbuiltIsNestedInNarrowerType(leavesTreesUnbuilt: Bool) async {
+		// A public mock left unbuilt reads its findings from its world, and reports the error its tree's findings report.
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Panel.swift"]):2:33: error: `Internals.Panel` cannot have a public mock because `Internals` is `internal`. Make `Internals` `public`, or use `generateMock: .internal`.
+			\(fixtures["Panel.swift"]):2:33-2:40: fixit: .internal
+			"""
+		}) {
+			_ = try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [],
+					swiftFileContentByFilePath: [
+						"Panel.swift": """
+						enum Internals {
+						    @Instantiable(generateMock: .public) public final class Panel: Instantiable {
+						        public init(child: Child) {
+						            self.child = child
+						        }
+
+						        @Instantiated let child: Child
+						    }
+						}
+						""",
+						"Child.swift": """
+						@Instantiable
+						public final class Child: Instantiable {
+						    public init() {}
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
 	}
 
 	@Test
@@ -390,10 +429,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		// The run of the module the public mock is declared in leaves nothing unbuilt: it is public. `Root` calls it and keeps
-		// its tree, whose fills the module checks; `Leaf`, whose world reaches no other module's public mock, is left unbuilt.
+		// The run of the module the public mock is declared in leaves it unbuilt. `Root` calls it and keeps its tree, whose
+		// fills the module checks; `Leaf`, whose world reaches no other module's public mock, is left unbuilt.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Root", outcome: "treeCheck"),
 			MockRootTreeSkipReport(root: "Leaf", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
@@ -519,7 +558,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// `Shelf` builds `Badge` inline, with no call, so its tree would hold nothing the module's checks of calls read. `Badge`
 		// is a mock root of `Feed`'s own run.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Badge", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Badge", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Shelf", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
@@ -574,8 +613,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Shell` builds `Badge` inline, whose place for `Store` `Feed` fulfills with nothing, beside a hole of its own, for which
 		// its mock takes a builder. The node records hold no place, so they refuse the root and its tree is built after all.
+		// `Badge`'s own run keeps its tree for that place, a hole its world does not hold.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Badge", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Badge", outcome: "treeCheck"),
 			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
@@ -634,7 +674,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		for await report in stream {
 			reports.append(report)
 		}
-		#expect(reports == [MockRootTreeSkipReport(root: "Badge", outcome: "publicMock")])
+		#expect(reports == [MockRootTreeSkipReport(root: "Badge", outcome: MockRootTreeSkipReport.leftUnbuilt)])
 	}
 
 	@Test(arguments: [false, true])
