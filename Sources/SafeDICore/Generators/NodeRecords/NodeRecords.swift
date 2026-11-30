@@ -1516,8 +1516,18 @@ struct NodeRecords: Sendable {
 		// rest (`placesOfHolesOnSeveralPaths`).
 		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, in: world)
 		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
-		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
-		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
+		// What `place(of:body:path:)` reads of the walk, which is done: held as constants, so that the function reads no
+		// variable it captures, each read of which the compiler checks for exclusive access.
+		let walked = (
+			instancePropertiesAtCall: instancePropertiesAtCall,
+			instancePropertiesInFunction: instancePropertiesInFunction,
+			receivedFunctionNames: receivedFunctionNames,
+			parentByVariant: parentByVariant,
+			walkParent: walkParent,
+		)
+		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per
+		// path, and the variants a call beneath it closes a cycle on from a `@Sendable` function, which the caller stores.
+		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (made: (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?), closedOnFromSendableFunction: Set<VariantID>) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = try entryParameters(of: variant)
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
@@ -1529,15 +1539,14 @@ struct NodeRecords: Sendable {
 				fromSendableFunction.formUnion(body.closedOn)
 			}
 			fromSendableFunction.remove(variant)
-			closedOnFromSendableFunction[Int(variant)] = fromSendableFunction
 			// A loop member wrapped through a `_received` function is called by that function, which passes its parameters.
-			let callArguments = !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : []
-			let receivedFunction = parentByVariant[variant].flatMap { parent in
-				receivedFunctionNames[parent]?[declaration].map { name in
+			let callArguments = !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleArguments(of: variant, holding: walked.instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walked.walkParent.isEmpty ? -1 : walked.walkParent[Int(variant)]) : []
+			let receivedFunction = walked.parentByVariant[variant].flatMap { parent in
+				walked.receivedFunctionNames[parent]?[declaration].map { name in
 					(name: name, arguments: callArguments)
 				}
 			}
-			return try makePlace(
+			return try (makePlace(
 				of: variant,
 				declaration: declaration,
 				children: body.children,
@@ -1550,13 +1559,14 @@ struct NodeRecords: Sendable {
 				callCycleArguments: isBuiltTwoWays
 					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 					: receivedFunction == nil ? callArguments : [],
-				instanceProperties: instancePropertiesInFunction[Int(variant)],
+				instanceProperties: walked.instancePropertiesInFunction[Int(variant)],
 				receivedFunction: receivedFunction,
 				path: path,
-			)
+			), fromSendableFunction)
 		}
 		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
-			let (place, record, escaping, loopOverridesBinding) = try place(of: variant, body: body(of: variant))
+			let ((place, record, escaping, loopOverridesBinding), fromSendableFunction) = try place(of: variant, body: body(of: variant))
+			closedOnFromSendableFunction[Int(variant)] = fromSendableFunction
 			records[Int(variant)] = record
 			places[Int(variant)] = place
 			loopOverridesBindings[Int(variant)] = loopOverridesBinding
@@ -1574,7 +1584,8 @@ struct NodeRecords: Sendable {
 				heldInstanceProperties: heldInstanceProperties,
 				in: world,
 				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
-					let made = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
+					let (made, fromSendableFunction) = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
+					closedOnFromSendableFunction[Int(variant)] = fromSendableFunction
 					return (made.place, made.record, made.escaping)
 				},
 				placed: { variant, record, escaping in
