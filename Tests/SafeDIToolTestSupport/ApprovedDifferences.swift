@@ -48,6 +48,7 @@ enum ApprovedDifferences {
 		ApprovedDifference(entry: 52, name: "a rename laid out by type", rewrite: RenameByTypeRewrite.rewritten),
 		ApprovedDifference(entry: 55, name: "an inner builder declared apart where the tree shadows it", rewrite: ShadowedBuilderRewrite.rewritten),
 		ApprovedDifference(entry: 56, name: "a function reused where the tree nests a fresh copy", rewrite: ReusedFunctionRewrite.rewritten),
+		ApprovedDifference(entry: 59, name: "one function per type takes an optional parameter", rewrite: OptionalParameterByTypeRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 42, name: "the functions of a cycle's members side by side", rewrite: NestedCycleFunctionRewrite.rewritten),
 	]
@@ -114,13 +115,19 @@ enum OptionalChannelRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		var code = FunctionText(nodeRecordsText)
 		var removedCalls = [String]()
+		var movedLabels = Set<String>()
 		while let move = code.nextMove(treeText: treeText) {
 			code.makeOptional(move.label, wrapperType: move.wrapperType, inFunctionNamed: move.target)
 			code.retargetCalls(of: move.source, passingNilFor: move.label, to: move.target)
 			removedCalls.append(move.source)
+			movedLabels.insert(move.label)
 		}
 		guard !removedCalls.isEmpty else { return nil }
-		let removedNames = code.removeFunctionsNothingReferences(startingFrom: removedCalls)
+		// A function of the declared form is removed only where a function that stays builds what it builds, reading the
+		// moved label through the optional wrapper's instance: a body that drops a read, passes `nil` or another value, or
+		// swaps two arguments is another program, which no entry approves
+		// (`rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers`).
+		guard let removedNames = code.removeFunctionsNothingReferences(startingFrom: removedCalls, whoseBodiesEqualFunctionsThatStayReadingInstancesOf: movedLabels) else { return nil }
 		code.moveFunctionsBeforeFirstReference(removedCalls.filter { !removedNames.contains($0) })
 		code.renumberFunctions(sharingNameWith: removedNames)
 		return code.text
@@ -342,6 +349,36 @@ struct FunctionText {
 			else { continue }
 			let body = lines[function.range]
 			pending += functions.map(\.name).filter { other in other != name && body.contains { Self.references(other, in: $0) } }
+			lines.removeSubrange(function.range)
+			removed.append(name)
+		}
+		return removed
+	}
+
+	/// Removes functions as `removeFunctionsNothingReferences(startingFrom:)` does, each only where a function that stays,
+	/// of its name apart from trailing underscores, has its body once each read of the instance of an optional wrapper
+	/// labeled one of `labels` (`label?.instance`) is read as the label and each function is named without its trailing
+	/// underscores. Returns `nil`, removing nothing more, where a function to remove has no such function.
+	mutating func removeFunctionsNothingReferences(startingFrom names: [String], whoseBodiesEqualFunctionsThatStayReadingInstancesOf labels: Set<String>) -> [String]? {
+		var pending = names
+		var removed = [String]()
+		while let name = pending.popLast() {
+			let functions = functions
+			guard let function = functions.first(where: { $0.name == name }),
+			      !lines.indices.contains(where: { !function.range.contains($0) && Self.references(name, in: lines[$0]) })
+			else { continue }
+			let stems = functions.reduce(into: [String: String]()) { $0[$1.name] = Self.stem(of: $1.name) }
+			let currentLines = lines
+			let comparedBody = { (function: Function) -> [String] in
+				currentLines[function.range.dropFirst()].map { line in
+					let readingLabels = labels.sorted().reduce(line) { Self.replacingReferences(to: "\($1)?.instance", with: $1, in: $0) }
+					return Self.renaming(stems, in: String(readingLabels.drop { $0 == " " }))
+				}
+			}
+			let body = comparedBody(function)
+			guard functions.contains(where: { $0.name != name && Self.stem(of: $0.name) == Self.stem(of: name) && comparedBody($0) == body }) else { return nil }
+			let declaration = lines[function.range]
+			pending += functions.map(\.name).filter { other in other != name && declaration.contains { Self.references(other, in: $0) } }
 			lines.removeSubrange(function.range)
 			removed.append(name)
 		}
@@ -758,6 +795,15 @@ enum RenameByTypeRewrite {
 		return (text, String(text[..<open]), nilLabels, arguments.filter { !$0.hasSuffix(": nil") })
 	}
 
+	/// Whether a call in `text` passes `nil` for a parameter of a builder function `text` declares.
+	static func passesNilToADeclaredFunction(_ text: String) -> Bool {
+		let lines = text.components(separatedBy: "\n")
+		return lines.contains { line in
+			guard let call = nilCall(in: line) else { return false }
+			return lines.contains { FlattenedFunctionText.declaredName(in: $0) == call.name }
+		}
+	}
+
 	/// Whether a function `text` declares binds a rename, `let x: T = y // Declared as Type.x`, from a parameter of its own.
 	static func bindsARenameFromAParameter(_ text: String) -> Bool {
 		let lines = text.components(separatedBy: "\n")
@@ -779,6 +825,18 @@ enum RenameByTypeRewrite {
 				return parameters.contains(String(value))
 			}
 		}
+	}
+}
+
+/// Entry 59: where calls of one type's builder function find other answers to a read only if available, laid out from
+/// node records the function is declared once and takes the read as an optional parameter, each call passing the
+/// declaration it finds or `nil`, where the tree declares a function for each path, which captures the declaration or
+/// reads `nil`. The texts are compared as entry 52's are (`RenameByTypeRewrite.declaresTheTreesFunctions`), which
+/// leaves every call's arguments out: `SafeDIToolNodeRecordsAnsweredApartTests` compares the values the two texts build.
+enum OptionalParameterByTypeRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard RenameByTypeRewrite.passesNilToADeclaredFunction(nodeRecordsText), RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText) else { return nil }
+		return treeText
 	}
 }
 

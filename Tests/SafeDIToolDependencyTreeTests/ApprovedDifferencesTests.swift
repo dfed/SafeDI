@@ -70,6 +70,22 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(OptionalChannelRewrite.rewritten(treeText, treeText: treeText) == nil)
 	}
 
+	@Test(arguments: [
+		// A read dropped, `nil` passed, another value passed, and two arguments swapped.
+		["let twig = Twig(theme: theme)", "let twig = Twig()"],
+		["let twig = Twig(theme: theme)", "let twig = Twig(theme: nil)"],
+		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: other, twig: twig)"],
+		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: twig, twig: theme)"],
+	])
+	mutating func rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers(mutation: [String]) async throws {
+		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+		// The function of the declared form, which the rewrite removes, builds another value than the wrapper's function.
+		let nodeRecordsText = (Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA).replacingOccurrences(of: mutation[0], with: mutation[1])
+		#expect(nodeRecordsText != Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA)
+		#expect(OptionalChannelRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText) == nil)
+	}
+
 	@Test
 	mutating func normalized_returnsNil_whenRewrittenTextStillDiffersFromTrees() async throws {
 		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
@@ -257,6 +273,20 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let crossed = Self.nameApartBesideANestedFunctionOfIt.replacingOccurrences(of: "Instantiator<T2>(__safeDI_t2Builder)", with: "Instantiator<T2>(__safeDI_t2Builder_)")
 		#expect(crossed != Self.nameApartBesideANestedFunctionOfIt)
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.ownNameBesideANestedFunctionOfIt, treeText: crossed) == nil)
+	}
+
+	// MARK: Tests – entry 59, one function per type takes an optional parameter
+
+	@Test
+	func rewrite_writesTheTreesText_whenOneFunctionIsHandedNilWhereTheTreeNestsACopyThatReadsNil() {
+		#expect(OptionalParameterByTypeRewrite.rewritten(Self.nilHandedToFunctionOfARename, treeText: Self.nilReadNestedBesideARename) == Self.nilReadNestedBesideARename)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenNoCallHandsAFunctionNil() {
+		// Entry 59 is of a function some call hands `nil`: a text that hands every function its read is another entry's.
+		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead) == Self.renameNestedBesideItsRead)
+		#expect(OptionalParameterByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead) == nil)
 	}
 
 	// MARK: Tests – entry 28, one function for properties of one type

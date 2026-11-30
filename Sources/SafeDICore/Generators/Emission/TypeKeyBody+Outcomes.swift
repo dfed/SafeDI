@@ -23,7 +23,11 @@ extension TypeKeyLayout {
 
 	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body.
 	func typeLookUp(_ label: String, inClass owner: Int, before index: Int) -> TypeDeclaration {
-		if let position = lastPosition(of: label, inClass: owner, before: index) {
+		if buildsLabel(label, statementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
+			// The statement that builds the label hides every declaration of it above from what it builds
+			// (`lookUp(_:inBody:before:)`).
+			.none
+		} else if let position = lastPosition(of: label, inClass: owner, before: index) {
 			.statement(owner: owner, index: position)
 		} else if owner == 0 {
 			.none
@@ -31,12 +35,11 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
+		} else if outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
 			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
 			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none. A
 			// function no call provides the label reads none either, though a body its calls are made in hides a
-			// declaration where the function is declared. Production keeps the look-up below
-			// (`hidesDeclarationsAboveLaterOnes`).
+			// declaration where the function is declared.
 			.none
 		} else {
 			// A function that captures its read, or reads none, sees the declarations of the body that declares it
@@ -52,13 +55,32 @@ extension TypeKeyLayout {
 	/// type. Hiding is by label, so the nearest declaration hides every one above it whatever its form, and a forward of
 	/// `mark: Mark?` above a parameter `mark: Stamp?` passes `nil`, as today's tree does.
 	func passedDeclaration(_ label: String, toParameterOf callee: Int, inClass owner: Int, before index: Int) -> TypeDeclaration {
-		let declaration = typeLookUp(label, inClass: owner, before: index)
+		let declaration = servingLookUp(label, readInClass: callee, inClass: owner, before: index)
 		guard let parameterType = parameterTypes[callee][label],
 		      parameterType.isOptional,
 		      let declaredType = type(of: declaration, label: label),
 		      !Self.provides(declaredType, parameterType)
 		else { return declaration }
 		return .none
+	}
+
+	/// The nearest declaration of `label` before the statement at `index` of `owner`'s body (`typeLookUp`) that serves
+	/// some read of the label in the function of class `callee`, which a call made there hands it: none where the nearest
+	/// is a rename bound as an optional lazy wrapper and every read in the function reads the instance
+	/// (`servesNoRead(_:of:readInBody:)`).
+	func servingLookUp(_ label: String, readInClass callee: Int, inClass owner: Int, before index: Int) -> TypeDeclaration {
+		let declaration = typeLookUp(label, inClass: owner, before: index)
+		guard case let .statement(declaringOwner, position) = declaration,
+		      servesNoRead(.statement(body: declaringOwner == 0 ? 0 : membersByClass[declaringOwner][0], index: position), of: label, readInBody: membersByClass[callee][0])
+		else { return declaration }
+		return .none
+	}
+
+	/// Whether `declaration` is a rename bound as an optional lazy wrapper, which offers no instance, and `read` reads
+	/// its label as a value.
+	func bindsOptionalLazyWrapperRename(_ declaration: TypeDeclaration, whoseInstanceIsReadBy read: PlaceRead) -> Bool {
+		guard read.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil, case let .statement(owner, position) = declaration else { return false }
+		return bindsOptionalLazyWrapperRename(.statement(body: owner == 0 ? 0 : membersByClass[owner][0], index: position), labeled: read.label)
 	}
 
 	/// Whether a declaration typed `declaredType` provides a parameter typed `parameterType`: the type itself, its
@@ -295,7 +317,7 @@ extension TypeKeyLayout {
 						var types = [TypeDescription?]()
 						var isComplete = true
 						for site in callSitesByClass[owner].sorted(by: { ($0.owner, $0.index) < ($1.owner, $1.index) }) {
-							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
+							let declaration = servingLookUp(label, readInClass: owner, inClass: site.owner, before: site.index)
 							if case .read = declaration, type(of: declaration, label: label) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
 								// left out until it is known, so it never makes this parameter optional.

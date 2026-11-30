@@ -41,12 +41,187 @@ extension TypeKeyLayout {
 			escapingReads[body] = escapingReadsOfBody(body)
 		}
 		requiredReads = Array(repeating: [], count: bodies.count)
-		return settle(dependents: dependents, recompute: { layout, body in
+		guard settle(dependents: dependents, recompute: { layout, body in
 			let required = layout.requiredReadsOfBody(body)
 			guard required != layout.requiredReads[body] else { return false }
 			layout.requiredReads[body] = required
 			return true
+		}) else { return false }
+		readTypes = Array(repeating: [:], count: bodies.count)
+		// Only a label declared with two types has a declaration of another type than a read of it reads, so a root
+		// without one, as nearly every root is, reads no types.
+		let labelsDeclaredWithSeveralTypes = labelsDeclaredWithSeveralTypes()
+		if !labelsDeclaredWithSeveralTypes.isEmpty {
+			guard settle(dependents: dependents, recompute: { layout, body in
+				let types = layout.readTypesOfBody(body, among: labelsDeclaredWithSeveralTypes)
+				guard types != layout.readTypes[body] else { return false }
+				layout.readTypes[body] = types
+				return true
+			}) else { return false }
+		}
+		valueReads = Array(repeating: [], count: bodies.count)
+		lazyWrapperReads = Array(repeating: [], count: bodies.count)
+		// Only a rename bound as an optional lazy wrapper is a declaration that serves the reads of its wrapper and not
+		// those of its instance, so a root without one, as nearly every root is, reads no forms.
+		guard bodies.contains(where: { body in body.statements.contains(where: Self.bindsOptionalLazyWrapperRename) }) else { return true }
+		guard settle(dependents: dependents, recompute: { layout, body in
+			let forms = layout.readFormsOfBody(body)
+			guard forms.value != layout.valueReads[body] || forms.lazyWrapper != layout.lazyWrapperReads[body] else { return false }
+			layout.valueReads[body] = forms.value
+			layout.lazyWrapperReads[body] = forms.lazyWrapper
+			return true
+		}) else { return false }
+		// A view that reads both the wrapper and its instance where such a rename is the label's nearest declaration is
+		// handed the rename for the one read and `nil` for the other, which one parameter does not carry.
+		return !bodies.indices.dropFirst().contains { body in
+			valueReads[body].intersection(lazyWrapperReads[body]).contains { label in
+				bodies[body].edges.contains { edge in
+					bindsOptionalLazyWrapperRename(outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position), labeled: label)
+				}
+			}
+		}
+	}
+
+	/// Whether `statement` binds a rename typed as an optional lazy wrapper.
+	static func bindsOptionalLazyWrapperRename(_ statement: Statement) -> Bool {
+		guard case let .alias(record) = statement else { return false }
+		return record.property.typeDescription.isOptional && record.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil
+	}
+
+	/// Whether `value` is a statement that binds `label` as a rename typed as an optional lazy wrapper: a declaration
+	/// that offers its wrapper and no instance, as the tree binds a rename with its declared type
+	/// (`Dependency.lazilyInstantiatedInstanceProperty`).
+	func bindsOptionalLazyWrapperRename(_ value: PathValue, labeled label: String) -> Bool {
+		guard case let .statement(body, index) = value, case let .alias(record) = bodies[body].statements[index] else { return false }
+		return record.property.label == label && Self.bindsOptionalLazyWrapperRename(bodies[body].statements[index])
+	}
+
+	/// Whether `value`, the nearest declaration of `label` where a place of view `body` is built, serves no read of the
+	/// label inside the view: a rename bound as an optional lazy wrapper, where every read inside reads the instance. The
+	/// tree passes each such read `nil`, so the place resolves the label to no declaration.
+	///
+	/// So does a declaration of another type than every read of the label inside the view, none of which requires a
+	/// value: it hides every declaration above it and provides no form a read reads
+	/// (`ScopeGenerator.provides(_:aFormReadBy:)`).
+	func servesNoRead(_ value: PathValue, of label: String, readInBody body: Int) -> Bool {
+		if valueReads[body].contains(label), !lazyWrapperReads[body].contains(label), bindsOptionalLazyWrapperRename(value, labeled: label) {
+			return true
+		} else {
+			// A lazy wrapper is left to the rule above: a seam's memo of an optional value is read through its storage, which
+			// no form of a declaration says.
+			guard !requiredReads[body].contains(label), let types = readTypes[body][label], let declaredType = type(of: value, label: label),
+			      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil
+			else { return false }
+			let declared = Property(label: label, typeDescription: declaredType)
+			return !types.contains { ScopeGenerator.provides(declared, aFormReadBy: Property(label: label, typeDescription: $0)) }
+		}
+	}
+
+	/// The labels some two declarations of the root's bodies declare with different types: statements, forwarded
+	/// properties and cycle parameters. One pass over the declarations.
+	func labelsDeclaredWithSeveralTypes() -> Set<String> {
+		var typeByLabel = [String: TypeDescription]()
+		var labels = Set<String>()
+		func note(_ label: String, _ type: TypeDescription?) {
+			// A lazy wrapper and its instance are one value's two forms, not two types.
+			guard let unwrapped = type?.unwrapped else { return }
+			let type = (unwrapped.lazilyInstantiatedInstanceType ?? unwrapped).unwrapped
+			if let known = typeByLabel[label] {
+				if known != type {
+					labels.insert(label)
+				}
+			} else {
+				typeByLabel[label] = type
+			}
+		}
+		for body in bodies.indices {
+			for (label, positions) in bodies[body].positionsByLabel {
+				for position in positions {
+					if let skeleton = skeletonsByBody[body], leafBodies.contains(body) {
+						// A row read as a leaf holds no statements: its declarations are the pass's records of them.
+						let record = skeleton.children[position]
+						let bound = record.boundProperty
+						if bound.label == label {
+							note(label, bound.typeDescription)
+						} else if case let .alias(alias) = record {
+							note(label, alias.otherBindings.first { $0.label == label }?.typeDescription)
+						}
+					} else {
+						note(label, type(of: .statement(body: body, index: position), label: label))
+					}
+				}
+			}
+			for property in bodies[body].record?.parameterProperties ?? [] {
+				note(property.label, property.typeDescription)
+			}
+			for parameter in bodies[body].cycleParameters {
+				note(parameter.label, parameter.typeDescription)
+			}
+		}
+		return labels
+	}
+
+	/// For each of `labels` that `body` reads, the types its reads inside the body read it as. A read no declaration
+	/// answers (`ArgumentSource.nil`) reads none.
+	func readTypesOfBody(_ body: Int, among labels: Set<String>) -> [String: Set<TypeDescription>] {
+		var types = [String: Set<TypeDescription>]()
+		forEachRead(ofBody: body, property: { property in
+			if labels.contains(property.label) {
+				types[property.label, default: []].insert(property.typeDescription)
+			}
+		}, child: { child, labelsLeftOut in
+			for (label, childTypes) in readTypes[child] where !labelsLeftOut.contains(label) {
+				types[label, default: []].formUnion(childTypes)
+			}
 		})
+		let reads = Set(reads[body])
+		return types.filter { reads.contains($0.key) }
+	}
+
+	/// The labels of `body`'s reads that some read inside it reads as a value, and those some read inside it reads as a
+	/// lazy wrapper. A read no declaration answers (`ArgumentSource.nil`) reads neither.
+	func readFormsOfBody(_ body: Int) -> (value: Set<String>, lazyWrapper: Set<String>) {
+		var value = Set<String>()
+		var lazyWrapper = Set<String>()
+		forEachRead(ofBody: body, property: { property in
+			if property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil {
+				value.insert(property.label)
+			} else {
+				lazyWrapper.insert(property.label)
+			}
+		}, child: { child, labelsLeftOut in
+			value.formUnion(valueReads[child].subtracting(labelsLeftOut))
+			lazyWrapper.formUnion(lazyWrapperReads[child].subtracting(labelsLeftOut))
+		})
+		return (value.intersection(reads[body]), lazyWrapper.intersection(reads[body]))
+	}
+
+	/// Hands `property` each read `body`'s own statements make that some declaration answers, as the label and type it
+	/// reads, and `child` each body whose reads `body` reads too, with the labels of its reads to leave out.
+	func forEachRead(ofBody body: Int, property noteProperty: (Property) -> Void, child noteChild: (Int, Set<String>) -> Void) {
+		func note(_ read: PlaceRead) {
+			if read.source != .nil {
+				noteProperty(Property(label: read.label, typeDescription: read.property.typeDescription))
+			}
+		}
+		bodies[body].record?.constructionReads.forEach(note)
+		for statement in bodies[body].statements {
+			switch statement {
+			case let .built(child):
+				noteChild(child, bodies[child].record?.declaresOnlyItsFunction == true ? bodies[child].cycleParameterLabels : [])
+				bodies[child].record?.callSiteReads.forEach(note)
+			case let .inline(record):
+				record.constructionReads.forEach(note)
+			case let .closer(record, target):
+				record.callSiteReads.forEach(note)
+				noteChild(target, [])
+			case let .alias(record):
+				if let fulfillingProperty = record.fulfillingProperty {
+					noteProperty(fulfillingProperty)
+				}
+				record.listedReads.forEach(note)
+			}
+		}
 	}
 
 	/// The bodies whose reads read each body's: the body holding it as a child, and each body holding a closer on it.

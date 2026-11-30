@@ -46,7 +46,7 @@ extension TypeKeyLayout {
 		while case let .read(owner, label) = declaration, !bodies[instance(ofClass: owner, enclosing: body)].cycleParameterLabels.contains(label) {
 			let place = instance(ofClass: owner, enclosing: body)
 			let parent = bodies[place].parent
-			declaration = typeLookUp(label, inClass: classByBody[parent], before: bodies[place].position)
+			declaration = servingLookUp(label, readInClass: owner, inClass: classByBody[parent], before: bodies[place].position)
 			body = parent
 		}
 		switch declaration {
@@ -225,7 +225,10 @@ extension TypeKeyLayout {
 
 	func checkRead(_ read: PlaceRead, inBody body: Int, before index: Int, owner: Int, isNilAtEveryMember: Bool) -> Bool {
 		guard !isNilAtEveryMember else { return true }
-		let expected = normalized(pathValue(of: read, inBody: body, before: index))
+		// A declaration that serves no read of the label inside the body is handed to its function as `nil`
+		// (`servesNoRead(_:of:readInBody:)`).
+		let found = normalized(pathValue(of: read, inBody: body, before: index))
+		let expected = servesNoRead(found, of: read.label, readInBody: body) ? PathValue.none : found
 		let declaration = typeLookUp(read.label, inClass: owner, before: index)
 		return normalized(evaluate(declaration, inBody: body)) == expected
 	}

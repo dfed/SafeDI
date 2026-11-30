@@ -79,7 +79,9 @@ extension TypeKeyLayout {
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()
 					for label in labels {
-						let resolved = lookUp(label, inBody: body, before: position)
+						// The statement that builds the place is not among the body's yet: the place hides every declaration of its
+						// own label above it from what it builds (`buildsLabel(_:statementAt:inBody:)`).
+						let resolved = label == built.property.label ? PathValue.none : lookUp(label, inBody: body, before: position)
 						resolvedOuterView[label] = resolved
 						outerView[label] = keyed(resolved, label: label, byKind: keysByKind)
 					}
@@ -611,21 +613,25 @@ extension TypeKeyLayout {
 	func lookUp(_ label: String, inBody body: Int, before index: Int) -> PathValue {
 		var body = body
 		var index = index
+		// The statement that builds the label is still being built where it is read, and hides every declaration of the
+		// label above it, as the tree finds a receive only if available beneath the property it receives unavailable
+		// (`NearestDeclarations.build(_:)`), and as Swift rejects a binding read within its own initial value.
+		guard !buildsLabel(label, statementAt: index, inBody: body) else { return .none }
 		while body != 0,
 		      Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) == nil,
 		      !bodies[body].forwardedLabels.contains(label),
 		      !bodies[body].cycleParameterLabels.contains(label)
 		{
-			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
-			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
-			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
-			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
+			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
+			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none.
+			guard (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
 				return resolved
 			}
 			index = bodies[body].position
 			body = bodies[body].parent
+			guard !buildsLabel(label, statementAt: index, inBody: body) else { return .none }
 		}
 		if let position = Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) {
 			return .statement(body: body, index: position)
@@ -635,6 +641,20 @@ extension TypeKeyLayout {
 			return .forwarded(body: body, label: label)
 		} else {
 			return .cycleParameter(body: body, label: label)
+		}
+	}
+
+	/// Whether the statement at `index` of `body` builds the property labeled `label`, by a call or inline. A rename that
+	/// keeps its label builds nothing: it reads the declaration above.
+	func buildsLabel(_ label: String, statementAt index: Int, inBody body: Int) -> Bool {
+		guard bodies[body].statements.indices.contains(index) else { return false }
+		switch bodies[body].statements[index] {
+		case let .built(built):
+			return bodies[built].record?.property.label == label
+		case let .inline(record):
+			return record.property.label == label
+		case .closer, .alias:
+			return false
 		}
 	}
 
@@ -674,14 +694,15 @@ extension TypeKeyLayout {
 	/// to none.
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
 		if bodies[body].cycleParameterLabels.contains(label) {
-			bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
+			return bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
 				pathValue(of: $0, inBody: edge.parent, before: edge.position)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
-			.none
+			return .none
 		} else {
 			// The walk looked up each label the view reads outside it at each of its places (`outerDeclarationsByEdge`).
-			outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position)
+			let declaration = outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position)
+			return servesNoRead(declaration, of: label, readInBody: body) ? .none : declaration
 		}
 	}
 
