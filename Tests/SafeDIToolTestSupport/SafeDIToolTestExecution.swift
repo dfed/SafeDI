@@ -366,32 +366,35 @@ func executeSafeDIToolTest(
 												// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
 												// (`TypeFactsReceivedValueSuppliesChecks`).
 												try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
-													// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
-													try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
-														try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
-															try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
-																try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
-																	try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
-																		try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {
-																			try await MockVariantBodyChecks.comparing {
-																				try await TwinIdentityChecks.comparing(handingOn: TwinIdentityObservation.observer) {
-																					try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
-																						try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
-																							try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
-																								// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
-																								try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
-																									// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
-																									try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
-																										// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
-																										try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
-																											// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-																											// (`TypeFactsSendableConfigurationsChecks`).
-																											try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
-																												// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
-																												try await MockTreeNamesChecks.sweeping {
-																													// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-																													try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																														try await tool.generate()
+													// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
+													try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
+														// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
+														try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
+															try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
+																try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
+																	try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
+																		try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
+																			try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {
+																				try await MockVariantBodyChecks.comparing {
+																					try await TwinIdentityChecks.comparing(handingOn: TwinIdentityObservation.observer) {
+																						try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
+																							try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
+																								try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
+																									// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
+																									try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+																										// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
+																										try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
+																											// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+																											try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+																												// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
+																												// (`TypeFactsSendableConfigurationsChecks`).
+																												try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
+																													// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
+																													try await MockTreeNamesChecks.sweeping {
+																														// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																														try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																															try await tool.generate()
+																														}
 																													}
 																												}
 																											}

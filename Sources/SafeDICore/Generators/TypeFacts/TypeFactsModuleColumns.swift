@@ -24,17 +24,21 @@
 struct TypeFactsModuleColumns: Sendable {
 	/// The rows of what clean declarations read and receive from above.
 	var reads = TypeFactsModuleReads()
+	/// The edges each declaration declares.
+	var graph = TypeFactsModuleGraph()
 }
 
 /// A mode's module columns once the driver builds no more worlds (`TypeFactsModuleSet.Builder.frozen()`): only lets, so
 /// every world of the mode reads one instance without a lock. Each world of the module's set holds a reference to it
 /// (`TypeFactsGraph.moduleColumns`), attached when the set freezes, never while the columns still grow, so no world
 /// copies them. It holds each clean declaration's rows once, as many elements as `TypeFactsModuleReads.elementCount`
-/// counts, and lives as long as the last world of the set that holds it: the module's run.
+/// counts, and each declaration's edges once, as many as `TypeFactsModuleGraph.elementCount` counts, and lives as long as the last world of the set that holds it: the module's run.
 final class TypeFactsFrozenModuleColumns: Sendable {
 	init(_ columns: TypeFactsModuleColumns) {
 		reads = columns.reads
+		graph = columns.graph
 	}
 
 	let reads: TypeFactsModuleReads
+	let graph: TypeFactsModuleGraph
 }

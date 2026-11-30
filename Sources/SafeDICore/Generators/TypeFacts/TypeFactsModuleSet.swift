@@ -111,6 +111,10 @@ struct TypeFactsModuleSet: Sendable {
 			let held = moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount
 			moduleColumns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
 			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
+			// Each declaration's declared edges, which the module holds once (`TypeFactsModuleGraph`).
+			let heldEdges = moduleColumns[forMockGeneration ? 1 : 0].graph.elementCount
+			moduleColumns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
