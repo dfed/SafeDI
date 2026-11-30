@@ -109,7 +109,6 @@ enum TypeKeyBody {
 		layout.rootFunctionNames = hoisting.declaredNames
 		layout.keptRootFunctionNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
-		layout.keysPlacesByForm = declaresLoopMembersAsThePathKeyDoes
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
@@ -118,6 +117,13 @@ enum TypeKeyBody {
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
+		// Where the tree keeps the path key's body, the path key writes an erased place's function apart from that of a place
+		// that builds the type as it is, so a layout that declares loop members as the path key does keys places by form too.
+		// Where the tree lays its body out by type, one function serves both, whichever form a walk reaches first.
+		if declaresLoopMembersAsThePathKeyDoes, !laysOutLoops {
+			layout.keysPlacesByForm = true
+			layout.computeClasses()
+		}
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
@@ -392,8 +398,9 @@ struct TypeKeyLayout {
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
 	/// Whether places of one type are one class only where each erases it or none does, as the path key writes an erased
-	/// place's function apart, where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as it does; a mock's
-	/// layout keeps one function for both.
+	/// place's function apart: set where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as the path key does
+	/// and the tree keeps the path key's body (a loop of builders it writes once). A tree laid out by type, and a mock's
+	/// layout, keep one function for both.
 	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
