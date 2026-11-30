@@ -163,7 +163,7 @@ struct MockRootTreeChecks: Sendable {
 	/// Whether the root's world is asked for its fills: every fill in the tree is one a call of another module's public
 	/// mock passes, no call passes a builder up, the tree holds no seam's call and no hole's site, and no call needs the
 	/// tree otherwise. Where the world answers that its filled calls need no tree
-	/// (`MockRootWorldAnswers.filledCallsNeedNoTree`), no check walks the tree for them.
+	/// (`leavingFilledCallsToWorld()`), no check walks the tree for them.
 	let asksWorldForFills: Bool
 
 	/// Whether the scopes were read (`init(mockRootScope:readsScopes:)`): where they are not, every check walks the tree.
@@ -190,10 +190,17 @@ struct MockRootTreeChecks: Sendable {
 		if asksWorldForCycleLabels, answers.mayHoldUnpassableCycleLabel == false {
 			checks.needingTree.remove(.cycleLabels)
 		}
-		if asksWorldForFills, answers.filledCallsNeedNoTree == true {
-			checks.needingTree = needingTreeBesideFills
-			checks.callsThatNeedTree = false
-		}
+		return checks
+	}
+
+	/// These checks, with the root's calls that fill builders left to its world (`asksWorldForFills`): no check walks the
+	/// tree for them, and no call needs it, where the world then answers that they need no tree
+	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`), which the root left
+	/// unbuilt asks of the world it is named from (`UnbuiltMockRoot.namedFromWorld`).
+	func leavingFilledCallsToWorld() -> MockRootTreeChecks {
+		var checks = self
+		checks.needingTree = needingTreeBesideFills
+		checks.callsThatNeedTree = false
 		return checks
 	}
 
@@ -214,10 +221,6 @@ struct MockRootWorldAnswers: Sendable {
 	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`); `nil` where neither the root's scopes nor a test ask it, and where
 	/// the tree holds a call or a fill, whose receives the world's rows do not hold.
 	let mayHoldUnpassableCycleLabel: Bool?
-	/// Whether the world answers every check of the tree for its calls that fill builders
-	/// (`TypeFactsGraph.filledCallsNeedNoTree(callerModule:compilesGeneratedMocks:)`); `nil` where the root's scopes do
-	/// not ask it (`MockRootTreeChecks.asksWorldForFills`).
-	let filledCallsNeedNoTree: Bool?
 	/// The world, kept only where a test compares the fill findings it answers with the tree's
 	/// (`FillFindingsObservation`); `nil` otherwise.
 	let worldComparedForFillFindings: TypeFactsGraph?

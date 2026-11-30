@@ -449,4 +449,10 @@ struct MockWorldsGraph: Sendable {
 	/// (`MockWorldsCallParts`): empty when the graph is built, filled by the driver in its serial phase, before any root is
 	/// named, and read only after.
 	var callParts = MockWorldsCallParts()
+	/// Whether the fills of each call a part was made for have no finding the tree's check of fills would report
+	/// (`TypeFactsGraph.filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`), by the call's key, answered once
+	/// for the module beside the part (`makeCallParts(callerModule:compilesGeneratedMocks:)`), so a root that makes the call
+	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`).
+	/// A key whose answer is each caller's own has none. Filled and read as `callParts` is.
+	var filledCallsFindingNothing = [PublicMockCallKey: Bool]()
 }

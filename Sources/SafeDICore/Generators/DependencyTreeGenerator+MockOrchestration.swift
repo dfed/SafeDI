@@ -212,7 +212,7 @@ extension DependencyTreeGenerator {
 		// Its call parts (`MockWorldsGraph.callParts`) are made here, in this serial phase, before any root is named, and the
 		// graph is read only from then on.
 		var mockWorldsGraphs = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
-		mockWorldsGraphs?.makeCallParts()
+		mockWorldsGraphs?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
 		let scansWorldsForErasedInstantiators = mockWorldsGraphs?.holdsErasedInstantiatorForwardingOtherProperties ?? true
 		// Where a test compares the worlds' joined answers with the worlds built whole, before any root is named, so that an
 		// error a root's tree reports does not end the run before the comparison.
@@ -242,7 +242,8 @@ extension DependencyTreeGenerator {
 				if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
-						worldAnswers: Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
+						worldAnswers: Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
+						filledCalls: (answeredByCall: mockWorldsGraphs?.filledCallsFindingNothing ?? [:], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
@@ -1144,12 +1145,12 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:callerModule:compilesGeneratedMocks:)`, counting each question the root's
+	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`, counting each question the root's
 	/// scopes leave to its world (`GenerationWork.Step.askingMockRootWorld`).
-	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> MockRootWorldAnswers? {
+	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
-		GenerationWork.record((checks.asksWorldForSendableCaptures ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0) + (checks.asksWorldForFills ? 1 : 0), by: .askingMockRootWorld)
-		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		GenerationWork.record((checks.asksWorldForSendableCaptures ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0), by: .askingMockRootWorld)
+		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold)
 	}
 
 	/// The facts the fold of received properties reads of `typeDescriptionToScopeMap`'s scopes, folded once for every mock
@@ -1382,9 +1383,7 @@ extension DependencyTreeGenerator {
 			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
 			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
 				(.cycleLabels, reportsUnpassableCycleLabel),
-				// Where the root's world answers for its filled calls, it finds no finding of a fill, which the tree's findings are
-				// compared with apart (`FillFindingsObservation`).
-				(.fills, mockRoot.treeHoldsFillOrPlace && worldAnswers?.filledCallsNeedNoTree != true),
+				(.fills, mockRoot.treeHoldsFillOrPlace),
 				(.sendableCaptures, capturesWrapper),
 			]
 			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))

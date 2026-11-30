@@ -627,7 +627,7 @@ extension DependencyTreeGenerator {
 		// with the tree's on every root where a test asks. It reads what the mock root binds once the tree is final: what it
 		// binds once the values only calls of public mocks receive inside `@Sendable` functions are left out, and the
 		// wrappers a public mock takes whose instances its tree reads, which the tree declares above its root.
-		let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &worldAnswersFold, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &worldAnswersFold)
 		let treeChecks = worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
 		// The labels the facts of the mock root's world find no one parameter can pass, beside those its tree reports,
 		// where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
@@ -759,13 +759,12 @@ extension DependencyTreeGenerator {
 	/// answers no to each question it clears (`TypeFactsWorldAnswersFold`), and the world, built once for both, answers the
 	/// rest; where a test compares the tree's checks, the world answers both, and is compared with the fold
 	/// (`MockRootTreeChecksObservation.comparesFold`).
-	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> MockRootWorldAnswers? {
+	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
 		let asksSendableCapture = checks.asksWorldForSendableCaptures || comparesTree
 		let asksCycleLabel = checks.asksWorldForCycleLabels || comparesTree
-		let asksFills = checks.asksWorldForFills
-		guard asksSendableCapture || asksCycleLabel || asksFills else { return nil }
+		guard asksSendableCapture || asksCycleLabel else { return nil }
 		let mockRoot = DeclarationsAnsweringReads.MockRoot(
 			boundLabels: Set(boundProperties.map(\.label)),
 			wrapperParameters: instancesReadThroughWrapperParameters.sorted().flatMap { instanceProperty in
@@ -778,7 +777,7 @@ extension DependencyTreeGenerator {
 		)
 		let clearance = fold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: mockRoot)
 		// A world built only for a test's comparison is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
-		let generationAsksWorld = (checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture) || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel) || asksFills
+		let generationAsksWorld = (checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture) || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
 		var world: TypeFactsGraph?
 		func builtWorld() -> TypeFactsGraph {
 			if let world {
@@ -804,7 +803,6 @@ extension DependencyTreeGenerator {
 		return MockRootWorldAnswers(
 			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
 			mayHoldUnpassableCycleLabel: asksCycleLabel ? !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true : nil,
-			filledCallsNeedNoTree: asksFills ? builtWorld().filledCallsNeedNoTree(callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) : nil,
 			worldComparedForFillFindings: FillFindingsObservation.observer == nil ? nil : builtWorld(),
 		)
 	}
