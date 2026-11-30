@@ -746,8 +746,21 @@ extension DependencyTreeGenerator {
 			throw DependencyTreeGeneratorError.configurationBuiltTwoWays(conflicts)
 		}
 
+		// The plain form of the types the roots laid out from node records enter the places of their cycles with is declared
+		// once for the module, at file scope in the module's mock configuration file, which no rename of a type or a file
+		// moves, whether or not a root kept its tree: each member a root's calls use, with a bit word for every 64 slots the
+		// most of any root enters.
+		let enteredPlacesUses = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlacesUse)
+		let enteredPlacesDeclaration = enteredPlacesUses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
+			form: .plain,
+			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
+			passes: enteredPlacesUses.contains(where: \.passes),
+			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
+			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
+		).dropLast().joined(separator: "\n")
 		let (mergedCodes, mockConfigurationCode, mockConfigurationFulfillers) = MockLowering.configurationCode(
 			of: loweredRoots.map(\.lowered),
+			moduleDeclarations: enteredPlacesDeclaration.map { [$0] } ?? [],
 			mockConditionalCompilation: mockConditionalCompilation,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
@@ -765,27 +778,6 @@ extension DependencyTreeGenerator {
 				},
 			)
 		} ?? [:]
-		// The plain form of the types the roots laid out from node records enter the places of their cycles with is declared
-		// once for the module, at file scope in the file of the first such root in source order, so that no rename moves it,
-		// whether or not the root kept its tree: each member a root's calls use, with a bit word for every 64 slots the most
-		// of any root enters.
-		let enteredPlacesUses = loweredRoots
-			.compactMap { root in root.lowered.lowered.moduleEnteredPlacesUse.map { (type: root.root.typeDescription, use: $0) } }
-			.sorted { first, second in
-				Dependency.DeclarationLocation.precedesInSourceOrder(typeDescriptionToFulfillingInstantiableMap[first.type]?.declarationLocation, typeDescriptionToFulfillingInstantiableMap[second.type]?.declarationLocation)
-			}
-		let enteredPlacesHost = enteredPlacesUses.first.map { first in
-			(
-				type: first.type,
-				text: MockEnteredSlot.mockEnteredPlacesDeclaration(
-					form: .plain,
-					entersNearest: enteredPlacesUses.contains { $0.use.entersNearest },
-					passes: enteredPlacesUses.contains { $0.use.passes },
-					leavesOut: enteredPlacesUses.contains { $0.use.leavesOut },
-					slotCount: enteredPlacesUses.map(\.use.slotCount).max() ?? 0,
-				).dropLast().joined(separator: "\n"),
-			)
-		}
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
 			for root in laidOutUnbuiltMockRoots {
@@ -805,13 +797,6 @@ extension DependencyTreeGenerator {
 					code += "\n\n#if \(mockConditionalCompilation)\n\(extensionText)\n#endif"
 				} else {
 					code += "\n\n\(extensionText)"
-				}
-			}
-			if let enteredPlacesHost, enteredPlacesHost.type == root.typeDescription {
-				if let mockConditionalCompilation {
-					code += "\n\n#if \(mockConditionalCompilation)\n\(enteredPlacesHost.text)\n#endif"
-				} else {
-					code += "\n\n\(enteredPlacesHost.text)"
 				}
 			}
 			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: root.fulfillers)

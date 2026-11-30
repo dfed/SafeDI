@@ -1364,6 +1364,40 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		#if DEBUG
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides,
+		                safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
+		            ) {
+		                self.screen = screen
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		            let safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
+		        }
+		    }
+		}
+
 		struct __safeDI_Configured<Configuration> {
 		    let configuration: Configuration
 		}
@@ -1439,42 +1473,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		    func enteringNearest<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
 		        .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
-		    }
-		}
-		#endif
-
-		#if DEBUG
-		extension Holder {
-		    /// Configuration for how this type is constructed within a mock tree.
-		    struct SafeDIMockConfiguration {
-		        init(
-		            screen: Screen.SafeDIOverrides = .init(),
-		            _ safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? = nil
-		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen,
-		                safeDIBuilder: safeDIBuilder
-		            )
-		        }
-
-		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
-		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
-		        var safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)? { __safeDI_storage.safeDIBuilder }
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: Screen.SafeDIOverrides,
-		                safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
-		            ) {
-		                self.screen = screen
-		                self.safeDIBuilder = safeDIBuilder
-		            }
-
-		            let screen: Screen.SafeDIOverrides
-		            let safeDIBuilder: ((Screen, Instantiator<Holder>) -> Holder)?
-		        }
 		    }
 		}
 		#endif
