@@ -55,7 +55,8 @@ enum ApprovedDifferences {
 		guard nodeRecordsText != treeText else { return nil }
 		var text = nodeRecordsText
 		var entries = [Int]()
-		for difference in differences {
+		// Once the text is the tree's, every difference it held is accounted for, and a later entry has nothing to rewrite.
+		for difference in differences where text != treeText {
 			guard let rewritten = difference.rewrite(text, treeText) else { continue }
 			text = rewritten
 			entries.append(difference.entry)
@@ -624,13 +625,28 @@ enum RenameByTypeRewrite {
 		let treeNamedApart = withEachDeclarationNamedApart(treeText)
 		// Flattening empties every call's arguments, so each call must hand what the tree's nested copy reads in its place:
 		// each parameter, in order, under its own name, the declaration nearest the call.
-		guard handsEachParameterItsOwnName(nodeRecordsNamedApart, besideText: treeText), handsEachParameterItsOwnName(treeNamedApart, orNil: true, besideText: nodeRecordsText) else { return false }
+		guard handsEachParameterItsOwnName(nodeRecordsNamedApart, besideText: treeText), handsEachParameterItsOwnName(treeNamedApart, orNil: true, besideText: nodeRecordsText), declaresEachParameterOfTheTypeItIsHanded(nodeRecordsNamedApart) else { return false }
+		// A call both texts make passing `nil` is made a call of a copy in both, so a function both share stays alike.
 		let nodeRecordsFunctions = FlattenedFunctionText(nodeRecordsNamedApart)
-		let treeFunctions = FlattenedFunctionText(treeNamedApart)
+		let treeFunctions = FlattenedFunctionText(withNilSpecialized(treeNamedApart))
 		// One round for each function a call can stand on, the same for both texts: a name stands for a body, its calls' names
 		// among it, once every function it calls was named.
 		let rounds = max(nodeRecordsFunctions.functions.count, treeFunctions.functions.count) + 1
-		return namedByContent(nodeRecordsFunctions, rounds: rounds) == namedByContent(treeFunctions, rounds: rounds)
+		return areNamedAlikeByContent(nodeRecordsFunctions, treeFunctions, rounds: rounds)
+	}
+
+	/// Whether `lhs` and `rhs` are equal once named by content for `rounds` rounds (`namedByContent(_:rounds:)`). Each round
+	/// only splits the functions that share a name, so once a round splits none in either text, every later round renames
+	/// both alike, and the rounds end there.
+	static func areNamedAlikeByContent(_ lhs: FlattenedFunctionText, _ rhs: FlattenedFunctionText, rounds: Int) -> Bool {
+		var left = ContentNaming(lhs)
+		var right = ContentNaming(rhs)
+		for _ in 0..<rounds {
+			let leftSplits = left.nameOnce()
+			let rightSplits = right.nameOnce()
+			guard leftSplits || rightSplits else { break }
+		}
+		return left.named == right.named
 	}
 
 	/// Whether each call in `text`, whose functions are named apart, of a function `text` declares hands exactly the
@@ -643,11 +659,22 @@ enum RenameByTypeRewrite {
 	/// which empties every argument list, would not see.
 	static func handsEachParameterItsOwnName(_ text: String, orNil: Bool = false, besideText otherText: String) -> Bool {
 		let lines = text.components(separatedBy: "\n")
+		// The calls `otherText` makes: a declaration spells its parameters, never what a call hands.
+		let otherLines = otherText.components(separatedBy: "\n")
+		let otherCalls = otherLines.filter { FlattenedFunctionText.declaredName(in: $0) == nil }.joined(separator: "\n")
+		// The parameters each function of `otherText` declares, for a call both texts make.
+		var otherParametersByName = [String: Set<[String]>]()
+		for line in otherLines {
+			guard let name = FlattenedFunctionText.declaredName(in: line), let parameters = argumentList(following: name, in: line) else { continue }
+			otherParametersByName[name, default: []].insert(parameters)
+		}
 		var labelsByName = [String: [String]]()
+		var parametersByName = [String: [String]]()
 		for line in lines {
 			guard let name = FlattenedFunctionText.declaredName(in: line), let arguments = argumentList(following: name, in: line) else { continue }
 			// A label spelled as a keyword is escaped where it is declared and where it is read, never where it is handed.
 			labelsByName[name] = arguments.map { String($0.prefix { $0 != ":" }).replacingOccurrences(of: "`", with: "") }
+			parametersByName[name] = arguments
 		}
 		for line in lines {
 			let declared = FlattenedFunctionText.declaredName(in: line)
@@ -657,11 +684,11 @@ enum RenameByTypeRewrite {
 					searchStart = range.upperBound
 					let before: Character? = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
 					guard before.map(isIdentifierCharacter) != true else { continue }
-					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])) else { return false }
-					// A call `otherText` makes too, with the same arguments, hands the same values on both sides.
+					guard let arguments = argumentList(following: name, in: String(line[range.lowerBound...])), arguments.count == labels.count else { return false }
+					// A call `otherText` makes too, with the same arguments, of a function it declares with the same parameters, hands
+					// the same values on both sides.
 					let spelledName = name.replacingOccurrences(of: "__declaration[0-9]+(__nil[0-9]+)?$", with: "", options: .regularExpression)
-					guard !otherText.contains(spelledName + "(" + arguments.joined(separator: ", ") + ")") else { continue }
-					guard arguments.count == labels.count else { return false }
+					guard !otherCalls.contains(spelledName + "(" + arguments.joined(separator: ", ") + ")") || otherParametersByName[spelledName]?.contains(parametersByName[name] ?? []) != true else { continue }
 					for (argument, label) in zip(arguments, labels) where !isHanded(argument.replacingOccurrences(of: "`", with: ""), itsOwnName: label, orNil: orNil, besideText: otherText) {
 						return false
 					}
@@ -669,6 +696,76 @@ enum RenameByTypeRewrite {
 			}
 		}
 		return true
+	}
+
+	/// Whether each parameter a function in `text`, whose functions are named apart, declares is of the type of the value
+	/// each call hands it under its own name: the declaration of the label nearest the call, a `let` that spells its type
+	/// or builds it (`let x = X()`), or a parameter of a function that holds the call. Flattening empties every parameter
+	/// list, so a parameter of another type would otherwise read equal. A parameter may be the optional of the value's type.
+	/// A value whose type the text does not spell, such as a closure's `$0`, is left to the other checks.
+	static func declaresEachParameterOfTheTypeItIsHanded(_ text: String) -> Bool {
+		let lines = text.components(separatedBy: "\n")
+		var typesByName = [String: [String: String]]()
+		for line in lines {
+			guard let name = FlattenedFunctionText.declaredName(in: line), let parameters = argumentList(following: name, in: line) else { continue }
+			typesByName[name] = Dictionary(parameters.compactMap(labelAndType(ofParameter:)), uniquingKeysWith: { first, _ in first })
+		}
+		for (index, line) in lines.enumerated() where FlattenedFunctionText.declaredName(in: line) == nil {
+			for (name, types) in typesByName where line.contains(name + "(") {
+				var searchStart = line.startIndex
+				while let range = line.range(of: name + "(", range: searchStart..<line.endIndex) {
+					searchStart = range.upperBound
+					let before: Character? = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
+					guard before.map(isIdentifierCharacter) != true, let arguments = argumentList(following: name, in: String(line[range.lowerBound...])) else { continue }
+					for argument in arguments {
+						let parts = argument.replacingOccurrences(of: "`", with: "").components(separatedBy: ": ")
+						guard parts.count == 2, parts[0] == parts[1], let declaredType = types[parts[0]], let handedType = type(of: parts[0], before: index, in: lines) else { continue }
+						// A parameter may take the value as an optional, which holds the same value.
+						guard handedType == declaredType || handedType + "?" == declaredType else { return false }
+					}
+				}
+			}
+		}
+		return true
+	}
+
+	/// The label and type of a declared parameter, `label: Type`, its type without `@escaping`.
+	private static func labelAndType(ofParameter parameter: String) -> (String, String)? {
+		guard let colon = parameter.range(of: ": ") else { return nil }
+		let label = parameter[..<colon.lowerBound].replacingOccurrences(of: "`", with: "")
+		guard !label.contains(" ") else { return nil }
+		return (label, parameter[colon.upperBound...].replacingOccurrences(of: "@escaping ", with: "").trimmingCharacters(in: .whitespaces))
+	}
+
+	/// The type of `label` as the declaration nearest line `index` of `lines` spells it, or `nil` where the nearest
+	/// declaration does not spell it.
+	private static func type(of label: String, before index: Int, in lines: [String]) -> String? {
+		var visible = lines[index].prefix { $0 == " " }.count
+		for line in lines[..<index].reversed() {
+			let indentation = line.prefix { $0 == " " }.count
+			guard indentation <= visible, !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+			let statement = line.dropFirst(indentation)
+			if indentation < visible {
+				visible = indentation
+				// The body this line opens holds the line asked about: a function's parameters are declared in it.
+				if let name = FlattenedFunctionText.declaredName(in: line), let parameters = argumentList(following: name, in: line),
+				   let declared = parameters.compactMap(labelAndType(ofParameter:)).first(where: { $0.0 == label })
+				{
+					return declared.1
+				}
+				continue
+			}
+			if statement.hasPrefix("let \(label): "), let equals = statement.range(of: " = ") {
+				return String(statement[statement.index(statement.startIndex, offsetBy: "let \(label): ".count)..<equals.lowerBound])
+			}
+			if statement.hasPrefix("let \(label) = ") {
+				// `let x = X()` builds an `X`; any other value's type is not spelled.
+				let value = statement.dropFirst("let \(label) = ".count)
+				let typeName = value.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }
+				return typeName.first?.isUppercase == true && value.dropFirst(typeName.count).hasPrefix("(") ? String(typeName) : nil
+			}
+		}
+		return nil
 	}
 
 	/// Whether `argument` hands the parameter `label` what a copy nested at the call would read under it
@@ -726,38 +823,11 @@ enum RenameByTypeRewrite {
 	/// round named the functions they call; a name that came from the text's own spelling would stay in the name of a
 	/// function that calls itself, or two that call each other, whatever the rounds.
 	static func namedByContent(_ text: FlattenedFunctionText, rounds: Int) -> (functions: [[String]], remainder: [String]) {
-		let names = text.functions.compactMap { $0.first.flatMap(FlattenedFunctionText.declaredName(in:)) }
-		guard names.count == text.functions.count else { return (text.functions, text.remainder) }
-		// A name declared again in another scope, or as the `@Sendable` copy, is named for every body it declares.
-		let bodies = text.functions.indices.map { index in
-			[text.functions[index][0].replacingOccurrences(of: "@Sendable nonisolated ", with: "").replacingOccurrences(of: "func " + names[index] + "(", with: "func (")] + text.functions[index].dropFirst()
-		}
-		var nameByOld = Dictionary(names.map { ($0, "__content") }, uniquingKeysWith: { first, _ in first })
-		func renamed(_ line: String) -> String {
-			nameByOld.sorted { $0.key.count > $1.key.count }.reduce(line) { line, renaming in
-				line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + renaming.key + "(?![A-Za-z0-9_])", with: renaming.value, options: .regularExpression)
-			}
-		}
+		var naming = ContentNaming(text)
 		for _ in 0..<rounds {
-			var keysByName = [String: Set<[String]>]()
-			for index in bodies.indices {
-				keysByName[names[index], default: []].insert(bodies[index].map(renamed))
-			}
-			var next = [String: String]()
-			for (name, keys) in keysByName {
-				var hash: UInt64 = 14_695_981_039_346_656_037
-				for byte in keys.sorted(by: { $0.lexicographicallyPrecedes($1) }).joined().joined(separator: "\n").utf8 {
-					hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
-				}
-				next[name] = "__content" + String(hash, radix: 16)
-			}
-			nameByOld = next
+			naming.nameOnce()
 		}
-		var functions = [[String]]()
-		for function in text.functions.map({ $0.map(renamed) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where functions.last != function {
-			functions.append(function)
-		}
-		return (functions, text.remainder.map(renamed))
+		return naming.named
 	}
 
 	/// `text` with each function declaration given a name of its own, and each use of a name spelled as the declaration
@@ -1138,5 +1208,86 @@ enum SharedCycleFunctionRewrite {
 
 	private static func isIdentifierCharacter(_ character: Character) -> Bool {
 		character.isLetter || character.isNumber || character == "_"
+	}
+}
+
+/// A text's functions named round by round for what they declare (`RenameByTypeRewrite.namedByContent(_:rounds:)`).
+struct ContentNaming {
+	init(_ text: FlattenedFunctionText) {
+		self.text = text
+		let names = text.functions.compactMap { $0.first.flatMap(FlattenedFunctionText.declaredName(in:)) }
+		self.names = names.count == text.functions.count ? names : nil
+		// A name declared again in another scope, or as the `@Sendable` copy, is named for every body it declares.
+		bodies = names.indices.map { index in
+			[text.functions[index][0].replacingOccurrences(of: "@Sendable nonisolated ", with: "").replacingOccurrences(of: "func " + names[index] + "(", with: "func (")] + text.functions[index].dropFirst()
+		}
+		nameByOld = Dictionary(names.map { ($0, "__content") }, uniquingKeysWith: { first, _ in first })
+		distinctNameCount = 1
+		spelledNames = Set(names).filter { name in name.contains { !($0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_")) } }.sorted { ($0.count, $1) > ($1.count, $0) }
+	}
+
+	/// The text's distinct functions and remainder under the names the rounds so far gave; the text itself where a
+	/// function declares no name.
+	var named: (functions: [[String]], remainder: [String]) {
+		guard names != nil else { return (text.functions, text.remainder) }
+		var functions = [[String]]()
+		for function in text.functions.map({ $0.map(renamed) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where functions.last != function {
+			functions.append(function)
+		}
+		return (functions, text.remainder.map(renamed))
+	}
+
+	/// Names each function for its bodies as the last round named the functions they call, and returns whether the round
+	/// split functions that shared a name.
+	@discardableResult
+	mutating func nameOnce() -> Bool {
+		guard let names else { return false }
+		var keysByName = [String: Set<[String]>]()
+		for index in bodies.indices {
+			keysByName[names[index], default: []].insert(bodies[index].map(renamed))
+		}
+		var next = [String: String]()
+		for (name, keys) in keysByName {
+			var hash: UInt64 = 14_695_981_039_346_656_037
+			for byte in keys.sorted(by: { $0.lexicographicallyPrecedes($1) }).joined().joined(separator: "\n").utf8 {
+				hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+			}
+			next[name] = "__content" + String(hash, radix: 16)
+		}
+		nameByOld = next
+		let count = Set(next.values).count
+		defer { distinctNameCount = count }
+		return count != distinctNameCount
+	}
+
+	private let text: FlattenedFunctionText
+	private let names: [String]?
+	private let bodies: [[String]]
+	private var nameByOld: [String: String]
+	private var distinctNameCount: Int
+
+	/// The names the rounds rename that are not one identifier, such as a generic function's `f<T>__declaration3`, longest
+	/// first, then by name.
+	private let spelledNames: [String]
+
+	/// `line` with each name the rounds named spelled with its new name: each identifier is looked up once, so a new name
+	/// is never renamed again, after the names that are not one identifier are replaced whole.
+	private func renamed(_ line: String) -> String {
+		var line = line
+		for name in spelledNames where line.contains(name) {
+			line = line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + NSRegularExpression.escapedPattern(for: name) + "(?![A-Za-z0-9_])", with: nameByOld[name] ?? name, options: .regularExpression)
+		}
+		var result = ""
+		var identifier = ""
+		for character in line {
+			if character.isASCII, character.isLetter || character.isNumber || character == "_" {
+				identifier.append(character)
+			} else {
+				result += nameByOld[identifier] ?? identifier
+				identifier = ""
+				result.append(character)
+			}
+		}
+		return result + (nameByOld[identifier] ?? identifier)
 	}
 }
