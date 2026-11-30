@@ -112,7 +112,7 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		// A child of the root's level the mock root names apart is bound, and overridden, under that name, and a type that
 		// receives a value named apart binds it again under its label before its own children (`mockNamesReadApart(in:)`).
-		let nameApart = world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap(world.mockRootNames.nameApart(of:)) : nil
+		let nameApart = mockRootChildNameApart(of: declaration, in: world)
 		let handWrittenMock: (function: Initializer, target: ConstructionTarget)? = if world.construction(of: declaration) == .handWrittenMock, let mockInitializer = instantiable.mockInitializer {
 			(mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 		} else {

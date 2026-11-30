@@ -159,18 +159,16 @@ extension NodeRecords {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
-		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them, which
-		// can differ from its first parent's (`mockPublicMockCall(_:of:builtBy:in:)`).
-		let holdsOverridesInFirstParentsForm = !built.target.isPublicMockCall
-			|| parentHoldsOverridesOfSendableForm(parent, in: world) == parentHoldsOverridesOfSendableForm(firstParent, in: world)
+		// A body can hold the record otherwise than its first parent's (`mockPlacedRecord(_:of:builtBy:in:)`).
+		let isPlacedAsInFirstParentsBody = mockPlacesRecordAlike(built, of: declaration, builtBy: parent, as: firstParent, in: world)
 		func placed(_ built: BuiltPlaceRecord) -> GeneratedCode {
-			.place(PlacePlan(code: .empty, record: .built(mockPublicMockCall(built, of: declaration, builtBy: parent, in: world))))
+			.place(PlacePlan(code: .empty, record: .built(mockPlacedRecord(built, of: declaration, builtBy: parent, in: world))))
 		}
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
 		// local the `@Sendable` function captures.
 		guard let slots else {
-			return overrides == mockOverridesOfChildren(of: firstParent, in: world, slots: nil) && holdsOverridesInFirstParentsForm ? place : placed(built)
+			return overrides == mockOverridesOfChildren(of: firstParent, in: world, slots: nil) && isPlacedAsInFirstParentsBody ? place : placed(built)
 		}
 		if takesMockEnteredPlaces(declaration, in: slots) {
 			let label = built.property.label
@@ -188,7 +186,7 @@ extension NodeRecords {
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else {
-			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) || !holdsOverridesInFirstParentsForm else { return place }
+			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) || !isPlacedAsInFirstParentsBody else { return place }
 		}
 		return placed(built)
 	}

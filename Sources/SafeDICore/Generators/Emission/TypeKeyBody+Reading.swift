@@ -665,7 +665,7 @@ extension TypeKeyLayout {
 	/// to none.
 	func resolution(of label: String, atPlace body: Int, edge: (parent: Int, position: Int)) -> PathValue {
 		if bodies[body].cycleParameterLabels.contains(label) {
-			bodies[body].record?.callCycleArguments.first(where: { $0.label == label }).map {
+			bodies[body].record?.callCycleArguments.first(where: { $0.argumentLabel == label }).map {
 				pathValue(of: $0, inBody: edge.parent, before: edge.position)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
