@@ -321,6 +321,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
+		/// Holding what the declarations of a module's worlds of per-type facts read and receive from above: the 32-bit
+		/// elements of the reads table, the read and label columns, the rows of what each subtree reads and receives, and
+		/// the property facts they read, once per world (`TypeFactsGraph.readColumnsElementCount`). Each world held them
+		/// for every declaration it reaches, so roots that share declarations held them once per root.
+		case holdingReadColumns
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
 		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
 		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen

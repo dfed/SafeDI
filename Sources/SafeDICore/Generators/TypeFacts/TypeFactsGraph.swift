@@ -1540,6 +1540,7 @@ struct TypeFactsGraph: Sendable {
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
 		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
+		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 	}
 
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
@@ -3325,6 +3326,13 @@ struct TypeFactsGraph: Sendable {
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count + frontierTypesBeneath.count
 		count += madeAgain?.columnElementCount ?? 0
+		return count
+	}
+
+	/// The elements of `columnElementCount` that hold what the declarations read and receive from above.
+	var readColumnsElementCount: Int {
+		var count = propertyFacts.columnElementCount + readTable.count + readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count
+		count += 2 * (reads.rows.wordCount + receives.wordCount)
 		return count
 	}
 
