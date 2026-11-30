@@ -119,10 +119,23 @@ struct PublicMockFilledCallRecords: Sendable {
 	let inlinedFillKeys: Set<String>
 	/// The call of its root level function each builder the call fills is passed, by the builder's label.
 	let rootCallsByLabel: [String: String]
+	/// The fill an override closure of the call is handed a function over for each builder the call fills, by the builder's
+	/// label; empty where the call has no such closure: the called mock takes overrides of its own, or the call cannot hand
+	/// each builder as a function a person could write (`overrideFillKeys`).
+	let overrideFillsByLabel: [String: OverrideFill]
+
+	/// A fill an override closure is handed a function over, as `ScopeGenerator.PublicMockOverrideBuilder.fill` holds it.
+	struct OverrideFill: Sendable {
+		let functionName: String
+		/// The labels of the values the fill takes, each of which the function hands it what the call passes the called
+		/// mock's parameter of that label.
+		let parameterLabels: [String]
+	}
 
 	/// The records of `call`, reached as `variant`.
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
+		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
 		let allFacts: [FillFacts]
 		switch FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree) {
@@ -162,7 +175,7 @@ struct PublicMockFilledCallRecords: Sendable {
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
-		let levels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
+		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
 		// A call inside a fill refers to the call's fills and level functions by name, which makes them `@Sendable` or keeps
 		// them out of their cases.
 		let references = try FillReferences.of(
@@ -240,7 +253,7 @@ struct PublicMockFilledCallRecords: Sendable {
 			if let functionName = names.functionName(ofFill: caseKey), let scopeParameterName = names.scopeParameterName(ofFill: caseKey) {
 				fills.append(FilledCallRecords.Fill(
 					facts: facts,
-					signature: FilledCallRecords.signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key)),
+					signature: FilledCallRecords.signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key), isCalledByOverrideClosure: overrideFillKeys.contains(facts.key)),
 					functionName: functionName,
 					scopeParameterName: scopeParameterName,
 					callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
@@ -250,15 +263,28 @@ struct PublicMockFilledCallRecords: Sendable {
 		// The dispatchers name each root by the label the called mock's generated-only function takes the builder under; the call
 		// passes it by the builder's label.
 		let builders = world.scope(of: call).publicMockCall?.builders ?? []
+		func label(ofBuilderTakenAs generatedOnlyLabel: String) -> String {
+			builders.first { $0.generatedOnlyArgumentLabel == generatedOnlyLabel }?.label ?? generatedOnlyLabel
+		}
 		var rootCallsByLabel = [String: String]()
 		for (generatedOnlyLabel, rootCall) in levelFunctions.rootCallsByLabel(passingNilFor: []) {
-			rootCallsByLabel[builders.first { $0.generatedOnlyArgumentLabel == generatedOnlyLabel }?.label ?? generatedOnlyLabel] = rootCall
+			rootCallsByLabel[label(ofBuilderTakenAs: generatedOnlyLabel)] = rootCall
+		}
+		var overrideFillsByLabel = [String: OverrideFill]()
+		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
+			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload {
+				overrideFillsByLabel[label(ofBuilderTakenAs: closure.label)] = OverrideFill(
+					functionName: target.name,
+					parameterLabels: (memberParameterFieldsByKey[target.key] ?? []).map(\.property.label),
+				)
+			}
 		}
 		return PublicMockFilledCallRecords(
 			levelFunctions: records,
 			fills: fills,
 			inlinedFillKeys: Set(inlinedFillsBindingScope.keys),
 			rootCallsByLabel: rootCallsByLabel,
+			overrideFillsByLabel: overrideFillsByLabel,
 		)
 	}
 

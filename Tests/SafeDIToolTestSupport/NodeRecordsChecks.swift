@@ -48,10 +48,15 @@ enum NodeRecordsChecks {
 	}
 
 	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
-	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out.
+	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out. A mode the test pins
+	/// (`pinnedRecordsFilledCalls`) wins over the sweep's switch.
 	static var recordsFilledCalls: Bool {
-		NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1"
+		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
 	}
+
+	/// Whether the runs inside make the records of filled calls, whatever the sweep's switch says: set by a test whose
+	/// subject is the tree's work on a filled call, which a root laid out from records does not do.
+	@TaskLocal static var pinnedRecordsFilledCalls: Bool?
 
 	/// Whether the runs inside lay out every internal mock root from node records, whatever the sweep's switch says: set
 	/// by a test whose subject is one mode, such as a walk it compares with the records' layout. `nil` leaves the mode to
@@ -281,6 +286,23 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
+	/// text, which reads as a difference of each mock; with this, each such test fails with one line that names the cause.
+	private static let findsPython3: Bool = {
+		let process = Process()
+		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+		process.arguments = ["python3", "-c", "pass"]
+		process.standardOutput = FileHandle.nullDevice
+		process.standardError = FileHandle.nullDevice
+		do {
+			try process.run()
+		} catch {
+			return false
+		}
+		process.waitUntilExit()
+		return process.terminationStatus == 0
+	}()
+
 	/// `outcome(of:)`, with the entries named as text, except for a mock root's whole text laid out from its records
 	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or equals it once the
 	/// approved mock differences are rewritten out of it by `Scripts/node-records-mock-approved-differences.py`, whose
@@ -290,6 +312,9 @@ enum NodeRecordsChecks {
 		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
 			let outcome = outcome(of: report)
 			return (outcome.differences, outcome.approvedEntries.map(String.init))
+		}
+		guard findsPython3 else {
+			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
 		}
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "safedi-mock-text-")
 		defer { try? FileManager.default.removeItem(at: directory) }

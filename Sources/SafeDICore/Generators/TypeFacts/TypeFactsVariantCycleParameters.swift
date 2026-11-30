@@ -113,7 +113,7 @@ extension TypeFactsGraph {
 	func variantCycleParameters(of solved: TypeFactsCycleFunctionParameters) -> TypeFactsVariantCycleParameters {
 		typealias Receiver = TypeFactsVariantCycleParameters.Receiver
 		func componentMembers(of declaration: DeclarationID, in path: [DeclarationID]) -> [DeclarationID] {
-			Self.componentMembers(of: declaration, in: path, cycleGroups: solved.cycleGroups)
+			self.componentMembers(of: declaration, in: path, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
 		}
 		var receiversByPlace = [CyclePlace: [String: Receiver]]()
 		var parametersByPlace = [CyclePlace: [TypeFactsCycleFunctionParameters.Parameter]]()
