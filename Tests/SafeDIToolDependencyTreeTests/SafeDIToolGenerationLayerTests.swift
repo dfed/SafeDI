@@ -119,6 +119,7 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 	mutating func generate_provesNoAccess_whenModuleCallsForeignSeamAndGeneratesNoSeamOrPublicMock() async throws {
 		// `App`'s root calls `Feature`'s seam `Service`, whose signature `App` reads from `Feature`'s module info. `App`
 		// generates no seam and declares no public mock, so nothing in its run reads a proof of its declarations' access.
+		// Nothing forces `Root`'s tree or `Service`'s, so each run lays its root out from node records and builds no tree of it.
 		let layers = try await Self.countLayers {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: [
@@ -134,9 +135,7 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 		#expect(layers == [
 			"Feature: seam signatures of Feature": 1,
 			"Feature: access proof of Feature": 1,
-			"Feature: tree of Service": 1,
 			"App: seam signatures of App": 1,
-			"App: tree of Root": 1,
 		])
 	}
 
@@ -367,8 +366,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 				"access proof of \(moduleName ?? "nil")\(inCallersView ? " in its callers’ view" : "")"
 			case let .dependencyTree(type):
 				"tree of \(type.asSource)"
-			case let .inlineTreeOfForeignSeam(type):
-				"inline tree of seam \(type.asSource)"
+			case let .inlineWorldOfForeignSeam(type):
+				"inline world of seam \(type.asSource)"
 			case let .mockScopes(moduleName):
 				"mock scopes of \(moduleName ?? "nil")"
 			}

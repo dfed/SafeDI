@@ -47,6 +47,16 @@ public struct GenerationWork: Sendable {
 		case namingSeamBuilders
 		/// Gathering the fills and dispatchers of a seam call, which every fill inside the call takes, as does the call.
 		case gatheringFillsOfACall
+		/// Finding the root enum of a hole type of one family of a called seam, for the dispatchers of a call
+		/// (`ScopeGenerator.FillDispatcher.dispatchers`): each builder of the call once each time its dispatchers are found,
+		/// and one element per lookup.
+		case findingRootEnumOfAFamily
+		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
+		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
+		case findingDispatchersOfAFilledCall
+		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
+		/// each time.
+		case makingRecordsOfAFilledCall
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
@@ -126,6 +136,58 @@ public struct GenerationWork: Sendable {
 		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
+		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
+		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
+		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
+		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
+		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
+		/// roots share as long as each root builds its whole world.
+		case buildingMockRootWorld
+		/// Reaching the declarations of a mock root's world that its tree names read
+		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:)`): each declaration the reach visits.
+		case readingMockTreeNamesReach
+		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
+		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
+		case readingMockTreeNamesInGenerationOrder
+		/// Walking a mock root's world in declaration order for the types that create each uncovered dependency: each
+		/// declaration the walk visits.
+		case readingMockTreeNamesInDeclarationOrder
+		/// Finding the uncovered dependencies of a mock root's world that a builder function around their creators hides:
+		/// each node each walk of `MockTreeNamesFromWorld`'s hidden-dependency search visits.
+		case readingMockTreeNamesHidden
+		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`): each
+		/// element of the root's received row and each edge from the root.
+		case readingMockRootInputs
+		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`):
+		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
+		/// subtree with its column's bit (`MockWorldJoin`).
+		case scanningMockWorldForErased
+		/// Folding the types whose configuration takes the `Sendable` form over a mock root's world
+		/// (`TypeFactsSendableConfigurations`): each declaration of the world, and each (declaration, context) state folded.
+		case foldingMockSendableConfigurations
+		/// Finding whether a `@Sendable` function of a mock root's world captures a wrapper that is not `Sendable`
+		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`
+		/// asks it): each declaration the check scans, and each variant it visits.
+		case findingMockSendableCapture
+		/// Promoting a mock root's received dependencies and checking its promoted scope
+		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
+		/// order of the promoted children, the forwarded-property check, the cycle check, the hand-written mocks' parameters,
+		/// `MockRootTreeChecks` and `canHoldUnpassableCycleLabel(inTreeRootedAt:countingWorkAs:)`), and each construction
+		/// its access check collects. The walks memoized across mock roots (the received properties, the children that
+		/// require one another, the promoted scopes' hidden receives) are not counted.
+		case promotingMockRoot
+		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
+		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
+		case judgingSeamTierOmissionsFromPlaces
+		/// A seam's own tree whose omissions the walk judges, since the graph's form cannot yet: one for each tree, by why
+		/// (`SeamTierOmissionsFromPlaces.Fallback`). A level a cycle parameter is reached at along several routes.
+		case judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
+		/// parameter.
+		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
+		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
+		/// cannot read.
+		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
@@ -156,7 +218,7 @@ public struct GenerationWork: Sendable {
 		/// for each generator, from its children's: each child, each form a child's set holds, and each child asked whether
 		/// it receives one of the generator's optional forms.
 		case readingFormsWhereAvailable
-		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:)`):
+		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:among:in:)`):
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
@@ -164,6 +226,10 @@ public struct GenerationWork: Sendable {
 		/// runs: each entry written, the required receives' sets beneath each declaration of the shared graph and within
 		/// its subtree. The shared graph's declarations decide it, never the worlds that reach them.
 		case foldingMockRootPinColumns
+		/// Folding the mock worlds' columns once per module (`MockWorldsSharedColumns`), where the module builds the mock
+		/// worlds' graph (`MockWorldsGraph`): each declaration of the shared graph, once. The shared graph's declarations
+		/// decide it, never the worlds that reach them.
+		case foldingMockWorldColumns
 		/// Finding what a mock world pins (`TypeFactsMockRootPins`) over its top graph, where the mock worlds' pre-pass runs:
 		/// each node each walk visits, a frontier standing for its shared subtree with the sets its pin column holds.
 		case findingMockRootPins
@@ -172,6 +238,12 @@ public struct GenerationWork: Sendable {
 		/// and names every row beneath the homes it calls, so the work grows with the mock roots times those rows, and is
 		/// counted so that the change that stops it can show the work gone.
 		case claimingNamesBeneathHomes
+		/// Collecting what a laid-out mock root's file imports (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`):
+		/// each declaration of its world's top graph and each row its file spells, never a row beneath a home it calls.
+		case collectingImportsOfLaidOutRoots
+		/// Collecting what the files that host homes import for them (`MockWorldsSharing.importsOfHostedRows(_:homes:)`):
+		/// each row a home's text spells, once per home that spells it.
+		case collectingImportsOfHostedRows
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
@@ -191,6 +263,58 @@ public struct GenerationWork: Sendable {
 		/// (`PromotionRecordFacts`): each property and fill each record's lists hold and each child it reads, for every
 		/// record of the map.
 		case foldingPromotionRecordFacts
+		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
+		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
+		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
+		/// every member above and by the labels declared above, places and states were one per path.
+		case walkingCycleFunctionBodies
+		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
+		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
+		/// elements as the declarations squared, which no generation read.
+		case holdingWorldFacts
+		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
+		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
+		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen
+		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
+		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
+		case hashingWorldValues
+		/// Folding the module's `Sendable` configuration names over its mock worlds
+		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
+		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
+		/// module.
+		case foldingMockWorldsSendableNames
+		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
+		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
+		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
+		case foldingPlanCaptures
+		/// Folding what the fold of received properties reads of every scope it may meet (`FulfillmentFold`'s
+		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
+		/// promotion's validation the map does not hold.
+		case foldingReceivedCycleFacts
+		/// Asking a mock root's world a question of its promotion its scopes leave to it
+		/// (`MockRootTreeChecks.asksWorldForSendableCaptures`, `asksWorldForCycleLabels`): each question asked, one per
+		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
+		case askingMockRootWorld
+		/// Expanding the mock worlds' rows for the module's pass of rows (`MockWorldsExpandedRows`): each row expanded, its
+		/// children its callees' records placed. A row expanded per world that reaches it, as each world's own expansion did,
+		/// would grow with the worlds times the rows each reaches.
+		case expandingPrelayRows
+		/// Expanding the rows a clean world's walk takes (`FrontierRowRecords`): each row the world expands again with its own
+		/// names because its expansion, or a callee's beneath it, reads them, where every other row is the module's
+		/// (`MockWorldsExpandedRows`). Each row expanded per world that reaches it would grow with the worlds times the rows.
+		case expandingCleanWorldRows
+		/// Each word the bindings and rebound members of a world's declarations hide in the fold of the receives only if
+		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): the fold holds each label's
+		/// folded receives in one range of columns, and a binding hides its label's range, one word per 64 of the label's
+		/// receives, so none where no receive only if available shares the binding's label. Hiding every property the module
+		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
+		/// of the label, with the bindings times the types whose receives share it.
+		case hidingOnlyIfAvailableReceives
+		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
+		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
+		/// member of a cycle again only once a member it builds grew.
+		case foldingMockRootWorldAnswers
 	}
 
 	/// The step that did the work.

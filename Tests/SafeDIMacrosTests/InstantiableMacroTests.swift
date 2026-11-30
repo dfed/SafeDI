@@ -10535,7 +10535,7 @@ import Testing
 				""",
 				diagnostics: [
 					DiagnosticSpec(
-						message: "`[some Service]` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `[any Service]`, which takes the same values.",
+						message: "`[some Service]` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `[any Service]`, which takes every value `[some Service]` takes.",
 						line: 3,
 						column: 46,
 						severity: .error,
@@ -10550,6 +10550,178 @@ import Testing
 				    public static func instantiate(services: [any Service]) -> Consumer { fatalError() }
 				}
 				""",
+			)
+		}
+
+		@Test
+		func extension_fixit_spellsParameterTypeWithAny_whenInstantiateDependencyParameterNamesOpaqueTypeInsideOptional() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(service: (some Service)?) -> Consumer { fatalError() }
+				}
+				""",
+				expandedSource: """
+				extension Consumer: Instantiable {
+				    public static func instantiate(service: (some Service)?) -> Consumer { fatalError() }
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "`(some Service)?` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `(any Service)?`, which takes the same values.",
+						line: 3,
+						column: 45,
+						severity: .error,
+						fixIts: [FixItSpec(message: "Replace `(some Service)?` with `(any Service)?`")],
+					),
+				],
+				macros: instantiableTestMacros,
+				applyFixIts: ["Replace `(some Service)?` with `(any Service)?`"],
+				fixedSource: """
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(service: (any Service)?) -> Consumer { fatalError() }
+				}
+				""",
+			)
+		}
+
+		@Test
+		func extension_fixit_spellsParameterTypeWithAny_whenInstantiateDependencyParameterNamesOpaqueTypeAsDictionaryValue() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(map: [String: some Service]) -> Consumer { fatalError() }
+				}
+				""",
+				expandedSource: """
+				extension Consumer: Instantiable {
+				    public static func instantiate(map: [String: some Service]) -> Consumer { fatalError() }
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "`[String: some Service]` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `[String: any Service]`, which takes every value `[String: some Service]` takes.",
+						line: 3,
+						column: 41,
+						severity: .error,
+						fixIts: [FixItSpec(message: "Replace `[String: some Service]` with `[String: any Service]`")],
+					),
+				],
+				macros: instantiableTestMacros,
+				applyFixIts: ["Replace `[String: some Service]` with `[String: any Service]`"],
+				fixedSource: """
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(map: [String: any Service]) -> Consumer { fatalError() }
+				}
+				""",
+			)
+		}
+
+		@Test
+		func extension_offersNoFixIt_whenInstantiateDependencyParameterNamesOpaqueTypeAsGenericArgument() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(box: Box<some Service>) -> Consumer { fatalError() }
+				}
+				""",
+				expandedSource: """
+				extension Consumer: Instantiable {
+				    public static func instantiate(box: Box<some Service>) -> Consumer { fatalError() }
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "`Box<some Service>` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write the type each `some` stands for in its place: there, `any` can name a type that takes none of the values `Box<some Service>` takes.",
+						line: 3,
+						column: 41,
+						severity: .error,
+					),
+				],
+				macros: instantiableTestMacros,
+			)
+		}
+
+		@Test
+		func extension_offersNoFixIt_whenInstantiateDependencyParameterNamesOpaqueTypeAsDictionaryKey() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(map: [some Service: Int]) -> Consumer { fatalError() }
+				}
+				""",
+				expandedSource: """
+				extension Consumer: Instantiable {
+				    public static func instantiate(map: [some Service: Int]) -> Consumer { fatalError() }
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "`[some Service: Int]` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write the type each `some` stands for in its place: there, `any` can name a type that takes none of the values `[some Service: Int]` takes.",
+						line: 3,
+						column: 41,
+						severity: .error,
+					),
+				],
+				macros: instantiableTestMacros,
+			)
+		}
+
+		@Test
+		func extension_offersNoFixIt_whenInstantiateDependencyParameterNamesOpaqueTypeAsMetatypeBase() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(type: (some Service).Type) -> Consumer { fatalError() }
+				}
+				""",
+				expandedSource: """
+				extension Consumer: Instantiable {
+				    public static func instantiate(type: (some Service).Type) -> Consumer { fatalError() }
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "`(some Service).Type` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write the type each `some` stands for in its place: there, `any` can name a type that takes none of the values `(some Service).Type` takes.",
+						line: 3,
+						column: 42,
+						severity: .error,
+					),
+				],
+				macros: instantiableTestMacros,
+			)
+		}
+
+		@Test
+		func extension_offersNoFixIt_whenInstantiateDependencyParameterNamesOpaqueTypeInsideConstraintOfOpaqueType() {
+			assertMacroExpansion(
+				"""
+				@Instantiable
+				extension Consumer: Instantiable {
+				    public static func instantiate(items: some Collection<some Service>) -> Consumer { fatalError() }
+				}
+				""",
+				expandedSource: """
+				extension Consumer: Instantiable {
+				    public static func instantiate(items: some Collection<some Service>) -> Consumer { fatalError() }
+				}
+				""",
+				diagnostics: [
+					DiagnosticSpec(
+						message: "`some Collection<some Service>` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write the type each `some` stands for in its place: there, `any` can name a type that takes none of the values `some Collection<some Service>` takes.",
+						line: 3,
+						column: 43,
+						severity: .error,
+					),
+				],
+				macros: instantiableTestMacros,
 			)
 		}
 

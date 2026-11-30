@@ -583,6 +583,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
+	observers.append { generate in
+		try await MockFileImportsChecks.checking(handingOn: MockFileImportsObservation.observer) {
+			try await generate()
+		}
+	}
 	// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
 	// (`TypeFactsReceivedValueSuppliesChecks`).
 	observers.append { generate in
@@ -640,9 +646,16 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
 	observers.append { generate in
-		try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
+		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
+		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+			try await generate()
+		}
+	}
+	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk, and answer alike
+	// reading a mock scope map’s facts folded once (`FulfillmentFoldChecks`).
+	observers.append { generate in
+		try await FulfillmentFoldChecks.comparing {
 			try await generate()
 		}
 	}

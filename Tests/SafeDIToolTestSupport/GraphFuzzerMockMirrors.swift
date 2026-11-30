@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 
 // MARK: - Properties and types as a fixture spells them
 
@@ -311,6 +312,43 @@ struct GraphFuzzerMockMirrorModel {
 		case received(onlyIfAvailable: Bool)
 		case aliased(fulfillingProperty: GraphFuzzerMirrorProperty, onlyIfAvailable: Bool)
 		case forwarded
+	}
+
+	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives, as the wrapper
+	/// or as its instance: a cycle is a type that builds itself again through the types its instantiated dependencies
+	/// build, an erased instantiator's built type read as the type that fulfills it.
+	var lazyInstanceTypeNamesReadInBuilderCycles: Set<String> {
+		func typeName(fulfilling builtType: String) -> String? {
+			types[builtType] != nil ? builtType : typeOrder.first { types[$0]?.additionalTypes.contains(builtType) == true }
+		}
+		var builtTypeNames = [String: [String]]()
+		for name in typeOrder {
+			builtTypeNames[name] = (types[name]?.dependencies ?? []).compactMap { dependency in
+				guard case let .instantiated(fulfilledByType, _) = dependency.source else { return nil }
+				return typeName(fulfilling: fulfilledByType ?? GraphFuzzerMirrorTypes.instantiatedType(of: dependency.property.type))
+			}
+		}
+		func buildsItselfAgain(_ name: String) -> Bool {
+			var visited = Set<String>()
+			var pending = builtTypeNames[name] ?? []
+			while let next = pending.popLast() {
+				guard next != name else { return true }
+				guard visited.insert(next).inserted else { continue }
+				pending.append(contentsOf: builtTypeNames[next] ?? [])
+			}
+			return false
+		}
+		let lazyInstanceTypeNames = Set(types.values.flatMap(\.dependencies).compactMap(\.property.lazilyInstantiatedInstance?.type))
+		var typeNamesReadInCycles = Set<String>()
+		for name in typeOrder where buildsItselfAgain(name) {
+			for dependency in types[name]?.dependencies ?? [] {
+				let instanceType = dependency.property.lazilyInstantiatedInstance?.type ?? dependency.property.unwrapped.type
+				if case .received = dependency.source, lazyInstanceTypeNames.contains(instanceType) {
+					typeNamesReadInCycles.insert(instanceType)
+				}
+			}
+		}
+		return typeNamesReadInCycles
 	}
 
 	struct Dependency: Equatable {
@@ -1690,6 +1728,17 @@ struct GraphFuzzerValueOraclePlan {
 		self.storingFixture = storingFixture ?? GraphFuzzerGenerator.fixture(forSeed: fixture.seed, storingEveryParameter: true)
 		rootTypeNames = model.typeOrder.filter { model.types[$0]?.isRoot == true }
 		actorTypeNames = model.actorTypeNames
+		creationOrderScope = DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: model.types.mapValues { type in
+			Set(type.dependencies.filter { dependency in
+				switch dependency.source {
+				case .received, .aliased:
+					true
+				case .instantiated, .forwarded:
+					false
+				}
+			}.map(\.property.label))
+		})
+		lazyInstanceTypeNamesReadInBuilderCycles = model.lazyInstanceTypeNamesReadInBuilderCycles
 		let mockFileSuffix = "+SafeDIMock.swift"
 		var mirrors = [GraphFuzzerMockMirror]()
 		var skips = [(typeName: String, skip: GraphFuzzerMirrorSkip)]()
@@ -1867,6 +1916,13 @@ struct GraphFuzzerValueOraclePlan {
 	/// (`GraphFuzzerMirrorSkip.twoFormsOfOneLabel`), and must pass `nil` to the one `PinLeaf` a required receive pins, as
 	/// production does, and the other the `PinToken` it builds. `nil` in every other graph.
 	let pinnedPlacePair: DifferentialValueProbePair?
+	/// The instances whose creation order the value graph judges: what each mocked type's own subtree builds
+	/// (`DifferentialValueCreationOrderScope`), the received and renamed properties of each of the graph's types left out.
+	let creationOrderScope: DifferentialValueCreationOrderScope
+	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives, as the wrapper
+	/// or as its instance, whose instances the comparison of the records' mocks with the tree's leaves out of the creation
+	/// order (`DifferentialValueCreationOrderScope.typeNamesLeftOut`, numbered difference 49).
+	let lazyInstanceTypeNamesReadInBuilderCycles: Set<String>
 
 	/// In a graph that draws a type built again through a second lazy cycle (`addingTypeBuiltAgainThroughSecondLazyCycle`),
 	/// what the draw drew of `NestRoot`'s tree, read from the graph's source. `nil` in every other graph.
@@ -2269,6 +2325,36 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// The claims of each `mock()` that calls homes, by the mocked type's spelling, that the corpus run recorded
+	/// (`MockHomeClaimsObservation`), which put its homes back for R6 (`GraphFuzzerRestoredHomes`).
+	var drawnHomeClaims: [String: MockHomeClaims] = [:]
+	/// The same claims of the value-oracle run.
+	var valueOracleHomeClaims: [String: MockHomeClaims] = [:]
+
+	/// The tool's outcome over the same fixture with every mock built by the tree, run only where mock roots are laid out
+	/// from node records (`NodeRecordsChecks.laysOutMockRoots`), or `nil`.
+	var treeOutcome: GraphFuzzerToolOutcome?
+
+	/// The graph that compares the mocks laid out from node records (the feature) with the tree's mocks of the same
+	/// fixture (the known right), which are 2.4.4's, by each of the value graph's mock expressions, judging every
+	/// instance's creation order: `nil` unless both outcomes are accepted and their mock files differ, since equal files
+	/// build equal values in one order.
+	var mockOrderGraph: DifferentialValueGraph? {
+		guard case let .accepted(recordsFiles, _) = outcome, case let .accepted(treeFiles, _)? = treeOutcome else { return nil }
+		func mockFiles(_ files: [String: String]) -> [String: String] {
+			files.filter { $0.key.hasSuffix("+SafeDIMock.swift") }
+		}
+		guard mockFiles(recordsFiles) != mockFiles(treeFiles), let pairs = valueGraph?.probes else { return nil }
+		let fixture = plan.valueOracleFixture(storingEveryParameter: true)
+		return DifferentialValueGraph(
+			name: "seed \(plan.fixture.seed), mocks laid out from node records against the tree's",
+			feature: DifferentialValuePath(fixture: fixture, generatedFiles: recordsFiles),
+			knownRight: DifferentialValuePath(fixture: fixture, generatedFiles: treeFiles),
+			probes: pairs,
+			samples: plan.forwardedPropertiesSamples,
+			creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: plan.lazyInstanceTypeNamesReadInBuilderCycles),
+		)
+	}
 
 	/// The graph the comparator compares: the value-oracle fixture drawn storing every parameter, with what the tool
 	/// generated for it, and the plan's pairs followed by the override oracle's, or `nil` when the tool did not accept the
@@ -2280,6 +2366,7 @@ struct GraphFuzzerValueOracleRun {
 			path: DifferentialValuePath(fixture: plan.valueOracleFixture(storingEveryParameter: true), generatedFiles: generatedFiles),
 			probePairs: plan.probePairs + overrideProbes.map(\.pair) + everyDepthOverrideProbes.map(\.pair) + leafOverrideProbes.map(\.pair),
 			samples: plan.forwardedPropertiesSamples,
+			creationOrderScope: plan.creationOrderScope,
 		)
 	}
 
@@ -2309,9 +2396,9 @@ struct GraphFuzzerValueOracleRun {
 	/// `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them, or not at all (R6): the oracle would judge
 	/// other code than the corpus's.
 	var drawnMockFileNamesChanged: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = plan.drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != plan.drawnMockFiles[fileName] }
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
 			return GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) != GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
 	}
@@ -2320,12 +2407,24 @@ struct GraphFuzzerValueOracleRun {
 	/// as `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them: the files R6's allowance passes, which the
 	/// corpus pins by count so that the allowance stays visible when a generator change widens it.
 	var drawnMockFileNamesMatchingOnlyAfterNormalization: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = plan.drawnMockFiles[fileName] else { return false }
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
 			return valueOracleFile != drawnFile
 				&& GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
+	}
+
+	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
+	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
+	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
+		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
+		return (
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+		)
 	}
 }
 

@@ -23,9 +23,11 @@
 /// follows what each call hands its callee (`TypeFactsWorld.sources(ofCall:of:)`), which no record reads.
 ///
 /// An edge that opens a `@Sendable` function (`TypeFactsEdge.opens`) builds its child inside that function, so every
-/// read of the child's tree that a declaration above the child answers is made from outside the function: a capture
-/// where that declaration is an `Instantiator`, an `ErasedInstantiator` or a `LazilyInstantiated`, read as itself or as
-/// its instance, a parameter of a seam's own root included (`rootNonSendableWrapperLabels`), which its generated
+/// read of the child's tree that a declaration above the child answers is made from outside the function. A call of a
+/// seam's generated initializer hands each parameter the seam defers `@Sendable` to a `@Sendable` closure, which
+/// captures what the call passes, as the tree's capture walk reads it, so the call's read of such a label is one too. A
+/// capture is a read of either kind where that declaration is an `Instantiator`, an `ErasedInstantiator` or a
+/// `LazilyInstantiated`, read as itself or as its instance, a parameter of a seam's own root included (`rootNonSendableWrapperLabels`), which its generated
 /// initializer declares outside every function. A read a declaration inside the function answers is none of the call's
 /// sources. A read of any channel counts, but for a read only if available of the declaration still being built around
 /// the call, which is passed `nil` and captures nothing (`isPassedNil`).
@@ -47,9 +49,17 @@
 /// (`lazilyInstantiatedInstanceProperties(readBy:)`), which a call that closes a cycle passes its function's parameters;
 /// a record reads its own type's from its key instead (`NodeRecords.lazilyInstantiatedInstanceProperties(of:variant:in:)`).
 ///
+/// The same walk finds whether a seam call drops a value its world holds (`seamCallOmitsProvidedValue`), which the tree
+/// reports as an error too (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`): a read of a parameter the
+/// tier the call reaches omits, or no tier takes, which the call's leaf declares a receive only if available, that a
+/// declaration of the world or what the root is handed answers, but for a read passed `nil` (`isPassedNil`). A value a
+/// function a lazy cycle closes on takes as a parameter, which the tree judges per call of the function, is none here:
+/// node records refuse such a world (`NodeRecordRefusal.cycleTakesParameters`).
+///
 /// Memory: a set per variant, each empty unless the variant's tree reads a wrapper's instance, for as long as the records
 /// are made, and the declaration that answers each read, one ID per key of every variant, while the walk runs; none in a
-/// world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable` function.
+/// world that declares no lazily instantiated property, whose root is handed none, that opens no `@Sendable` function,
+/// and that holds no seam call that defers a parameter `@Sendable` or omits one.
 struct DeclarationsAnsweringReads: Sendable {
 	/// A declaration a receive resolves to, as `ScopeGenerator.nonSendableWrapperCaptures` looks it up: the property, and
 	/// the by-value property with which a receive reads its instance where it is a lazy wrapper that offers one.
@@ -78,44 +88,68 @@ struct DeclarationsAnsweringReads: Sendable {
 	///   - world: A root's world: a production root's, a seam's own, or a mock root's.
 	///   - rootNonSendableWrapperLabels: The labels of what the root is handed in an `Instantiator`, an
 	///     `ErasedInstantiator` or a `LazilyInstantiated`. Empty unless the root is a seam's own.
+	///   - rootParameterLabels: The labels of everything the root is handed: a seam's own root's parameters. Empty unless
+	///     the root is a seam's own.
 	///   - mockRoot: What a mock root's `mock()` binds above its tree; `nil` unless the root is a mock root, whose reads
 	///     then resolve by label and type, as its tree resolves them: each receive beneath a call reads the first
 	///     declaration of its label, in the order the tree looks declarations up, that provides its form, and itself,
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
-	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], mockRoot: MockRoot? = nil) {
-		// A world that declares no lazily instantiated property, whose root is handed none, and that opens no `@Sendable`
-		// function reads no wrapper's instance and captures nothing.
+	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a lazily
+	///     instantiated property or a `@Sendable` function, and each variant it visits; `nil` where it counts none.
+	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+		// A world that declares no lazily instantiated property, whose root is handed none, that opens no `@Sendable`
+		// function, and whose seam calls defer no parameter `@Sendable` and omit none reads no wrapper's instance, captures
+		// nothing and omits nothing.
+		var declarationsScanned = 0
 		guard !rootLazilyInstantiatedInstanceProperties.isEmpty || (0..<Int32(world.declarationCount)).contains(where: { declaration in
-			!world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
+			declarationsScanned += 1
+			return !world.scope(of: declaration).declaredLazilyInstantiatedInstanceProperties.isEmpty
 				|| world.edgeFacts(from: declaration).contains { Self.opensSendableFunction($0) }
+				|| !Self.sendableDeferredLabels(of: declaration, in: world).isEmpty
+				|| !Self.omittedLabels(of: declaration, in: world).isEmpty
 		}) else {
+			GenerationWork.record(declarationsScanned, by: step)
 			sendableFunctionCapturesWrapper = false
+			seamCallOmitsProvidedValue = false
 			lazilyInstantiatedInstancePropertiesByVariant = []
 			return
 		}
+		var variantsVisited = 0
+		defer { GenerationWork.record(declarationsScanned + variantsVisited, by: step) }
 		var lazilyInstantiatedInstancePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		// The root's own body reads what it is handed.
 		lazilyInstantiatedInstancePropertiesByVariant[Int(world.rootVariant)] = rootLazilyInstantiatedInstanceProperties
 		var sendableFunctionCapturesWrapper = false
+		var seamCallOmitsProvidedValue = false
 		let receiveTypes = mockRoot == nil ? [] : Self.receiveTypesReadFromAbove(in: world)
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot?.wrapperParameters ?? [], by: \.property.label)
 		let root = world.rootDeclaration
 		// The declarations each declaration that answers a read makes, by label, built once each.
 		var declarationsByDeclaration = [DeclarationID: [String: [Declaration]]]()
-		// For each variant reached, the declaration that answers each of its reads, -1 where none does. No node is above
-		// the root, so what the root is handed answers what its tree reads.
+		// What each declaration's variants rebind at the top of their builder functions as members of loops of builders, every
+		// variant's: a node two parents' loops make different members of again rebinds each parent's set in its own variant.
+		var reboundPropertiesByDeclaration = [[Property]](repeating: [], count: world.declarationCount)
+		for variant in 0..<Int32(world.variantCount) where !world.madeAgain(of: variant).isEmpty {
+			reboundPropertiesByDeclaration[Int(world.declaration(of: variant))].append(contentsOf: world.madeAgainProperties(of: variant))
+		}
+		// For each variant reached, the declaration that answers each of its reads, -1 where none does, and
+		// `rootParameter` where what the root is handed does: no node is above the root, so what the root is handed answers
+		// what its tree reads, and a read of any other label is answered by nothing.
 		var answeringDeclarations = [[DeclarationID]?](repeating: nil, count: world.variantCount)
-		answeringDeclarations[Int(world.rootVariant)] = [DeclarationID](repeating: -1, count: world.reads(of: root).count)
+		answeringDeclarations[Int(world.rootVariant)] = world.reads(of: root).map { rootParameterLabels.contains(world.text(ofLabel: world.read($0).label)) ? Self.rootParameter : -1 }
 		// Each variant's caller, the first call a walk from the root meets, -1 for the root.
 		var callerByVariant = [VariantID](repeating: -1, count: world.variantCount)
 		// A stack, since a tree can be as deep as the module has types.
 		var stack: [VariantID] = [world.rootVariant]
 		while let caller = stack.popLast() {
+			variantsVisited += 1
 			let callerAnsweringDeclarations = answeringDeclarations[Int(caller)] ?? []
 			let edgeFacts = world.edgeFacts(from: world.declaration(of: caller))
 			for (edgeIndex, callee) in world.calls(of: caller).enumerated() {
 				let opensSendableFunction = Self.opensSendableFunction(edgeFacts[edgeFacts.startIndex + edgeIndex])
 				let calleeReads = world.reads(of: world.declaration(of: callee))
+				let sendableDeferredLabels = Self.sendableDeferredLabels(of: world.declaration(of: callee), in: world)
+				let omittedLabels = Self.omittedLabels(of: world.declaration(of: callee), in: world)
 				var calleeAnsweringDeclarations = [DeclarationID]()
 				for source in world.sources(ofCall: edgeIndex, of: caller).prefix(calleeReads.count) {
 					let answeringDeclaration: DeclarationID = switch source.kind {
@@ -160,7 +194,15 @@ struct DeclarationsAnsweringReads: Sendable {
 							lazilyInstantiatedInstancePropertiesByVariant[Int(callee)].insert(property)
 						}
 					}
-					guard opensSendableFunction else { continue }
+					if omittedLabels.contains(label) {
+						let isAnswered = if answeringDeclaration >= 0 {
+							!Self.isPassedNil(read.channel, of: label, answeredBy: answeringDeclaration, aboveCallOf: callee, by: caller, callerByVariant: callerByVariant, in: world)
+						} else {
+							answeringDeclaration == Self.rootParameter
+						}
+						seamCallOmitsProvidedValue = seamCallOmitsProvidedValue || isAnswered
+					}
+					guard opensSendableFunction || sendableDeferredLabels.contains(label) else { continue }
 					let readsNonSendableWrapper: Bool
 					if let mockRoot {
 						// The root's declarations of the label replace what `mock()` declares above the tree, as any scope's
@@ -181,8 +223,12 @@ struct DeclarationsAnsweringReads: Sendable {
 							readsNonSendableWrapper = (receiveTypes[Int(callee)][read.label] ?? []).contains { Self.readsNonSendableWrapper(receiving: Property(label: label, typeDescription: $0), among: declarations) }
 						}
 					} else if answeringDeclaration >= 0 {
+						// A member of a loop of builders answers a read of a label it makes again at the top of its builder
+						// function with the wrapper it rebinds, which its own scope does not declare (`TypeFactsWorld.madeAgain(of:)`).
 						readsNonSendableWrapper = world.scope(of: answeringDeclaration).sortedDeclaredPropertyForms.contains { declared in
 							declared.property.label == label && Self.isNonSendableWrapper(declared.property)
+						} || reboundPropertiesByDeclaration[Int(answeringDeclaration)].contains { rebound in
+							rebound.label == label && Self.isNonSendableWrapper(rebound)
 						}
 					} else {
 						readsNonSendableWrapper = rootNonSendableWrapperLabels.contains(label)
@@ -194,6 +240,7 @@ struct DeclarationsAnsweringReads: Sendable {
 			}
 		}
 		self.sendableFunctionCapturesWrapper = sendableFunctionCapturesWrapper
+		self.seamCallOmitsProvidedValue = seamCallOmitsProvidedValue
 		self.lazilyInstantiatedInstancePropertiesByVariant = lazilyInstantiatedInstancePropertiesByVariant
 	}
 
@@ -207,9 +254,16 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// Whether a `@Sendable` function of the world reads, from outside it, a wrapper that is not `Sendable`.
 	let sendableFunctionCapturesWrapper: Bool
 
+	/// Whether a seam call of the world passes `nil` for a parameter its tier omits, or no tier takes, where the world
+	/// holds a value for it.
+	let seamCallOmitsProvidedValue: Bool
+
 	/// By variant; empty in a world that declares no lazily instantiated property, whose root is handed none, and that
 	/// opens no `@Sendable` function.
 	private let lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]
+
+	/// The answer of a read that what the root is handed answers: a seam's own root's parameter.
+	private static let rootParameter: DeclarationID = -2
 
 	/// Whether every read of `label` through `channel` that `callee`'s tree makes is passed `nil` where `answeringDeclaration`,
 	/// the scope that declares the label, answers it: a read only if available (`optional`, `optionalValue`) of the
@@ -234,7 +288,7 @@ struct DeclarationsAnsweringReads: Sendable {
 		aboveCallOf callee: VariantID,
 		by caller: VariantID,
 		callerByVariant: [VariantID],
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources,
 	) -> Bool {
 		switch channel {
 		case .optional, .optionalValue:
@@ -285,7 +339,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	}
 
 	/// Whether `property` is a wrapper that is not `Sendable`, read as itself or through its instance.
-	private static func isNonSendableWrapper(_ property: Property) -> Bool {
+	static func isNonSendableWrapper(_ property: Property) -> Bool {
 		!property.asUnwrappedProperty.propertyType.isConstant && !property.asUnwrappedProperty.propertyType.isSendable
 	}
 
@@ -293,7 +347,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a receive up among them (`ScopeGenerator.nonSendableWrapperCaptures`): what its type forwards, what a mock root
 	/// cannot build, then its children in the order it builds them (`TypeFactsEdge.buildPosition`), each with the instance
 	/// it offers (`Dependency.lazilyInstantiatedInstanceProperty`, and an alias's of its declared binding).
-	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordSources) -> [String: [Declaration]] {
+	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [String: [Declaration]] {
 		let scope = world.scope(of: declaration)
 		var declarations = [String: [Declaration]]()
 		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {
@@ -317,7 +371,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// type's (`ownReceiveTypes(of:in:)`), and each callee's whose read of the label the call passes through, never one
 	/// the call binds. Folded by a worklist over the calls into each variant, which may close cycles: a variant is queued
 	/// again only when its types grow, so the fold costs the calls times the types of a label.
-	private static func receiveTypesReadFromAbove(in world: some NodeRecordSources) -> [[WorldLabelID: Set<TypeDescription>]] {
+	private static func receiveTypesReadFromAbove(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [[WorldLabelID: Set<TypeDescription>]] {
 		var types = [[WorldLabelID: Set<TypeDescription>]](repeating: [:], count: world.variantCount)
 		var callsInto = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: world.variantCount)
 		var ownTypesByDeclaration = [DeclarationID: [WorldLabelID: Set<TypeDescription>]]()
@@ -357,7 +411,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// The types in which `declaration`'s own type receives each label it reads from above, as the graph reads them
 	/// (`TypeFactsGraph.ownReads`): a node's received dependencies, the fulfilling property of each alias of a label its
 	/// type creates no property of, and what the fills of its calls receive; an alias's fulfilling property; a hole's none.
-	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordSources) -> [WorldLabelID: Set<TypeDescription>] {
+	private static func ownReceiveTypes(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [WorldLabelID: Set<TypeDescription>] {
 		var labelIDs = [String: WorldLabelID]()
 		for readID in world.reads(of: declaration) {
 			let label = world.read(readID).label
@@ -399,12 +453,19 @@ struct DeclarationsAnsweringReads: Sendable {
 		return types
 	}
 
+	/// The labels of the parameters the tier `declaration` calls of a seam omits, or no tier of it takes; empty where it
+	/// calls no seam.
+	private static func omittedLabels(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Set<String> {
+		guard let seamCall = world.scope(of: declaration).seamCall else { return [] }
+		return Set((seamCall.omittedParameters + seamCall.noTierParameters).map(\.property.label))
+	}
+
+	/// The labels of the parameters the seam `declaration` calls defers `@Sendable`; empty where it calls none.
+	private static func sendableDeferredLabels(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Set<String> {
+		Set(world.scope(of: declaration).seamCall?.parameters.filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label) ?? [])
+	}
+
 	private static func opensSendableFunction(_ edge: TypeFactsEdge) -> Bool {
-		switch edge.opens {
-		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
-			true
-		case .none, .instantiatorBuilder:
-			false
-		}
+		edge.opens.isSendable
 	}
 }

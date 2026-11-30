@@ -23,6 +23,13 @@ import Testing
 
 struct FixableInstantiableErrorTests {
 	@Test
+	func opaqueDependencyTypeInsideAnotherType_fixIt_namesNoReplacement_whenAnyCannotTakeTheOpaqueTypesValues() {
+		// The macro offers no fix-it for this error; every error has a fix-it message, which no fix-it shows.
+		let error = FixableInstantiableError.opaqueDependencyTypeInsideAnotherType(spelling: "Box<some Service>")
+		#expect(error.fixIt.message == "Write the type each `some` stands for")
+	}
+
+	@Test
 	func renameOfRename_fixIt_namesNoProperty_whenTheRenamesStartFromNoPropertyTheFixItCanName() {
 		// The macro offers a fix-it only for `renameStart`; every other remedy has this message, which no fix-it shows.
 		let error = FixableInstantiableError.renameOfRename(label: "y", sourceLabel: "x", remedy: .renamesFulfillOneAnother)

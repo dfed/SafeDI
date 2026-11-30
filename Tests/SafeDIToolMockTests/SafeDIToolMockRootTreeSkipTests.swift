@@ -256,6 +256,93 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenChildReceivesWhatMockedTypeForwards() async throws {
+		try await expectReport(of: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(id: String, row: Row) {
+			        self.id = id
+			        self.row = row
+			    }
+
+			    @Forwarded let id: String
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(id: String) {
+			        self.id = id
+			    }
+
+			    @Received let id: String
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenChildReceivesOnlyIfAvailableWhatMockedTypeForwards() async throws {
+		try await expectReport(of: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(id: String, row: Row) {
+			        self.id = id
+			        self.row = row
+			    }
+
+			    @Forwarded let id: String
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(id: String?) {
+			        self.id = id
+			    }
+
+			    @Received(onlyIfAvailable: true) let id: String?
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenChildReceivesInstanceOfLazyValueMockedTypeForwards() async throws {
+		try await expectReport(of: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(session: LazilyInstantiated<Session>, row: Row) {
+			        self.session = session
+			        self.row = row
+			    }
+
+			    @Forwarded let session: LazilyInstantiated<Session>
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+			"""
+			public final class Session {}
+			""",
+		])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_importsModuleOfFlatParameterDefault_whenRootIsLeftUnbuilt() async throws {
 		let modules = [
@@ -943,6 +1030,77 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesEveryRootUnbuilt_whenSharedSubtreesErasedInstantiatorForwardsTheBuiltTypesProperties() async throws {
+		// Two roots share `Shared`'s subtree, whose erased instantiator forwards what `LiveService` forwards: each root's
+		// decision reads it from the shared subtree's column (`MockWorldsSharedColumns`), which leaves both unbuilt.
+		let fixture = Self.screensSharingErasedInstantiator(fulfilledByType: "LiveService")
+		let (output, reports) = try await layingOutMockRoots(of: fixture, sharesMockWorlds: true)
+		#expect(reports == ["Screen0", "Screen1"].map { MockRootTreeSkipReport(root: $0, outcome: MockRootTreeSkipReport.leftUnbuilt) })
+		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false, sharesMockWorlds: true)
+		#expect(output.mockFiles == outputWithTrees.mockFiles)
+	}
+
+	@Test
+	mutating func mock_keepsEveryTreeToReportMismatch_whenSharedSubtreesErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
+		// As above, but the erased instantiator builds `NamedService`, which forwards a `String` it does not take: the
+		// shared subtree's column holds the mismatch, so each root keeps its tree, whose build reports it.
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Shared.swift"]):7:5: error: The first generic argument of `serviceBuilder: ErasedInstantiator<Void, any Service>` on `Shared` must be the @Forwarded properties of `NamedService`, which it builds. Declare it as `ErasedInstantiator<String, any Service>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await executeSafeDIToolTest(swiftFileContent: Self.screensSharingErasedInstantiator(fulfilledByType: "NamedService"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+						}
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockRootTreeSkipReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports == [MockRootTreeSkipReport(root: "Screen0", outcome: "erasedInstantiator")])
+	}
+
+	@Test
+	mutating func mock_keepsEveryTreeToReportMismatch_whenErasedInstantiatorBeneathFrontierDoesNotForwardTheBuiltTypesProperties() async {
+		// As above, but `Shared` reaches the erased instantiator through `Link`, so the frontier `Link`'s column holds the
+		// mismatch of a declaration beneath it.
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Link.swift"]):7:5: error: The first generic argument of `serviceBuilder: ErasedInstantiator<Void, any Service>` on `Link` must be the @Forwarded properties of `NamedService`, which it builds. Declare it as `ErasedInstantiator<String, any Service>`.
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await executeSafeDIToolTest(swiftFileContent: Self.screensSharingErasedInstantiator(fulfilledByType: "NamedService", throughLink: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+						}
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockRootTreeSkipReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports == [MockRootTreeSkipReport(root: "Screen0", outcome: "erasedInstantiator")])
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenMockedTypeReceivesValueOnlyIfAvailable() async throws {
 		try await expectTreeLeftUnbuilt(of: "Screen", in: [
 			"""
@@ -1087,19 +1245,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	/// The output of a run over `fixture` with every internal mock root node records accept laid out from them, and the
 	/// report of each mock root, in the order they arrive.
-	private mutating func layingOutMockRoots(of fixture: [String], leavesTreesUnbuilt: Bool = true) async throws -> (TestOutput, [MockRootTreeSkipReport]) {
-		try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+	private mutating func layingOutMockRoots(of fixture: [String], leavesTreesUnbuilt: Bool = true, sharesMockWorlds: Bool = false) async throws -> (TestOutput, [MockRootTreeSkipReport]) {
+		try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 	}
 
-	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
+	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
-				try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
-					try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await body(&filesToDelete)
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
+						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await body(&filesToDelete)
+						}
 					}
 				}
 			}
@@ -1110,6 +1270,67 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			reports.append(report)
 		}
 		return (output, reports)
+	}
+
+	/// Two mock roots, `Screen0` and `Screen1`, each instantiating `Shared`, which instantiates an `ErasedInstantiator<Void,
+	/// any Service>` fulfilled by `fulfilledByType`: `LiveService`, which forwards nothing, or `NamedService`, which forwards
+	/// a `String`.
+	/// Where `throughLink`, `Shared` instantiates a `Link` that holds the erased instantiator in its place.
+	private static func screensSharingErasedInstantiator(fulfilledByType: String, throughLink: Bool = false) -> [String] {
+		let screens = (0..<2).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen\(index): Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			"""
+		}
+		let holder = throughLink ? "Link" : "Shared"
+		let link = """
+		@Instantiable
+		public final class Shared: Instantiable {
+		    public init(link: Link) {
+		        self.link = link
+		    }
+
+		    @Instantiated let link: Link
+		}
+		"""
+		return screens + (throughLink ? [link] : []) + [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable
+			public final class \(holder): Instantiable {
+			    public init(serviceBuilder: ErasedInstantiator<Void, any Service>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "\(fulfilledByType)") let serviceBuilder: ErasedInstantiator<Void, any Service>
+			}
+			""",
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+			public final class LiveService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class NamedService: Service, Instantiable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    @Forwarded let name: String
+			}
+			""",
+		]
 	}
 
 	private static func ringType(named name: String, building builtName: String) -> String {
