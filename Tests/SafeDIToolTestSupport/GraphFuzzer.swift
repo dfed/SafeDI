@@ -17463,6 +17463,7 @@ enum GraphFuzzerOracle {
 				knownRight: DifferentialValuePath(fixture: storingFixture.withoutHoles, generatedFiles: visibleFiles),
 				probes: storingFixture.differentialValueProbes(generatedFiles: holeFiles),
 				samples: storingFixture.holeDrawForwardedPropertiesSamples + storingFixture.forwardedLabelAcrossSeamCallSamples,
+				creationOrderScope: holeFills(of: runs.fixture, holderTypeNames: nil).map { DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, holeFills: $0) },
 			))
 		}
 		// A base corpus graph whose mocks laid out from node records differ from the tree's.
@@ -17617,6 +17618,41 @@ enum GraphFuzzerOracle {
 
 	/// The value graph of a seam graph the tool accepts with its seams and without them: the seam build against its inline
 	/// build, each from the graph drawn storing every parameter, or `nil` for any other graph.
+	/// Where `fixture`'s holes are filled, for the creation order (`DifferentialValueHoleFills`), read from its files'
+	/// module markers, imports and declarations, or `nil` for a graph in one module; `holderTypeNames` as there.
+	static func holeFills(of fixture: GraphFuzzerFixture, holderTypeNames: Set<String>?) -> DifferentialValueHoleFills? {
+		var moduleByTypeName = [String: String]()
+		var importsByModule = [String: Set<String>]()
+		// The expression is this file's own.
+		let declaration = try! NSRegularExpression(pattern: #"^\s*(?:@\w+\s+)*(?:(?:public|package|internal|fileprivate|private|final|nonisolated)\s+)*(?:class|struct|actor|enum|protocol)\s+([A-Za-z_][A-Za-z0-9_]*)"#)
+		for content in fixture.swiftFileContent where content.hasPrefix(GraphFuzzerModule.marker) {
+			let firstLine = content.prefix { $0 != "\n" }.dropFirst(GraphFuzzerModule.marker.count)
+			let module = String(firstLine.prefix { $0 != "," })
+			var imports = importsByModule[module] ?? [module]
+			for line in content.split(separator: "\n") {
+				let text = String(line)
+				if text.hasPrefix("import ") {
+					imports.insert(String(text.dropFirst("import ".count)).trimmingCharacters(in: .whitespaces))
+				} else if let match = declaration.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), let range = Range(match.range(at: 1), in: text) {
+					moduleByTypeName[String(text[range])] = module
+				}
+			}
+			importsByModule[module] = imports
+		}
+		guard importsByModule.count > 1 else { return nil }
+		var modulesSeenByModule = [String: Set<String>]()
+		for module in importsByModule.keys {
+			var seen = Set<String>()
+			var pending = [module]
+			while let next = pending.popLast() {
+				guard seen.insert(next).inserted else { continue }
+				pending.append(contentsOf: importsByModule[next] ?? [])
+			}
+			modulesSeenByModule[module] = seen
+		}
+		return DifferentialValueHoleFills(moduleByTypeName: moduleByTypeName, modulesSeenByModule: modulesSeenByModule, holderTypeNames: holderTypeNames)
+	}
+
 	static func seamValueGraph(of runs: GraphFuzzerToolRuns) -> DifferentialValueGraph? {
 		guard case let .accepted(seamFiles, _) = runs.firstOutcome, case let .accepted(inlineFiles, _) = runs.inlineOutcome else { return nil }
 		let storingFixture = GraphFuzzerGenerator.fixture(forSeed: runs.fixture.seed, features: GraphFuzzerGeneratorFeature.features(drawnIn: runs.fixture), storingEveryParameter: true)
@@ -17628,6 +17664,7 @@ enum GraphFuzzerOracle {
 			samples: storingFixture.holeDrawForwardedPropertiesSamples + storingFixture.forwardedLabelAcrossSeamCallSamples,
 			exemptions: [],
 			judgesRetention: holdsHole(fixture: runs.fixture, generatedFiles: seamFiles),
+			creationOrderScope: holeFills(of: runs.fixture, holderTypeNames: nil).map { DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, holeFills: $0) },
 		)
 	}
 
@@ -17645,6 +17682,7 @@ enum GraphFuzzerOracle {
 				knownRight: graph.knownRight,
 				probes: storingFixture.differentialValueProbes(generatedFiles: generatedFiles),
 				samples: graph.samples,
+				creationOrderScope: graph.creationOrderScope,
 			))
 		}
 	}

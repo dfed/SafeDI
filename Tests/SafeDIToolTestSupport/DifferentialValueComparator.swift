@@ -244,9 +244,10 @@ struct DifferentialValueProbePair: Equatable {
 /// Two orders a mock may keep while 2.4.9's engine does not exist yet (`.claude/rules/fuzzer-value-oracles.md`). It can
 /// also leave out the instances of named types wherever they are, and judge every other instance.
 struct DifferentialValueCreationOrderScope: Equatable {
-	init(labelsNotBuiltByTypeName: [String: Set<String>]?, typeNamesLeftOut: Set<String> = []) {
+	init(labelsNotBuiltByTypeName: [String: Set<String>]?, typeNamesLeftOut: Set<String> = [], holeFills: DifferentialValueHoleFills? = nil) {
 		self.labelsNotBuiltByTypeName = labelsNotBuiltByTypeName
 		self.typeNamesLeftOut = typeNamesLeftOut
+		self.holeFills = holeFills
 	}
 
 	/// The labels of each class's received and renamed properties, by the class's type name as the describer prints it,
@@ -258,6 +259,30 @@ struct DifferentialValueCreationOrderScope: Equatable {
 	/// production does, instead of at the builder call, as the tree's mock does; every other pair keeps its order
 	/// (numbered difference 49).
 	let typeNamesLeftOut: Set<String>
+	/// The values that fill a hole, whose instances, with what they build, the order leaves out (`DifferentialValueHoleFills`),
+	/// or `nil` for a graph without holes.
+	let holeFills: DifferentialValueHoleFills?
+}
+
+/// Where a graph's holes are filled, for the creation order: an instance is a hole's fill where its type is declared in a
+/// module that the module declaring the nearest typed instance above it does not see. Generated code builds a fill once
+/// every value its builder is handed exists, after siblings production builds later: a seam's body builds the fill itself
+/// after its later siblings (A4), and a public mock builds the child whose subtree reaches the fill after its other
+/// children (A3), as 2.4.4 does. Both mirror production after the deletion (debt rows A3 and A4 of
+/// board/match-the-tree-debt.md); until then the order leaves out the instances that move with the fill.
+struct DifferentialValueHoleFills: Equatable {
+	/// The module that declares each type, by its name as the describer prints it.
+	let moduleByTypeName: [String: String]
+	/// The modules each module sees: itself and every module it imports, directly or not.
+	let modulesSeenByModule: [String: Set<String>]
+	/// The public mock types, whose child on the path to a fill moves with the fill, with everything beneath it; `nil` where
+	/// only the fill moves, as in a seam's body.
+	let holderTypeNames: Set<String>?
+
+	/// The module that declares the type the describer prints as `typeName`, read by its innermost name for a nested type.
+	func module(declaring typeName: String) -> String? {
+		moduleByTypeName[typeName] ?? typeName.split(separator: ".").last.flatMap { moduleByTypeName[String($0)] }
+	}
 }
 
 /// One graph of a batch: its two paths, the probes that describe what each builds, and the differences between them
@@ -2297,10 +2322,57 @@ private struct DescribedProbe {
 		return reached
 	}
 
+	/// The instances that move with a hole's fill (`DifferentialValueHoleFills`), with what they build.
+	func tokens(movingWith holeFills: DifferentialValueHoleFills) -> Set<String> {
+		var parents = [Int?](repeating: nil, count: lines.count)
+		for (index, childIndices) in children.enumerated() {
+			for child in childIndices {
+				parents[child] = index
+			}
+		}
+		var tops = Set<Int>()
+		var ancestorTokens = Set<String>()
+		for index in lines.indices where !lines[index].isSeen {
+			guard let module = holeFills.module(declaring: lines[index].typeName) else { continue }
+			var above = parents[index]
+			while let candidate = above, holeFills.module(declaring: lines[candidate].typeName) == nil {
+				above = parents[candidate]
+			}
+			guard let holder = above, let holderModule = holeFills.module(declaring: lines[holder].typeName), !(holeFills.modulesSeenByModule[holderModule] ?? [holderModule]).contains(module) else { continue }
+			var top = index
+			if let holderTypeNames = holeFills.holderTypeNames {
+				var path = index
+				while let parent = parents[path], !holderTypeNames.contains(lines[parent].typeName) {
+					path = parent
+				}
+				if parents[path] != nil {
+					top = path
+				}
+			} else {
+				// The seam body builds the fill after the later siblings of each instance above it that the seam's
+				// module builds, so each of those finishes after those siblings too.
+				var ancestor = above
+				while let candidate = ancestor, !(holeFills.module(declaring: lines[candidate].typeName).map { holeFills.modulesSeenByModule[$0] ?? [$0] } ?? []).contains(module) {
+					if let identity = lines[candidate].identity {
+						ancestorTokens.insert(identity)
+					}
+					ancestor = parents[candidate]
+				}
+			}
+			tops.insert(top)
+		}
+		return tokens(beneath: tops).union(ancestorTokens)
+	}
+
 	/// The instances of the types named `typeNames`, with what they build: every instance first described beneath one.
 	func tokens(ofTypesNamed typeNames: Set<String>) -> Set<String> {
+		tokens(beneath: Set(lines.indices.filter { typeNames.contains(lines[$0].typeName) }))
+	}
+
+	/// The instances first described at `indices` or beneath them.
+	private func tokens(beneath indices: Set<Int>) -> Set<String> {
 		var tokens = Set<String>()
-		var pending = lines.indices.filter { typeNames.contains(lines[$0].typeName) && !lines[$0].isSeen }
+		var pending = indices.filter { !lines[$0].isSeen }.sorted()
 		var visited = Set<Int>()
 		while let index = pending.popLast() {
 			guard !lines[index].isSeen, visited.insert(index).inserted else { continue }
@@ -2468,7 +2540,8 @@ private struct ProbeComparison {
 	private mutating func compareCreationOrder() {
 		let judged = creationOrderScope?.labelsNotBuiltByTypeName.map(knownRight.tokensBuilt(leavingOut:))
 		let typeNamesLeftOut = creationOrderScope?.typeNamesLeftOut ?? []
-		let tokensLeftOut = typeNamesLeftOut.isEmpty ? [] : knownRight.tokens(ofTypesNamed: typeNamesLeftOut)
+		let tokensLeftOut = (typeNamesLeftOut.isEmpty ? [] : knownRight.tokens(ofTypesNamed: typeNamesLeftOut))
+			.union(creationOrderScope?.holeFills.map(knownRight.tokens(movingWith:)) ?? [])
 		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) && judged?.contains($0) != false && !tokensLeftOut.contains($0) }
 		let paired = Set(featureOrder)
 		let knownRightOrder = knownRight.creationOrder.filter(paired.contains)
