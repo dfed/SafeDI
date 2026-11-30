@@ -29,7 +29,7 @@ extension MockWorldsSharing {
 		var isTaken = [Bool](repeating: false, count: rows.rows.count)
 		for (index, world) in worlds.enumerated() {
 			guard let names = world.names?.names else { continue }
-			let sharedWorld = shared.worlds[index]
+			let sharedWorld = shared.standInWorld(ofWorld: index)
 			var topGraph = sharedWorld.topGraph
 			topGraph.mockRootNames = names
 			let rowOfVariant = rows.rowOfVariantByWorld[index]
