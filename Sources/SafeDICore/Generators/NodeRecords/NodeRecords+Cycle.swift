@@ -70,7 +70,6 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `declaration` is built in a `@Sendable` function of its own.
 	/// Whether two variants of the world, of two declarations, build one concrete type.
 	static func variantsShareConcreteType(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		var declarationByConcreteType = [TypeDescription: DeclarationID]()
@@ -86,6 +85,7 @@ extension NodeRecords {
 		return false
 	}
 
+	/// Whether `declaration` is built in a `@Sendable` function of its own.
 	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
