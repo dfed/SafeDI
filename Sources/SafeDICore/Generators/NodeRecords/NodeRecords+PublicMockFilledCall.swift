@@ -122,6 +122,9 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// label; empty where the call has no such closure: the called mock takes overrides of its own, or the call cannot hand
 	/// each builder as a function a person could write (`overrideFillKeys`).
 	let overrideFillsByLabel: [String: OverrideFill]
+	/// The caller's declaration each fill's read of the caller's scope is handed, once per label, in label order: what the
+	/// root level functions read where the call is written, so the body builds each before the call.
+	let callerReadDeclarations: [Property]
 
 	/// A fill an override closure is handed a function over, as `ScopeGenerator.PublicMockOverrideBuilder.fill` holds it.
 	struct OverrideFill: Sendable {
@@ -150,8 +153,14 @@ struct PublicMockFilledCallRecords: Sendable {
 		// in `Property` order, as `ScopeGenerator.publicMockLevelFunctions` chooses it.
 		var callerReadFormsByLabel = [String: [Property: (field: SeamSignature.Hole.Field, argument: String)]]()
 		var callerArguments = [Property: ArgumentSource]()
+		var callerReadDeclarationsByLabel = [String: Property]()
 		let callerSources = FillCallerSources(world: world)
 		for facts in allFacts {
+			// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
+			guard !callerSources.readsAboveRoot(facts: facts, call: call, variant: variant) else { throw .publicMockCallFills }
+			for case let declared? in callerSources.declarations(facts: facts, call: call, variant: variant) where callerReadDeclarationsByLabel[declared.label] == nil {
+				callerReadDeclarationsByLabel[declared.label] = declared
+			}
 			let sources = callerSources.of(facts: facts, call: call, variant: variant)
 			for (read, (parameter, source)) in zip(facts.callerReads, zip(facts.parametersTakenOfCallerReads, sources)) {
 				callerArguments[parameter] = callerArguments[parameter] ?? source
@@ -284,6 +293,7 @@ struct PublicMockFilledCallRecords: Sendable {
 			inlinedFillKeys: Set(inlinedFillsBindingScope.keys),
 			rootCallsByLabel: rootCallsByLabel,
 			overrideFillsByLabel: overrideFillsByLabel,
+			callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value),
 		)
 	}
 

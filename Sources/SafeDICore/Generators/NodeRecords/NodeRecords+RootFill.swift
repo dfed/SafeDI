@@ -391,6 +391,23 @@ struct FillCallerSources {
 		}
 	}
 
+	/// Whether some caller read of `facts`, where `call` is reached as `variant`, is answered by no declaration from the call
+	/// up to the root: the read reaches the root as what its caller would hand it, or no scope that encloses the call
+	/// declares its label. In a mock root's world that is a value the mock binds at its root (a parameter of `mock()`, or an
+	/// override of what it receives only if available), which `declarations(facts:call:variant:)` answers `nil`.
+	func readsAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		let edges = world.edges(from: call)
+		let reads = Array(world.reads(of: facts.declaration))
+		guard let edge = edges.firstIndex(of: facts.declaration) else { return false }
+		let sources = Array(world.sources(ofCall: edge - edges.startIndex, of: variant))
+		return facts.callerReads.contains { callerRead in
+			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
+				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
+			guard let readIndex, readIndex < sources.count else { return false }
+			return isAnsweredAboveRoot(label: callerRead.label, source: sources[readIndex], callee: variant)
+		}
+	}
+
 	/// The declaration visible where `call`, reached as `variant`, declares the fill `facts` are of, of each label the fill's
 	/// tree reads from above it, in label order: one of the call's own children, else the caller's nearest declaration.
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
@@ -457,6 +474,49 @@ struct FillCallerSources {
 				callee = caller
 			}
 		}
+	}
+
+	/// Whether the read `source` hands `callee` of `label` is answered by no declaration from `callee` up to the root, or by
+	/// a declaration the scope that answers it builds after the child that holds the call, as
+	/// `declaration(of:answering:callee:)` follows it.
+	private func isAnsweredAboveRoot(label: String, source: AnswerSource, callee: VariantID) -> Bool {
+		guard source.kind != .bound || source.payload != world.declaration(of: callee) else {
+			// The nearest declaration of the scopes that enclose the call.
+			var variant = callee
+			while let (caller, _) = callerByVariant[Int(variant)] {
+				let binder = world.declaration(of: caller)
+				if world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }) {
+					return buildsDeclaration(of: label, after: world.declaration(of: variant), in: binder)
+				}
+				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }) else { return false }
+				variant = caller
+			}
+			return true
+		}
+		var source = source
+		var callee = callee
+		var route: DeclarationID?
+		while source.kind == .passedThrough {
+			guard let (caller, edge) = callerByVariant[Int(callee)] else { return true }
+			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
+			route = world.declaration(of: callee)
+			callee = caller
+		}
+		let binder = world.declaration(of: callee)
+		guard let route, source.kind == .none || source.payload == binder else { return false }
+		return buildsDeclaration(of: label, after: route, in: binder)
+	}
+
+	/// Whether `binder` builds its declaration of `label` after its child `route`, in the facts' build order
+	/// (`TypeFactsEdge.buildPosition`): a value the mock's root promotes only for what a fill reads, which the walk builds
+	/// before the call, as its siblings' order puts what a call's fills read first, and the facts after it.
+	private func buildsDeclaration(of label: String, after route: DeclarationID, in binder: DeclarationID) -> Bool {
+		let edges = Array(world.edges(from: binder))
+		let edgeFacts = Array(world.edgeFacts(from: Int(binder)))
+		guard let routeIndex = edges.firstIndex(of: route),
+		      let declarationIndex = edges.indices.first(where: { world.construction(of: edges[$0]) != .fill && world.property(of: edges[$0])?.label == label })
+		else { return false }
+		return edgeFacts[declarationIndex].buildPosition > edgeFacts[routeIndex].buildPosition
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else

@@ -115,10 +115,7 @@ extension NodeRecords {
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
-		      records.fills.allSatisfy({ fill in
-		      	fill.facts.callerReads.isEmpty
-		      		&& Set(fill.facts.readLabels).isSubset(of: fill.outerDeclarations.map(\.label))
-		      })
+		      records.fills.allSatisfy({ fill in Set(fill.facts.readLabels).isSubset(of: fill.outerDeclarations.map(\.label)) })
 		else { return .publicMockCallFills }
 		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, filledCalls: &filledCalls) {
 			return .publicMockCallFills
