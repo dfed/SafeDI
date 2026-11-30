@@ -1628,9 +1628,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ringBuilder: SendableInstantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
-				// The mocks of this ring do not compile today, with or without this fold, as
-				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
-				skipCompileVerification: true,
 			)
 		}
 		// Entered inside a `Sendable` scope, every place of the ring is inside one, whatever the actor `Ring1` is handed, so
@@ -1665,11 +1662,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
-				// The mocks of this ring do not compile today, with or without this fold, whose names equal the worlds' folded
-				// whole: `__safeDI_Storage`, `Sendable`, stores `Ring0.SafeDIMockConfiguration`, which is not `Sendable`
-				// (Swift 6.2: "stored property 'ring0Builder' of 'Sendable'-conforming class '__safeDI_Storage' has
-				// non-Sendable type"). What this test checks is the names, compared with the worlds' folds whole.
-				skipCompileVerification: true,
 			)
 		}
 		// The actor `Ring1` makes only what it is handed inside: `Ring2`, and the closer of `ring0Builder` beneath it, but
@@ -1688,9 +1680,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1, leafAt: 1)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
-				// The mocks of this ring do not compile today, with or without this fold, as
-				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
-				skipCompileVerification: true,
 			)
 		}
 		// The ring is laid out per path, and `leaf`, which the actor `Ring1` builds, leaves it: the module's fold folds it

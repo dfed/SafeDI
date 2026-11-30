@@ -138,10 +138,11 @@ extension ScopeGenerator {
 			return nil
 		}
 		// Where the module declares the plain form of the places' types once for every root (`declaresEnteredPlacesInModule`),
-		// `mock()` binds only the value with none entered; the `Sendable` form stays `mock()`'s own, which its declaration
+		// `mock()` binds only the value with none entered; the `Sendable` forms stay `mock()`'s own, which its declaration
 		// there hides the module's from.
+		let placesForms = placesThatMustBeSendable?.placesDeclarationForms ?? [.plain]
 		let moduleEnteredPlacesUse = declaresEnteredPlacesInModule && placesThatMustBeSendable == nil ? nodeRecords.mockEnteredPlacesUse : nil
-		let enteredPlacesDeclaration = nodeRecords.mockEnteredPlacesUse.map { MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: placesThatMustBeSendable != nil, entersNearest: $0.entersNearest, passes: $0.passes, leavesOut: $0.leavesOut, slotCount: $0.slotCount) } ?? []
+		let enteredPlacesDeclaration = nodeRecords.mockEnteredPlacesUse.map { use in placesForms.flatMap { MockEnteredSlot.mockEnteredPlacesDeclaration(form: $0, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount) } } ?? []
 		let enteredPlaces: [GeneratedCode] = ((moduleEnteredPlacesUse == nil ? enteredPlacesDeclaration : Array(enteredPlacesDeclaration.suffix(1))) + nodeRecords.mockLoopSendableStructDeclarations)
 			.map { .text("\(TypeKeyBody.rootStatementIndentation)\($0)") }
 		// What the records say the mock declares of its nodes: its overrides' fields and its configurations.

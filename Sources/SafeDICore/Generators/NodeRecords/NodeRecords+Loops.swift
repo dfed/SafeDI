@@ -319,7 +319,7 @@ extension NodeRecords {
 			var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
 			for (index, field) in sendableStruct.fields.enumerated() {
 				segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-				segments.append(.value(.read(mockOverridesLocal(ofNodeLabeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world)))))
+				segments.append(.value(.read(mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
 			}
 			segments.append(.text(")"))
 			let local = sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)

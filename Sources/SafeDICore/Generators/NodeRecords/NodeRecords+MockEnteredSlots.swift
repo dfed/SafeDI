@@ -64,6 +64,13 @@ extension NodeRecords {
 	/// shape a record is written in beside its variant's key. The facts cannot key a variant by it: whether a declaration
 	/// lies above a slot is known only once its world's cycles are, so a caller that shares records between worlds reads
 	/// it here and shares no variant whose declarations differ in it.
+	/// The form of the places `declaration`'s function is handed, where it takes them (`takesMockEnteredPlaces(_:in:)`):
+	/// the `Sendable` twin where its group's are (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`), and
+	/// otherwise the one form `mock()` declares, whose names the plain and `Sendable` forms share.
+	static func mockEnteredPlacesDeclarationForm(handedTo declaration: DeclarationID, in slots: MockEnteredSlots) -> MockEnteredPlacesDeclarationForm {
+		slots.isHandedSendablePlacesBesidePlainByDeclaration.isEmpty || !slots.isHandedSendablePlacesBesidePlainByDeclaration[Int(declaration)] ? .plain : .sendableBesidePlain
+	}
+
 	static func mockEnteredPlacesForm(of declaration: DeclarationID, in slots: MockEnteredSlots) -> MockEnteredPlacesForm {
 		slots.takesEnteredPlacesByDeclaration[Int(declaration)] ? .takesAndHandsOn : .takesNoPlaces
 	}
@@ -190,6 +197,9 @@ struct MockEnteredSlots: Sendable {
 			NodeRecords.isBuiltInSendableFunction(declaration, in: world)
 				&& (takesEnteredPlaces[Int(declaration)] || world.edges(from: declaration).contains { takesEnteredPlaces[Int($0)] })
 		}
+		isHandedSendablePlacesBesidePlainByDeclaration = handsPlacesToSendableFunction
+			? []
+			: Self.handedSendablePlacesBesidePlain(in: world, takesEnteredPlaces: takesEnteredPlaces, walkStepCount: &walkStepCount)
 		var isBuiltBeneathEnteredPlaces = [Bool](repeating: false, count: world.declarationCount)
 		var pendingBeneath = declarations.filter { takesEnteredPlaces[Int($0)] }
 		while let declaration = pendingBeneath.popLast() {
@@ -233,6 +243,14 @@ struct MockEnteredSlots: Sendable {
 	/// captures `mock()`'s own, so `mock()` declares them in their `Sendable` form
 	/// (`NodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 	let handsPlacesToSendableFunction: Bool
+	/// By declaration: whether its function is handed the `Sendable` twin of the places
+	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`). Empty where `mock()` declares one form of the places: every
+	/// function handed them is handed that one. Otherwise the functions that take the places fall into groups, two being
+	/// in one group where one builds the other, so each group's functions hand one another its places, and `mock()`
+	/// hands each group's first functions its value with none entered; a group in which an actor built with its
+	/// initializer is sent a value a function builds takes the `Sendable` twin, and the others plain places, so that a
+	/// cycle beneath no actor keeps the plain configurations it is built of (`handedSendablePlacesBesidePlain(in:takesEnteredPlaces:walkStepCount:)`).
+	let isHandedSendablePlacesBesidePlainByDeclaration: [Bool]
 	/// By declaration: whether its function takes no places and is built by one that takes them, or beneath one. Its
 	/// override is a field of a configuration handed with the places, or of one beneath it
 	/// (`NodeRecords.mockOverridesStayOutsideSendableFunctions(of:in:)`).
@@ -240,7 +258,7 @@ struct MockEnteredSlots: Sendable {
 
 	/// Whether some function on no cycle enters the nearest place of its type alone, whether some function only hands
 	/// the places on, and whether some place may be entered left out: what `mock()` declares only where a call uses it
-	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable:entersNearest:passes:leavesOut:slotCount:)`).
+	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`).
 	var use: MockEnteredPlacesUse {
 		MockEnteredPlacesUse(
 			entersNearest: nearestEnteredByDeclaration.contains { $0 != nil },
@@ -248,6 +266,38 @@ struct MockEnteredSlots: Sendable {
 			leavesOut: mayBeEnteredLeftOutByDeclaration.contains(true),
 			slotCount: slots.count,
 		)
+	}
+
+	/// By declaration, whether its function is handed the `Sendable` twin of the places, where some group of the functions
+	/// that take the places builds a value an actor built with its initializer is sent and another group does not; empty
+	/// where every group does, or none (`isHandedSendablePlacesBesidePlainByDeclaration`). A `@Sendable` function handed
+	/// the places is not asked about: every place is then `Sendable` (`handsPlacesToSendableFunction`).
+	///
+	/// Cost: one walk over the declarations that take the places, following each edge between two of them once each way,
+	/// and one pass over the groups' declarations (`walkStepCount`).
+	private static func handedSendablePlacesBesidePlain(in world: some NodeRecordSources, takesEnteredPlaces: [Bool], walkStepCount: inout Int) -> [Bool] {
+		var groupByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
+		var groupSendsActorValue = [Bool]()
+		for start in 0..<Int32(world.declarationCount) where takesEnteredPlaces[Int(start)] && groupByDeclaration[Int(start)] < 0 {
+			let group = Int32(groupSendsActorValue.count)
+			var sendsActorValue = false
+			groupByDeclaration[Int(start)] = group
+			var pending = [start]
+			while let declaration = pending.popLast() {
+				walkStepCount += 1
+				let parents = world.parents(of: declaration).map(\.parent)
+				if parents.contains(where: { NodeRecords.isActorBuiltWithInitializer($0, in: world) }) {
+					sendsActorValue = true
+				}
+				for neighbor in parents + world.edges(from: declaration) where takesEnteredPlaces[Int(neighbor)] && groupByDeclaration[Int(neighbor)] < 0 {
+					groupByDeclaration[Int(neighbor)] = group
+					pending.append(neighbor)
+				}
+			}
+			groupSendsActorValue.append(sendsActorValue)
+		}
+		guard groupSendsActorValue.contains(true), groupSendsActorValue.contains(false) else { return [] }
+		return groupByDeclaration.map { $0 >= 0 && groupSendsActorValue[Int($0)] }
 	}
 
 	/// The slots of a world whose module made none (`MockModuleEnteredSlots`), numbered and named over the world alone: a

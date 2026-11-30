@@ -351,8 +351,8 @@ extension NodeRecords {
 				}
 				return candidates
 			}
-			// Whether a variant took a name apart that only some of the bodies that hold its place give it.
-			var isNamedApartByOnlySomeBodies = false
+			// The mock's variants that took a name apart that only some of the bodies that hold their places give them.
+			var variantsNamedApartByOnlySomeBodies = Set<VariantID>()
 			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
 				let enclosing = enclosingFunctionNames[Int(variant)]
@@ -400,7 +400,7 @@ extension NodeRecords {
 						}
 						if takesNameApart {
 							functionNames[Int(child)] = functionNames[Int(child)] ?? functionName
-							isNamedApartByOnlySomeBodies = true
+							variantsNamedApartByOnlySomeBodies.insert(child)
 						}
 					} else {
 						isNamed[Int(child)] = true
@@ -411,21 +411,45 @@ extension NodeRecords {
 				}
 			}
 			// A name apart that a body did not give must meet no other function that body declares, and none it refers to.
-			if isNamedApartByOnlySomeBodies {
+			// Where it meets one, the variant takes a name apart that no body of the world gives any function or refers to
+			// (approved mock difference 54): the walk names the function in each body, which one place cannot.
+			func variantWhoseNameApartMeetsAnotherFunction() -> VariantID?? {
 				for variant in 0..<VariantID(world.variantCount) where isNamed[Int(variant)] {
 					let variantsByReferencedName = variantsReferenced(inBodyOf: variant, enclosing: enclosingFunctionNames[Int(variant)])
-					var declaredNames = Set<String>()
+					var childByDeclaredName = [String: VariantID]()
 					for candidate in functionCandidates(inBodyOf: variant) {
 						switch entries[Int(variant)][candidate.index] {
 						case let .place(child):
 							let name = functionNames[Int(child)] ?? candidate.name
-							guard declaredNames.insert(name).inserted, variantsByReferencedName[name].map({ $0 == [child] }) ?? true else {
-								throw .cycleBuilderNameShared
+							guard childByDeclaredName[name] == nil, variantsByReferencedName[name].map({ $0 == [child] }) ?? true else {
+								// Of the two functions that meet, the one that took its name apart from another body is renamed.
+								let met = [childByDeclaredName[name], child].compactMap(\.self)
+								return .some(met.first { variantsNamedApartByOnlySomeBodies.contains($0) })
 							}
+							childByDeclaredName[name] = child
 						case .closer:
 							break
 						}
 					}
+				}
+				return .none
+			}
+			var renamedAgain = Set<VariantID>()
+			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
+				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+				var takenNames = Set<String>()
+				for variant in 0..<VariantID(world.variantCount) where isNamed[Int(variant)] {
+					takenNames.formUnion(variantsReferenced(inBodyOf: variant, enclosing: enclosingFunctionNames[Int(variant)]).keys)
+					takenNames.formUnion(functionCandidates(inBodyOf: variant).map(\.name))
+					takenNames.formUnion(functionNames.compactMap(\.self))
+				}
+				var name = oldName
+				while takenNames.contains(name) {
+					name += "_"
+				}
+				functionNames[Int(child)] = name
+				for variant in 0..<world.variantCount where enclosingFunctionNames[variant][child] == oldName {
+					enclosingFunctionNames[variant][child] = name
 				}
 			}
 		}
