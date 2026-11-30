@@ -167,6 +167,21 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_writesTheTreesText_whenEveryCallOfASharedFunctionHandsItNilForADifferentRead() {
+		// `P0`'s builder of `M1` hands the shared function `nil` for `x0`, and `P1`'s lazy `M1` hands it `nil` for `x1`: once
+		// each call goes to a copy that reads `nil`, the shared function and the one only it calls have no call left, and the
+		// tree declares neither.
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedNilByEveryCall, treeText: Self.copyReadingNilNestedInEachBody) == Self.copyReadingNilNestedInEachBody)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenEveryCallOfASharedFunctionHandsItNilWhereTheTreesCopyReadsTheValue() {
+		let nested = Self.copyReadingNilNestedInEachBody.replacingOccurrences(of: "R1(x0: nil, x1: x1)", with: "R1(x0: x0, x1: x1)")
+		#expect(nested != Self.copyReadingNilNestedInEachBody)
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedNilByEveryCall, treeText: nested) == nil)
+	}
+
+	@Test
 	func rewrite_returnsNil_whenBodyCallsTheFunctionTheTreeNestsInAnotherBody() {
 		// `P1`'s call hands `M0`'s function `x0`, which the tree's `M0` beneath `P1` does not read.
 		let crossed = Self.nilHandedToFunctionOfARename.replacingOccurrences(of: "let m0: M0 = __safeDI_m0(x0: nil)", with: "let m0: M0 = __safeDI_m0(x0: x0)")
@@ -562,6 +577,197 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        }
 	        let m0: M0 = __safeDI_m0()
 	        self.init(x0: x0, m0: m0)
+	    }
+	"""
+	/// A root laid out by type whose shared function of `M1` every call hands `nil`, `P0`'s for `x0` and `P1`'s for `x1`.
+	private static let sharedFunctionHandedNilByEveryCall = """
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_x1() -> X1 {
+	            X1()
+	        }
+	        func __safeDI_m1Builder(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>?) -> M1 {
+	            let r1 = LazilyInstantiated<R1> {
+	                __safeDI_r1(x0: x0, x1: x1)
+	            }
+	            return M1(r1: r1)
+	        }
+	        func __safeDI_r1(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>?) -> R1 {
+	            R1(x0: x0, x1: x1)
+	        }
+	        func __safeDI_x0() -> X0 {
+	            X0()
+	        }
+	        func __safeDI_p0() -> P0 {
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            let m1Builder = Instantiator<M1> {
+	                __safeDI_m1Builder(x0: nil, x1: x1)
+	            }
+	            let x0 = Instantiator<X0>(__safeDI_x0)
+	            return P0(m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        @Sendable nonisolated func __safeDI_x0_() -> X0 {
+	            X0()
+	        }
+	        func __safeDI_x1_() -> X1 {
+	            X1()
+	        }
+	        func __safeDI_m0(x1: LazilyInstantiated<X1>, x0: SendableInstantiator<X0>?) -> M0 {
+	            let r2: R2 = __safeDI_r2(x1: x1)
+	            let r0Builder = SendableInstantiator<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            return M0(r2: r2, r0Builder: r0Builder)
+	        }
+	        func __safeDI_r2(x1: LazilyInstantiated<X1>) -> R2 {
+	            let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	            return R2(x1: x1)
+	        }
+	        @Sendable nonisolated func __safeDI_r0Builder(x0: SendableInstantiator<X0>?) -> R0 {
+	            let s0 = S0(x0: x0)
+	            return R0(x0: x0, s0: s0)
+	        }
+	        func __safeDI_p1() -> P1 {
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0_)
+	            let m1 = LazilyInstantiated<M1> {
+	                __safeDI_m1Builder(x0: x0, x1: nil)
+	            }
+	            let x1 = LazilyInstantiated<X1>(__safeDI_x1_)
+	            let m0: M0 = __safeDI_m0(x1: x1, x0: x0)
+	            return P1(x0: x0, m1: m1, x1: x1, m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        func __safeDI_m0_(x1: SendableLazilyInstantiated<X1>, x0: SendableInstantiator<X0>?) -> M0 {
+	            let r2: R2 = __safeDI_r2_(x1: x1)
+	            let r0Builder = SendableInstantiator<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            return M0(r2: r2, r0Builder: r0Builder)
+	        }
+	        func __safeDI_r2_(x1: SendableLazilyInstantiated<X1>) -> R2 {
+	            let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	            return R2(x1: x1)
+	        }
+	        @Sendable nonisolated func __safeDI_m1Builder_(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>) -> M1 {
+	            let r1 = LazilyInstantiated<R1> {
+	                __safeDI_r1_(x0: x0, x1: x1)
+	            }
+	            return M1(r1: r1)
+	        }
+	        @Sendable nonisolated func __safeDI_r1_(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>) -> R1 {
+	            R1(x0: x0, x1: x1)
+	        }
+	        func __safeDI_p2Builder() -> P2 {
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0_)
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            let m0: M0 = __safeDI_m0_(x1: x1, x0: x0)
+	            let m1Builder = SendableInstantiator<M1> {
+	                __safeDI_m1Builder_(x0: x0, x1: x1)
+	            }
+	            return P2(m0: m0, m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p2Builder = Instantiator<P2>(__safeDI_p2Builder)
+	        let x0 = Instantiator<X0>(__safeDI_x0)
+	        self.init(p0: p0, p1: p1, p2Builder: p2Builder, x0: x0)
+	    }
+	"""
+
+	/// The tree's text of `sharedFunctionHandedNilByEveryCall`'s root: each body nests a copy of `M1`'s function that reads `nil`.
+	private static let copyReadingNilNestedInEachBody = """
+	    public convenience init() {
+	        func __safeDI_p0() -> P0 {
+	            @Sendable nonisolated func __safeDI_x1() -> X1 {
+	                X1()
+	            }
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            func __safeDI_m1Builder() -> M1 {
+	                func __safeDI_r1() -> R1 {
+	                    R1(x0: nil, x1: x1)
+	                }
+	                let r1 = LazilyInstantiated<R1>(__safeDI_r1)
+	                return M1(r1: r1)
+	            }
+	            let m1Builder = Instantiator<M1>(__safeDI_m1Builder)
+	            func __safeDI_x0() -> X0 {
+	                X0()
+	            }
+	            let x0 = Instantiator<X0>(__safeDI_x0)
+	            return P0(m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        func __safeDI_p1() -> P1 {
+	            @Sendable nonisolated func __safeDI_x0() -> X0 {
+	                X0()
+	            }
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0)
+	            func __safeDI_m1() -> M1 {
+	                func __safeDI_r1() -> R1 {
+	                    R1(x0: x0, x1: nil)
+	                }
+	                let r1 = LazilyInstantiated<R1>(__safeDI_r1)
+	                return M1(r1: r1)
+	            }
+	            let m1 = LazilyInstantiated<M1>(__safeDI_m1)
+	            func __safeDI_x1() -> X1 {
+	                X1()
+	            }
+	            let x1 = LazilyInstantiated<X1>(__safeDI_x1)
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r2() -> R2 {
+	                    let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	                    return R2(x1: x1)
+	                }
+	                let r2: R2 = __safeDI_r2()
+	                @Sendable nonisolated func __safeDI_r0Builder() -> R0 {
+	                    let s0 = S0(x0: x0)
+	                    return R0(x0: x0, s0: s0)
+	                }
+	                let r0Builder = SendableInstantiator<R0>(__safeDI_r0Builder)
+	                return M0(r2: r2, r0Builder: r0Builder)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            return P1(x0: x0, m1: m1, x1: x1, m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        func __safeDI_p2Builder() -> P2 {
+	            @Sendable nonisolated func __safeDI_x0() -> X0 {
+	                X0()
+	            }
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0)
+	            @Sendable nonisolated func __safeDI_x1() -> X1 {
+	                X1()
+	            }
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r2() -> R2 {
+	                    let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	                    return R2(x1: x1)
+	                }
+	                let r2: R2 = __safeDI_r2()
+	                @Sendable nonisolated func __safeDI_r0Builder() -> R0 {
+	                    let s0 = S0(x0: x0)
+	                    return R0(x0: x0, s0: s0)
+	                }
+	                let r0Builder = SendableInstantiator<R0>(__safeDI_r0Builder)
+	                return M0(r2: r2, r0Builder: r0Builder)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            @Sendable nonisolated func __safeDI_m1Builder() -> M1 {
+	                func __safeDI_r1() -> R1 {
+	                    R1(x0: x0, x1: x1)
+	                }
+	                let r1 = LazilyInstantiated<R1>(__safeDI_r1)
+	                return M1(r1: r1)
+	            }
+	            let m1Builder = SendableInstantiator<M1>(__safeDI_m1Builder)
+	            return P2(m0: m0, m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p2Builder = Instantiator<P2>(__safeDI_p2Builder)
+	        func __safeDI_x0() -> X0 {
+	            X0()
+	        }
+	        let x0 = Instantiator<X0>(__safeDI_x0)
+	        self.init(p0: p0, p1: p1, p2Builder: p2Builder, x0: x0)
 	    }
 	"""
 
