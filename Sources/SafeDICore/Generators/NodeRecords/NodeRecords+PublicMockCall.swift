@@ -275,11 +275,12 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
+		wrapperArgumentNames: [Property: String],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children _: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
-		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false)
+		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false)
 		return publicMockCallRecord(from: inputs, filledBuilderValues: [:], overrideFills: [:])
 	}
 
@@ -287,6 +288,8 @@ extension NodeRecords {
 	/// (`PublicMockCallInputs`), so that `publicMockCallRecord(from:filledBuilderValues:overrideFills:)` makes the record
 	/// from these alone. Every read of the world the record makes is here, and nowhere else.
 	/// - Parameters:
+	///   - wrapperArgumentNames: The name apart `mock()` binds each wrapper it makes around a value it takes under, by the
+	///     receive the wrapper is passed to (`mockNamesReadApart(in:)`).
 	///   - filledLabels: The labels of the builders the call fills, whose values the record is handed.
 	///   - takesOverrideFills: Whether the call's override closure is handed a function over a fill
 	///     (`MockOverrideFill`).
@@ -296,6 +299,7 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
+		wrapperArgumentNames: [Property: String],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		filledLabels: Set<String>,
@@ -311,9 +315,14 @@ extension NodeRecords {
 		      let initializer = calledMockFunction(of: instantiable, builtAs: property)
 		else { throw NodeRecordRefusal.construction }
 		var passedUpBuilderLabels = Set<String>()
+		var wrapperNameByArgument = [String: String]()
 		for calledArgument in initializer.arguments where !filledLabels.contains(calledArgument.label) {
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
-			if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
+			if let name = wrapperArgumentNames[dependency.property] {
+				// A wrapper `mock()` binds around a value it takes is passed by the name it binds it under, as the walk passes
+				// it, whatever the callers hand the variant.
+				wrapperNameByArgument[calledArgument.innerLabel] = name
+			} else if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
 				passedUpBuilderLabels.insert(dependency.property.label)
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
@@ -338,6 +347,7 @@ extension NodeRecords {
 			call: call,
 			initializer: initializer,
 			passedUpBuilderLabels: passedUpBuilderLabels,
+			wrapperNameByArgument: wrapperNameByArgument,
 			hasFunction: hasFunction,
 			slot: slot,
 			callsField: call.takesOverrides && callReadsOverridesOfSendableForm(declaration, in: world) == true,
@@ -410,6 +420,12 @@ extension NodeRecords {
 			// reads the binding of its label: a receive the call's function binds again under its label (a label the mock
 			// root names apart) reads that binding, as the walk passes it, and any other reads what the callers hand it.
 			if let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) {
+				// A wrapper `mock()` binds around a value it takes is passed by the name it binds it under, as the walk passes it
+				// (`mockNamesReadApart(in:)`).
+				if let name = inputs.wrapperNameByArgument[calledArgument.innerLabel] {
+					arguments.append(PlaceRead(argumentLabel: calledArgument.label, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name)))
+					continue
+				}
 				arguments.append(PlaceRead(argumentLabel: calledArgument.label, label: dependency.property.label, property: dependency.property, source: .binding(label: calledArgument.innerLabel)))
 			}
 		}
@@ -527,7 +543,7 @@ extension NodeRecords {
 extension BuiltPlaceRecord {
 	/// This record of a call of another module's public mock, built in place, calling the mock with no override: without
 	/// the overrides argument a mock that takes overrides is handed, or the override closure a call of any other mock
-	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:enteredSlots:typesDeclaredEscaping:children:)`).
+	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:wrapperArgumentNames:enteredSlots:typesDeclaredEscaping:children:)`).
 	var callingPublicMockWithNoOverride: BuiltPlaceRecord {
 		let overridesPosition = arguments.firstIndex { $0.argumentLabel == ReservedName.mockOverridesParameterName }
 		var record = BuiltPlaceRecord(
@@ -574,6 +590,8 @@ struct PublicMockCallInputs: Sendable {
 	let initializer: Initializer
 	/// The labels of the builders the call passes up that `mock()` binds by name, which the called mock takes a struct of.
 	let passedUpBuilderLabels: Set<String>
+	/// The name apart `mock()` binds each wrapper the call is passed under, by the called argument's inner label.
+	let wrapperNameByArgument: [String: String]
 	/// Whether the call declares a function of its own.
 	let hasFunction: Bool
 	/// The call's override, as its construction reads it and as each call of its function hands it, or `nil` where it has
@@ -602,6 +620,7 @@ struct PublicMockCallInputs: Sendable {
 			propertyLabel: property.label,
 			propertyType: property.typeDescription.asSource,
 			passedUpBuilderLabels: passedUpBuilderLabels,
+			wrapperNameByArgument: wrapperNameByArgument,
 			hasFunction: hasFunction,
 			slotValue: slot?.value,
 			slotPassedArguments: slot?.passedArguments,
@@ -621,6 +640,7 @@ struct PublicMockCallInputs: Sendable {
 		let propertyLabel: String
 		let propertyType: String
 		let passedUpBuilderLabels: Set<String>
+		let wrapperNameByArgument: [String: String]
 		let hasFunction: Bool
 		let slotValue: ValuePath?
 		let slotPassedArguments: [PassedArgument]?
@@ -636,6 +656,7 @@ struct PublicMockCallInputs: Sendable {
 				&& lhs.propertyLabel == rhs.propertyLabel
 				&& lhs.propertyType == rhs.propertyType
 				&& lhs.passedUpBuilderLabels == rhs.passedUpBuilderLabels
+				&& lhs.wrapperNameByArgument == rhs.wrapperNameByArgument
 				&& lhs.hasFunction == rhs.hasFunction
 				&& lhs.slotValue == rhs.slotValue
 				&& lhs.slotPassedArguments == rhs.slotPassedArguments
@@ -652,6 +673,7 @@ struct PublicMockCallInputs: Sendable {
 			hasher.combine(propertyLabel)
 			hasher.combine(propertyType)
 			hasher.combine(passedUpBuilderLabels)
+			hasher.combine(wrapperNameByArgument)
 			hasher.combine(hasFunction)
 			hasher.combine(slotValue)
 			hasher.combine(slotPassedArguments)

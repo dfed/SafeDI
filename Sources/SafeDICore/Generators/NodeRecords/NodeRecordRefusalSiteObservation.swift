@@ -52,9 +52,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	case bindingsBeforeNodesDifferFromRecords = "B5"
 	/// A root that passes the mocked type a name apart no record binds (`MockLowering.RootBindings.namesAreBindings`).
 	case rootNameApartNoRecordBinds = "B6"
-	/// A call of another module's public mock in a variant where `mock()` passes a wrapper it makes by a name apart, which
-	/// the call's record does not read (`NodeRecords.mockNamesReadApart(in:)`).
-	case callPassedWrapperNamedApart = "B7"
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument
 	/// (`NodeRecords.passesValueNoRecordMakes(_:given:)`).
 	case sendableAutoclosureArgument = "C1a"
@@ -77,7 +74,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 		switch self {
 		case .optionalChildNamedApartAtRoot, .childNamedApartBuiltByAnotherParent, .callReadsOverridesOfBothForms:
 			.mockOverrideNotParentField
-		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords, .rootNameApartNoRecordBinds, .callPassedWrapperNamedApart:
+		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords, .rootNameApartNoRecordBinds:
 			.mockRootBindsOtherThanNodes
 		case .sendableAutoclosureArgument, .argumentNamedLikeDependencyItDoesNotTake, .argumentNothingFulfills, .sendableConfigurationBeneathActorArgument:
 			.mockDefaultValuedParameter
@@ -95,8 +92,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 			"MockLowering+LevelNames.swift"
 		case .rootNameApartNoRecordBinds, .sendableConfigurationBeneathActorArgument:
 			"MockLowering+NodeRecords.swift"
-		case .callPassedWrapperNamedApart:
-			"NodeRecords/NodeRecords.swift"
 		case .sendableAutoclosureArgument, .argumentNamedLikeDependencyItDoesNotTake, .argumentNothingFulfills:
 			"NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"
 		}
