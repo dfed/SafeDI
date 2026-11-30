@@ -2601,7 +2601,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 		], "Unexpected output \(output.mockFiles)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_rebindsEachOtherBuilderInsideEachFunction_whenBuildersOfPromotedScopeReceiveEachOther() async throws {
 		// Only `Top`'s mock reaches `Holder`, by promoting the `holder` that `Top` receives.
@@ -2676,20 +2676,28 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Top {
-			        func __safeDI_holder() -> Holder {
-			            func __safeDI_aBuilder() -> A {
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.holder.aBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
+			        func __safeDI_aBuilder(safeDIOverrides: ((Instantiator<B>) -> A)?, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> A {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
 			            }
-			            func __safeDI_bBuilder() -> B {
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.holder.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
-			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { Holder(aBuilder: aBuilder, bBuilder: bBuilder) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
 			        }
-			        let holder: Holder = __safeDI_holder()
+			        func __safeDI_bBuilder(safeDIOverrides: ((Instantiator<A>) -> B)?, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.aBuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+			            }
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { Holder(aBuilder: aBuilder, bBuilder: bBuilder) }
+			        }
+			        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 			        return Top(holder: holder)
 			    }
 			}

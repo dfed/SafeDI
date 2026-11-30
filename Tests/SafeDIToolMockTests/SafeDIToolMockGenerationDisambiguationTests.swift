@@ -6405,7 +6405,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Mocked+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesMockedTypeItsReceivedInstantiatorByItsSiblingName_whenItBuildsADependencyCycleAndAPromotedDependencyReceivesItsLabelAsAnotherType() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -6500,15 +6500,90 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mocked {
-		        func __safeDI_nodeBuilder_Node() -> Node {
-		            func __safeDI_childBuilder() -> Child {
-		                let nodeBuilder = Instantiator<Node>(__safeDI_nodeBuilder_Node)
-		                return Child(nodeBuilder: nodeBuilder)
-		            }
-		            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.nodeBuilder_Node.safeDIBuilder { safeDIBuilder(childBuilder) } else { Node(childBuilder: childBuilder) }
+		        struct __safeDI_Configured<Configuration> {
+		            let configuration: Configuration
 		        }
-		        let nodeBuilder_Node = Instantiator<Node>(__safeDI_nodeBuilder_Node)
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_nodeBuilder_Node(__safeDI_entered: __safeDI_Entered<Node.SafeDIMockConfiguration>) -> Node {
+		            let childBuilder = Instantiator<Child> { __safeDI_childBuilder(__safeDI_entered: __safeDI_entered.entering(1, Child.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(childBuilder) } else { Node(childBuilder: childBuilder) }
+		        }
+		        func __safeDI_childBuilder(__safeDI_entered: __safeDI_Entered<Child.SafeDIMockConfiguration>) -> Child {
+		            let nodeBuilder = Instantiator<Node> { __safeDI_nodeBuilder_Node(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.nodeBuilder)) }
+		            return Child(nodeBuilder: nodeBuilder)
+		        }
+		        let nodeBuilder_Node = Instantiator<Node> { __safeDI_nodeBuilder_Node(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nodeBuilder_Node)) }
 		        func __safeDI_nodeBuilder_Leaf() -> Leaf {
 		            if let safeDIBuilder = safeDIOverrides.nodeBuilder_Leaf { safeDIBuilder() } else { Leaf() }
 		        }
@@ -6877,7 +6952,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["ProfileView+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesFlatParameterToReceiver_whenSendableBuilderFunctionForwardsPropertyLabeledAsParameterNamedApart() async throws {
 		// `GuestView` forwards a `session_GuestSession` of the type the `SignInPrompt` it builds receives as
@@ -6983,11 +7058,11 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        }
 		        let accountView: AccountView = __safeDI_accountView()
 		        let __safeDI_guestViewBuilder__overrides = safeDIOverrides.guestViewBuilder
+		        @Sendable nonisolated func __safeDI_prompt() -> SignInPrompt {
+		            let session: GuestSession = session_GuestSession_
+		            return if let safeDIBuilder = __safeDI_guestViewBuilder__overrides.prompt { safeDIBuilder(session) } else { SignInPrompt(session: session) }
+		        }
 		        @Sendable nonisolated func __safeDI_guestViewBuilder(session_GuestSession: GuestSession) -> GuestView {
-		            func __safeDI_prompt() -> SignInPrompt {
-		                let session: GuestSession = session_GuestSession_
-		                return if let safeDIBuilder = __safeDI_guestViewBuilder__overrides.prompt { safeDIBuilder(session) } else { SignInPrompt(session: session) }
-		            }
 		            let prompt: SignInPrompt = __safeDI_prompt()
 		            return if let safeDIBuilder = __safeDI_guestViewBuilder__overrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
 		        }

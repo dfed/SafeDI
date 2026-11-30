@@ -225,7 +225,7 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesOverridesParameterApartFromSelf_whenPromotedDependencyIsLabeledSelf() async throws {
 		// `Gadget`'s `instantiate(self:)` receives `self`, which `Root`'s mock builds as a promoted dependency, so its
@@ -308,7 +308,7 @@ struct SafeDIToolMockKeywordLabelTests: ~Copyable {
 		    ) -> Root {
 		        let Protocol: Kind? = safeDIOverrides.Protocol
 		        let `self` = if let safeDIBuilder = safeDIOverrides.`self` { safeDIBuilder() } else { Kind() }
-		        let gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder(`self`) } else { Gadget.instantiate(self: `self`) }
+		        let gadget: Gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder(`self`) } else { Gadget.instantiate(self: `self`) }
 		        return Root(gadget: gadget, Protocol: Protocol)
 		    }
 		}
