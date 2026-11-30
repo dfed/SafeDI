@@ -1350,10 +1350,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `AlphaScreen` builds `panel` in a `@Sendable` function, whose places are variants of the `@Sendable` family
 		// (`generate_keysVariantPerFamily_whenMockBuildsTypeInPlainFunctionAndInSendableFunction`), so the subtree is
 		// rows of its own there and no row is reached both requiring `Sendable` and not: each row reached has one entry.
-		// `AlphaScreen`'s world is built whole: built whole, its records lay `panel`'s children out, but its top graph's
-		// records would refuse a child of a node built in a `@Sendable` function that builds children of its own, whose
-		// parents rows cannot answer, so the pre-pass builds it whole (`sendableFunctionBuildsSharedSubtree`). So its
-		// family's rows, listed first, are reached by no clean world and have none.
+		// Both worlds are clean. In `AlphaScreen`'s, `gauge`, a child of the `@Sendable` function, reads its override of
+		// the local the function captures and hands `dial` its field of it, a path from that local the row asks of the world
+		// (`overridesHandedToChildren`), and `dial`, beneath the child, reads its override so and judges itself
+		// (`isBeneathChildOfSendableNode`). The fold of the shared graph's parents finds that some world can build each row
+		// beneath a `@Sendable` function, so `BetaScreen`'s rows ask too, and answer otherwise.
 		#expect(report.printed == """
 		rows:
 		0: gauge: Gauge, reading hasParentBuiltInSendableFunction(d0): true, hasExactlyOneParent(d0): true, firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): [], overridesHandedToChildren(d0): __safeDI_panelBuilder__overrides: Panel.SafeDIMockConfiguration.gauge
@@ -1363,7 +1364,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: dial: Dial, reading isBeneathChildOfSendableNode(d1): false, readsOverridesOfChildCapturingLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading hasParentBuiltInSendableFunction(d2): false, firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (sendableFunctionBuildsSharedSubtree), own 4, shared 0, built whole 4
+		AlphaScreen: clean, own 1, shared 2, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
 		differences:
 		""")
@@ -4148,9 +4149,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
 	/// shared graph builds: the world built whole lays out `Worker`'s function, whose child has two parents (approved mock
-	/// difference 41), and the clean world, which takes rows, would refuse it (`NodeRecords.mockSendableRefusals(of:in:)`,
-	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so the pre-pass builds each
-	/// world whole (`sendableFunctionBuildsSharedSubtree`).
+	/// difference 41), and so does the clean world, whose top graph asks `Tile`'s parents across the shared graph
+	/// (`TypeFactsGraph.parentsAcrossSharedGraph`), so neither world falls back.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutCleanWorldAsWorldBuiltWhole_whenSendableFunctionBuildsFrontierThatSharedDeclarationBuildsToo() async throws {
@@ -4204,13 +4204,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: frame: Frame, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Worker], edgesConfigurationsLeaveOut(): []
 		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
 		worlds:
-		AlphaScreen: built whole (sendableFunctionBuildsSharedSubtree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (sendableFunctionBuildsSharedSubtree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 2, shared 2, built whole 5
+		BetaScreen: clean, own 2, shared 2, built whole 5
 		differences:
 		""")
-		#expect(report.cleanWorldsLoweredCount == 0)
-		// The pre-pass already builds each world whole, since a `@Sendable` function of its top graph builds a frontier
-		// (`MockWorldSharingReport.BuiltWholeReason.sendableFunctionBuildsSharedSubtree`), so no clean lowering falls back.
+		#expect(report.cleanWorldsLoweredCount == 2)
 		#expect(report.cleanWorldFallbackCount == 0)
 	}
 
@@ -4761,6 +4759,79 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		#endif
 		""")
+	}
+
+	/// A row only a `@Sendable` builder function calls: `r0`, beneath `m0Builder`, a `SendableInstantiator` of `P0`, which
+	/// `M0`'s own mock and `P3` build by value. `P0`'s world is clean: its row of `r0` logs the answers beneath the
+	/// `@Sendable` node (`hasParentBuiltInSendableFunction`, `firstParentCapturesOverridesLocal`, and the path it hands
+	/// `r0`, from `__safeDI_m0Builder__overrides`), so it is apart from the row of `r0` the worlds that build `M0` by value
+	/// take, and every file is the file generated with sharing off, with no approved difference. Shrunk from seed 1010 of
+	/// the base corpus, which `sendableFunctionBuildsSharedSubtree` built whole before rows logged those answers.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesFilesOfSharingOff_whenOnlyASendableBuilderFunctionCallsARowOtherWorldsBuildByValue() async throws {
+		let (report, approvedEntries) = try await rowCopyApprovals(fixture: """
+		public protocol Q0: Sendable {}
+
+		@Instantiable
+		public final class X0: Instantiable, Q0 {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class R0: Instantiable, Sendable {
+		    public init(r0x0: X0) {
+		        self.r0x0 = r0x0
+		    }
+
+		    @Received(fulfilledByDependencyNamed: "x0", ofType: X0.self) let r0x0: X0
+		}
+
+		@Instantiable(generateMock: true)
+		public final class M0: Instantiable, @unchecked Sendable {
+		    public init(r0: LazilyInstantiated<R0>) {
+		        self.r0 = r0
+		    }
+
+		    @Instantiated let r0: LazilyInstantiated<R0>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class P0: Instantiable, Sendable {
+		    public init(x0: X0, m0Builder: SendableInstantiator<M0>) {
+		        self.x0 = x0
+		        self.m0Builder = m0Builder
+		    }
+
+		    @Instantiated let x0: X0
+		    @Instantiated let m0Builder: SendableInstantiator<M0>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class P3: Instantiable, Sendable {
+		    public init(m0: M0, x0: X0) {
+		        self.m0 = m0
+		        self.x0 = x0
+		    }
+
+		    @Instantiated let m0: M0
+		    @Instantiated let x0: X0
+		}
+		""")
+		#expect(report.printed == """
+		rows:
+		0: r0x0: X0, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
+		1: r0: LazilyInstantiated<R0>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], isSentToActor(d1): false, hasParentBuiltInSendableFunction(d1): true, hasExactlyOneParent(d1): true, firstParentCapturesOverridesLocal(d1): true, sendableConfigurationTypeNames(): [M0], overridesHandedToChildren(d1): __safeDI_m0Builder__overrides: M0.SafeDIMockConfiguration.r0
+		0: r0x0: X0, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
+		1: r0: LazilyInstantiated<R0>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], isSentToActor(d1): false, hasParentBuiltInSendableFunction(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [M0]
+		worlds:
+		M0: clean, own 2, shared 1, built whole 3
+		P0: clean, own 2, shared 1, built whole 4
+		P3: clean, own 2, shared 1, built whole 4
+		R0: clean, own 2, shared 0, built whole 2
+		differences:
+		""")
+		#expect(approvedEntries == [])
 	}
 
 	/// Generates `fixture` with sharing on and off, approving entry 43 where the files are compared, and returns the

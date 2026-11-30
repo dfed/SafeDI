@@ -238,7 +238,7 @@ extension MockWorldsSharing {
 		let sharedWorld = shared.standInWorld(ofWorld: index)
 		var topGraph = sharedWorld.topGraph
 		let reason = reasonWorldIsBuiltWhole(ofWorld: index)
-		if let reason, reason != .reachesSharedVariantThatIsNoRow, reason != .answersOnlyIfAvailableLabelApart, reason != .sendableFunctionBuildsSharedSubtree {
+		if let reason, reason != .reachesSharedVariantThatIsNoRow, reason != .answersOnlyIfAvailableLabelApart {
 			return .builtWhole(reason)
 		}
 		guard let builtWhole, let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
