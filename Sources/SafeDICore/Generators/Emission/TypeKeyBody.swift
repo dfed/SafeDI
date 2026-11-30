@@ -115,6 +115,7 @@ enum TypeKeyBody {
 		layout.rootFunctionNames = hoisting.declaredNames
 		layout.keptRootFunctionNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
+		layout.keysPlacesByForm = declaresLoopMembersAsThePathKeyDoes
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
@@ -389,6 +390,10 @@ struct TypeKeyLayout {
 	/// Whether some body holds a rename only if available whose binding may be optional (`AliasPlaceRecord.readsOnlyIfAvailable`),
 	/// so that the classes of every other layout pay nothing for telling its label's forms apart.
 	var holdsRenameReadOnlyIfAvailable = false
+	/// Whether places of one type are one class only where each erases it or none does, as the path key writes an erased
+	/// place's function apart, where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as it does; a mock's
+	/// layout keeps one function for both.
+	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one
