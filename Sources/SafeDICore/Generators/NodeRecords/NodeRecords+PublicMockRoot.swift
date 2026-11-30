@@ -49,7 +49,7 @@ extension NodeRecords {
 	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
 	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing fulfills
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
-	/// the root promotes is a constant built by its initializer and overridden by a closure, in place and by no other
+	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
 	/// a value it takes. Each form the records do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
@@ -72,7 +72,7 @@ extension NodeRecords {
 					&& !scope.isUnavailableDependency
 					&& scope.instantiable.declarationType != .actorType
 					&& !world.isSentToActor(declaration)
-					&& (!isPromoted || (kind == .constant && world.construction(of: declaration) == .initializer && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
+					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
 				false
 			}
