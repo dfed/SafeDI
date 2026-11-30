@@ -121,7 +121,10 @@ extension TypeKeyLayout {
 					statement = .inline(built)
 				}
 			case let .closer(closer):
-				if closer.rebindsLoopMember {
+				// A call of another module's seam whose function makes a member of a loop of builders again writes its rebindings
+				// once, in that function, wherever the root's places are laid out (`ScopeGenerator.seamCallRecord`), so it keeps no
+				// root's body the path key's.
+				if closer.rebindsLoopMember, bodies[body].record?.leadingStatement == nil {
 					loopRebindingBodies.insert(body)
 				}
 				if let index = closer.targetVariant {
