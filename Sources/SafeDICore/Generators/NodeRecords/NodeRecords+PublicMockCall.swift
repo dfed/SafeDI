@@ -110,14 +110,16 @@ extension NodeRecords {
 	/// find declared by a type around the call, a value of the caller's scope included, which the call's place declares and
 	/// hands each fill that reads it (`PublicMockFilledCallRecords.callerReadDeclarations`), or by what the mock's body is
 	/// declared inside, such as a parameter of `mock()` (`MockRootNames.outerDeclarations`; a value the facts build after the
-	/// call's route, or one no declaration answers, is left to the walk: `FillCallerSources.readsAboveRoot`). Every other
+	/// call's route, or one no declaration answers, is left to the walk: `FillCallerSources.readsAboveRoot`). A receive only
+	/// if available of the property the fill builds reads nothing above it (`FillFacts.labelsReceived`): the walk and the
+	/// records both pass it `nil`, since that property is still being built. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
-		      records.fills.allSatisfy({ fill in Set(fill.facts.readLabels).isSubset(of: fill.outerDeclarations.map(\.label)) })
+		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
 		else { return .publicMockCallFills }
 		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, filledCalls: &filledCalls) {
 			return .publicMockCallFills
