@@ -3705,8 +3705,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
 	/// shared graph builds: the world built whole lays out `Worker`'s function, whose child has two parents (approved mock
-	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:)`,
-	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so it falls back.
+	/// difference 41), and the clean world, which takes rows, would refuse it (`NodeRecords.mockSendableRefusals(of:in:)`,
+	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so the pre-pass builds each
+	/// world whole (`sendableFunctionBuildsSharedSubtree`).
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fallsBackToWorldBuiltWhole_whenSendableFunctionBuildsFrontierThatSharedDeclarationBuildsToo() async throws {
@@ -3760,8 +3761,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: frame: Frame, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Worker], edgesConfigurationsLeaveOut(): []
 		0: tile: Tile, reading sendableConfigurationTypeNames(): [Worker]
 		worlds:
-		AlphaScreen: built whole (cleanRecordsRefused), own 5, shared 0, built whole 5
-		BetaScreen: built whole (cleanRecordsRefused), own 5, shared 0, built whole 5
+		AlphaScreen: built whole (sendableFunctionBuildsSharedSubtree), own 5, shared 0, built whole 5
+		BetaScreen: built whole (sendableFunctionBuildsSharedSubtree), own 5, shared 0, built whole 5
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
@@ -3969,9 +3970,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// graph, and `Panel`'s own world shares `frame`'s `theme`: `frame` builds `theme`, a top declaration the shared
 	/// `frame` builds too. `panel` renames `theme` only if available, so the world follows the label: through the top
 	/// `frame`'s call, `theme` sees the promoted `theme` above `frame` (hidden by itself), and through the shared one it sees
-	/// none. The world built whole folds both calls into one variant and refuses it, so the pre-pass, which asks a top
-	/// declaration a shared one builds as it asks a shared one, builds the world whole (`answersOnlyIfAvailableLabelApart`,
-	/// reported as `recordsRefused`); without it the clean world is laid out where the world built whole is refused.
+	/// none. Rows answer a label read only if available as one variant passes it, so the pre-pass, which asks a top
+	/// declaration a shared one builds as it asks a shared one, builds the world whole (`answersOnlyIfAvailableLabelApart`).
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWorldWhole_whenCallsOfTopDeclarationSharedOneBuildsAnswerRenamedLabelApart() async throws {
@@ -4024,7 +4024,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: theme: Theme, reading sendableConfigurationTypeNames(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		AlphaScreen: built whole (answersOnlyIfAvailableLabelApart), own 4, shared 0, built whole 4
 		Panel: clean, own 3, shared 0, built whole 3
 		differences:
 		""")
