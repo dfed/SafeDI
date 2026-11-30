@@ -735,6 +735,16 @@ struct NodeRecords: Sendable {
 					guard !cycleVariantsBuilt[Int(callee)].contains(where: { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
+					// The shared place's closers close on places above on this path too, so what this path's places between
+					// declare is what those functions take as parameters, as a closer walked on this path registers it.
+					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
+						if let closedOn = stack.lastIndex(where: { $0.variant == closedOnVariant }) {
+							for frame in stack[(closedOn + 1)...] {
+								labelsDeclaredBetween[Int(closedOnVariant)].formUnion(Self.labelsDeclared(by: world.declaration(of: frame.variant), in: world))
+								variantsBetween[Int(closedOnVariant)].insert(frame.variant)
+							}
+						}
+					}
 					stack[stack.count - 1].entries.append(.place(callee))
 					if !followedLabels.isEmpty {
 						if let property = followedProperty(of: world.declaration(of: callee)) {
