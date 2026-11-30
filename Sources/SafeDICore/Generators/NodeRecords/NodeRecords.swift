@@ -102,8 +102,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A dispatcher of the node's call carries a seam's deferred fields, so a fill may take a memo in a form only the forms
 	/// its tree reads decide, which the world's reads, by label, do not hold.
 	case fillHandedMemo
-	/// The node is a hole of a seam's tree, or on the route to one, that the tree reaches along more than one path: the names
-	/// a route binds follow its path, so one variant per node cannot hold the place.
+	/// The node is a hole of a seam's tree that the tree reaches along more than one path, a route to which meets a cycle
+	/// or one of which passes a lazy, erased or `@Sendable` wrapper: the names a route binds follow its path, so it has a
+	/// place for each path (`placesOfHolesOnSeveralPaths`), which neither a cycle's functions, sharing each variant's place,
+	/// nor the places per path, which bind no wrapper's payloads apart, make.
 	case holeOnSeveralPaths
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
@@ -528,17 +530,28 @@ struct NodeRecords: Sendable {
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead])?,
+			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
-				return (Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles ?? SeamHoles(), rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties), nil, [], nil)
+				let holePlace = if let path, let seamHoles {
+					Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+				} else {
+					Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles ?? SeamHoles(), rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+				}
+				return (holePlace, nil, [], nil)
+			}
+			let memberCallPlaces: [GeneratedCode] = if let path, let seamHoles {
+				Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+			} else {
+				seamHoles.map { Self.memberCallPlaces(of: declaration, in: world, seamHoles: $0, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties) } ?? []
 			}
 			var (record, escaping) = try recordMaker.record(
 				of: variant,
 				declaration: declaration,
 				kind: kinds[Int(declaration)],
 				// A member of a boxed loop first unboxes its payloads, as the tree's does, before its member calls.
-				memberCallPlaces: seamLoops.unboxingPlacesByMember[variant, default: []] + (seamHoles.map { Self.memberCallPlaces(of: declaration, in: world, seamHoles: $0, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties) } ?? []),
+				memberCallPlaces: seamLoops.unboxingPlacesByMember[variant, default: []] + memberCallPlaces,
 				children: children,
 				childrensEscaping: childrensEscaping,
 				functionName: functionName,
@@ -607,7 +620,9 @@ struct NodeRecords: Sendable {
 			} else {
 				place
 			}
-			if bindsHolesPayloads, let seamHoles, !seamLoops.hoistedMembers.contains(variant) {
+			if bindsHolesPayloads, let seamHoles, let path {
+				return (Self.placeOnRouteToHole(boundPlace, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove), record, escaping, loopOverridesBinding)
+			} else if bindsHolesPayloads, let seamHoles, !seamLoops.hoistedMembers.contains(variant) {
 				return (Self.placeOnRouteToHole(boundPlace, of: declaration, in: world, seamHoles: seamHoles, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties), record, escaping, loopOverridesBinding)
 			} else {
 				return (boundPlace, record, escaping, loopOverridesBinding)
@@ -1093,7 +1108,9 @@ struct NodeRecords: Sendable {
 				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 			}
 		}
-		func body(of variant: VariantID) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
+		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
+		// path the body is made at.
+		func body(of variant: VariantID, placesOnPath: [VariantID: GeneratedCode] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
 			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
@@ -1139,7 +1156,7 @@ struct NodeRecords: Sendable {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
 					}
-					let place = Self.mockPlace(places[Int(callee)], record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots)
+					let place = Self.mockPlace(placesOnPath[callee] ?? places[Int(callee)], record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots)
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -1157,7 +1174,11 @@ struct NodeRecords: Sendable {
 			}
 			return (children, childPlaces, escaping, fromSendableFunction, closedOn)
 		}
-		for variant in postOrder {
+		// The variants on a route to a hole the tree reaches along several paths are placed once for each path, after the
+		// rest (`placesOfHolesOnSeveralPaths`).
+		let holesOnSeveralPaths = Set((0..<Int32(declarationCount)).filter { kinds[Int($0)] == .seamHole && Self.isReachedAlongSeveralPaths($0, in: world) })
+		let isPlacedPerPath = try Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, holdsCycle: holdsCycle, variantsClosedOn: variantsClosedOn, in: world)
+		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
 			let declaration = world.declaration(of: variant)
 			let body = try body(of: variant)
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
@@ -1196,7 +1217,44 @@ struct NodeRecords: Sendable {
 			loopOverridesBindings[Int(variant)] = loopOverridesBinding
 			typesDeclaredEscaping[Int(variant)] = escaping
 		}
-		let root = try body(of: world.rootVariant)
+		// A loop's payloads are bound before its first member once per parent (`seamLoopPayloads`), where a world placed per
+		// path would bind them once per path: such a world keeps its tree.
+		guard isPlacedPerPath == nil || seamLoops.hoistedMembers.isEmpty else { throw NodeRecordRefusal.builderLoopBoxed }
+		let root = if let isPlacedPerPath {
+			try Self.placesOfHolesOnSeveralPaths(
+				isPlacedPerPath: isPlacedPerPath,
+				entries: entries,
+				kinds: kinds,
+				seamHoles: seamHoles ?? SeamHoles(),
+				rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
+				in: world,
+				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
+					let body = try body(of: variant, placesOnPath: placesOnPath)
+					let made = try makePlace(
+						of: variant,
+						declaration: world.declaration(of: variant),
+						children: body.children,
+						childrensEscaping: body.escaping,
+						childPlaces: body.childPlaces,
+						functionName: nil,
+						isMadeSendable: false,
+						cycleParameters: [],
+						callCycleArguments: [],
+						instanceProperties: instancePropertiesInFunction[Int(variant)],
+						receivedFunction: nil,
+						path: (sitePath, instancePropertiesAbove),
+					)
+					return (made.place, made.record, made.escaping)
+				},
+				placed: { variant, record, escaping in
+					records[Int(variant)] = record
+					typesDeclaredEscaping[Int(variant)] = escaping
+				},
+				rootBody: { placesOnPath in try body(of: world.rootVariant, placesOnPath: placesOnPath) },
+			)
+		} else {
+			try body(of: world.rootVariant)
+		}
 		if isBuiltTwoWays {
 			// Today's tree builds a member reached from a `@Sendable` function and from one that is not in two functions,
 			// one of each family, where the plan holds one function per variant: a world where a `@Sendable` function
@@ -1231,6 +1289,7 @@ struct NodeRecords: Sendable {
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
 		holdsSeamCall = kinds.contains(.seamCall)
+		holesPlacedPerPath = holesOnSeveralPaths
 		self.records = records
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
@@ -1262,6 +1321,9 @@ struct NodeRecords: Sendable {
 	/// (`validateNoSeamTierOmitsProvidedValue`), so a seam's own root that holds one keeps its tree
 	/// (`DependencyTreeGenerator.ownSeamRootLayout`).
 	let holdsSeamCall: Bool
+	/// The holes the root's tree reaches along more than one path, each placed once for each path
+	/// (`placesOfHolesOnSeveralPaths`).
+	let holesPlacedPerPath: Set<DeclarationID>
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`), or none where the root's body holds each place as today's tree builds it.
 	let cycleVariants: [CycleVariantRecord]
