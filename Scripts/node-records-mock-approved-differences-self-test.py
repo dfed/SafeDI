@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
-loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+function and with one family, 49, 50, and 13 where a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -376,9 +377,48 @@ CASES = [
      last('let service = LiveApi()', 'let service = OtherApi()'), 'walk'),
     ('36', 'the value is read through a static method, not a plain construction, in both texts',
      value_not_constructed, 'both'),
+    # entry 41 (lead, 11-29 15:44Z): one function per family for a child of a @Sendable node with another parent
+    ('41-two', 'a family’s function is called with another parent’s configuration',
+     once('__safeDI_leafBuilder(safeDIOverrides: __safeDI_secondBuilder__overrides.leafBuilder)',
+          '__safeDI_leafBuilder(safeDIOverrides: __safeDI_firstBuilder__overrides.leafBuilder)')),
+    ('41', 'the plain family’s function is dropped',
+     once('        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {\n            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }\n        }\n', '')),
+    ('41', 'the @Sendable family’s function is dropped',
+     once('        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIOverrides: (() -> Leaf)?) -> Leaf {\n            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }\n        }\n', '')),
+    ('41', 'the @Sendable family’s function is called outside every @Sendable function',
+     once('__safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)', '__safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)')),
+    ('41', 'the plain family’s function is called inside the @Sendable function',
+     once('__safeDI_leafBuilder_(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)', '__safeDI_leafBuilder(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)')),
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
+    # entry 49 (lead, 11-30): a lazy instance a cycle of builders is handed, created at the builder call in the walk
+    ('49', 'a call from outside the cycle hands another wrapper',
+     once('__safeDI_t3Builder(lazyT5: lazyT5, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))',
+          '__safeDI_t3Builder(lazyT5: lazyT5_, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))')),
+    ('49', 'a call along the cycle hands the instance where the walk closes on it',
+     once('__safeDI_t3Builder(lazyT5: lazyT5, __safeDI_entered: __safeDI_entered.entering(0, S16_T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(lazyT5: lazyT5.instance, __safeDI_entered: __safeDI_entered.entering(0, S16_T3.SafeDIMockConfiguration()))')),
+    ('49', 'a function along the cycle hands the wrapper itself to its initializer',
+     once('S16_T0(t3Builder: t3Builder, t4Builder: t4Builder, lazyT5: lazyT5.instance)', 'S16_T0(t3Builder: t3Builder, t4Builder: t4Builder, lazyT5: lazyT5)')),
+    ('49', 'the walk’s function on the cycle takes the wrapper',
+     once('func __safeDI_t3Builder(lazyT5: S16_T5) -> S16_T3 {', 'func __safeDI_t3Builder(lazyT5: LazilyInstantiated<S16_T5>) -> S16_T3 {'), 'walk'),
+    ('49', 'a function along the cycle binds the label again, in both texts',
+     bound_again_in('__safeDI_t2Builder', 'let lazyT5 = S16_T5()'), 'both'),
+    # entry 50 (proposed 11-30): the walk's function on a cycle declares a parameter its first line binds again
+    ('50', 'the records’ function binds the name to another value',
+     once('            let t6: S3_Unbuildable1? = t6_S3_Unbuildable1\n            let t1Builder', '            let t6: S3_Unbuildable1? = nil\n            let t1Builder')),
+    ('50', 'a call in the walk hands the parameter another value',
+     last('__safeDI_t2Builder(t6: t6_S3_Unbuildable1)', '__safeDI_t2Builder(t6: nil)'), 'walk'),
+    ('50', 'the walk’s parameter is of another type than the binding of its name',
+     once('func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {', 'func __safeDI_t2Builder(t6: S3_Unbuildable1) -> S3_T2 {'), 'walk'),
+    # entry 13 where a cycle closes on the copy that was handed nil (seed 77)
+    ('13-closing', 'the call that closes the cycle hands another value than nil',
+     once('{ __safeDI_t0(t0: t0, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }',
+          '{ __safeDI_t0(t0: t0Other, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }')),
+    ('13-closing', 'the walk’s copy handed nil reads the value built before it',
+     once('S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: nil, t1Builder: t1Builder, service: service) }\n            }',
+          'S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: t0, t1Builder: t1Builder, service: service) }\n            }'), 'walk'),
 ]
 
 

@@ -25,9 +25,12 @@ extension DependencyTreeGenerator {
 	///
 	/// A receiver that several roots, or several paths through one tree, reach is reported once for each chain, as
 	/// an unfulfillable dependency is, rather than once with the chain of whichever root sorts first: which root a
-	/// diagnostic names must not depend on the order of names.
+	/// diagnostic names must not depend on the order of names. A root laid out from its per-type plan has no tree: its
+	/// captures, `planCaptures`, are folded from the plan's bodies, one per receive, wrapper and capturing function, each
+	/// with the first chain in declaration order (`PlanCaptureFold`), since its paths grow with every cycle.
 	func validateSendableBuildersCaptureNoNonSendableWrapper(
 		inTreesRootedAt roots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
+		planCaptures: [ScopeGenerator.NonSendableWrapperCapture] = [],
 	) async throws {
 		guard namesNonSendableWrapperAndSendableBuilder else { return }
 		// Two paths can reach one receiver through the same chain of types, so identical captures are reported once.
@@ -41,7 +44,7 @@ extension DependencyTreeGenerator {
 					await root.scopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
 				}
 			}
-			var captures = Set<ScopeGenerator.NonSendableWrapperCapture>()
+			var captures = Set(planCaptures)
 			for await rootCaptures in taskGroup {
 				captures.formUnion(rootCaptures)
 			}
@@ -52,17 +55,16 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `PlanCaptureObservation` each root of `roots` whose code is laid out from its per-type plan, where today's tree
-	/// of it is built too, with what today's `@Sendable` capture walk finds in that tree. The walk reads no root laid out
-	/// from its plan: the root choice walks such a root's bodies for a capture instead, and keeps a root whose bodies may
-	/// make one per path (`WrittenVariantPlan.Unplanned.mayCaptureNonSendableWrapper()`), so a root laid out from its plan
-	/// captures nothing today's walk would report. Does nothing where no test observes it.
+	/// Hands `PlanCaptureObservation` each root of `roots` whose captures were folded from its per-type plan and whose tree
+	/// per path was built too, with what today's `@Sendable` capture walk finds in that tree and what the fold finds, each
+	/// projected to one line per receive, wrapper and capturing function (`PlanCaptureFold.Projection`): today's walk
+	/// reports a capture once per chain, the fold once per projection. Does nothing where no test observes it.
 	func observePlanCaptures(of roots: [RootScopeInfo]) async {
 		guard let observer = PlanCaptureObservation.observer else { return }
 		for root in roots {
-			guard case .perType = root.built, let todaysTree = root.drawnTree else { continue }
-			let captures = await todaysTree.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
-			observer(root.instantiable.concreteInstantiable.asSource, !captures.isEmpty)
+			guard let planCaptures = root.planCaptures, let todaysTree = root.drawnTree ?? root.scopeGenerator else { continue }
+			let todaysCaptures = await todaysTree.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
+			observer(root.instantiable.concreteInstantiable.asSource, PlanCaptureFold.projectionLines(of: todaysCaptures), PlanCaptureFold.projectionLines(of: planCaptures))
 		}
 	}
 
@@ -162,6 +164,7 @@ extension DependencyTreeGenerator {
 				scopesToVisit.append((fillScope, fillScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: hole.property.typeDescription.asInstantiatedType)))
 			}
 		}
+		GenerationWork.record(visitedScopes.count, by: .promotingMockRoot)
 		if !unfulfilledMockParameters.isEmpty {
 			throw DependencyTreeGeneratorError.unfulfilledMockParameters(unfulfilledMockParameters)
 		}
