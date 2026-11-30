@@ -114,7 +114,9 @@ struct SharedCycleFunctionsAcrossFamiliesRewriteTests {
 		let name: String
 		let records: String
 		let tree: String
-		var testDescription: String { name }
+		var testDescription: String {
+			name
+		}
 	}
 
 	struct Mutation: CustomTestStringConvertible, Sendable {
@@ -123,7 +125,9 @@ struct SharedCycleFunctionsAcrossFamiliesRewriteTests {
 		let tree: String
 		let replacing: String
 		let with: String
-		var testDescription: String { name }
+		var testDescription: String {
+			name
+		}
 	}
 
 	static let approvedShapes = [
