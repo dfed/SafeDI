@@ -291,7 +291,7 @@ struct MockWorldsRows: Sendable {
 	/// `madeBefore` holds the rows of every lower wave, by row ID, which each job's callee rows name.
 	private static func rows(of jobs: [VariantJob], madeBefore: [Row], context: RowContext) async -> [VariantRows] {
 		// A job never throws, so the map returns every job's rows.
-		(try? await BoundedConcurrency.map(jobs, width: BoundedConcurrency.mockRootWidth) { job, _ in rows(of: job, madeBefore: madeBefore, context: context) }) ?? []
+		await (try? BoundedConcurrency.map(jobs, width: BoundedConcurrency.mockRootWidth) { job, _ in rows(of: job, madeBefore: madeBefore, context: context) }) ?? []
 	}
 
 	/// The rows of `job`'s variant: each world that reaches it, in world order, takes the first row made so far whose callees
