@@ -178,16 +178,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTwoBuildersBuildEachOtherOverFourLaps() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The parent’s override marks every parent of the ring: each is built by the place the root entered. The edge
 		// from a parent to its child is the one the configurations leave out, so no override reaches a child.
 		let overridden = """
@@ -200,9 +194,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			".parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()",
 			".parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.ringFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.ringFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.ringFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path)"),
@@ -211,32 +204,486 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe lap 0
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 0
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		  marker: String "parent"
+		probe lap 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		          marker: String ""
+		      marker: String "parent"
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		          marker: String ""
+		      marker: String "parent"
+		  marker: String ""
+		probe lap 2
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 2
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		  marker: String "parent"
+		probe lap 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		          marker: String ""
+		      marker: String "parent"
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String "parent"
+		          marker: String ""
+		      marker: String "parent"
+		  marker: String ""
+		probe lap 4
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 4
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		  marker: String "parent"
+
+		""")
 		// The override was read: it marks the value its closure built.
-		#expect(comparison.featureDescription.contains("\"parent\""), "No value is marked parent:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"parent\""), "No value is marked parent:\n\(description)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenConfiguredTypeIsBuiltBeneathItsTypeBuiltAgain() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.alphaAgainFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.alphaAgainFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.alphaAgainFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The `Gamma` and `Delta` each `Alpha` built again builds are beneath a repeated ancestor, so they record no
 		// configuration of their own: every lap reads the root's `alpha.gamma` configuration, as the walk's does.
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(alpha: .init(gamma: .init(delta: .init({ marked(Delta(epsilon: $0), "delta") })))))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.alphaAgainFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.alphaAgainFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.alphaAgainFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [".alpha", ".alpha.alphaBuilder.instantiate()", ".alpha.alphaBuilder.instantiate().alphaBuilder.instantiate()"].enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path).gamma.delta"),
@@ -245,23 +692,43 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe lap 0
+		<1> Delta
+		  epsilon: <2> Epsilon
+		  marker: String ""
+		probe overridden lap 0
+		<1> Delta
+		  epsilon: <2> Epsilon
+		  marker: String "delta"
+		probe lap 1
+		<1> Delta
+		  epsilon: <2> Epsilon
+		  marker: String ""
+		probe overridden lap 1
+		<1> Delta
+		  epsilon: <2> Epsilon
+		  marker: String "delta"
+		probe lap 2
+		<1> Delta
+		  epsilon: <2> Epsilon
+		  marker: String ""
+		probe overridden lap 2
+		<1> Delta
+		  epsilon: <2> Epsilon
+		  marker: String "delta"
+
+		""")
 		// The override was read: it marks the value its closure built.
-		#expect(comparison.featureDescription.contains("\"delta\""), "No value is marked delta:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"delta\""), "No value is marked delta:\n\(description)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenBuilderOffTheCycleBuildsTypeTheCycleBuildsAgain() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.homeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.homeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.homeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The root’s home is on no cycle, and every home the cycle builds beneath it reads its configuration: the edge
 		// from a room to its home is the one the configurations leave out, so the nearest home on the path answers.
 		let overridden = """
@@ -269,9 +736,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		roomBuilder: .init({ marked(Room(otherHomeBuilder: $0), "home.room") }), \
 		{ marked(Home(roomBuilder: $0), "home") })))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.homeFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.homeFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.homeFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: Self.laps(from: ".homeBuilder.instantiate()").enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path)"),
@@ -280,25 +746,20 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 645 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 6d0d9ac968849c1e3ddb1a89ba9dcfbf317823698bbf156398a79805109b40eb, 645 lines")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home", "home.room"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsNearestHomesConfigurationOnEachPath_whenTwoBuildersAtDifferentDepthsEnterTheCycle() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoHomesFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoHomesFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoHomesFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// Each path enters the cycle from a home of its own, one built by the root and one a level deeper, and the homes
 		// the cycle builds beneath each read the configuration of the home on their own path. The deeper builder’s label
 		// sorts first, so an order by name would answer with the wrong one.
@@ -309,9 +770,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		))
 		"""
 		let paths = Self.laps(from: ".homeBuilder.instantiate()") + Self.laps(from: ".wing.annexHomeBuilder.instantiate()")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.twoHomesFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.twoHomesFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.twoHomesFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().flatMap { index, path in
 				[
 					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
@@ -320,23 +780,20 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 1289 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 767ede5c0ac712aabab024d785793eb2918d79d8a22d93b504aaa7a5f554a493, 1289 lines")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home", "home.room", "annex", "annex.room"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_onlyHandsThePlacesOn_whenTypeOnNoCycleIsBuiltBetweenAnEnteredPlaceAndACycleBeneathIt() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.porchFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.porchFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.porchFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let mock = try #require(output.mockFiles["Root+SafeDIMock.swift"])
 		#expect(mock == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
@@ -488,9 +945,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let sheds = [".porch", ".porch.shedBuilder.instantiate()", ".porch.shedBuilder.instantiate().otherShedBuilder.instantiate()", ".porch.shedBuilder.instantiate().otherShedBuilder.instantiate().otherShedBuilder.instantiate()"]
 		let homes = [".homeBuilder.instantiate()", ".homeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate()", ".homeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate()"]
 		let paths = homes.flatMap { home in [home] + sheds.map { "\(home)\($0)" } }
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.porchFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.porchFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.porchFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().flatMap { index, path in
 				[
 					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
@@ -499,25 +955,20 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 1777 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 05b60ad5ef957e62fccd44c478c606867acc9d1d8ab16548ddf8175ce5d1cb95, 1777 lines")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home", "home.room", "home.porch", "home.porch.shed"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenMockedTypeIsItselfOnTheCycle() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Parent+SafeDIMock.swift"] != walkOutput.mockFiles["Parent+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The mocked parent is built as no property, so no call returns to it: the parents its tree builds are places of
 		// their own, which read the override of the builder that builds them.
 		let overridden = """
@@ -532,9 +983,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			".childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()",
 			".childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.mockedParentFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.mockedParentFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.mockedParentFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Parent.mock()\(path)"),
@@ -543,12 +993,474 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe lap 0
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 0
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		      marker: String "child"
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		      marker: String "child"
+		  marker: String ""
+		probe lap 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		          marker: String "child"
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		          marker: String "child"
+		      marker: String "child.parent"
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		          marker: String "child"
+		      marker: String "child.parent"
+		  marker: String "child"
+		probe lap 2
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 2
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		      marker: String "child"
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		      marker: String "child"
+		  marker: String "child.parent"
+		probe lap 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		          marker: String "child"
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		          marker: String "child"
+		      marker: String "child.parent"
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  marker: String "child"
+		              marker: String "child.parent"
+		          marker: String "child"
+		      marker: String "child.parent"
+		  marker: String "child"
+		probe lap 4
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              marker: String ""
+		          marker: String ""
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 4
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		      marker: String "child"
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "child.parent"
+		              marker: String "child"
+		          marker: String "child.parent"
+		      marker: String "child"
+		  marker: String "child.parent"
+
+		""")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["child", "child.parent"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -894,7 +1806,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenBuilderOnCycleBuildsSendableLazilyInstantiatedType() async throws {
 		let fixture = Self.ringFixture.merging([
@@ -921,23 +1833,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]) { _, replacement in replacement }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The child is built in the wrapper's `@Sendable` function, which takes the places entered and hands them to its
 		// parent's function, so the places are declared in their `Sendable` form.
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		let overridden = #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(child: $0), "parent") })))"#
 		let laps = [
 			".parentBuilder.instantiate()",
 			".parentBuilder.instantiate().child.instance.parentBuilder.instantiate()",
 			".parentBuilder.instantiate().child.instance.parentBuilder.instantiate().child.instance.parentBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path)"),
@@ -946,21 +1852,169 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe lap 0
+		<1> Parent
+		  child: <2> SendableLazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		probe overridden lap 0
+		<1> Parent
+		  child: <2> SendableLazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		probe lap 1
+		<1> Parent
+		  child: <2> SendableLazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		probe overridden lap 1
+		<1> Parent
+		  child: <2> SendableLazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		probe lap 2
+		<1> Parent
+		  child: <2> SendableLazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		probe overridden lap 2
+		<1> Parent
+		  child: <2> SendableLazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> SendableLazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> SendableLazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+
+		""")
 		// The override was read: it marks the value its closure built.
-		#expect(comparison.featureDescription.contains("\"parent\""), "No value is marked parent:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"parent\""), "No value is marked parent:\n\(description)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenErasedBuilderOnCycleReturnsTheErasedType() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.erasedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.erasedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.erasedParentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The child’s function returns the erased type, so the call that closes the cycle on it erases nothing again.
 		let laps = [
 			"",
@@ -969,20 +2023,55 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			".anyChildBuilder.instantiate().child.parentBuilder.instantiate().anyChildBuilder.instantiate()",
 			".anyChildBuilder.instantiate().child.parentBuilder.instantiate().anyChildBuilder.instantiate().child.parentBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.erasedParentFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.erasedParentFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.erasedParentFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().map { lap, path in
 				DifferentialValueProbe(name: "lap \(lap)", expression: "Parent.mock()\(path)")
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe lap 0
+		<1> Parent
+		  anyChildBuilder: <2> ErasedInstantiator<(), AnyChild> (not traversed)
+		  marker: String ""
+		probe lap 1
+		<1> AnyChild
+		  child: <2> Child
+		    parentBuilder: <3> Instantiator<Parent>
+		      instantiate(): <4> Parent
+		        anyChildBuilder: <5> ErasedInstantiator<(), AnyChild> (not traversed)
+		        marker: String ""
+		      instantiate() again: <6> Parent
+		        anyChildBuilder: <7> ErasedInstantiator<(), AnyChild> (not traversed)
+		        marker: String ""
+		    marker: String ""
+		probe lap 2
+		<1> Parent
+		  anyChildBuilder: <2> ErasedInstantiator<(), AnyChild> (not traversed)
+		  marker: String ""
+		probe lap 3
+		<1> AnyChild
+		  child: <2> Child
+		    parentBuilder: <3> Instantiator<Parent>
+		      instantiate(): <4> Parent
+		        anyChildBuilder: <5> ErasedInstantiator<(), AnyChild> (not traversed)
+		        marker: String ""
+		      instantiate() again: <6> Parent
+		        anyChildBuilder: <7> ErasedInstantiator<(), AnyChild> (not traversed)
+		        marker: String ""
+		    marker: String ""
+		probe lap 4
+		<1> Parent
+		  anyChildBuilder: <2> ErasedInstantiator<(), AnyChild> (not traversed)
+		  marker: String ""
+
+		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenBuilderOnCycleBuildsLazilyInstantiatedType() async throws {
 		let fixture = Self.ringFixture.merging([
@@ -998,11 +2087,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]) { _, replacement in replacement }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The parent’s override marks every parent of the ring, each built by the place the root entered; the lazy child
 		// hands the places on to the parent it builds again, as an instantiator does.
 		let overridden = """
@@ -1016,9 +2101,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			path += ".parentBuilder.instantiate()"
 			laps.append(path)
 		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: laps.enumerated().flatMap { lap, path in
 				[
 					DifferentialValueProbe(name: "lap \(lap)", expression: "Root.mock()\(path)"),
@@ -1027,13 +2111,443 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		#expect(comparison.featureDescription.contains("\"parent\""), "No value is marked parent:\n\(comparison.featureDescription)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe lap 0
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 0
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		probe lap 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      child: <4> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<4>.instance: <7> Child
+		  parentBuilder: <8> Instantiator<Parent>
+		    instantiate(): <9> Parent
+		      child: <10> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <13> Child
+		  parentBuilder: <14> Instantiator<Parent>
+		    instantiate(): <15> Parent
+		      child: <16> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<10>.instance: <17> Child
+		  parentBuilder: <18> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<12>.instance: <19> Child
+		  parentBuilder: <20> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<16>.instance: <21> Child
+		  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		probe overridden lap 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      child: <4> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<4>.instance: <7> Child
+		  parentBuilder: <8> Instantiator<Parent>
+		    instantiate(): <9> Parent
+		      child: <10> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <13> Child
+		  parentBuilder: <14> Instantiator<Parent>
+		    instantiate(): <15> Parent
+		      child: <16> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<10>.instance: <17> Child
+		  parentBuilder: <18> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<12>.instance: <19> Child
+		  parentBuilder: <20> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<16>.instance: <21> Child
+		  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		probe lap 2
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 2
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		probe lap 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      child: <4> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<4>.instance: <7> Child
+		  parentBuilder: <8> Instantiator<Parent>
+		    instantiate(): <9> Parent
+		      child: <10> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <13> Child
+		  parentBuilder: <14> Instantiator<Parent>
+		    instantiate(): <15> Parent
+		      child: <16> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<10>.instance: <17> Child
+		  parentBuilder: <18> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<12>.instance: <19> Child
+		  parentBuilder: <20> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<16>.instance: <21> Child
+		  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		probe overridden lap 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      child: <4> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<4>.instance: <7> Child
+		  parentBuilder: <8> Instantiator<Parent>
+		    instantiate(): <9> Parent
+		      child: <10> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <13> Child
+		  parentBuilder: <14> Instantiator<Parent>
+		    instantiate(): <15> Parent
+		      child: <16> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<10>.instance: <17> Child
+		  parentBuilder: <18> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<12>.instance: <19> Child
+		  parentBuilder: <20> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<16>.instance: <21> Child
+		  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		probe lap 4
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 4
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		probe lap 5
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      child: <4> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<4>.instance: <7> Child
+		  parentBuilder: <8> Instantiator<Parent>
+		    instantiate(): <9> Parent
+		      child: <10> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <13> Child
+		  parentBuilder: <14> Instantiator<Parent>
+		    instantiate(): <15> Parent
+		      child: <16> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<10>.instance: <17> Child
+		  parentBuilder: <18> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<12>.instance: <19> Child
+		  parentBuilder: <20> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<16>.instance: <21> Child
+		  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		probe overridden lap 5
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      child: <4> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<4>.instance: <7> Child
+		  parentBuilder: <8> Instantiator<Parent>
+		    instantiate(): <9> Parent
+		      child: <10> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <13> Child
+		  parentBuilder: <14> Instantiator<Parent>
+		    instantiate(): <15> Parent
+		      child: <16> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<10>.instance: <17> Child
+		  parentBuilder: <18> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<12>.instance: <19> Child
+		  parentBuilder: <20> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		<16>.instance: <21> Child
+		  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		  marker: String ""
+		probe lap 6
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String ""
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String ""
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String ""
+		  marker: String ""
+		probe overridden lap 6
+		<1> Parent
+		  child: <2> LazilyInstantiated<Child> (instance read last)
+		  marker: String "parent"
+		<2>.instance: <3> Child
+		  parentBuilder: <4> Instantiator<Parent>
+		    instantiate(): <5> Parent
+		      child: <6> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		    instantiate() again: <7> Parent
+		      child: <8> LazilyInstantiated<Child> (instance read last)
+		      marker: String "parent"
+		  marker: String ""
+		<6>.instance: <9> Child
+		  parentBuilder: <10> Instantiator<Parent>
+		    instantiate(): <11> Parent
+		      child: <12> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		    instantiate() again: <13> Parent
+		      child: <14> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+		<8>.instance: <15> Child
+		  parentBuilder: <16> Instantiator<Parent>
+		    instantiate(): <17> Parent
+		      child: <18> LazilyInstantiated<Child> (instance not read: Parent.child is being read twice on this path)
+		      marker: String "parent"
+		  marker: String ""
+
+		""")
+		#expect(description.contains("\"parent\""), "No value is marked parent:\n\(description)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsRoomBuilderEachParentsOwnPlaces_whenRootAndRootsHomeBothBuildIt() async throws {
 		let fixture = Self.homeFixture.merging([
@@ -1050,11 +2564,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]) { _, replacement in replacement }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// One function builds a room. The root’s home hands it the home’s field and the place the home entered, whose
 		// configuration the homes beneath that room read; the root hands it the root’s field and no place, so the homes
 		// beneath that room read no override.
@@ -1064,9 +2574,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		roomBuilder: .init({ marked(Room(otherHomeBuilder: $0), "room") })))
 		"""
 		let paths = Self.laps(from: ".homeBuilder.instantiate()") + Self.laps(from: ".roomBuilder.instantiate().otherHomeBuilder.instantiate()")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().flatMap { index, path in
 				[
 					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
@@ -1075,16 +2584,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			} + [DifferentialValueProbe(name: "overridden room", expression: "\(overridden).roomBuilder.instantiate()")],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 1335 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 8fbd39e3406fedd0b49d2c844be129a6ba1ab413e2ee4dd0e0c3a323b8f8a487, 1335 lines")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home", "home.room", "room"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachParentsOwnField_whenTypeOnCycleAndTypeOffEveryCycleBuildOneProperty() async throws {
 		let fixture = Self.homeFixture.merging([
@@ -1135,11 +2645,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]) { _, replacement in replacement }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// One place stands for a lamp, and one for a lamp’s builder, in the body of a home’s function, which takes the
 		// places entered, and in the body of the shed’s, which takes its overrides: each body reads the field of the
 		// configuration its own function was handed.
@@ -1152,9 +2658,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let paths = Self.laps(from: ".homeBuilder.instantiate()").enumerated().flatMap { index, path in
 			index.isMultiple(of: 2) ? [path, "\(path).lampBuilder.instantiate()"] : [path]
 		} + [".shed", ".shed.lampBuilder.instantiate()"]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().flatMap { index, path in
 				[
 					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
@@ -1163,16 +2668,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 1305 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 afc1b1fddc1013ddc405fc5f456302936c9ab8abab487117607bcbd6eade8eb3, 1305 lines")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["home.lamp", "home.lampBuilder", "shed.lamp", "shed.lampBuilder"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeOnCycleDeclaresPropertyNothingFulfills() async throws {
 		let fixture = Self.ringFixture.merging([
@@ -1198,11 +2704,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]) { _, replacement in replacement }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// `mock()` binds the override of the property before its nodes, so every child of the ring reads the one binding,
 		// on whichever lap it is built.
 		let overridden = """
@@ -1214,9 +2716,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			".parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()",
 			".parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()",
 		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: paths.enumerated().flatMap { index, path in
 				[
 					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
@@ -1225,12 +2726,446 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			},
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe path 0
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		          marker: String ""
+		      missing: nil
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		          marker: String ""
+		      missing: nil
+		      marker: String ""
+		  marker: String ""
+		probe overridden path 0
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub
+		                marker: String "missing"
+		              marker: String ""
+		            instantiate() again: <14> Child
+		              parentBuilder: <15> Instantiator<Parent>
+		                instantiate(): <16> Parent
+		                  childBuilder: <17> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub (seen)
+		              marker: String ""
+		          marker: String "parent"
+		        instantiate() again: <18> Parent
+		          childBuilder: <19> Instantiator<Child>
+		            instantiate(): <20> Child
+		              parentBuilder: <21> Instantiator<Parent>
+		                instantiate(): <22> Parent
+		                  childBuilder: <23> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub (seen)
+		              marker: String ""
+		          marker: String "parent"
+		      missing: <13> Stub (seen)
+		      marker: String ""
+		    instantiate() again: <24> Child
+		      parentBuilder: <25> Instantiator<Parent>
+		        instantiate(): <26> Parent
+		          childBuilder: <27> Instantiator<Child>
+		            instantiate(): <28> Child
+		              parentBuilder: <29> Instantiator<Parent>
+		                instantiate(): <30> Parent
+		                  childBuilder: <31> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub (seen)
+		              marker: String ""
+		          marker: String "parent"
+		      missing: <13> Stub (seen)
+		      marker: String ""
+		  marker: String "parent"
+		probe path 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		          missing: nil
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		          missing: nil
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		          missing: nil
+		          marker: String ""
+		      marker: String ""
+		  missing: nil
+		  marker: String ""
+		probe overridden path 1
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub
+		                    marker: String "missing"
+		                  marker: String ""
+		                instantiate() again: <12> Child
+		                  parentBuilder: <13> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		            instantiate() again: <14> Parent
+		              childBuilder: <15> Instantiator<Child>
+		                instantiate(): <16> Child
+		                  parentBuilder: <17> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		          missing: <11> Stub (seen)
+		          marker: String ""
+		        instantiate() again: <18> Child
+		          parentBuilder: <19> Instantiator<Parent>
+		            instantiate(): <20> Parent
+		              childBuilder: <21> Instantiator<Child>
+		                instantiate(): <22> Child
+		                  parentBuilder: <23> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		          missing: <11> Stub (seen)
+		          marker: String ""
+		      marker: String "parent"
+		    instantiate() again: <24> Parent
+		      childBuilder: <25> Instantiator<Child>
+		        instantiate(): <26> Child
+		          parentBuilder: <27> Instantiator<Parent>
+		            instantiate(): <28> Parent
+		              childBuilder: <29> Instantiator<Child>
+		                instantiate(): <30> Child
+		                  parentBuilder: <31> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		          missing: <11> Stub (seen)
+		          marker: String ""
+		      marker: String "parent"
+		  missing: <11> Stub (seen)
+		  marker: String ""
+		probe path 2
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		          marker: String ""
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		          marker: String ""
+		      missing: nil
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String ""
+		              missing: nil
+		              marker: String ""
+		          marker: String ""
+		      missing: nil
+		      marker: String ""
+		  marker: String ""
+		probe overridden path 2
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub
+		                marker: String "missing"
+		              marker: String ""
+		            instantiate() again: <14> Child
+		              parentBuilder: <15> Instantiator<Parent>
+		                instantiate(): <16> Parent
+		                  childBuilder: <17> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub (seen)
+		              marker: String ""
+		          marker: String "parent"
+		        instantiate() again: <18> Parent
+		          childBuilder: <19> Instantiator<Child>
+		            instantiate(): <20> Child
+		              parentBuilder: <21> Instantiator<Parent>
+		                instantiate(): <22> Parent
+		                  childBuilder: <23> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub (seen)
+		              marker: String ""
+		          marker: String "parent"
+		      missing: <13> Stub (seen)
+		      marker: String ""
+		    instantiate() again: <24> Child
+		      parentBuilder: <25> Instantiator<Parent>
+		        instantiate(): <26> Parent
+		          childBuilder: <27> Instantiator<Child>
+		            instantiate(): <28> Child
+		              parentBuilder: <29> Instantiator<Parent>
+		                instantiate(): <30> Parent
+		                  childBuilder: <31> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              missing: <13> Stub (seen)
+		              marker: String ""
+		          marker: String "parent"
+		      missing: <13> Stub (seen)
+		      marker: String ""
+		  marker: String "parent"
+		probe path 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		                instantiate() again: <11> Child
+		                  parentBuilder: <12> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		            instantiate() again: <13> Parent
+		              childBuilder: <14> Instantiator<Child>
+		                instantiate(): <15> Child
+		                  parentBuilder: <16> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		          missing: nil
+		          marker: String ""
+		        instantiate() again: <17> Child
+		          parentBuilder: <18> Instantiator<Parent>
+		            instantiate(): <19> Parent
+		              childBuilder: <20> Instantiator<Child>
+		                instantiate(): <21> Child
+		                  parentBuilder: <22> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		          missing: nil
+		          marker: String ""
+		      marker: String ""
+		    instantiate() again: <23> Parent
+		      childBuilder: <24> Instantiator<Child>
+		        instantiate(): <25> Child
+		          parentBuilder: <26> Instantiator<Parent>
+		            instantiate(): <27> Parent
+		              childBuilder: <28> Instantiator<Child>
+		                instantiate(): <29> Child
+		                  parentBuilder: <30> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: nil
+		                  marker: String ""
+		              marker: String ""
+		          missing: nil
+		          marker: String ""
+		      marker: String ""
+		  missing: nil
+		  marker: String ""
+		probe overridden path 3
+		<1> Child
+		  parentBuilder: <2> Instantiator<Parent>
+		    instantiate(): <3> Parent
+		      childBuilder: <4> Instantiator<Child>
+		        instantiate(): <5> Child
+		          parentBuilder: <6> Instantiator<Parent>
+		            instantiate(): <7> Parent
+		              childBuilder: <8> Instantiator<Child>
+		                instantiate(): <9> Child
+		                  parentBuilder: <10> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub
+		                    marker: String "missing"
+		                  marker: String ""
+		                instantiate() again: <12> Child
+		                  parentBuilder: <13> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		            instantiate() again: <14> Parent
+		              childBuilder: <15> Instantiator<Child>
+		                instantiate(): <16> Child
+		                  parentBuilder: <17> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		          missing: <11> Stub (seen)
+		          marker: String ""
+		        instantiate() again: <18> Child
+		          parentBuilder: <19> Instantiator<Parent>
+		            instantiate(): <20> Parent
+		              childBuilder: <21> Instantiator<Child>
+		                instantiate(): <22> Child
+		                  parentBuilder: <23> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		          missing: <11> Stub (seen)
+		          marker: String ""
+		      marker: String "parent"
+		    instantiate() again: <24> Parent
+		      childBuilder: <25> Instantiator<Child>
+		        instantiate(): <26> Child
+		          parentBuilder: <27> Instantiator<Parent>
+		            instantiate(): <28> Parent
+		              childBuilder: <29> Instantiator<Child>
+		                instantiate(): <30> Child
+		                  parentBuilder: <31> Instantiator<Parent> (not called: Child.parentBuilder is being called twice on this path)
+		                  missing: <11> Stub (seen)
+		                  marker: String ""
+		              marker: String "parent"
+		          missing: <11> Stub (seen)
+		          marker: String ""
+		      marker: String "parent"
+		  missing: <11> Stub (seen)
+		  marker: String ""
+
+		""")
 		// Each override was read: it marks the value its closure built, or is the value handed in.
 		for marker in ["parent", "missing"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -1391,7 +3326,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeOffTheCycleTakesDefaultValuedParameter() async throws {
 		let fixture = Self.ringFixture.merging([
@@ -1422,20 +3357,15 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]) { _, replacement in replacement }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// The settings are built by the root alone, of the root’s own overrides, which hold one `State` as the walk’s do.
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		parentBuilder: .init({ marked(Parent(childBuilder: $0), "parent") }), \
 		settingsBuilder: .init({ marked(Settings(state: $0), "settings") })))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock().settingsBuilder.instantiate()"),
 				DifferentialValueProbe(name: "one state for a mock", expression: "[Root.mock()].map { $0.settingsBuilder.instantiate().state === $0.settingsBuilder.instantiate().state }"),
@@ -1444,16 +3374,75 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock().settingsBuilder.instantiate()
+		<1> Settings
+		  state: <2> State
+		  marker: String ""
+		probe one state for a mock
+		Array<Bool>
+		  0: Bool true
+		probe overridden settings
+		<1> Settings
+		  state: <2> State
+		  marker: String "settings"
+		probe overridden lap
+		<1> Parent
+		  childBuilder: <2> Instantiator<Child>
+		    instantiate(): <3> Child
+		      parentBuilder: <4> Instantiator<Parent>
+		        instantiate(): <5> Parent
+		          childBuilder: <6> Instantiator<Child>
+		            instantiate(): <7> Child
+		              parentBuilder: <8> Instantiator<Parent>
+		                instantiate(): <9> Parent
+		                  childBuilder: <10> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		                instantiate() again: <11> Parent
+		                  childBuilder: <12> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		            instantiate() again: <13> Child
+		              parentBuilder: <14> Instantiator<Parent>
+		                instantiate(): <15> Parent
+		                  childBuilder: <16> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		        instantiate() again: <17> Parent
+		          childBuilder: <18> Instantiator<Child>
+		            instantiate(): <19> Child
+		              parentBuilder: <20> Instantiator<Parent>
+		                instantiate(): <21> Parent
+		                  childBuilder: <22> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		    instantiate() again: <23> Child
+		      parentBuilder: <24> Instantiator<Parent>
+		        instantiate(): <25> Parent
+		          childBuilder: <26> Instantiator<Child>
+		            instantiate(): <27> Child
+		              parentBuilder: <28> Instantiator<Parent>
+		                instantiate(): <29> Parent
+		                  childBuilder: <30> Instantiator<Child> (not called: Parent.childBuilder is being called twice on this path)
+		                  marker: String "parent"
+		              marker: String ""
+		          marker: String "parent"
+		      marker: String ""
+		  marker: String "parent"
+
+		""")
 		// Each override was read: it marks the value its closure built.
 		for marker in ["parent", "settings"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_leavesDefaultValuedParameterToItsDefault_whenFunctionIsReachedOnlyBeneathEdgeConfigurationsLeaveOut() async throws {
 		// `B`’s configuration has no field for the `A` it builds, so the `A` built beneath it has no configuration: the walk
@@ -1482,11 +3471,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// `A`’s function beneath `B` builds `A(bBuilder:)`, as the walk’s does, and reads no override.
 		#expect(output.mockFiles["A+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
@@ -1655,63 +3640,98 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["A+SafeDIMock.swift"] ?? "")")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe(name: "beneath", expression: "A.mock().bBuilder.instantiate().aBuilder.instantiate().label"),
 				DifferentialValueProbe(name: "beneath, overridden", expression: #"A.mock(label: "top", safeDIOverrides: .init(bBuilder: .init({ B(aBuilder: $0) }))).bBuilder.instantiate().aBuilder.instantiate().label"#),
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe beneath
+		String "default"
+		probe beneath, overridden
+		String "default"
+
+		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_compilesAndBuildsTheWalksValues_whenMockedTypeReceivesSendableBuilderOfItself() async throws {
 		// `Screen`'s mock builds the `screenBuilder` it receives, a `@Sendable` function on the cycle through `Screen`,
 		// whose override the root's body reads into one local before it.
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sendableSelfBuilderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sendableSelfBuilderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Screen" }.map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.sendableSelfBuilderFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.sendableSelfBuilderFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sendableSelfBuilderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.sendableSelfBuilderFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe(name: "screen", expression: "Screen.mock()"),
 				DifferentialValueProbe(name: "screen built again", expression: "Screen.mock().screenBuilder.instantiate().anyScreenBuilder.instantiate()"),
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe screen
+		<1> Screen
+		  anyScreenBuilder: <2> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		  screenBuilder: <3> SendableInstantiator<Screen>
+		    instantiate(): <4> Screen
+		      anyScreenBuilder: <5> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		      screenBuilder: <6> SendableInstantiator<Screen>
+		        instantiate(): <7> Screen
+		          anyScreenBuilder: <8> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		          screenBuilder: <9> SendableInstantiator<Screen> (not called: Screen.screenBuilder is being called twice on this path)
+		        instantiate() again: <10> Screen
+		          anyScreenBuilder: <11> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		          screenBuilder: <12> SendableInstantiator<Screen> (not called: Screen.screenBuilder is being called twice on this path)
+		    instantiate() again: <13> Screen
+		      anyScreenBuilder: <14> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		      screenBuilder: <15> SendableInstantiator<Screen>
+		        instantiate(): <16> Screen
+		          anyScreenBuilder: <17> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		          screenBuilder: <18> SendableInstantiator<Screen> (not called: Screen.screenBuilder is being called twice on this path)
+		probe screen built again
+		<1> AnyScreen
+		  value: <2> Screen
+		    anyScreenBuilder: <3> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		    screenBuilder: <4> SendableInstantiator<Screen>
+		      instantiate(): <5> Screen
+		        anyScreenBuilder: <6> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		        screenBuilder: <7> SendableInstantiator<Screen>
+		          instantiate(): <8> Screen
+		            anyScreenBuilder: <9> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		            screenBuilder: <10> SendableInstantiator<Screen> (not called: Screen.screenBuilder is being called twice on this path)
+		          instantiate() again: <11> Screen
+		            anyScreenBuilder: <12> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		            screenBuilder: <13> SendableInstantiator<Screen> (not called: Screen.screenBuilder is being called twice on this path)
+		      instantiate() again: <14> Screen
+		        anyScreenBuilder: <15> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		        screenBuilder: <16> SendableInstantiator<Screen>
+		          instantiate(): <17> Screen
+		            anyScreenBuilder: <18> SendableErasedInstantiator<(), AnyScreen> (not traversed)
+		            screenBuilder: <19> SendableInstantiator<Screen> (not called: Screen.screenBuilder is being called twice on this path)
+
+		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents() async throws {
 		// `Api`'s function binds again only `mock()`'s `draft` and reads no configuration, so node records declare it once at
 		// `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s functions, and both parents read it: the values
 		// and the markers each parent's override sets are the walk's (approved difference 30).
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// One function of `Api`, declared at `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s.
 		let functionsOfApi = { (mock: String?) in mock?.split(separator: "\n").filter { $0.contains("func __safeDI_apiBuilder(") }.count }
 		#expect(functionsOfApi(output.mockFiles["Hub+SafeDIMock.swift"]) == 1)
-		#expect(functionsOfApi(walkOutput.mockFiles["Hub+SafeDIMock.swift"]) == 2)
 		let overrides = #".init(x: .init(bBuilder: .init(apiBuilder: { marked(Api(draft: $0), "b") }), cBuilder: .init(apiBuilder: { marked(Api(draft: $0), "c") })))"#
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe(name: "through B", expression: "Hub.mock(draft: Draft()).x.bBuilder.instantiate().apiBuilder.instantiate()"),
 				DifferentialValueProbe(name: "through C", expression: "Hub.mock(draft: Draft()).x.cBuilder.instantiate().apiBuilder.instantiate()"),
@@ -1720,9 +3740,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe through B
+		<1> Api
+		  draft: <2> Draft
+		  marker: String ""
+		probe through C
+		<1> Api
+		  draft: <2> Draft
+		  marker: String ""
+		probe through B, overridden
+		String "b"
+		probe through C, overridden
+		String "c"
+
+		""")
 	}
 
 	// MARK: Private

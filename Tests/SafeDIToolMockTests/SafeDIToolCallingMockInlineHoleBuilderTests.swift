@@ -80,7 +80,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: Self.inlineBuildingRootAttributes, Passed.allCases)
+	@Test(.mockEndState, arguments: Self.inlineBuildingRootAttributes, Passed.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenBuilderIsPassed(rootAttribute: String, passed: Passed) async throws {
 		let modules = Self.modules(rootAttribute: rootAttribute)
@@ -229,7 +229,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 
 	// MARK: Tests – work
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_resolvesWhatPublicMocksModuleSeesOncePerWalk_whenInlineBuiltPublicMockHoldsManyPlaces() async throws {
 		// `G`, built inline by `Root`'s mock, holds one place beside `api` or twenty: the walk of the places built inline

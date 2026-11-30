@@ -449,7 +449,7 @@ struct SafeDIToolCallingMockOptionalWrapperFillTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: GraphFuzzerCallingMockCell.Caller.allCases, Wrapper.allCases)
+	@Test(.mockEndState, arguments: GraphFuzzerCallingMockCell.Caller.allCases, Wrapper.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenFillThatReceivesWrapperAsCalledTypeDoesBuildsCalledTypeAgain(caller: GraphFuzzerCallingMockCell.Caller, wrapper: Wrapper) async throws {
 		// The same remedy where `Fill` also holds an `Instantiator<Screen>`, the shape the error is reported for: the call

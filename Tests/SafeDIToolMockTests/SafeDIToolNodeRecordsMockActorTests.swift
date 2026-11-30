@@ -226,15 +226,10 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfActorsTreeIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		// An actor has no member an override can set from outside it, so the override of the received actor builds it with a
 		// marker, and the override of the actor that receives it hands it another one, marked for the place.
 		func store(_ place: String) -> String {
@@ -247,9 +242,8 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		}
 		let overridden = "Root.mock(safeDIOverrides: .init(counter: { Counter(marker: \"counter\") }, store: \(store("store")), storeBuilder: \(store("storeBuilder"))))"
 		let actorOverridden = "Store.mock(safeDIOverrides: .init(worker: .init(leaf: { marked(Leaf(), \"worker.leaf\") }, { marked(Worker(leaf: $0), \"worker\") }), leaf: { marked(Leaf(), \"leaf\") }, counter: { Counter(marker: \"counter\") }))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().storeBuilder.instantiate()"),
@@ -260,12 +254,134 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  store: <2> Store
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    worker: <3> Worker
+		      leaf: <4> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    leaf: <5> Leaf
+		      marker: String "built"
+		    counter: <6> Counter
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      marker: String "built"
+		  counter: <6> Counter (seen)
+		  storeBuilder: <7> Instantiator<Store>
+		    instantiate(): <8> Store
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      worker: <9> Worker
+		        leaf: <10> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <11> Leaf
+		        marker: String "built"
+		      counter: <6> Counter (seen)
+		    instantiate() again: <12> Store
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      worker: <13> Worker
+		        leaf: <14> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <15> Leaf
+		        marker: String "built"
+		      counter: <6> Counter (seen)
+		probe Root.mock().storeBuilder.instantiate()
+		<1> Store
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  worker: <2> Worker
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  leaf: <4> Leaf
+		    marker: String "built"
+		  counter: <5> Counter
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    marker: String "built"
+		probe overridden root
+		<1> Root
+		  store: <2> Store
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    worker: <3> Worker
+		      leaf: <4> Leaf
+		        marker: String "store.worker.leaf"
+		      marker: String "store.worker"
+		    leaf: <5> Leaf
+		      marker: String "store.leaf"
+		    counter: <6> Counter
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      marker: String "store’s own counter"
+		  counter: <7> Counter
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    marker: String "counter"
+		  storeBuilder: <8> Instantiator<Store>
+		    instantiate(): <9> Store
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      worker: <10> Worker
+		        leaf: <11> Leaf
+		          marker: String "storeBuilder.worker.leaf"
+		        marker: String "storeBuilder.worker"
+		      leaf: <12> Leaf
+		        marker: String "storeBuilder.leaf"
+		      counter: <13> Counter
+		        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		        marker: String "storeBuilder’s own counter"
+		    instantiate() again: <14> Store
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      worker: <15> Worker
+		        leaf: <16> Leaf
+		          marker: String "storeBuilder.worker.leaf"
+		        marker: String "storeBuilder.worker"
+		      leaf: <17> Leaf
+		        marker: String "storeBuilder.leaf"
+		      counter: <18> Counter
+		        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		        marker: String "storeBuilder’s own counter"
+		probe overridden instantiator
+		<1> Store
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  worker: <2> Worker
+		    leaf: <3> Leaf
+		      marker: String "storeBuilder.worker.leaf"
+		    marker: String "storeBuilder.worker"
+		  leaf: <4> Leaf
+		    marker: String "storeBuilder.leaf"
+		  counter: <5> Counter
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    marker: String "storeBuilder’s own counter"
+		probe Store.mock()
+		<1> Store
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  worker: <2> Worker
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  leaf: <4> Leaf
+		    marker: String "built"
+		  counter: <5> Counter
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    marker: String "built"
+		probe overridden actor root
+		<1> Store
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  worker: <2> Worker
+		    leaf: <3> Leaf
+		      marker: String "worker.leaf"
+		    marker: String "worker"
+		  leaf: <4> Leaf
+		    marker: String "leaf"
+		  counter: <5> Counter
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    marker: String "counter"
+
+		""")
 		// Every override was read: each marks a value its closure built.
 		for marker in ["counter", "store.leaf", "store.worker.leaf", "store.worker", "store’s own counter", "storeBuilder.leaf", "storeBuilder.worker.leaf", "storeBuilder.worker", "storeBuilder’s own counter", "leaf", "worker.leaf", "worker"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -448,6 +564,437 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		/// A ring of three mocked types, of which the second is an actor that holds the third by value.
 		case ringOfThree
 
+		/// What the walk built for the shape’s probes, recorded where the walk and the mock laid out from node records agreed.
+		var values: String {
+			switch self {
+			case .actorIsRoot:
+				"""
+				probe Store.mock()
+				<1> Store
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  worker: <2> Worker
+				    storeBuilder: <3> Instantiator<Store>
+				      instantiate(): <4> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <5> Worker
+				          storeBuilder: <6> Instantiator<Store>
+				            instantiate(): <7> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <8> Worker
+				                storeBuilder: <9> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				            instantiate() again: <10> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <11> Worker
+				                storeBuilder: <12> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				      instantiate() again: <13> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <14> Worker
+				          storeBuilder: <15> Instantiator<Store>
+				            instantiate(): <16> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <17> Worker
+				                storeBuilder: <18> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				probe second lap
+				<1> Store
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  worker: <2> Worker
+				    storeBuilder: <3> Instantiator<Store>
+				      instantiate(): <4> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <5> Worker
+				          storeBuilder: <6> Instantiator<Store>
+				            instantiate(): <7> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <8> Worker
+				                storeBuilder: <9> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				            instantiate() again: <10> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <11> Worker
+				                storeBuilder: <12> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				      instantiate() again: <13> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <14> Worker
+				          storeBuilder: <15> Instantiator<Store>
+				            instantiate(): <16> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <17> Worker
+				                storeBuilder: <18> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				probe overridden
+				<1> Store
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  worker: <2> Worker
+				    storeBuilder: <3> Instantiator<Store>
+				      instantiate(): <4> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <5> Worker
+				          storeBuilder: <6> Instantiator<Store>
+				            instantiate(): <7> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <8> Worker
+				                storeBuilder: <9> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				            instantiate() again: <10> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <11> Worker
+				                storeBuilder: <12> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				      instantiate() again: <13> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <14> Worker
+				          storeBuilder: <15> Instantiator<Store>
+				            instantiate(): <16> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <17> Worker
+				                storeBuilder: <18> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+
+				"""
+			case .actorIsBeneathRoot:
+				"""
+				probe Root.mock()
+				<1> Root
+				  store: <2> Store
+				    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				    worker: <3> Worker
+				      storeBuilder: <4> Instantiator<Store>
+				        instantiate(): <5> Store
+				          $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				          worker: <6> Worker
+				            storeBuilder: <7> Instantiator<Store>
+				              instantiate(): <8> Store
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                worker: <9> Worker
+				                  storeBuilder: <10> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				              instantiate() again: <11> Store
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                worker: <12> Worker
+				                  storeBuilder: <13> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				        instantiate() again: <14> Store
+				          $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				          worker: <15> Worker
+				            storeBuilder: <16> Instantiator<Store>
+				              instantiate(): <17> Store
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                worker: <18> Worker
+				                  storeBuilder: <19> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				probe Store.mock()
+				<1> Store
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  worker: <2> Worker
+				    storeBuilder: <3> Instantiator<Store>
+				      instantiate(): <4> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <5> Worker
+				          storeBuilder: <6> Instantiator<Store>
+				            instantiate(): <7> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <8> Worker
+				                storeBuilder: <9> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				            instantiate() again: <10> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <11> Worker
+				                storeBuilder: <12> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				      instantiate() again: <13> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <14> Worker
+				          storeBuilder: <15> Instantiator<Store>
+				            instantiate(): <16> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <17> Worker
+				                storeBuilder: <18> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				probe second lap
+				<1> Store
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  worker: <2> Worker
+				    storeBuilder: <3> Instantiator<Store>
+				      instantiate(): <4> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <5> Worker
+				          storeBuilder: <6> Instantiator<Store>
+				            instantiate(): <7> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <8> Worker
+				                storeBuilder: <9> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				            instantiate() again: <10> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <11> Worker
+				                storeBuilder: <12> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				      instantiate() again: <13> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <14> Worker
+				          storeBuilder: <15> Instantiator<Store>
+				            instantiate(): <16> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <17> Worker
+				                storeBuilder: <18> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				probe overridden
+				<1> Store
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  worker: <2> Worker
+				    storeBuilder: <3> Instantiator<Store>
+				      instantiate(): <4> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <5> Worker
+				          storeBuilder: <6> Instantiator<Store>
+				            instantiate(): <7> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <8> Worker
+				                storeBuilder: <9> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				            instantiate() again: <10> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <11> Worker
+				                storeBuilder: <12> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+				      instantiate() again: <13> Store
+				        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				        worker: <14> Worker
+				          storeBuilder: <15> Instantiator<Store>
+				            instantiate(): <16> Store
+				              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				              worker: <17> Worker
+				                storeBuilder: <18> Instantiator<Store> (not called: Worker.storeBuilder is being called twice on this path)
+
+				"""
+			case .ringOfThree:
+				"""
+				probe Alpha.mock()
+				<1> Alpha
+				  bravoBuilder: <2> Instantiator<Bravo>
+				    instantiate(): <3> Bravo
+				      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				      charlie: <4> Charlie
+				        alphaBuilder: <5> Instantiator<Alpha>
+				          instantiate(): <6> Alpha
+				            bravoBuilder: <7> Instantiator<Bravo>
+				              instantiate(): <8> Bravo
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                charlie: <9> Charlie
+				                  alphaBuilder: <10> Instantiator<Alpha>
+				                    instantiate(): <11> Alpha
+				                      bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+				                    instantiate() again: <13> Alpha
+				                      bravoBuilder: <14> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+				              instantiate() again: <15> Bravo
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                charlie: <16> Charlie
+				                  alphaBuilder: <17> Instantiator<Alpha>
+				                    instantiate(): <18> Alpha
+				                      bravoBuilder: <19> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+				          instantiate() again: <20> Alpha
+				            bravoBuilder: <21> Instantiator<Bravo>
+				              instantiate(): <22> Bravo
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                charlie: <23> Charlie
+				                  alphaBuilder: <24> Instantiator<Alpha>
+				                    instantiate(): <25> Alpha
+				                      bravoBuilder: <26> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+				    instantiate() again: <27> Bravo
+				      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				      charlie: <28> Charlie
+				        alphaBuilder: <29> Instantiator<Alpha>
+				          instantiate(): <30> Alpha
+				            bravoBuilder: <31> Instantiator<Bravo>
+				              instantiate(): <32> Bravo
+				                $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                charlie: <33> Charlie
+				                  alphaBuilder: <34> Instantiator<Alpha>
+				                    instantiate(): <35> Alpha
+				                      bravoBuilder: <36> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+				probe Bravo.mock()
+				<1> Bravo
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  charlie: <2> Charlie
+				    alphaBuilder: <3> Instantiator<Alpha>
+				      instantiate(): <4> Alpha
+				        bravoBuilder: <5> Instantiator<Bravo>
+				          instantiate(): <6> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <7> Charlie
+				              alphaBuilder: <8> Instantiator<Alpha>
+				                instantiate(): <9> Alpha
+				                  bravoBuilder: <10> Instantiator<Bravo>
+				                    instantiate(): <11> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <12> Charlie
+				                        alphaBuilder: <13> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                    instantiate() again: <14> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <15> Charlie
+				                        alphaBuilder: <16> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                instantiate() again: <17> Alpha
+				                  bravoBuilder: <18> Instantiator<Bravo>
+				                    instantiate(): <19> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <20> Charlie
+				                        alphaBuilder: <21> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				          instantiate() again: <22> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <23> Charlie
+				              alphaBuilder: <24> Instantiator<Alpha>
+				                instantiate(): <25> Alpha
+				                  bravoBuilder: <26> Instantiator<Bravo>
+				                    instantiate(): <27> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <28> Charlie
+				                        alphaBuilder: <29> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				      instantiate() again: <30> Alpha
+				        bravoBuilder: <31> Instantiator<Bravo>
+				          instantiate(): <32> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <33> Charlie
+				              alphaBuilder: <34> Instantiator<Alpha>
+				                instantiate(): <35> Alpha
+				                  bravoBuilder: <36> Instantiator<Bravo>
+				                    instantiate(): <37> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <38> Charlie
+				                        alphaBuilder: <39> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				probe Charlie.mock()
+				<1> Charlie
+				  alphaBuilder: <2> Instantiator<Alpha>
+				    instantiate(): <3> Alpha
+				      bravoBuilder: <4> Instantiator<Bravo>
+				        instantiate(): <5> Bravo
+				          $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				          charlie: <6> Charlie
+				            alphaBuilder: <7> Instantiator<Alpha>
+				              instantiate(): <8> Alpha
+				                bravoBuilder: <9> Instantiator<Bravo>
+				                  instantiate(): <10> Bravo
+				                    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                    charlie: <11> Charlie
+				                      alphaBuilder: <12> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                  instantiate() again: <13> Bravo
+				                    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                    charlie: <14> Charlie
+				                      alphaBuilder: <15> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				              instantiate() again: <16> Alpha
+				                bravoBuilder: <17> Instantiator<Bravo>
+				                  instantiate(): <18> Bravo
+				                    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                    charlie: <19> Charlie
+				                      alphaBuilder: <20> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				        instantiate() again: <21> Bravo
+				          $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				          charlie: <22> Charlie
+				            alphaBuilder: <23> Instantiator<Alpha>
+				              instantiate(): <24> Alpha
+				                bravoBuilder: <25> Instantiator<Bravo>
+				                  instantiate(): <26> Bravo
+				                    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                    charlie: <27> Charlie
+				                      alphaBuilder: <28> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				    instantiate() again: <29> Alpha
+				      bravoBuilder: <30> Instantiator<Bravo>
+				        instantiate(): <31> Bravo
+				          $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				          charlie: <32> Charlie
+				            alphaBuilder: <33> Instantiator<Alpha>
+				              instantiate(): <34> Alpha
+				                bravoBuilder: <35> Instantiator<Bravo>
+				                  instantiate(): <36> Bravo
+				                    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                    charlie: <37> Charlie
+				                      alphaBuilder: <38> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				probe second lap
+				<1> Bravo
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  charlie: <2> Charlie
+				    alphaBuilder: <3> Instantiator<Alpha>
+				      instantiate(): <4> Alpha
+				        bravoBuilder: <5> Instantiator<Bravo>
+				          instantiate(): <6> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <7> Charlie
+				              alphaBuilder: <8> Instantiator<Alpha>
+				                instantiate(): <9> Alpha
+				                  bravoBuilder: <10> Instantiator<Bravo>
+				                    instantiate(): <11> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <12> Charlie
+				                        alphaBuilder: <13> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                    instantiate() again: <14> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <15> Charlie
+				                        alphaBuilder: <16> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                instantiate() again: <17> Alpha
+				                  bravoBuilder: <18> Instantiator<Bravo>
+				                    instantiate(): <19> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <20> Charlie
+				                        alphaBuilder: <21> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				          instantiate() again: <22> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <23> Charlie
+				              alphaBuilder: <24> Instantiator<Alpha>
+				                instantiate(): <25> Alpha
+				                  bravoBuilder: <26> Instantiator<Bravo>
+				                    instantiate(): <27> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <28> Charlie
+				                        alphaBuilder: <29> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				      instantiate() again: <30> Alpha
+				        bravoBuilder: <31> Instantiator<Bravo>
+				          instantiate(): <32> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <33> Charlie
+				              alphaBuilder: <34> Instantiator<Alpha>
+				                instantiate(): <35> Alpha
+				                  bravoBuilder: <36> Instantiator<Bravo>
+				                    instantiate(): <37> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <38> Charlie
+				                        alphaBuilder: <39> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				probe overridden
+				<1> Bravo
+				  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				  charlie: <2> Charlie
+				    alphaBuilder: <3> Instantiator<Alpha>
+				      instantiate(): <4> Alpha
+				        bravoBuilder: <5> Instantiator<Bravo>
+				          instantiate(): <6> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <7> Charlie
+				              alphaBuilder: <8> Instantiator<Alpha>
+				                instantiate(): <9> Alpha
+				                  bravoBuilder: <10> Instantiator<Bravo>
+				                    instantiate(): <11> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <12> Charlie
+				                        alphaBuilder: <13> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                    instantiate() again: <14> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <15> Charlie
+				                        alphaBuilder: <16> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				                instantiate() again: <17> Alpha
+				                  bravoBuilder: <18> Instantiator<Bravo>
+				                    instantiate(): <19> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <20> Charlie
+				                        alphaBuilder: <21> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				          instantiate() again: <22> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <23> Charlie
+				              alphaBuilder: <24> Instantiator<Alpha>
+				                instantiate(): <25> Alpha
+				                  bravoBuilder: <26> Instantiator<Bravo>
+				                    instantiate(): <27> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <28> Charlie
+				                        alphaBuilder: <29> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+				      instantiate() again: <30> Alpha
+				        bravoBuilder: <31> Instantiator<Bravo>
+				          instantiate(): <32> Bravo
+				            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				            charlie: <33> Charlie
+				              alphaBuilder: <34> Instantiator<Alpha>
+				                instantiate(): <35> Alpha
+				                  bravoBuilder: <36> Instantiator<Bravo>
+				                    instantiate(): <37> Bravo
+				                      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+				                      charlie: <38> Charlie
+				                        alphaBuilder: <39> Instantiator<Alpha> (not called: Charlie.alphaBuilder is being called twice on this path)
+
+				"""
+			}
+		}
+
 		var fixtureFiles: [String: String] {
 			let dig = """
 			func child<Value>(_ label: String, of value: Any) -> Value {
@@ -510,14 +1057,6 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 		}
 
-		var mockRoots: [String] {
-			switch self {
-			case .actorIsRoot: ["Store"]
-			case .actorIsBeneathRoot: ["Root", "Store"]
-			case .ringOfThree: ["Alpha", "Bravo", "Charlie"]
-			}
-		}
-
 		/// Each mock as it is, a second lap of the cycle, and a lap of a mock whose override builds the value the actor is
 		/// sent.
 		var probes: [DifferentialValueProbe] {
@@ -550,13 +1089,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test(arguments: ActorOnCycle.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenActorIsSentValueFunctionOnCycleBuilds(shape: ActorOnCycle) async throws {
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.root) == shape.mockRoots)
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == shape.mockRoots.map { _ in [] })
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == shape.mockRoots.map { _ in true })
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: shape.fixtureFiles, probes: shape.probes, filesToDelete: &filesToDelete)
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: shape.fixtureFiles, probes: shape.probes, values: shape.values, filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -934,25 +1467,19 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test(arguments: [false, true], [false, true])
+	@Test(.mockEndState, arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenActorAndClassBuildSameInstantiatorOfLeaf(buildsClassFirst: Bool, leafIsSendable: Bool) async throws {
 		// The generated mock is compiled as it ships, with a leaf that is `Sendable` and one that is not, and with the
 		// actor or the class built first. The override is set through both, through the actor alone, and through the class
 		// alone.
 		let fixture = Self.sharedWrapperFixture(buildsClassFirst: buildsClassFirst, leafIsSendable: leafIsSendable)
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let throughActor = "a: .init(leafBuilder: { Leaf(marker: \"a.leafBuilder\") })"
 		let throughClass = "b: .init(leafBuilder: { Leaf(marker: \"b.leafBuilder\") })"
 		let throughBoth = (buildsClassFirst ? [throughClass, throughActor] : [throughActor, throughClass]).joined(separator: ", ")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe(name: "overridden through both", expression: "Root.mock(safeDIOverrides: .init(\(throughBoth)))"),
@@ -961,37 +1488,290 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// What the walk built for each argument, recorded where the walk and the mock laid out from node records agreed.
+		let values = switch (buildsClassFirst, leafIsSendable) {
+		case (false, false):
+			"""
+			probe Root.mock()
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "built"
+			      instantiate() again: <5> Leaf
+			        marker: String "built"
+			  b: <6> B
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "built"
+			      instantiate() again: <9> Leaf
+			        marker: String "built"
+			probe overridden through both
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: <5> Leaf
+			        marker: String "a.leafBuilder"
+			  b: <6> B
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: <9> Leaf
+			        marker: String "b.leafBuilder"
+			probe overridden through the actor
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: <5> Leaf
+			        marker: String "a.leafBuilder"
+			  b: <6> B
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "built"
+			      instantiate() again: <9> Leaf
+			        marker: String "built"
+			probe overridden through the class
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "built"
+			      instantiate() again: <5> Leaf
+			        marker: String "built"
+			  b: <6> B
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: <9> Leaf
+			        marker: String "b.leafBuilder"
+
+			"""
+		case (false, true):
+			"""
+			probe Root.mock()
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			  b: <4> B
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			probe overridden through both
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "a.leafBuilder"
+			  b: <4> B
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "b.leafBuilder"
+			probe overridden through the actor
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "a.leafBuilder"
+			  b: <4> B
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			probe overridden through the class
+			<1> Root
+			  a: <2> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			  b: <4> B
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "b.leafBuilder"
+
+			"""
+		case (true, false):
+			"""
+			probe Root.mock()
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "built"
+			      instantiate() again: <5> Leaf
+			        marker: String "built"
+			  a: <6> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "built"
+			      instantiate() again: <9> Leaf
+			        marker: String "built"
+			probe overridden through both
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: <5> Leaf
+			        marker: String "b.leafBuilder"
+			  a: <6> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: <9> Leaf
+			        marker: String "a.leafBuilder"
+			probe overridden through the actor
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "built"
+			      instantiate() again: <5> Leaf
+			        marker: String "built"
+			  a: <6> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: <9> Leaf
+			        marker: String "a.leafBuilder"
+			probe overridden through the class
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): <4> Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: <5> Leaf
+			        marker: String "b.leafBuilder"
+			  a: <6> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <7> Instantiator<Leaf>
+			      instantiate(): <8> Leaf
+			        marker: String "built"
+			      instantiate() again: <9> Leaf
+			        marker: String "built"
+
+			"""
+		case (true, true):
+			"""
+			probe Root.mock()
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			  a: <4> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			probe overridden through both
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "b.leafBuilder"
+			  a: <4> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "a.leafBuilder"
+			probe overridden through the actor
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+			  a: <4> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "a.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "a.leafBuilder"
+			probe overridden through the class
+			<1> Root
+			  b: <2> B
+			    leafBuilder: <3> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "b.leafBuilder"
+			      instantiate() again: Leaf
+			        marker: String "b.leafBuilder"
+			  a: <4> A
+			    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			    leafBuilder: <5> Instantiator<Leaf>
+			      instantiate(): Leaf
+			        marker: String "built"
+			      instantiate() again: Leaf
+			        marker: String "built"
+
+			"""
+		}
+		MockEndState.expectValues(description, values)
 		// Each override is read where it alone is set: the other place builds its leaf.
-		let described = comparison.featureDescription.components(separatedBy: "probe ")
+		let described = description.components(separatedBy: "probe ")
 		for (probe, markers) in [("overridden through both", ["a.leafBuilder", "b.leafBuilder"]), ("overridden through the actor", ["a.leafBuilder", "built"]), ("overridden through the class", ["b.leafBuilder", "built"])] {
-			let description = described.first { $0.hasPrefix(probe) } ?? ""
+			let probeDescription = described.first { $0.hasPrefix(probe) } ?? ""
 			for marker in markers {
-				#expect(description.contains("\"\(marker)\""), "No value of \(probe) is marked \(marker):\n\(comparison.featureDescription)")
+				#expect(probeDescription.contains("\"\(marker)\""), "No value of \(probe) is marked \(marker):\n\(description)")
 			}
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenActorBuildsEveryKindOfWrapperAndEachIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let store = """
 		.init(\
 		workerBuilder: .init(leaf: { marked(Leaf(), "workerBuilder.leaf") }, { marked(Worker(leaf: $0), "workerBuilder") }), \
 		lazyLeaf: { marked(Leaf(), "lazyLeaf") }, \
 		serviceBuilder: { AnyService(marked(DefaultService(), "serviceBuilder")) })
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.wrapperFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.wrapperFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.wrapperFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(store: \(store), mockedStore: .init(leafBuilder: { marked(Leaf(), \"mockedStore.leafBuilder\") })))"),
@@ -1000,12 +1780,96 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  store: <2> Store
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    workerBuilder: <3> Instantiator<Worker>
+		      instantiate(): <4> Worker
+		        leaf: <5> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      instantiate() again: <6> Worker
+		        leaf: <7> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		    lazyLeaf: <8> LazilyInstantiated<Leaf> (instance read last)
+		    serviceBuilder: <9> ErasedInstantiator<(), AnyService> (not traversed)
+		  mockedStore: <10> MockedStore
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    leafBuilder: <11> Instantiator<Leaf>
+		      instantiate(): <12> Leaf
+		        marker: String "built"
+		      instantiate() again: <13> Leaf
+		        marker: String "built"
+		    marker: String "built"
+		<8>.instance: <14> Leaf
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  store: <2> Store
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    workerBuilder: <3> Instantiator<Worker>
+		      instantiate(): <4> Worker
+		        leaf: <5> Leaf
+		          marker: String "workerBuilder.leaf"
+		        marker: String "workerBuilder"
+		      instantiate() again: <6> Worker
+		        leaf: <7> Leaf
+		          marker: String "workerBuilder.leaf"
+		        marker: String "workerBuilder"
+		    lazyLeaf: <8> LazilyInstantiated<Leaf> (instance read last)
+		    serviceBuilder: <9> ErasedInstantiator<(), AnyService> (not traversed)
+		  mockedStore: <10> MockedStore
+		    $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		    leafBuilder: <11> Instantiator<Leaf>
+		      instantiate(): <12> Leaf
+		        marker: String "built"
+		      instantiate() again: <13> Leaf
+		        marker: String "built"
+		    marker: String "mockedStore.leafBuilder"
+		<8>.instance: <14> Leaf
+		  marker: String "lazyLeaf"
+		probe Store.mock()
+		<1> Store
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  workerBuilder: <2> Instantiator<Worker>
+		    instantiate(): <3> Worker
+		      leaf: <4> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <5> Worker
+		      leaf: <6> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		  lazyLeaf: <7> LazilyInstantiated<Leaf> (instance read last)
+		  serviceBuilder: <8> ErasedInstantiator<(), AnyService> (not traversed)
+		<7>.instance: <9> Leaf
+		  marker: String "built"
+		probe overridden actor root
+		<1> Store
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  workerBuilder: <2> Instantiator<Worker>
+		    instantiate(): <3> Worker
+		      leaf: <4> Leaf
+		        marker: String "workerBuilder.leaf"
+		      marker: String "workerBuilder"
+		    instantiate() again: <5> Worker
+		      leaf: <6> Leaf
+		        marker: String "workerBuilder.leaf"
+		      marker: String "workerBuilder"
+		  lazyLeaf: <7> LazilyInstantiated<Leaf> (instance read last)
+		  serviceBuilder: <8> ErasedInstantiator<(), AnyService> (not traversed)
+		<7>.instance: <9> Leaf
+		  marker: String "lazyLeaf"
+
+		""")
 		// The comparator calls no `ErasedInstantiator`, so the erased wrapper's override is compared as present only.
 		for marker in ["workerBuilder", "workerBuilder.leaf", "lazyLeaf", "mockedStore.leafBuilder"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -1054,19 +1918,14 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOverrideToFunctionWithoutLocal_whenActorBuildsNodeReadingRename() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
-		// The walk reads the reader's override into a local its function captures; the records' function reads it from
-		// `mock()`'s overrides, which an actor's mock makes `Sendable` (its storage is a `Sendable` class of `@Sendable`
-		// closures), so capturing them is no transfer of a region and the local has nothing to do.
-		#expect(walkOutput.mockFiles["Shelf+SafeDIMock.swift"]?.contains("let __safeDI_reader__safeDIBuilder = safeDIOverrides.reader") == true)
+		// The records' function reads the reader's override from `mock()`'s overrides, with no local before it: an actor's
+		// mock makes them `Sendable` (its storage is a `Sendable` class of `@Sendable` closures), so capturing them is no
+		// transfer of a region and a local would have nothing to do.
 		#expect(output.mockFiles["Shelf+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Shelf {
@@ -1115,19 +1974,34 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Shelf+SafeDIMock.swift"] ?? "")")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.renameReaderFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.renameReaderFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.renameReaderFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Shelf.mock()"),
 				DifferentialValueProbe(name: "overridden reader", expression: "Shelf.mock(safeDIOverrides: .init(reader: { marked(Reader(namedSource: $0), \"reader\") }))"),
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		#expect(comparison.featureDescription.contains("\"reader\""), "No value is marked reader:\n\(comparison.featureDescription)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Shelf.mock()
+		<1> Shelf
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  source: <2> Source
+		  reader: <3> Reader
+		    namedSource: <2> Source (seen)
+		    marker: String "built"
+		probe overridden reader
+		<1> Shelf
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  source: <2> Source
+		  reader: <3> Reader
+		    namedSource: <2> Source (seen)
+		    marker: String "reader"
+
+		""")
+		#expect(description.contains("\"reader\""), "No value is marked reader:\n\(description)")
 	}
 
 	// MARK: Private

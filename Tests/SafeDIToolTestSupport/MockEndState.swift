@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import SafeDICore
 import Testing
 
@@ -50,5 +51,19 @@ extension Trait where Self == MockEndStateTrait {
 	/// The trait of the tests that pin the end state's text (`MockEndStateTrait`).
 	static var mockEndState: Self {
 		Self()
+	}
+}
+
+extension MockEndState {
+	/// Expects `description`, what a mock's probes build, to be `pinned`: the values written out, or, for values of
+	/// thousands of lines, `sha256 <digest>, <count> lines`, which a comment at the pin says stands in for them.
+	static func expectValues(_ description: String, _ pinned: String, sourceLocation: SourceLocation = #_sourceLocation) {
+		if pinned.hasPrefix("sha256 ") {
+			let lineCount = description.split(separator: "\n", omittingEmptySubsequences: false).count
+			let digest = "sha256 \(sha256HexDigest(of: Data(description.utf8))), \(lineCount) lines"
+			#expect(digest == pinned, "The mock builds other values than the pin’s:\n\(description)", sourceLocation: sourceLocation)
+		} else {
+			#expect(description == pinned, "The mock builds other values than the pin’s:\n\(description)", sourceLocation: sourceLocation)
+		}
 	}
 }

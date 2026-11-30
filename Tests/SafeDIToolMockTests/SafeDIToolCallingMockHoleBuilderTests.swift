@@ -81,7 +81,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: ["@Instantiable(generateMock: true)", "@Instantiable(generateMock: .public)"], Combination.allCases)
+	@Test(.mockEndState, arguments: ["@Instantiable(generateMock: true)", "@Instantiable(generateMock: .public)"], Combination.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWhatInlineBuilds_whenCallingMockIsPassedBuilderOrOverrideOfFilledHole(rootAttribute: String, combination: Combination) async throws {
 		let modules = Self.modules(rootAttribute: rootAttribute)

@@ -44,7 +44,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 
 	// MARK: Tests – the adopter’s shape
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCallingMockThatFillsPlaceFromCallersValue_whenOnlyInnerPublicMockRequiresValue() async throws {
 		let modules = Self.modules(rootAttribute: "@Instantiable(isRoot: true, generateMock: true)", calledTypeAttribute: Self.twinCalledTypes)
