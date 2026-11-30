@@ -60,6 +60,13 @@ struct PromotionRecordFacts: Sendable {
 		}
 	}
 
+	/// The position of each record in the map's table, by record.
+	fileprivate(set) var idByRecord = [ObjectIdentifier: ScopeID]()
+
+	func id(of record: ScopeRecord) -> ScopeID? {
+		idByRecord[ObjectIdentifier(record)]
+	}
+
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties? {
 		receivedPropertiesByRecord[ObjectIdentifier(record)]
 	}
@@ -105,6 +112,7 @@ extension DependencyTreeGenerator {
 			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: scope, cache: &cache)
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
+		facts.idByRecord = frozenScopeMap.table.idsByRecord()
 
 		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each
 		// (`promoteMockRoot(_:rootRecord:rows:)`), each asked once for each way its root is built.

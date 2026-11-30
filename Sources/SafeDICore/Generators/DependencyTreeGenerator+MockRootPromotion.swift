@@ -397,6 +397,15 @@ extension DependencyTreeGenerator {
 		// property it does not promote — as a `mock()` parameter or a `SafeDIOverrides`
 		// entry — so each is receivable throughout the tree.
 		let (mockRootTable, mockRootRecord) = MockRootPlan(mockRootScope: mockRootScope, frozenScopeMap: frozenScopeMap).freezingRoot()
+		if let comparesChecks = MockRootPromotionObservation.comparesChecks {
+			let (recordsTable, recordsRecord) = Self.freezingMockRoot(of: plan, rows: rows, in: frozenScopeMap)
+			comparesChecks(MockRootPromotionCheckComparison(
+				mockedType: instantiable.concreteInstantiable.asSource,
+				checks: "freeze",
+				scopes: MockRootPromotionCheckOutcomes.text(ofMockRoot: mockRootRecord, in: mockRootTable),
+				records: MockRootPromotionCheckOutcomes.text(ofMockRoot: recordsRecord, in: recordsTable),
+			))
+		}
 		// The root of the mock root's world, which node records are made of
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`), where a test observes them.
 		let worldRoot = ConstructionScope(table: mockRootTable, record: mockRootRecord)

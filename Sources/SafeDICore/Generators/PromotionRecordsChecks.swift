@@ -648,3 +648,50 @@ struct MockRootPromotionCheckOutcomes {
 	let promotedTrees: String?
 	let constructions: String?
 }
+
+extension DependencyTreeGenerator {
+	/// The record of the mock root `plan` promotes, frozen from the plan and its rows in `frozenScopeMap`, the map the rows
+	/// read (section I of promotion off Scope): the mocked type's own record's properties, then each promoted child, built
+	/// from its record, so no `Scope` of the root is made or walked.
+	static func freezingMockRoot(of plan: MockRootPromotionPlan, rows: any PromotionRows, in frozenScopeMap: FrozenScopeMap) -> (table: ScopeTable, record: ScopeRecord) {
+		frozenScopeMap.freezing(
+			mockRootOf: plan.instantiable,
+			ownRecord: plan.rootRecord,
+			promoted: plan.promoted.compactMap { child in
+				rows.id(of: child.record).map { (property: child.property, id: $0, erasedToConcreteExistential: child.erasedToConcreteExistential) }
+			},
+		)
+	}
+}
+
+extension MockRootPromotionCheckOutcomes {
+	/// What generation reads of a mock root's record, frozen in `table`, as text in which each record the root builds is
+	/// named by its concrete type, never by its position, so that a root frozen from its `Scope` and one frozen from its
+	/// plan compare.
+	static func text(ofMockRoot record: ScopeRecord, in table: ScopeTable) -> String {
+		var lines = ["mock root \(record.instantiable.concreteInstantiable.asSource)"]
+		for propertyToGenerate in record.propertiesToGenerate {
+			if case let .instantiated(property, id, erasedToConcreteExistential, _) = propertyToGenerate {
+				lines.append("instantiated \(property.asSource) \(table[id].instantiable.concreteInstantiable.asSource) erased \(erasedToConcreteExistential)")
+			} else {
+				// A hole or an alias names no record.
+				lines.append("\(propertyToGenerate)")
+			}
+		}
+		lines.append("call \(record.seamCall != nil) \(record.publicMockCall != nil) \(record.holeArguments.count) \(record.isCallPlace) \(record.isUnavailableDependency) \(record.builtInlineSeamComment ?? "")")
+		lines.append("labels \(record.declaredLabels.sorted().joined(separator: ", "))")
+		lines.append("declares \(record.propertiesToDeclare.map(\.asSource).sorted().joined(separator: ", "))")
+		lines.append("not generated \(record.instantiatedDependenciesNotGenerated.map(\.property.asSource).joined(separator: ", "))")
+		lines.append("forwarded instances \(record.forwardedLazilyInstantiatedInstanceProperties.map(\.asSource).joined(separator: ", "))")
+		lines.append("declared instances \(record.declaredLazilyInstantiatedInstanceProperties.map(\.asSource).sorted().joined(separator: ", "))")
+		for (property, forms) in record.sortedDeclaredPropertyForms {
+			lines.append("forms of \(property.asSource): \(forms.map(\.asSource).sorted().joined(separator: ", "))")
+		}
+		lines.append("holds call \(record.holdsCall) holds Sendable wrapper \(record.holdsSendableWrapper)")
+		lines.append("fill fields empty \(record.labelsSomeInnerRouteLacksBySite.isEmpty) \(record.caseFieldsByCaseKey.isEmpty) \(record.fillReceivedProperties.isEmpty) \(record.fillLabelsReadOnlyIfAvailable.isEmpty) \(record.callPlaceRequiredAliasFulfillingProperties.isEmpty)")
+		for property in record.propertiesToDeclare.sorted() {
+			lines.append("created binding of \(property.asSource): \(record.createdBinding(of: property)?.asSource ?? "none")")
+		}
+		return lines.joined(separator: "\n")
+	}
+}
