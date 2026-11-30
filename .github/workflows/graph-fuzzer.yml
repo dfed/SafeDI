@@ -82,7 +82,7 @@ on:
       release_acceptance_release:
         description: With `release_acceptance`, the older release to compare with. `switches` below applies to this commit's side, so one run with the switches and one without compare both paths with the release.
         type: choice
-        options: ['2.3.0', '2.4.4']
+        options: ['2.3.0', '2.4.4', '2.4.5']
         default: '2.3.0'
       switches:
         description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.

@@ -77,6 +77,7 @@ jobs:
           case "$OLDER_RELEASE" in
             2.3.0) commit=d2afff7db1fe2f11d386d69416988c2a7f00a7c9 ;;
             2.4.4) commit=3162727d7e7322d7de26f2e8fbc7c99f15df945b ;;
+            2.4.5) commit=ae642c3f5d49c86b32afde775f72ebe0d3a9100a ;;
             *) echo "::error::Release acceptance has no commit for the release '$OLDER_RELEASE': add its tag's commit to this step."; exit 1 ;;
           esac
           echo "OLDER_RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
