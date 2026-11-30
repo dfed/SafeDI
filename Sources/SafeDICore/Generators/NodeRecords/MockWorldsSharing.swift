@@ -400,7 +400,7 @@ struct MockWorldsGraph: Sendable {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
-		let shared = MockWorldsSharedGraph(table: table)
+		let shared = MockWorldsSharedGraph(everyWorldOf: table)
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared
