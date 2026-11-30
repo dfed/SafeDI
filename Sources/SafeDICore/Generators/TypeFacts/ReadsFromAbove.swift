@@ -258,6 +258,13 @@ struct ReadsFromAbove: Sendable {
 	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
 		var rows = BitRows(columnCount: own.columnCount)
 		rows.reserveRows(graph.nodes.count)
+		// Every row is a union of nodes' own reads, so where no node reads anything every row is empty, and the fold reads
+		// no word: the rows the walk below would leave, with none of its setup.
+		guard own.wordCount > 0 else {
+			self.rows = rows
+			work = 0
+			return
+		}
 		var accumulator = RowAccumulator(columnCount: own.columnCount)
 		var mask = RowAccumulator(columnCount: own.columnCount)
 		// The source's mask with an edge's own hidings, for an edge that hides reads its source does not.
