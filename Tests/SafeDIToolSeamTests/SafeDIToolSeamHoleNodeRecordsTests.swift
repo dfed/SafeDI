@@ -117,6 +117,24 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesAPlaceOfAHoleNoSiteHoldsForEachPath_whenARootThatIsNoSeamReachesItAlongTwoPaths() async throws {
+		// `analytics`, which no type fulfills, is a hole of `Root`'s world in a module that generates a seam, and no seam's
+		// signature holds a site of it: `Home` and `Search` each build `Detail`, which instantiates it only if available.
+		let reports = try await reports(ofRoot: "Root", in: [ModuleFixture(name: "App", packageName: "Example", swiftFileContent: [
+			"public protocol Analytics {}",
+			seamFixtureType(named: "Detail", declarations: ["@Instantiated(onlyIfAvailable: true) let analytics: (any Analytics)?"]),
+			seamFixtureType(named: "Home", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			seamFixtureType(named: "Search", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let search: Search"]),
+			seamFixtureType(named: "Gauge", declarations: []),
+			seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let gauge: Gauge"]),
+		])])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughAnErasedInstantiator() async throws {
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let plain: PlainPanelHolder", "@Instantiated let erased: ErasedPanelHolder"])
 		#expect(reports.map(\.refusal) == [nil])
@@ -284,6 +302,12 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let office: Office"]),
 			],
 		)
+		return try await reports(ofRoot: "Office", in: modules)
+	}
+
+	/// The node records reports of the root named `root` in `modules`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func reports(ofRoot root: String, in modules: [ModuleFixture]) async throws -> [NodeRecordsReport] {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -291,7 +315,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
 		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
-		for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
+		for await report in stream where report.root == root && report.placesDraftDifferences == nil {
 			reports.append(report)
 		}
 		return reports

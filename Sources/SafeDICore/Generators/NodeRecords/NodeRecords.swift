@@ -104,7 +104,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillHandedMemo
 	/// The node is a hole of a seam's tree that the walk places along more than one path, a route to which meets a cycle:
 	/// the names a route binds follow its path, so it has a place for each path (`placesOfHolesOnSeveralPaths`), which a
-	/// cycle's functions, sharing each variant's place, do not make. Or its path is no site of the seam's signature.
+	/// cycle's functions, sharing each variant's place, do not make.
 	case holeOnSeveralPaths
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle

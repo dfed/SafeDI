@@ -93,8 +93,7 @@ extension NodeRecords {
 	///   - makePlace: The place of a variant at the path given, from its body's places by variant, and what the scopes
 	///     above it hold as the instances of `LazilyInstantiated` properties; for a hole, its site's code.
 	///   - rootBody: The root's body, from its body's places by variant.
-	/// - Throws: `holeOnSeveralPaths` where the path to a hole is no site of the seam's signature; what `makePlace` and
-	///   `rootBody` throw.
+	/// - Throws: What `makePlace` and `rootBody` throw.
 	static func placesOfHolesOnSeveralPaths<RootBody>(
 		isPlacedPerPath: [Bool],
 		entries: [[BodyEntry]],
@@ -110,6 +109,17 @@ extension NodeRecords {
 		var siteIDBySitePath = [[Property]: SeamSiteID]()
 		for (ordinal, sitePath) in seamHoles.sitePathsInWalkOrder.enumerated() where siteIDBySitePath[sitePath] == nil {
 			siteIDBySitePath[sitePath] = SeamSiteID(ordinal: Int32(ordinal))
+		}
+		var unsitedPathCount: Int32 = 0
+		func siteID(of sitePath: [Property]) -> SeamSiteID {
+			if let site = siteIDBySitePath[sitePath] {
+				return site
+			} else {
+				let site = SeamSiteID(ordinal: Int32(seamHoles.sitePathsInWalkOrder.count) + unsitedPathCount)
+				unsitedPathCount += 1
+				siteIDBySitePath[sitePath] = site
+				return site
+			}
 		}
 		var placesBySite = [SeamHolePathPlace: GeneratedCode]()
 		var holePlaceCount = 0
@@ -147,12 +157,9 @@ extension NodeRecords {
 				}
 				stack.removeLast()
 				let isHole = kinds[Int(world.declaration(of: top.variant))] == .seamHole
-				let site: SeamSiteID? = if isHole {
-					siteIDBySitePath[sitePath]
-				} else {
-					top.firstSite
-				}
-				guard let site else { throw NodeRecordRefusal.holeOnSeveralPaths }
+				// A hole is keyed by its site, and any other place by the first site beneath it. A hole no site of the
+				// signature holds, as in a root's world that is no seam's, is keyed by its path, after the sites.
+				let site = (isHole ? nil : top.firstSite) ?? siteID(of: sitePath)
 				let made = try makePlace(top.variant, childPlaces(of: top), sitePath, top.instancePropertiesAbove)
 				placesBySite[SeamHolePathPlace(variant: top.variant, site: site)] = made.place
 				holePlaceCount += isHole ? 1 : 0
