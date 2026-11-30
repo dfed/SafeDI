@@ -101,11 +101,14 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
 
+	/// `Beta`'s promotion binds the `Token` it receives, so its world is laid out in the first round, by ruling
+	/// (`MockWorldsCandidacy.Reason.promotedCapture`), where its home, which captures the token, would have laid it out in the
+	/// second.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutWorldInLaterRound_whenCandidatesHomeCapturesValue() async throws {
+	mutating func mock_laysOutWorldInFirstRound_whenRootsPromotionBindsValue() async throws {
 		let (output, report) = try await layout(of: Self.sixRootFixture(names: Self.sixRootRoles))
-		#expect(report == MockWorldsLayoutReport(worldsLeftOut: ["Alpha", "Delta", "Gamma"], rounds: [["RootOne", "RootTwo"], ["Beta"]], differences: []))
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: ["Alpha", "Delta", "Gamma"], rounds: [["Beta", "RootOne", "RootTwo"]], differences: []))
 		let everyWorld = try await layout(of: Self.sixRootFixture(names: Self.sixRootRoles), laysOutEveryWorld: true).output
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
@@ -146,7 +149,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 
 	/// A module that writes no home, as a life-like one measured with layout, sharing and homes on does: its one type built
 	/// beneath the roots is built inside a `@Sendable` function, so its configuration takes the `Sendable` form and its root
-	/// is no candidate (`MockLowering.mayBeOneCallOfOwnHome(_:of:names:sendableConfigurationTypeNames:)`); every world is
+	/// is no candidate (`MockWorldsCandidacy.Reason.sendableConfiguration`); every world is
 	/// laid out in one round and walked once, as the pre-pass walked them before any world was left out.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -158,27 +161,27 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(try await worldsWalked(in: fixture) == 5)
 	}
 
-	/// The world laid out in the second round calls a variant a world of the first round calls once, which a shared graph of
-	/// the worlds laid out would no longer call once; no home of the first round's moves.
+	/// `Panel`, whose promotion binds the root's `Token`, is laid out in the first round, by ruling, beside the world that calls
+	/// a variant it calls too; its home would have laid it out in the second. `Feature` keeps its home.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsFirstRoundsHomes_whenLaterWorldCallsVariantFirstRoundCalledOnce() async throws {
+	mutating func mock_keepsHomes_whenPromotingWorldCallsVariantAnotherWorldCalls() async throws {
 		let fixture = Self.laterWorldFixture(featureType: "Feature")
 		let (output, report) = try await layout(of: fixture)
-		#expect(report == MockWorldsLayoutReport(worldsLeftOut: ["Feature"], rounds: [["Root"], ["Panel"]], differences: []))
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: ["Feature"], rounds: [["Panel", "Root"]], differences: []))
 		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
 
-	/// The world laid out in the second round builds the first round's variant inside a `@Sendable` function: another
-	/// variant, since a variant's family is part of its key, so no mark of the first round's moves, nor any home. That
-	/// variant's type takes the `Sendable` form of configuration, so its own root is no candidate and is laid out first.
+	/// `Panel`, laid out in the first round by ruling, builds the other worlds' variant inside a `@Sendable` function: another
+	/// variant, since a variant's family is part of its key. That variant's type takes the `Sendable` form of configuration,
+	/// so its own root is no candidate and is laid out in the first round too.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsFirstRoundsHomes_whenLaterWorldBuildsVariantInSendableFunction() async throws {
+	mutating func mock_laysOutEveryWorldInFirstRound_whenPromotingWorldBuildsVariantInSendableFunction() async throws {
 		let fixture = Self.laterWorldFixture(featureType: "SendableInstantiator<Feature>")
 		let (output, report) = try await layout(of: fixture)
-		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"], ["Panel"]], differences: []))
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Panel", "Root"]], differences: []))
 		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
@@ -205,9 +208,339 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(differences == [])
 	}
 
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds a `@Forwarded` value, which `mock()` takes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenRootForwardsValue() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "featureBuilder: Instantiator<Feature>", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(name: String, mark: Mark) {
+		        self.name = name
+		        self.mark = mark
+		    }
+
+		    @Forwarded let name: String
+		    @Instantiated let mark: Mark
+		}
+		""", extra: [
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds a default-valued argument, which `mock()` takes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenRootsInitializerTakesDefaultValuedArgument() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(mark: Mark, count: Int = 1) {
+		        self.mark = mark
+		        self.count = count
+		    }
+
+		    @Instantiated let mark: Mark
+		    let count: Int
+		}
+		""", extra: [
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds a dependency nothing builds, which `mock()` takes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenRootInstantiatesWhatNothingBuilds() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(mark: Mark, clock: Clock) {
+		        self.mark = mark
+		        self.clock = clock
+		    }
+
+		    @Instantiated let mark: Mark
+		    @Instantiated let clock: Clock
+		}
+		""", extra: [
+			"""
+			public struct Clock {
+			    public init() {}
+			}
+			""",
+		])
+		// Not compiled: with homes written, the home of a type whose own dependency nothing builds passes it `nil`, a defect of
+		// the homes line, whatever the layout, which its own change fixes.
+		let (output, report) = try await layout(of: fixture, skipsCompileVerification: true)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true, skipsCompileVerification: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds a dependency nothing builds beneath a frontier of its world, which `mock()` takes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenTypeBeneathFrontierInstantiatesWhatNothingBuilds() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""", extra: [
+			"""
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(gear: Gear) {
+			        self.gear = gear
+			    }
+
+			    @Instantiated let gear: Gear
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Gear: Instantiable {
+			    public init(clock: Clock) {
+			        self.clock = clock
+			    }
+
+			    @Instantiated let clock: Clock
+			}
+			""",
+			"""
+			public struct Clock {
+			    public init() {}
+			}
+			""",
+		])
+		// Not compiled: with homes written, the home of a type whose own dependency nothing builds passes it `nil`, a defect of
+		// the homes line, whatever the layout, which its own change fixes.
+		let (output, report) = try await layout(of: fixture, skipsCompileVerification: true)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true, skipsCompileVerification: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds a dependency instantiated only if available that nothing fulfills, which `mock()` takes an override of.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenRootInstantiatesOnlyIfAvailableWhatNothingFulfills() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(mark: Mark, clock: (any Clock)?) {
+		        self.mark = mark
+		        self.clock = clock
+		    }
+
+		    @Instantiated let mark: Mark
+		    @Instantiated(onlyIfAvailable: true) let clock: (any Clock)?
+		}
+		""", extra: [
+			"""
+			public protocol Clock {}
+			""",
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds a dependency instantiated only if available that nothing fulfills beneath a frontier of its world, which `mock()` takes an override of.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenTypeBeneathFrontierInstantiatesOnlyIfAvailableWhatNothingFulfills() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""", extra: [
+			"""
+			@Instantiable
+			public struct Panel: Instantiable {
+			    public init(gear: Gear) {
+			        self.gear = gear
+			    }
+
+			    @Instantiated let gear: Gear
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Gear: Instantiable {
+			    public init(clock: (any Clock)?) {
+			        self.clock = clock
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) let clock: (any Clock)?
+			}
+			""",
+			"""
+			public protocol Clock {}
+			""",
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: its world holds an actor and a configuration of the `Sendable` form with a field, which the walk reads whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenWorldReadsSendableFieldBeneathActor() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(engine: Engine) {
+		        self.engine = engine
+		    }
+
+		    @Instantiated let engine: Engine
+		}
+		""", extra: [
+			"""
+			@Instantiable
+			public actor Engine: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Holder: Instantiable {
+			    public init(gizmoBuilder: SendableInstantiator<Gizmo>) {
+			        self.gizmoBuilder = gizmoBuilder
+			    }
+
+			    @Instantiated let gizmoBuilder: SendableInstantiator<Gizmo>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Gizmo: Instantiable {
+			    public init(count: Int = 1) {
+			        self.count = count
+			    }
+
+			    let count: Int
+			}
+			""",
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`, whose type has a home under `Root`'s world, is laid out from the facts alone: it has no dependency, so its
+	/// mock is one call of its construction, never of a home.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenRootHasNoDependency() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init() {}
+		}
+		""", extra: [])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature` is laid out from the facts alone: its own graph holds a cycle through its root, so its world is built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldFromFacts_whenCycleRunsThroughRoot() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: Feature", feature: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(childBuilder: Instantiator<Child>) {
+		        self.childBuilder = childBuilder
+		    }
+
+		    @Instantiated let childBuilder: Instantiator<Child>
+		}
+		""", extra: [
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(featureBuilder: Instantiator<Feature>) {
+			        self.featureBuilder = featureBuilder
+			    }
+
+			    @Instantiated let featureBuilder: Instantiator<Feature>
+			}
+			""",
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Root` builds a `Screen` that builds `Mark` and `Feature` as `screenProperty`, whose declaration is `feature`, beside
+	/// `extra`.
+	private static func homedFeatureFixture(screenProperty: String, feature: String, extra: [String]) -> [String] {
+		let screenLabel = screenProperty.prefix { $0 != ":" }
+		return [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Screen: Instantiable {
+			    public init(\(screenProperty), mark: Mark) {
+			        self.\(screenLabel) = \(screenLabel)
+			        self.mark = mark
+			    }
+
+			    @Instantiated let \(screenProperty)
+			    @Instantiated let mark: Mark
+			}
+			""",
+			feature,
+			"""
+			@Instantiable
+			public struct Mark: Instantiable {
+			    public init() {}
+			}
+			""",
+		] + extra
+	}
 
 	/// The module's mocks and its layout report, with homes written, mock roots laid out from records and sharing on.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -371,7 +704,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	private static let sixRootRoles = ["RootOne", "RootTwo", "Alpha", "Beta", "Gamma", "Delta"]
 
 	/// Two roots, each building a `Hub` that builds `Alpha` and `Beta`; `Alpha` builds `Gamma`, and `Beta`, which receives
-	/// the roots' `Token`, builds `Delta`, so `Beta`'s home captures the token and its world is laid out in the second
+	/// the roots' `Token`, builds `Delta`, so `Beta`'s promotion binds the token and its world is laid out in the first
 	/// round. The six mocked types are named `names`, in the order of `sixRootRoles`.
 	private static func sixRootFixture(names: [String]) -> [String] {
 		let rootOne = names[0], rootTwo = names[1], alpha = names[2], beta = names[3], gamma = names[4], delta = names[5]
@@ -553,8 +886,8 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		return fixture
 	}
 
-	/// A root building a `Screen` that builds a homed `Feature`, and a `Panel` whose home captures the root's `Token`, laid
-	/// out in the second round, which builds a `Holder` that builds a `Feature` again as `featureType`.
+	/// A root building a `Screen` that builds a homed `Feature`, and a `Panel` whose promotion binds the `Token` it receives
+	/// from the root, laid out in the first round, which builds a `Holder` that builds a `Feature` again as `featureType`.
 	private static func laterWorldFixture(featureType: String) -> [String] {
 		[
 			"""

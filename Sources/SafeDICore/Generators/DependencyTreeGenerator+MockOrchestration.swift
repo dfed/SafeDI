@@ -468,6 +468,10 @@ extension DependencyTreeGenerator {
 			graphs: mockWorldsGraphs,
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
+			// Each root left unbuilt's candidacy to take no rows, from facts that exist before any root is named.
+			candidaciesBeforeNames: MockWorldsCandidacies(graphs: mockWorldsGraphs, scansForErasedInstantiators: scansWorldsForErasedInstantiators).map { candidacies in
+				Dictionary(unbuiltMockRoots.compactMap { root in candidacies.beforeNames(of: root.promoted).map { (root.instantiable.concreteInstantiable, $0) } }, uniquingKeysWith: { first, _ in first })
+			},
 			treeRootRefusals: treeRootRefusals,
 			// What promotion binds of each root left unbuilt, which the names from its top graph are spelled by, only where a test
 			// compares those names with today's.

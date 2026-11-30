@@ -6878,7 +6878,20 @@ struct SafeDIToolGraphFuzzerTests {
 	private static func bindingMockWorldSwitches(_ body: () async throws -> Void) async throws {
 		try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
 			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
-				try await body()
+				// Where the mocks call their homes, each module's layout of its mock worlds is observed, and its oracle's
+				// differences (`MockWorldsLayoutReport.differences`: the rows, the homes, and each root's candidacy from facts
+				// against its names) fail the run.
+				guard GraphFuzzerLongRunConfiguration.writesHomes else { return try await body() }
+				let (layoutStream, layoutContinuation) = AsyncStream.makeStream(of: [String].self)
+				try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { layoutContinuation.yield($0.differences) }) {
+					try await body()
+				}
+				layoutContinuation.finish()
+				var layoutDifferences = [String]()
+				for await differences in layoutStream {
+					layoutDifferences += differences
+				}
+				#expect(layoutDifferences == [], "The layout oracle of the mock worlds differs")
 			}
 		}
 	}

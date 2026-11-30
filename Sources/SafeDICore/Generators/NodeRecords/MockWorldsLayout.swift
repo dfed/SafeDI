@@ -80,6 +80,11 @@ extension MockWorldsSharing {
 		let ownHomes = Self.ownHomes(of: leftOut, rows: onePass, worlds: worlds, shared: shared, indexByMockedType: indexByMockedType, isDeclaredInModule: isDeclaredInModule)
 		differences += zip(leftOut, ownHomes).filter { !$0.1 }.map { "\(worlds[$0.0].mockedType.asSource) is left out with no home of its own under one pass" }
 		differences += leftOut.filter { homes?.homeByType[worlds[$0].mockedType] == nil }.map { "\(worlds[$0].mockedType.asSource) is left out with no home the pass of rows spells" }
+		// The facts' candidacy against the names': a candidate the names make no one call of its own home fails, and so does a
+		// root the facts lay out that the names make one, but for a promotion that binds a value, laid out by ruling.
+		let candidacies = candidacyOracle.map { Array(zip($0.fromFacts, $0.fromNames).enumerated()) } ?? []
+		differences += candidacies.filter { $0.element.0 == .candidate && !$0.element.1 }.map { "\(worlds[$0.offset].mockedType.asSource) is a candidate from facts that its names make no one call of its own home" }
+		differences += candidacies.filter { $0.element.1 && $0.element.0 != .candidate && $0.element.0 != .laidOut(.promotedCapture) }.map { "\(worlds[$0.offset].mockedType.asSource) is laid out from facts (\($0.element.0.map { "\($0)" } ?? "none")) that its names make one call of its own home" }
 		return MockWorldsLayoutReport(
 			worldsLeftOut: leftOut.map { worlds[$0].mockedType.asSource },
 			rounds: layoutRounds.map { $0.map { worlds[$0].mockedType.asSource } },

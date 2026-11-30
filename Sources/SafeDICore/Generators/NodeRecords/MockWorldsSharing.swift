@@ -73,8 +73,11 @@ struct MockWorldsSharing: Sendable {
 	/// - Parameter actorScan: The module's actor scan of the shared graph, with its `Sendable` configuration names.
 	/// - Parameter isCandidate: Whether each world, in the order of `worlds`, may be left out of the rows where its type has
 	///   a home of its own (`worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`); `nil` lays out every world.
+	/// - Parameter candidacyOracle: Each world's candidacy from facts beside today's from its names, only where a test
+	///   observes the layout.
 	/// - Parameter isDeclaredInModule: Whether a type is declared in the module's own files, which the homes read.
-	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan, isCandidate: [Bool]? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) {
+	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan, isCandidate: [Bool]? = nil, candidacyOracle: CandidacyOracle? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) {
+		self.candidacyOracle = candidacyOracle
 		let table = graphs.table
 		let shared = graphs.shared
 		self.actorScan = actorScan
@@ -242,6 +245,15 @@ struct MockWorldsSharing: Sendable {
 
 	/// Every world, in the order the module lowers its mock roots.
 	let worlds: [World]
+	/// Each world's candidacy to take no rows from facts (`MockWorldsCandidacy`), `nil` for a root that keeps its tree, beside
+	/// whether today's predicate from its names (`MockLowering.mayBeOneCallOfOwnHome(_:of:names:sendableConfigurationTypeNames:)`)
+	/// makes it a candidate, in the order of `worlds`: what the layout report compares, only where a test observes it.
+	struct CandidacyOracle: Sendable {
+		let fromFacts: [MockWorldsCandidacy?]
+		let fromNames: [Bool]
+	}
+
+	let candidacyOracle: CandidacyOracle?
 	/// Whether each world takes rows, in the order of `worlds`: every world but those whose roots are one call of their own
 	/// type's home (`worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`).
 	let isLaidOut: [Bool]
@@ -320,6 +332,7 @@ extension DependencyTreeGenerator {
 		graphs: MockWorldsSharing.Graphs?,
 		unbuiltMockRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)],
 		treeMockRootsNamedFromWorld: [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)],
+		candidaciesBeforeNames: [TypeDescription: MockWorldsCandidacy]?,
 		treeRootRefusals: [TypeDescription: UnbuiltMockRoot.Refusal],
 		promotedReceivedByType: [TypeDescription: Set<Property>],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
@@ -353,22 +366,27 @@ extension DependencyTreeGenerator {
 				level: named.map { MockWorldsSharing.World.Level(instantiable: $0.instantiable, signature: $0.named.signature) },
 			)
 		}
-		// Where the mocks call their types' homes, a root left unbuilt that would be one call of its own type's home is a
-		// candidate to take no rows, where a shared declaration builds its type, which a home's row needs, and where its world
-		// is clean but for its rows: what its lowering reads to call its home (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
-		let isCandidate: [Bool]? = if MockBuilderHomesObservation.writesHomes, !MockWorldsLayoutObservation.laysOutEveryWorld {
-			{
-				let sharedGraph = graphs.shared.graph
-				let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
-				return zip(worlds, graphs.shared.worlds).map { world, sharedWorld in
-					guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return false }
-					return MockLowering.mayBeOneCallOfOwnHome(unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		// Where the mocks call their types' homes, a root left unbuilt is a candidate to take no rows where the facts that exist
+		// before any root is named say it is one call of its own type's home, once the module's `Sendable` configuration names
+		// are folded (`MockWorldsCandidacy`): what its lowering reads to call its home (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+		let candidacies: [MockWorldsCandidacy?]? = candidaciesBeforeNames.map { candidaciesBeforeNames in
+			zip(graphs.worlds, graphs.shared.worlds).map { world, sharedWorld in
+				unbuiltByType[world.mockedType].flatMap { root in
+					candidaciesBeforeNames[world.mockedType]?.afterSendableConfigurations(of: root.instantiable, sharedWorld: sharedWorld, sendableConfigurationTypeNames: sendableConfigurationTypeNames, actorScan: actorScan)
 				}
-			}()
-		} else {
-			nil
+			}
 		}
-		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, isDeclaredInModule: isDeclaredInModule)
+		let isCandidate = candidacies?.map { $0?.isCandidate ?? false }
+		// Where a test observes the layout, today's predicate from the roots' names, which its report compares with the facts'.
+		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : {
+			let sharedGraph = graphs.shared.graph
+			let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
+			return zip(worlds, graphs.shared.worlds).map { world, sharedWorld in
+				guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return false }
+				return MockLowering.mayBeOneCallOfOwnHome(unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+			}
+		}()
+		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, candidacyOracle: isCandidateFromNames.map { MockWorldsSharing.CandidacyOracle(fromFacts: candidacies ?? [], fromNames: $0) }, isDeclaredInModule: isDeclaredInModule)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
 			observer(MockRootNamesFromFactsReport(
