@@ -175,8 +175,13 @@ extension TypeKeyLayout {
 					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
 					// read here; its own statements are its body's, checked as every body's are.
 					for position in record.listedReads.indices {
-						let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: index, position: position)) {
-							isNilAtEveryMember(owner: owner, functionStatement: index, read: position)
+						let key = NilReadKey(owner: owner, statement: index, position: position)
+						let isNil: Bool
+						if let known = isNilByRead[key] {
+							isNil = known
+						} else {
+							isNil = isNilAtEveryMember(owner: owner, functionStatement: index, read: position)
+							isNilByRead[key] = isNil
 						}
 						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
 					}
