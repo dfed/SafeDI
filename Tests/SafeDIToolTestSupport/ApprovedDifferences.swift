@@ -37,6 +37,9 @@ struct ApprovedDifference: Sendable {
 
 enum ApprovedDifferences {
 	/// Every approved difference the check of node records knows, in the order it applies them.
+	/// Entry 39 (one builder per mocked type) is not here: its rewrite puts each mocked type's home back from the
+	/// `homeClaims` a test records beside its output, reading each home from the emitted file of its type's module, so
+	/// `review-expectation-diffs`'s approved file holds it (`restoreHomes`).
 	static let all: [ApprovedDifference] = [
 		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
@@ -112,13 +115,19 @@ enum OptionalChannelRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		var code = FunctionText(nodeRecordsText)
 		var removedCalls = [String]()
+		var movedLabels = Set<String>()
 		while let move = code.nextMove(treeText: treeText) {
 			code.makeOptional(move.label, wrapperType: move.wrapperType, inFunctionNamed: move.target)
 			code.retargetCalls(of: move.source, passingNilFor: move.label, to: move.target)
 			removedCalls.append(move.source)
+			movedLabels.insert(move.label)
 		}
 		guard !removedCalls.isEmpty else { return nil }
-		let removedNames = code.removeFunctionsNothingReferences(startingFrom: removedCalls)
+		// A function of the declared form is removed only where a function that stays builds what it builds, reading the
+		// moved label through the optional wrapper's instance: a body that drops a read, passes `nil` or another value, or
+		// swaps two arguments is another program, which no entry approves
+		// (`rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers`).
+		guard let removedNames = code.removeFunctionsNothingReferences(startingFrom: removedCalls, whoseBodiesEqualFunctionsThatStayReadingInstancesOf: movedLabels) else { return nil }
 		code.moveFunctionsBeforeFirstReference(removedCalls.filter { !removedNames.contains($0) })
 		code.renumberFunctions(sharingNameWith: removedNames)
 		return code.text
@@ -346,6 +355,36 @@ struct FunctionText {
 		return removed
 	}
 
+	/// Removes functions as `removeFunctionsNothingReferences(startingFrom:)` does, each only where a function that stays,
+	/// of its name apart from trailing underscores, has its body once each read of the instance of an optional wrapper
+	/// labeled one of `labels` (`label?.instance`) is read as the label and each function is named without its trailing
+	/// underscores. Returns `nil`, removing nothing more, where a function to remove has no such function.
+	mutating func removeFunctionsNothingReferences(startingFrom names: [String], whoseBodiesEqualFunctionsThatStayReadingInstancesOf labels: Set<String>) -> [String]? {
+		var pending = names
+		var removed = [String]()
+		while let name = pending.popLast() {
+			let functions = functions
+			guard let function = functions.first(where: { $0.name == name }),
+			      !lines.indices.contains(where: { !function.range.contains($0) && Self.references(name, in: lines[$0]) })
+			else { continue }
+			let stems = functions.reduce(into: [String: String]()) { $0[$1.name] = Self.stem(of: $1.name) }
+			let currentLines = lines
+			let comparedBody = { (function: Function) -> [String] in
+				currentLines[function.range.dropFirst()].map { line in
+					let readingLabels = labels.sorted().reduce(line) { Self.replacingReferences(to: "\($1)?.instance", with: $1, in: $0) }
+					return Self.renaming(stems, in: String(readingLabels.drop { $0 == " " }))
+				}
+			}
+			let body = comparedBody(function)
+			guard functions.contains(where: { $0.name != name && Self.stem(of: $0.name) == Self.stem(of: name) && comparedBody($0) == body }) else { return nil }
+			let declaration = lines[function.range]
+			pending += functions.map(\.name).filter { other in other != name && declaration.contains { Self.references(other, in: $0) } }
+			lines.removeSubrange(function.range)
+			removed.append(name)
+		}
+		return removed
+	}
+
 	/// Moves each function among `names`, which lost its first call, to just before the function that now references it
 	/// first: a builder function is declared where its first caller is.
 	mutating func moveFunctionsBeforeFirstReference(_ names: [String]) {
@@ -531,23 +570,22 @@ enum FilledCallFunctionsRewrite {
 /// in a nearer body, under the name a claim of a taken name tells apart with a trailing underscore. The rewrite applies
 /// only to a text that declares such a name, where the tree's text declares the name without the underscore more than
 /// once and the name itself never, and returns the tree's text where the two texts declare the same functions once each
-/// is named for its body (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`), each with the parameters the
-/// tree's takes (`declarationSignatures(in:)`): naming functions for their bodies folds a forwarded parameter into its
-/// wrapper's call, which leaves its type unread.
+/// is named for its body (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`), and write the same lines but for
+/// where each function is declared and what it is named (`linesWrittenAlike(in:)`): naming functions for their bodies
+/// folds a forwarded parameter into its wrapper's call, which leaves the parameter's type and the argument passed unread.
 enum ShadowedBuilderRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		guard declaresANameApartThatTheTreeShadows(nodeRecordsText, treeText: treeText),
-		      declarationSignatures(in: nodeRecordsText) == declarationSignatures(in: treeText),
+		      linesWrittenAlike(in: nodeRecordsText) == linesWrittenAlike(in: treeText),
 		      RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText)
 		else { return nil }
 		return treeText
 	}
 
-	/// The declaration line of each function `text` declares, without its indentation and with each generated name
-	/// written alike, in sorted order: what each function takes and returns, wherever it is declared and whatever its name.
-	static func declarationSignatures(in text: String) -> [String] {
+	/// `text`'s lines without their indentation and with each generated name written alike, in sorted order: what each
+	/// function takes, returns and passes, wherever it is declared and whatever its name.
+	static func linesWrittenAlike(in text: String) -> [String] {
 		text.components(separatedBy: "\n")
-			.filter { FlattenedFunctionText.declaredName(in: $0) != nil }
 			.map { String($0.drop { $0 == " " }).replacingOccurrences(of: "__safeDI_[A-Za-z0-9_]*", with: "__safeDI_", options: .regularExpression) }
 			.sorted()
 	}

@@ -1,0 +1,496 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+
+/// A run's generated mock files with every home (`__safeDI_mockBuilder…`) put back as the local functions of each
+/// `mock()` that reaches it, from the claims the run recorded (`MockHomeClaimsObservation`): the projection the
+/// `review-expectation-diffs` skill's `restoreHomes` makes. Two runs whose mocks build alike, but whose homes one module
+/// places in other files, or gains or loses where a mock needs one, project to the same text, while a value built
+/// otherwise inside a home stays a difference. A file the claims do not fit is returned as it is.
+enum GraphFuzzerRestoredHomes {
+	/// `files`, each with its homes put back, from `claimsByType`, the claims of each mocked type's `mock()` by the type's
+	/// spelling. A home is read from the file that declares it, whichever file of `files` that is.
+	static func restoring(_ files: [String: String], claimsByType: [String: MockHomeClaims]) -> [String: String] {
+		let declared = declaredHomes(in: files.keys.sorted().compactMap { files[$0] })
+		var restored = [String: String]()
+		for (name, text) in files {
+			restored[name] = passingOverridesInPlace(restoring(text, claimsByType: claimsByType, declared: declared))
+		}
+		return restored
+	}
+
+	/// `text` with each local function of a `mock()` that takes its overrides as its last parameter, `safeDIOverrides`,
+	/// where every call of it in that `mock()` hands one read of the mock's overrides (`safeDIOverrides.t1Builder`),
+	/// reading that read in its body in place of the parameter, and its calls handing nothing for it; and an
+	/// instantiator whose closure only calls such a function with no argument made of the function itself. A home's
+	/// local functions take what they build from as a parameter, since the home is handed its configuration, while the
+	/// `mock()` without homes reads its overrides where it declares the function; the two build alike.
+	static func passingOverridesInPlace(_ text: String) -> String {
+		var lines = text.components(separatedBy: "\n")
+		var index = 0
+		while index < lines.count {
+			guard matches(mockMember, lines[index].trimmingCharacters(in: .whitespaces)), matches(mockName, lines[index]) else {
+				index += 1
+				continue
+			}
+			while index < lines.count, !lines[index].trimmingTrailingWhitespace.hasSuffix("{") {
+				index += 1
+			}
+			var end = index + 1
+			while end < lines.count, lines[end] != "    }" {
+				end += 1
+			}
+			guard end < lines.count else { return text }
+			let body = (try? overridesPassedInPlace(in: Array(lines[(index + 1)..<end]))) ?? Array(lines[(index + 1)..<end])
+			lines.replaceSubrange((index + 1)..<end, with: body)
+			index += body.count + 2
+		}
+		let joined = lines.joined(separator: "\n")
+		return zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
+	}
+
+	private static func overridesPassedInPlace(in body: [String]) throws -> [String] {
+		var body = body
+		var changed = true
+		while changed {
+			changed = false
+			// Each local function that takes overrides, by the lines it spans: a call inside one reads that function's
+			// overrides, not the mock's, so only the calls outside every such function decide a read.
+			var functions = [(start: Int, end: Int, header: NSTextCheckingResult)]()
+			for (start, line) in body.enumerated() {
+				guard let header = localFunctionWithOverrides.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
+				var end = start + 1
+				while end < body.count, body[end] != "        }" {
+					end += 1
+				}
+				guard end < body.count else { throw ClaimsDoNotFit.unexpected }
+				functions.append((start, end, header))
+			}
+			let outside = body.indices.filter { index in !functions.contains { $0.start <= index && index <= $0.end } }.map { body[$0] }.joined(separator: "\n")
+			for (start, end, header) in functions {
+				let line = body[start]
+				let name = (line as NSString).substring(with: header.range(at: 1))
+				// A function beneath it that takes overrides of its own would read the substituted name as its own.
+				guard !body[(start + 1)..<end].contains(where: { $0.contains("safeDIOverrides:") && $0.contains("func ") }), let read = singleOverridesArgument(ofCallsOf: name, in: outside) else { continue }
+				var parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
+				parameters.removeLast()
+				body[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: parameters.joined(separator: ", "))
+				for inner in (start + 1)..<end {
+					body[inner] = overridesParameter.stringByReplacingMatches(in: body[inner], range: NSRange(location: 0, length: (body[inner] as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: read))
+				}
+				let escapedRead = NSRegularExpression.escapedPattern(for: read)
+				let handedOverrides = expression("(\\b\(NSRegularExpression.escapedPattern(for: name))\\((?:[^()]|\\([^()]*\\))*?)(?:, )?safeDIOverrides: \(escapedRead)\\)")
+				body = body.map { handedOverrides.stringByReplacingMatches(in: $0, range: NSRange(location: 0, length: ($0 as NSString).length), withTemplate: "$1)") }
+				changed = true
+				break
+			}
+		}
+		return body
+	}
+
+	/// The one read of the mock's overrides every call of `name` in `text` hands as its last argument, `safeDIOverrides`;
+	/// `nil` where `text` calls it otherwise, hands two reads, or never calls it.
+	private static func singleOverridesArgument(ofCallsOf name: String, in text: String) -> String? {
+		let nsText = text as NSString
+		let calls = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(").matches(in: text, range: NSRange(location: 0, length: nsText.length))
+		var reads = Set<String>()
+		for call in calls {
+			var depth = 1
+			var position = call.range.location + call.range.length
+			let start = position
+			while position < nsText.length, depth > 0 {
+				let character = nsText.character(at: position)
+				if character == 40 {
+					depth += 1
+				} else if character == 41 {
+					depth -= 1
+				}
+				position += 1
+			}
+			guard depth == 0, let last = topLevelParts(of: nsText.substring(with: NSRange(location: start, length: position - 1 - start))).last, let read = overridesArgument.firstMatch(in: last, range: NSRange(location: 0, length: (last as NSString).length)) else { return nil }
+			reads.insert((last as NSString).substring(with: read.range(at: 1)))
+		}
+		guard reads.count == 1 else { return nil }
+		return reads.first
+	}
+
+	/// `text` with its homes put back; `text` itself where it declares no home and none of its `mock()`s calls one, or
+	/// where the claims do not fit it.
+	static func restoring(_ text: String, claimsByType: [String: MockHomeClaims], declared: [HomeKey: [String]]) -> String {
+		guard let worlds = ExpectationRecording.homeClaims(of: text, among: claimsByType) else { return text }
+		return (try? restoring(text, worlds: worlds, declared: declared)) ?? text
+	}
+
+	struct HomeKey: Hashable {
+		let type: String
+		let home: String
+	}
+
+	/// Every home `texts` declare, by extended type and home name: the lines of its declaration, header to `    }`.
+	static func declaredHomes(in texts: [String]) -> [HomeKey: [String]] {
+		var homes = [HomeKey: [String]]()
+		for text in texts {
+			let lines = text.components(separatedBy: "\n")
+			var extensionType: String?
+			var index = 0
+			while index < lines.count {
+				if let type = firstGroup(of: extensionHeader, in: lines[index]) {
+					extensionType = type
+				}
+				if let home = firstGroup(of: homeHeader, in: lines[index]), let extensionType {
+					var end = index + 1
+					while end < lines.count, lines[end] != "    }" {
+						end += 1
+					}
+					homes[HomeKey(type: extensionType, home: home)] = Array(lines[index...min(end, lines.count - 1)])
+					index = end
+				}
+				index += 1
+			}
+		}
+		return homes
+	}
+
+	private enum ClaimsDoNotFit: Error {
+		case unexpected
+	}
+
+	private static func restoring(_ text: String, worlds: [ExpectationRecording.RecordedHomeClaims], declared: [HomeKey: [String]]) throws -> String {
+		let lines = text.components(separatedBy: "\n")
+		var kept = [String]()
+		var index = 0
+		while index < lines.count {
+			if matches(homeHeader, lines[index]) {
+				while index < lines.count, lines[index] != "    }" {
+					index += 1
+				}
+				index += 1
+				continue
+			}
+			kept.append(lines[index])
+			index += 1
+		}
+		var remainingWorlds = worlds[...]
+		var result = [String]()
+		index = 0
+		while index < kept.count {
+			let trimmed = kept[index].trimmingCharacters(in: .whitespaces)
+			guard matches(mockMember, trimmed), matches(mockName, kept[index]) else {
+				result.append(kept[index])
+				index += 1
+				continue
+			}
+			let start = index
+			while index < kept.count, !kept[index].trimmingTrailingWhitespace.hasSuffix("{") {
+				index += 1
+			}
+			guard index < kept.count else { throw ClaimsDoNotFit.unexpected }
+			let signature = Array(kept[start...index])
+			var end = index + 1
+			while end < kept.count, kept[end] != "    }" {
+				end += 1
+			}
+			guard end < kept.count else { throw ClaimsDoNotFit.unexpected }
+			var body = Array(kept[(index + 1)..<end])
+			index = end + 1
+			guard let world = remainingWorlds.popFirst() else { throw ClaimsDoNotFit.unexpected }
+			let order: [[String]]
+			let calls: [String]
+			let homes: [String: MockHomeClaims.Home]
+			// A `mock()` that is one call of its own type's home claims nothing more (`callsOwnHome`): the home's body is
+			// written out as the `mock()`'s, as for a world that recorded no claims.
+			if world.skip != true, world.callsOwnHome != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
+				(order, calls, homes) = (worldOrder, worldCalls, worldHomes)
+			} else if let ownHome = try ownHomeInlined(body, declared: declared) {
+				(body, order, calls, homes) = ownHome
+			} else {
+				result += signature + body + ["    }"]
+				continue
+			}
+			var capturedCount = [HomeKey: Int]()
+			for claim in homes.values {
+				capturedCount[HomeKey(type: claim.type, home: claim.home)] = claim.captures.count
+			}
+			var bodyCalls = calls[...]
+			let items = body.isEmpty ? [] : try bodyItems(of: try callsRestored(in: body.joined(separator: "\n"), names: &bodyCalls, capturedCount: capturedCount).components(separatedBy: "\n"))
+			let prefix = world.skip == true ? 0 : world.prefix ?? 0
+			guard prefix <= items.count else { throw ClaimsDoNotFit.unexpected }
+			var newBody = items.prefix(prefix).flatMap(\.lines)
+			var statements = items.dropFirst(prefix).filter { $0.functionName == nil }.map(\.lines)[...]
+			var functions = [String: [String]]()
+			for item in items.dropFirst(prefix) {
+				if let name = item.functionName {
+					functions[name] = item.lines
+				}
+			}
+			var restoredFunctions = [String: [String]]()
+			for name in homes.keys.sorted() {
+				guard let claim = homes[name], let declaration = declared[HomeKey(type: claim.type, home: claim.home)], declaration.count >= 2 else { throw ClaimsDoNotFit.unexpected }
+				// The home is read from the output that declares it, never from the claim, which only names it.
+				guard claim.declaration == declaration.joined(separator: "\n"), let parameters = secondGroup(of: homeHeader, in: declaration[0]) else { throw ClaimsDoNotFit.unexpected }
+				var homeCalls = claim.calls[...]
+				var homeText = try callsRestored(in: declaration[1..<(declaration.count - 1)].joined(separator: "\n"), names: &homeCalls, capturedCount: capturedCount)
+				homeText = renaming(homeText, by: claim.renamed)
+				var own = [String]()
+				for item in try bodyItems(of: homeText.components(separatedBy: "\n")) {
+					if let functionName = item.functionName {
+						if restoredFunctions[functionName] == nil {
+							restoredFunctions[functionName] = item.lines
+						}
+					} else {
+						// A home's own body is one level further out than the local function it restores.
+						own += item.lines.map { $0.isEmpty ? $0 : "    " + $0 }
+					}
+				}
+				let ownParameters = topLevelParts(of: parameters).dropFirst(claim.captures.count)
+				restoredFunctions[name] = ["        func \(name)(\(ownParameters.joined(separator: ", "))) -> \(claim.type) {"] + own + ["        }"]
+			}
+			for entry in order {
+				switch entry.first {
+				case "S":
+					guard let statement = statements.popFirst() else { throw ClaimsDoNotFit.unexpected }
+					newBody += statement
+				case "K":
+					guard entry.count == 2, let function = functions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
+					newBody += function
+				default:
+					guard entry.count == 2, let function = restoredFunctions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
+					newBody += function
+				}
+			}
+			// The statements after the items the claims list, such as the `return`, stay as they are.
+			newBody += statements.flatMap(\.self)
+			result += signature + newBody + ["    }"]
+		}
+		guard remainingWorlds.isEmpty else { throw ClaimsDoNotFit.unexpected }
+		return withoutEmptiedHomeBlocks(result.joined(separator: "\n"))
+	}
+
+	/// The body of a `mock()` that is one call of its own type's home (`MockHomes.ownHomeCall(of:fields:indent:)`), handing
+	/// it each member of its overrides as it is, as the `mock()` declared without homes writes it: the home's body, whose
+	/// last statement builds the type itself where the configuration, which takes no builder, would call one; with the
+	/// claims that put back each home that body calls. `nil` where the body is no such call. A `mock()` that calls its own
+	/// home records no claims, so each home call beneath it is named as the `mock()` without homes names its function,
+	/// `__safeDI_` and the configuration's field the call reads, and captures the labels the call hands it as themselves.
+	private static func ownHomeInlined(_ body: [String], declared: [HomeKey: [String]]) throws -> (body: [String], order: [[String]], calls: [String], homes: [String: MockHomeClaims.Home])? {
+		guard body.count == 1, let call = ownHomeCall.firstMatch(in: body[0], range: NSRange(location: 0, length: (body[0] as NSString).length)) else { return nil }
+		let line = body[0] as NSString
+		let key = HomeKey(type: line.substring(with: call.range(at: 1)), home: line.substring(with: call.range(at: 2)))
+		for argument in topLevelParts(of: line.substring(with: call.range(at: 3))) {
+			guard matches(forwardedField, argument) else { throw ClaimsDoNotFit.unexpected }
+		}
+		guard let declaration = declared[key], declaration.count >= 3 else { throw ClaimsDoNotFit.unexpected }
+		var inlined = Array(declaration[1..<(declaration.count - 1)])
+		let last = inlined[inlined.count - 1] as NSString
+		guard let built = unconfiguredBuild.firstMatch(in: inlined[inlined.count - 1], range: NSRange(location: 0, length: last.length)) else { throw ClaimsDoNotFit.unexpected }
+		inlined[inlined.count - 1] = "        return " + last.substring(with: built.range(at: 1))
+		var homes = [String: MockHomeClaims.Home]()
+		var order = [[String]]()
+		func claimHomes(calledIn text: String) throws -> [String] {
+			var names = [String]()
+			let nsText = text as NSString
+			for match in homeCall.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+				let calledKey = HomeKey(type: nsText.substring(with: match.range(at: 1)), home: nsText.substring(with: match.range(at: 2)))
+				var position = match.range.location + match.range.length
+				var captures = [String]()
+				while let argument = capturedArgument.firstMatch(in: text, options: .anchored, range: NSRange(location: position, length: nsText.length - position)) {
+					captures.append(nsText.substring(with: argument.range(at: 1)))
+					position = argument.range.location + argument.range.length
+				}
+				guard let field = configurationField.firstMatch(in: text, options: .anchored, range: NSRange(location: position, length: nsText.length - position)), let calledDeclaration = declared[calledKey], calledDeclaration.count >= 2 else { throw ClaimsDoNotFit.unexpected }
+				let name = "__safeDI_" + nsText.substring(with: field.range(at: 1))
+				names.append(name)
+				guard homes[name] == nil else { continue }
+				let calledText = calledDeclaration[1..<(calledDeclaration.count - 1)].joined(separator: "\n")
+				homes[name] = MockHomeClaims.Home(type: calledKey.type, home: calledKey.home, declaration: calledDeclaration.joined(separator: "\n"), captures: captures, calls: [], renamed: [:])
+				let nestedCalls = try claimHomes(calledIn: calledText)
+				homes[name] = MockHomeClaims.Home(type: calledKey.type, home: calledKey.home, declaration: calledDeclaration.joined(separator: "\n"), captures: captures, calls: nestedCalls, renamed: [:])
+				// The `mock()` without homes declares each function a home declares, then the function the home stands for.
+				for item in try bodyItems(of: calledText.components(separatedBy: "\n")) {
+					if let functionName = item.functionName, !order.contains(["R", functionName]) {
+						order.append(["R", functionName])
+					}
+				}
+				order.append(["R", name])
+			}
+			return names
+		}
+		let calls = try claimHomes(calledIn: inlined.joined(separator: "\n"))
+		for item in try bodyItems(of: inlined) {
+			order.append(item.functionName.map { ["K", $0] } ?? ["S"])
+		}
+		return (inlined, order, calls, homes)
+	}
+
+	private struct BodyItem {
+		let functionName: String?
+		let lines: [String]
+	}
+
+	/// A body as a function for each function at eight spaces and a statement for the lines between.
+	private static func bodyItems(of lines: [String]) throws -> [BodyItem] {
+		var items = [BodyItem]()
+		var index = 0
+		while index < lines.count {
+			if let name = firstGroup(of: localFunction, in: lines[index]) {
+				var end = index + 1
+				while end < lines.count, lines[end] != "        }" {
+					end += 1
+				}
+				guard end < lines.count else { throw ClaimsDoNotFit.unexpected }
+				items.append(BodyItem(functionName: name, lines: Array(lines[index...end])))
+				index = end + 1
+				continue
+			}
+			var end = index + 1
+			while end < lines.count, lines[end].hasPrefix("         ") || lines[end].hasPrefix("        }") || lines[end].isEmpty {
+				end += 1
+			}
+			items.append(BodyItem(functionName: nil, lines: Array(lines[index..<end])))
+			index = end
+		}
+		return items
+	}
+
+	/// Each home call in `text` as a call of the local function `names` gives next, its captured arguments gone.
+	private static func callsRestored(in text: String, names: inout ArraySlice<String>, capturedCount: [HomeKey: Int]) throws -> String {
+		let nsText = text as NSString
+		var output = ""
+		var position = 0
+		while let match = homeCall.firstMatch(in: text, range: NSRange(location: position, length: nsText.length - position)) {
+			output += nsText.substring(with: NSRange(location: position, length: match.range.location - position))
+			guard let name = names.popFirst() else { throw ClaimsDoNotFit.unexpected }
+			output += name + "("
+			position = match.range.location + match.range.length
+			let key = HomeKey(type: nsText.substring(with: match.range(at: 1)), home: nsText.substring(with: match.range(at: 2)))
+			guard let count = capturedCount[key] else { throw ClaimsDoNotFit.unexpected }
+			for _ in 0..<count {
+				guard let argument = capturedArgument.firstMatch(in: text, options: .anchored, range: NSRange(location: position, length: nsText.length - position)) else { throw ClaimsDoNotFit.unexpected }
+				position = argument.range.location + argument.range.length
+			}
+		}
+		return output + nsText.substring(from: position)
+	}
+
+	/// `text` with each name it declares renamed as the `mock()` names it.
+	private static func renaming(_ text: String, by renamed: [String: String]) -> String {
+		let nsText = text as NSString
+		var output = ""
+		var position = 0
+		for match in localName.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+			output += nsText.substring(with: NSRange(location: position, length: match.range.location - position))
+			let name = nsText.substring(with: match.range(at: 1))
+			output += renamed[name].map { $0 + (match.range(at: 2).location == NSNotFound ? "" : "(") } ?? nsText.substring(with: match.range)
+			position = match.range.location + match.range.length
+		}
+		return output + nsText.substring(from: position)
+	}
+
+	private static func topLevelParts(of text: String) -> [String] {
+		var parts = [String]()
+		var depth = 0
+		var current = ""
+		for character in text {
+			if "(<[".contains(character) {
+				depth += 1
+			} else if ")>]".contains(character) {
+				depth -= 1
+			}
+			if character == ",", depth == 0 {
+				parts.append(current.trimmingCharacters(in: .whitespaces))
+				current = ""
+			} else {
+				current.append(character)
+			}
+		}
+		if !current.trimmingCharacters(in: .whitespaces).isEmpty {
+			parts.append(current.trimmingCharacters(in: .whitespaces))
+		}
+		return parts
+	}
+
+	/// `text` without an extension that held only homes, and without a block that held only such extensions: a mock's file
+	/// holds the homes it hosts, each in its type's extension, in one block.
+	private static func withoutEmptiedHomeBlocks(_ text: String) -> String {
+		let nsText = text as NSString
+		var output = ""
+		var position = 0
+		for match in emptiedHomeBlock.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+			output += nsText.substring(with: NSRange(location: position, length: match.range.location - position))
+			let chunks = nsText.substring(with: match.range(at: 1)).components(separatedBy: "\n\n").filter { chunk in
+				emptiedExtension.firstMatch(in: chunk, options: .anchored, range: NSRange(location: 0, length: (chunk as NSString).length)).map { $0.range.length == (chunk as NSString).length } != true
+			}
+			if !chunks.isEmpty {
+				output += "\n\n#if DEBUG\n" + chunks.joined(separator: "\n\n") + "\n#endif"
+			}
+			position = match.range.location + match.range.length
+		}
+		return output + nsText.substring(from: position)
+	}
+
+	private static func firstGroup(of expression: NSRegularExpression, in line: String) -> String? {
+		guard let match = expression.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { return nil }
+		return (line as NSString).substring(with: match.range(at: 1))
+	}
+
+	private static func secondGroup(of expression: NSRegularExpression, in line: String) -> String? {
+		guard let match = expression.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { return nil }
+		return (line as NSString).substring(with: match.range(at: 2))
+	}
+
+	private static func matches(_ expression: NSRegularExpression, _ line: String) -> Bool {
+		expression.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
+	}
+
+	private static func expression(_ pattern: String, options: NSRegularExpression.Options = []) -> NSRegularExpression {
+		try! NSRegularExpression(pattern: pattern, options: options)
+	}
+
+	private static let homeHeader = expression(#"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$"#)
+	private static let extensionHeader = expression(#"^(?:\S+ )*extension (\S+) \{$"#)
+	private static let homeCall = expression(#"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)
+	private static let localFunctionWithOverrides = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\((.*safeDIOverrides: [^,]*)\) -> .+ \{$"#)
+	private static let overridesParameter = expression(#"(?<![\w.])safeDIOverrides(?![\w:])"#)
+	private static let overridesArgument = expression(#"^safeDIOverrides: (safeDIOverrides(?:\.\w+)+)$"#)
+	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?Instantiator<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
+	private static let ownHomeCall = expression(#"^        return ([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\(safeDIOverrides: \.init\((.*)\)\)$"#)
+	private static let forwardedField = expression(#"^(\w+): safeDIOverrides\.\1$"#)
+	private static let unconfiguredBuild = expression(#"^        (?:return )?if let safeDIBuilder = safeDIOverrides\.safeDIBuilder \{ safeDIBuilder\(.*\) \} else \{ (.*) \}$"#)
+	private static let configurationField = expression(#"safeDIOverrides: safeDIOverrides\.(\w+)\)"#)
+	private static let capturedArgument = expression(#"(\w+): \1, "#)
+	private static let localName = expression(#"(?<![\w.])(__safeDI_\w+)(\()?"#)
+	private static let localFunction = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\(.*\) -> .+ \{$"#)
+	private static let mockMember = expression(#"^(?:(?:public|package|internal|fileprivate|private|nonisolated|@\w+) )*static func "#)
+	private static let mockName = expression(#"\bstatic func mock\b"#)
+	private static let emptiedHomeBlock = expression(#"\n\n#if DEBUG\n(.*?)\n#endif(?=\n|$)"#, options: .dotMatchesLineSeparators)
+	private static let emptiedExtension = expression(#"(?:\S+ )*extension \S+ \{\n\}"#)
+}
+
+extension String {
+	fileprivate var trimmingTrailingWhitespace: String {
+		var text = self
+		while let last = text.last, last.isWhitespace {
+			text.removeLast()
+		}
+		return text
+	}
+}

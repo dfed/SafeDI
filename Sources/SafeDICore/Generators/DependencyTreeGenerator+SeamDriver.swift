@@ -2427,9 +2427,13 @@ extension DependencyTreeGenerator {
 		}
 		// The seam's facts, and the place graph its drafts assemble, built only where a test observes the place graph
 		// (`SeamPlaceLevels.observer`), and there only for a seam whose tree holds a place or passes a builder up, as
-		// `holes(of:)` builds holes only there. A plain run builds no world of the seam's root for it: the facts world is the
-		// root's own until the seam world reads the module's set. It is handed to `holes(of:)`, never stored: the readers of a
-		// signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
+		// `holes(of:)` builds holes only there. Where they are built, the holes of the seam's own sites and the places its
+		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`), which the tests compare with
+		// the tree's walk. A plain run builds no world of the seam's root for it, and walks the tree alone: building the facts
+		// beside the tree's walk costs a seam with a place on every screen a third of its generation, which the facts' walk
+		// saves only once it replaces the tree's. The facts world is the root's own until the seam world reads the module's
+		// set. It is handed to `holes(of:)`, never stored: the readers of a signature's places read the walk's graph, whose
+		// cases carry the additions the facts do not give yet.
 		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
 			// The work of building it is no run's, so the tests that count a run's work count none of it.
 			GenerationWork.$observer.withValue(nil) {
@@ -2459,6 +2463,7 @@ extension DependencyTreeGenerator {
 			proof: proof,
 			instantiables: instantiables,
 			ownScopeEnums: ownScopeEnums,
+			factsView: factsView,
 		)
 		holesAndPlaces.handOnObservedPlaceLevels(with: shapedBuilders, isPublicMock: false)
 		let holes = shapedBuilders.holes

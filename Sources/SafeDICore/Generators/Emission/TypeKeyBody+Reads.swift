@@ -172,6 +172,9 @@ extension TypeKeyLayout {
 
 	/// The labels of `body`'s reads that some read inside it requires a value of, as a non-optional receive does.
 	func requiredReadsOfBody(_ body: Int) -> Set<String> {
+		if let skeleton = skeletonsByBody[body] {
+			return skeleton.requiredReads
+		}
 		var required = Set<String>()
 		func note(_ read: PlaceRead) {
 			if !read.property.typeDescription.isOptional {
@@ -213,6 +216,9 @@ extension TypeKeyLayout {
 	/// The labels `body`'s statements read from outside it: each read the body does not answer (`bodyAnswers`). A
 	/// label-keeping rename (`let x = x`) reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> [String] {
+		if let skeleton = skeletonsByBody[body] {
+			return skeleton.reads
+		}
 		var seen = Set<String>()
 		var list = [String]()
 		var variantCallSiteReads = [String]()
@@ -269,6 +275,10 @@ extension TypeKeyLayout {
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
 	/// of its first read from outside.
 	func escapingReadsOfBody(_ body: Int) -> [String: PathValue] {
+		// A leaf's reads escape it nowhere: the module's pass of rows resolved each to a parameter of the row's function, a
+		// capture of the root's, or nothing, which the row's text key holds (`RowTextKey.parameters`), and its rows' reads
+		// are its own.
+		guard !leafBodies.contains(body) else { return [:] }
 		let statements = bodies[body].statements
 		var escaping = [String: PathValue]()
 		func note(_ label: String, readByAliasAt aliasIndex: Int? = nil, _ value: @autoclosure () -> PathValue) {
@@ -323,6 +333,8 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		return escaping.filter { !bodies[body].forwardedLabels.contains($0.key) && !bodies[body].cycleParameterLabels.contains($0.key) }
+		let forwardedLabels = bodies[body].forwardedLabels
+		let cycleParameterLabels = bodies[body].cycleParameterLabels
+		return escaping.filter { !forwardedLabels.contains($0.key) && !cycleParameterLabels.contains($0.key) }
 	}
 }

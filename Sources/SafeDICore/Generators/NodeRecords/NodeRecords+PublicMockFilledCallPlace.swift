@@ -70,8 +70,11 @@ extension NodeRecords {
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
 		var statements = [GeneratedCode]()
 		var inlinedFillBodies = [String: [String]]()
+		// A fill node one case stands for on several routes is among the call's children once per route, and its fill is
+		// declared once, at the first.
+		var declaredFillKeys = Set<String>()
 		for child in childPlaces {
-			for fill in fillsByDeclaration[child.declaration] ?? [] {
+			for fill in fillsByDeclaration[child.declaration] ?? [] where declaredFillKeys.insert(fill.facts.key).inserted {
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 				if records.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
@@ -85,10 +88,14 @@ extension NodeRecords {
 		statements += records.levelFunctions.declarations(indent: indent, inlinedFillBodies: inlinedFillBodies).map(GeneratedCode.text)
 		// The call names the mock's guard after its fills.
 		record.callFields = CallFields(leadingStatement: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
-		// What the call reads of the caller's scope, which its function captures; a builder's value reads nothing of it.
-		let reads = record.arguments.filter { argument in
+		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and what
+		// its root level functions hand the fills of the caller's scope.
+		var reads = record.arguments.filter { argument in
 			guard case .spelledArgument = argument.source else { return true }
 			return false
+		}
+		for declaration in records.callerReadDeclarations {
+			reads.append(PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label)))
 		}
 		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [record.functionName]
