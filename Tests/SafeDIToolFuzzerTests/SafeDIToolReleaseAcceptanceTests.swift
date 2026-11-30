@@ -466,7 +466,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			report.append("fixture \(index) \(directory)")
 		}
 		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(
-			forSeeds: Array(configuration.seeds),
+			forSeeds: configuration.fixtureSeeds ?? Array(configuration.seeds),
 			of: configuration.corpus,
 			older: configuration.release,
 			current: configuration.current,
@@ -580,6 +580,9 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// `main.swift` and generated `*.gen.swift` files, judged as seed `<index>`; empty for the corpus.
 	let fixtureDirectories: [String]
 	let fixtureFilesBySeed: [UInt64: [String]]?
+	/// The seed each fixture directory is judged as: the directory's name where every directory is named by a distinct
+	/// number (a corpus graph's files, written out to be judged again, whose type names spell that seed), else its index.
+	let fixtureSeeds: [UInt64]?
 	let corpus: GraphFuzzerReleaseAcceptanceCorpus
 	let seeds: Range<UInt64>
 	let reportPath: String
@@ -644,6 +647,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		}
 		var fixtureDirectories = [String]()
 		var fixtureFilesBySeed: [UInt64: [String]]?
+		var fixtureSeeds: [UInt64]?
 		if let fixturesDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_FIXTURES"], !fixturesDescription.isEmpty {
 			var filesBySeed = [UInt64: [String]]()
 			for directory in fixturesDescription.split(separator: ":").map(String.init) {
@@ -672,6 +676,15 @@ struct ReleaseAcceptanceLongRunConfiguration {
 				}
 				filesBySeed[UInt64(fixtureDirectories.count)] = files
 				fixtureDirectories.append(directory)
+			}
+			let namedSeeds = fixtureDirectories.compactMap { UInt64(URL(fileURLWithPath: $0).lastPathComponent) }
+			if namedSeeds.count == fixtureDirectories.count, Set(namedSeeds).count == namedSeeds.count {
+				var filesByNamedSeed = [UInt64: [String]]()
+				for (index, seed) in namedSeeds.enumerated() {
+					filesByNamedSeed[seed] = filesBySeed[UInt64(index)]
+				}
+				filesBySeed = filesByNamedSeed
+				fixtureSeeds = namedSeeds
 			}
 			fixtureFilesBySeed = filesBySeed
 			seeds = 0..<UInt64(fixtureDirectories.count)
@@ -702,6 +715,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			drawsEveryFeature: environment["SAFEDI_RELEASE_ACCEPTANCE_DRAWS_EVERY_FEATURE"] == "1",
 			fixtureDirectories: fixtureDirectories,
 			fixtureFilesBySeed: fixtureFilesBySeed,
+			fixtureSeeds: fixtureSeeds,
 			corpus: corpus,
 			seeds: seeds,
 			reportPath: reportPath,
