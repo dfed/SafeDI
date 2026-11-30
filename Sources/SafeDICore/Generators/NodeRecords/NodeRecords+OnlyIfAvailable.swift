@@ -174,6 +174,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// By variant, the followed labels some read of its tree from above takes a value of: every call hands the others alike.
 		// Built once from the facts' outcomes, read for each call of the variant after its first.
 		let labelsReadByValueByVariant = (0..<Int32(world.variantCount)).map { Self.labelsReadByValue(of: $0, among: labels, in: world) }
+		// By variant, the followed labels some read of its tree from above takes through a rename only if available.
+		let labelsReadThroughRenameByVariant = (0..<Int32(world.variantCount)).map { Self.labelsReadThroughRename(of: $0, among: labels, in: world) }
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -283,8 +285,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 				if let existingContext = contextByVariant[Int(callee)] {
 					// The labels the calls hand the variant apart: those some read takes a value of, and those a receive only if
 					// available finds another declaration of at one call than at the other.
-					let labelsCompared = labelsReadByValueByVariant[Int(callee)].union(Self.labelsReceivedApart(by: existingContext, and: calleeContext, receivesOnlyIfAvailableByLabel: receivesOnlyIfAvailableByLabel))
-					var labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
+					let labelsCompared = labelsReadByValueByVariant[Int(callee)].union(Self.labelsReceivedApart(by: existingContext, and: calleeContext, receivesOnlyIfAvailableByLabel: receivesOnlyIfAvailableByLabel)).union(Self.labelsBuiltApart(by: existingContext, and: calleeContext))
+						// A production world binds a rename only if available by one statement for every call, where its scope is
+						// built, so a label a rename above the variant is fulfilled by and one call sees is compared, unless the
+						// variant's tree, or its caller's, reads it through a rename, whose read keys the calls apart.
+						.union(world.isMockWorld ? [] : renamedLabels.intersection(Self.labelsSeen(in: existingContext).symmetricDifference(Self.labelsSeen(in: calleeContext))).subtracting(labelsReadThroughRenameByVariant[Int(callee)]).subtracting(labelsReadThroughRenameByVariant[Int(variant)]))
+					// In a production world a declaration only hidden is no answer: it gives a read nothing.
+					var labelsOneCallAnswers = world.isMockWorld ? Set(existingContext.keys).symmetricDifference(calleeContext.keys) : Self.labelsSeen(in: existingContext).symmetricDifference(Self.labelsSeen(in: calleeContext))
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					if world.isMockWorld {
@@ -475,6 +482,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return labelsReadByValue
 	}
 
+	/// The labels of `labels` that some read of `variant`'s tree from above takes through a rename only if available
+	/// (`ReadChannel.optionalRename`), whose read keys the variant by whether the label is bound.
+	private static func labelsReadThroughRename(of variant: VariantID, among labels: Set<String>, in world: some NodeRecordVariantFacts) -> Set<String> {
+		var labelsReadThroughRename = Set<String>()
+		for read in world.reads(of: world.declaration(of: variant)) where world.read(read).channel == .optionalRename {
+			let label = world.text(ofLabel: world.read(read).label)
+			if labels.contains(label) {
+				labelsReadThroughRename.insert(label)
+			}
+		}
+		return labelsReadThroughRename
+	}
+
 	/// The labels a receive only if available finds another declaration of in `existing` than in `other`, or a
 	/// declaration in one and none in the other: the tree writes the variant once per answer, unless one optional
 	/// parameter carries both (`context(merging:with:isMockWorld:comparing:)`).
@@ -486,6 +506,26 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		return labelsReceivedApart
+	}
+
+	/// The labels `context` sees a declaration of that is not only hidden (`isHidden(_:)`), which gives a read nothing.
+	private static func labelsSeen(in context: [String: [Binding]]) -> Set<String> {
+		Set(context.filter { !isHidden($0.value) }.keys)
+	}
+
+	/// The labels one call sees a declaration of still being built and the other sees built after its branch: the tree
+	/// writes the variant inside the builder function of the one and beside the other, which one function cannot be.
+	private static func labelsBuiltApart(by existing: [String: [Binding]], and other: [String: [Binding]]) -> Set<String> {
+		var labelsBuiltApart = Set<String>()
+		for (label, existingBindings) in existing {
+			guard let otherBindings = other[label] else { continue }
+			let existingStates = Set(existingBindings.map(\.state))
+			let otherStates = Set(otherBindings.map(\.state))
+			if (existingStates.contains(.beingBuilt) && otherStates.contains(.builtLater)) || (existingStates.contains(.builtLater) && otherStates.contains(.beingBuilt)) {
+				labelsBuiltApart.insert(label)
+			}
+		}
+		return labelsBuiltApart
 	}
 
 	/// What a variant sees of each followed label, where one call of it sees `existing` and another `other`. A label one
@@ -701,3 +741,4 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// required receives pin them; empty where the world follows no label.
 	private let variantsPinningReceiveByVariant: [[Property: Set<VariantID>]]
 }
+
