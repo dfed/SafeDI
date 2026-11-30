@@ -86,6 +86,38 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesSharedDeclarationAndLabelOneModuleID_whenTwoRootsGiveThemDifferentWorldIDs() async throws {
+		// `First` reaches `first` before `shared`, `Second` reaches `shared` first, so the two worlds number `shared`, and
+		// the declaration of `leaf` beneath it, apart. The module's IDs of both are one.
+		let types = [
+			seamFixtureType(named: "First", isRoot: true, declarations: ["@Instantiated let first: Leaf", "@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Second", isRoot: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Leaf", declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleIDsObservation.self)
+		_ = try await TypeFactsModuleIDsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var observationsByRoot = [String: TypeFactsModuleIDsObservation]()
+		for await observation in stream {
+			observationsByRoot[observation.root] = observation
+		}
+		let first = try #require(observationsByRoot["First"])
+		let second = try #require(observationsByRoot["Second"])
+		let firstShared = try #require(first.labels["shared"])
+		let secondShared = try #require(second.labels["shared"])
+		#expect(firstShared.world != secondShared.world)
+		#expect(firstShared.module == secondShared.module)
+		let firstLeaf = try #require(first.declarations.first { $0.label == "leaf" }?.ids)
+		let secondLeaf = try #require(second.declarations.first { $0.label == "leaf" }?.ids)
+		#expect(firstLeaf.world != secondLeaf.world)
+		#expect(firstLeaf.module == secondLeaf.module)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_hidesEachAliasOncePerDeclarationOfItsLabel_whenOneLabelIsDeclaredByManyTypes() async throws {
 		// Every `Feature` declares `m`, each of another type, and one tree beneath the first reads `m` through an alias
 		// received only if available. A declaration hides the alias of its label, one column, however many properties

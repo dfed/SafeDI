@@ -257,6 +257,7 @@ struct TypeFactsGraph: Sendable {
 		let moduleNames: [String]
 		let declarationLocations: [Dependency.DeclarationLocation]
 		let owedFactsByNode: [TypeFactsOwedFacts]
+		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 
 		init(copying storage: Storage) {
 			cycleIDs = storage.cycleIDs
@@ -331,6 +332,7 @@ struct TypeFactsGraph: Sendable {
 			moduleNames = storage.moduleNames
 			declarationLocations = storage.declarationLocations
 			owedFactsByNode = storage.owedFactsByNode
+			valueGlobalIDs = storage.valueGlobalIDs
 		}
 
 		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
@@ -1181,6 +1183,7 @@ struct TypeFactsGraph: Sendable {
 			typeTable = ids.types.values
 			moduleNames = ids.modules.values
 			declarationLocations = ids.locations.values
+			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs, labels: ids.labels.globalIDs)
 			let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
 			// The receives only if available each node's subtree reads from above it, by label: the property each receives, or
@@ -1447,6 +1450,7 @@ struct TypeFactsGraph: Sendable {
 		let moduleNames: [String]
 		let declarationLocations: [Dependency.DeclarationLocation]
 		let owedFactsByNode: [TypeFactsOwedFacts]
+		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 
 		init(_ fields: Fields) {
 			cycleIDs = fields.cycleIDs
@@ -1521,6 +1525,7 @@ struct TypeFactsGraph: Sendable {
 			moduleNames = fields.moduleNames
 			declarationLocations = fields.declarationLocations
 			owedFactsByNode = fields.owedFactsByNode
+			valueGlobalIDs = fields.valueGlobalIDs
 		}
 	}
 
@@ -3135,6 +3140,16 @@ struct TypeFactsGraph: Sendable {
 	var owedFactsByNode: [TypeFactsOwedFacts] {
 		storage.owedFactsByNode
 	}
+
+	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
+	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
+	var valueGlobalIDs: TypeFactsWorldGlobalIDs {
+		storage.valueGlobalIDs
+	}
+
+	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
+	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
+	let valueGlobalIDs: TypeFactsWorldGlobalIDs
 
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where
 	/// a fill reaches it. Each node and each node a walk from a fill reaches counts as one visit of `findingOwedFacts`;

@@ -343,6 +343,11 @@ final class ConstructionInterner: Sendable {
 			propertyClass[Int(property.raw)]
 		}
 
+		/// The class of `label`, as a snapshot answers it.
+		func classID(of label: LabelID) -> LabelClassID {
+			labelClass[Int(label.raw)]
+		}
+
 		/// `Property.asValidatedForDependencyCycles` of `property`, as a snapshot answers it.
 		func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
 			propertyValidatedForDependencyCycles[Int(property.raw)]
@@ -611,6 +616,40 @@ final class ConstructionInternerSpace {
 		builder.asValidatedForDependencyCycles(property)
 	}
 
+	/// The class of the type whose ID's raw value is `raw`, an ID the space gave.
+	func classID(ofTypeRaw raw: Int32) -> TypeClassID {
+		builder.classID(of: TypeID(Int(raw)))
+	}
+
+	/// The class of the label whose ID's raw value is `raw`, an ID the space gave.
+	func classID(ofLabelRaw raw: Int32) -> LabelClassID {
+		builder.classID(of: LabelID(Int(raw)))
+	}
+
+	/// The class of the property whose ID's raw value is `raw`, an ID the space gave.
+	func classID(ofPropertyRaw raw: Int32) -> PropertyClassID {
+		builder.classID(of: PropertyID(Int(raw)))
+	}
+
+	/// The class of `type`, interning it now when the space has none.
+	func classID(interning type: TypeDescription) -> TypeClassID {
+		// Interned before `builder` is read: an argument that interns would be read against the copy taken before it.
+		let id = intern(type)
+		return builder.classID(of: id)
+	}
+
+	/// The class of `label`, interning it now when the space has none.
+	func classID(interningLabel label: String) -> LabelClassID {
+		let id = reportingMiss(of: label) { $0.intern(label: label) }
+		return builder.classID(of: id)
+	}
+
+	/// The class of `property`, interning it now when the space has none.
+	func classID(interning property: Property) -> PropertyClassID {
+		let id = intern(property)
+		return builder.classID(of: id)
+	}
+
 	/// What the space holds now: the snapshot published last, while nothing has been interned since.
 	func snapshot() -> ConstructionInterner {
 		if let publishedSnapshot, publishedCount == builder.internedCount {
@@ -640,6 +679,9 @@ public enum ConstructionInternerMiss: Sendable {
 	/// By a record the freezes are designed to intern: a root's, whose promotion respells what a mock root receives, and a
 	/// leaf's that calls a seam or another module's public mock, whose instantiable is the call's signature.
 	case internedAtFreeze
+	/// By the module's type facts, which give each value a world holds by value its class, the one ID every world of the
+	/// module reads it by (`TypeFactsModuleIDs`): a value no record holds, which a world derives.
+	case typeFactsModuleIDs
 }
 
 /// How the tests order what a generator interns: set by the tests, never by the tool.
