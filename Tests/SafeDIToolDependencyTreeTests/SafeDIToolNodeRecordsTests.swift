@@ -84,18 +84,26 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let arguments = [swiftFileCSV.relativePath, "--combined-output", combinedOutput.relativePath, "--module-name", "Example"]
 
 		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
-		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
-		try await Task.detached {
-			try await NodeRecordsObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await Generate.parse(arguments).run()
+		func heldWorldCounts(observingNodeRecords: Bool) async throws -> [Int] {
+			let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+			try await Task.detached {
+				try await TypeFactsModuleSetObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await NodeRecordsObservation.$observer.withValue(observingNodeRecords ? TaskLocalFunction { _ in } : nil) {
+						try await Generate.parse(arguments).run()
+					}
+				}
+			}.value
+			continuation.finish()
+			var heldWorldCounts = [Int]()
+			for await heldWorldCount in stream {
+				heldWorldCounts.append(heldWorldCount)
 			}
-		}.value
-		continuation.finish()
-		var heldWorldCounts = [Int]()
-		for await heldWorldCount in stream {
-			heldWorldCounts.append(heldWorldCount)
+			return heldWorldCounts
 		}
-		#expect(heldWorldCounts == [0])
+		// The observer is handed the count each time it changes, so a run that never holds a world hands it nothing. The same
+		// run observed by a test holds each root's world until the set freezes, which shows the hook reaches this run.
+		#expect(try await heldWorldCounts(observingNodeRecords: false) == [])
+		#expect(try await heldWorldCounts(observingNodeRecords: true) == Array(1...20) + [0])
 	}
 
 	@Test
